@@ -1,4 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation, useQueries, useQuery, useQueryClient,
+} from '@tanstack/react-query';
 import { Contract, Encoded } from '@aeternity/aepp-sdk';
 import { GovernanceApi } from '../api/governance';
 import { useAeSdk } from './useAeSdk';
@@ -8,51 +10,76 @@ import GOVERNANCE_POLL_ACI from '../api/GovernancePollACI.json';
 import { track } from '../lib/journey';
 
 export const useGovernance = () => {
-  const { activeAccount: activeAccountUntyped, sdk } = useAeSdk();
+  const { activeAccount: activeAccountUntyped, sdk, currentBlockHeight } = useAeSdk();
   const queryClient = useQueryClient();
 
   const activeAccount = activeAccountUntyped as Encoded.AccountAddress;
 
-  // Polls query (combined smart contract + backend ordering/metrics)
-  const usePolls = (params: { status: 'all' | 'open' | 'closed'; search?: string }) => useQuery({
-    queryKey: ['governance', 'polls', params],
-    queryFn: async () => {
-      const registry = await Contract.initialize<{
-          polls:() => Map<number, {
-            close_height: bigint;
-            is_listed: boolean;
-            title: string;
-            poll: Encoded.ContractAddress;
-          }>
-            }>({
-              ...sdk.getContext(),
-              aci: REGISTRY_WITH_EVENTS_ACI,
-              address: CONFIG.GOVERNANCE_CONTRACT_ADDRESS,
-            });
-      const contractPolls = (await registry.polls()).decodedResult;
+  // Polls list (titles from the registry contract, ordering and metrics from the backend)
+  const usePolls = (params: { status: 'all' | 'open' | 'closed'; search?: string }) => {
+    const registry = useQuery({
+      queryKey: ['governance', 'registry'],
+      queryFn: async () => {
+        const [{ decodedResult: polls }, height] = await Promise.all([
+          Contract.initialize<{
+            polls:() => Map<bigint, {
+              close_height: bigint;
+              is_listed: boolean;
+              title: string;
+              poll: Encoded.ContractAddress;
+            }>
+              }>({
+                ...sdk.getContext(),
+                aci: REGISTRY_WITH_EVENTS_ACI,
+                address: CONFIG.GOVERNANCE_CONTRACT_ADDRESS,
+              }).then((contract) => contract.polls()),
+          sdk.getHeight(),
+        ]);
+        return { polls, height };
+      },
+      staleTime: 5 * 60 * 1000, // 5 minutes
+    });
+    // A query per list, so when one fails the other stays on screen.
+    const orderings = useQueries({
+      queries: (params.status === 'all' ? [false, true] : [params.status === 'closed']).map((closed) => ({
+        queryKey: ['governance', 'polls', { closed }],
+        queryFn: () => GovernanceApi.getPollOrdering(closed),
+        staleTime: 5 * 60 * 1000, // 5 minutes
+      })),
+    });
+    const queries = [registry, ...orderings];
 
-      const { data } = await GovernanceApi.getPollOrdering(params.status === 'closed');
-      if (params.status === 'all') data.push(...(await GovernanceApi.getPollOrdering(true)).data);
+    const loaded = orderings.flatMap((ordering) => ordering.data?.data ?? []);
+    // An empty list only counts once the other one had its chance to add to it.
+    const isPending = registry.isPending
+      || (loaded.length === 0 && orderings.some((ordering) => ordering.isPending));
 
-      const height = await sdk.getHeight();
-      let merged = data.map(({ id, ...others }) => ({
-        id,
-        ...others,
-        title: contractPolls.get(BigInt(id)).title,
-        endDate: new Date(Date.now() + (others.closeHeight - height) * 3 * 60 * 1000),
-        status: (others.closeHeight == null || others.closeHeight > height
-          ? 'open' : 'closed') as 'open' | 'closed',
-      }));
+    let data;
+    if (!isPending && registry.data && orderings.some((ordering) => ordering.data)) {
+      const height = currentBlockHeight ?? registry.data.height;
+      const search = params.search?.trim().toLowerCase() ?? '';
+      // The registry can list one poll contract under several ids; show it once.
+      const seen = new Set<string>();
+      data = loaded
+        .filter(({ poll }) => !seen.has(poll) && seen.add(poll))
+        .map(({ id, ...others }) => ({
+          id,
+          ...others,
+          title: registry.data.polls.get(BigInt(id))?.title ?? '',
+          endDate: new Date(Date.now() + (others.closeHeight - height) * 3 * 60 * 1000),
+          status: (others.closeHeight == null || others.closeHeight > height
+            ? 'open' : 'closed') as 'open' | 'closed',
+        }))
+        .filter(({ title }) => title.toLowerCase().includes(search));
+    }
 
-      const search = params.search?.trim().toLowerCase();
-      if (search) {
-        merged = merged.filter((p) => p.title.toLowerCase().includes(search));
-      }
-
-      return merged;
-    },
-    staleTime: 5 * 60 * 1000, // 5 minutes
-  });
+    return {
+      data,
+      isPending,
+      error: queries.find((query) => query.error)?.error ?? null,
+      refetch: () => Promise.all(queries.filter((query) => query.error).map((query) => query.refetch())),
+    };
+  };
 
   // Single poll query
   const usePoll = (id?: Encoded.ContractAddress) => useQuery({

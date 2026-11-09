@@ -3,11 +3,11 @@ import {
 } from 'react';
 import { Encoded } from '@aeternity/aepp-sdk';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  initDAOVote, toTokenDecimals, Vote, VOTE_STATE_LABEL, VoteState,
-} from 'bctsl-sdk';
+import { initDAOVote, Vote, VoteState } from 'bctsl-sdk';
 import { useAeSdk, useAccount } from '@/hooks';
 import { useDao } from './useDao';
+import { useEarlierDaoVotes } from './useDaoVotes';
+import { VOTE_NOT_LISTED } from '../utils/daoErrors';
 import {
   DaoVoteStatus, voterActions, voterPosition, voteStatus, voteTally,
 } from '../utils/voteRules';
@@ -16,14 +16,18 @@ export interface UseDaoVoteProps {
   tokenSaleAddress: Encoded.ContractAddress;
   voteAddress: Encoded.ContractAddress;
   voteId: bigint;
+  /** The DAO the token was created with, to recognise its votes after it was replaced. */
+  originalDao?: string;
 }
 
-export function useDaoVote({ tokenSaleAddress, voteAddress, voteId }: UseDaoVoteProps) {
+export function useDaoVote({
+  tokenSaleAddress, voteAddress, voteId, originalDao,
+}: UseDaoVoteProps) {
   const [vote, setVote] = useState<Vote>();
   const [voteState, setVoteState] = useState<VoteState>();
-  const [voteStateLabel, setVoteStateLabel] = useState<VOTE_STATE_LABEL>();
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [actionError, setActionError] = useState<unknown>();
+  const [loadError, setLoadError] = useState(false);
 
   const { sdk, currentBlockHeight } = useAeSdk();
   const { activeAccount } = useAccount();
@@ -33,66 +37,31 @@ export function useDaoVote({ tokenSaleAddress, voteAddress, voteId }: UseDaoVote
     tokenSaleAddress,
   });
 
-  const canVote = useMemo(
-    () => activeAccount
-      && voteState
-      && voteStateLabel
-      && sdk
-      && vote?.canVote(voteStateLabel, voteState, activeAccount as any),
-    [activeAccount, voteState, voteStateLabel, sdk, vote],
-  );
-
-  const canRevokeVote = useMemo(
-    () => voteState
-      && voteStateLabel
-      && activeAccount
-      && sdk
-      && vote?.canRevokeVote(voteStateLabel, voteState, activeAccount as any),
-    [voteState, voteStateLabel, activeAccount, sdk, vote],
-  );
-
-  const canWithdraw = useMemo(
-    () => voteState
-      && voteStateLabel
-      && sdk
-      && vote?.canWithdraw(voteStateLabel, voteState, activeAccount as any),
-    [voteState, voteStateLabel, sdk, vote, activeAccount],
-  );
-
-  const canApply = useMemo(
-    () => voteStateLabel && vote?.canApply(voteStateLabel),
-    [voteStateLabel, vote],
-  );
-
-  const voteYesPercentage = useMemo(
-    () => voteState && vote?.voteYesPercentage(voteState),
-    [voteState, vote],
-  );
-
-  const voteStakeYesPercentage = useMemo(
-    () => (voteState && dao.tokenSupply
-      ? vote?.voteStakeYesPercentage(voteState, dao.tokenSupply)
-      : 1),
-    [voteState, dao.tokenSupply, vote],
-  );
+  // The link may pair the id with another contract; only that vote's own entry counts.
+  const entry = dao.state?.votes?.get(voteId);
+  const listed = entry?.[1] === voteAddress;
+  const { data: earlierVotes } = useEarlierDaoVotes(tokenSaleAddress, originalDao);
+  const earlierVote = listed
+    ? undefined
+    : earlierVotes?.votes.find(({ id, address }) => id === voteId && address === voteAddress);
+  const fromEarlierDao = !!earlierVote;
+  const applied = earlierVote?.applied ?? (listed && entry[0]);
+  const voteTimeout = earlierVote ? earlierVotes?.voteTimeout : dao.state && Number(dao.state.vote_timeout);
+  const tokenSupply = dao.tokenSupply ?? earlierVotes?.tokenSupply;
 
   // Status, tally and the account's options, computed with the contract's own pass rules
-  // (see utils/voteRules). The SDK helpers above are kept for existing callers.
+  // (see utils/voteRules).
   const tally = useMemo(
-    () => (voteState ? voteTally(voteState, dao.tokenSupply) : undefined),
-    [voteState, dao.tokenSupply],
+    () => (voteState ? voteTally(voteState, tokenSupply) : undefined),
+    [voteState, tokenSupply],
   );
 
   const status = useMemo((): DaoVoteStatus | undefined => {
-    if (!voteState || !dao.state || currentBlockHeight == null) return undefined;
+    if (!voteState || voteTimeout == null || currentBlockHeight == null) return undefined;
     return voteStatus({
-      voteState,
-      applied: !!dao.state.votes?.get(voteId)?.[0],
-      height: currentBlockHeight,
-      voteTimeout: Number(dao.state.vote_timeout),
-      tokenSupply: dao.tokenSupply,
+      voteState, applied, height: currentBlockHeight, voteTimeout, tokenSupply,
     });
-  }, [voteState, dao.state, dao.tokenSupply, currentBlockHeight, voteId]);
+  }, [voteState, applied, voteTimeout, tokenSupply, currentBlockHeight]);
 
   const position = useMemo(
     () => voterPosition(voteState, activeAccount),
@@ -103,80 +72,25 @@ export function useDaoVote({ tokenSaleAddress, voteAddress, voteId }: UseDaoVote
     () => (voteState && currentBlockHeight != null ? voterActions({
       closeHeight: Number(voteState.close_height),
       height: currentBlockHeight,
-      status,
+      status: fromEarlierDao ? undefined : status,
       position,
       hasAccount: !!activeAccount,
     }) : undefined),
-    [voteState, currentBlockHeight, status, position, activeAccount],
+    [voteState, currentBlockHeight, fromEarlierDao, status, position, activeAccount],
   );
-
-  const userVoteOrLockedInfo = useMemo(() => {
-    if (
-      voteState
-      && dao.tokenMetaInfo
-      && sdk
-      && vote?.accountVoted(voteState, activeAccount as any)
-    ) {
-      const accountVotedBalance = vote?.accountVotedBalance(
-        voteState,
-        activeAccount as any,
-      );
-
-      const accountVotedBalanceTokenDecimals = accountVotedBalance !== undefined
-        && toTokenDecimals(accountVotedBalance, dao.tokenMetaInfo.decimals, 0n);
-
-      const accountHasLockedBalance = vote?.accountHasLockedBalance(
-        voteState,
-        activeAccount as any,
-      );
-
-      const accountVotedAgreement = vote?.accountVotedAgreement(
-        voteState,
-        activeAccount as any,
-      );
-
-      return `You ${
-        accountHasLockedBalance ? 'Locked' : 'Voted'
-      } ${accountVotedBalanceTokenDecimals} ${
-        dao.tokenMetaInfo.symbol
-      } in ${accountVotedAgreement ? 'Agreement' : 'Disagreement'}`;
-    } return '';
-  }, [voteState, dao.tokenMetaInfo, sdk, vote, activeAccount]);
 
   const refreshVoteState = useCallback(async () => {
     if (!vote) return;
-
-    const newVoteState = await vote.state();
-    setVoteState(newVoteState);
-
-    if (newVoteState && dao.state && dao.tokenSupply !== undefined) {
-      const newVoteStateLabel = await vote.voteStateLabel(
-        newVoteState,
-        dao.state,
-        dao.tokenSupply,
-      );
-      setVoteStateLabel(newVoteStateLabel);
-    }
-  }, [vote, dao.state, dao.tokenSupply]);
+    setVoteState(await vote.state());
+  }, [vote]);
 
   const init = useCallback(async () => {
     if (!sdk) return;
 
     const newVote = await initDAOVote(sdk, voteAddress, voteId);
     setVote(newVote);
-
-    const newVoteState = await newVote.state();
-    setVoteState(newVoteState);
-
-    if (dao.state && dao.tokenSupply !== undefined) {
-      const newVoteStateLabel = await newVote.voteStateLabel(
-        newVoteState,
-        dao.state,
-        dao.tokenSupply,
-      );
-      setVoteStateLabel(newVoteStateLabel);
-    }
-  }, [sdk, voteAddress, voteId, dao.state, dao.tokenSupply]);
+    setVoteState(await newVote.state());
+  }, [sdk, voteAddress, voteId]);
 
   // A failed or cancelled signature is kept in `actionError` for the page to show.
   const applyAction = useCallback(async (action: () => unknown | Promise<unknown>) => {
@@ -207,9 +121,21 @@ export function useDaoVote({ tokenSaleAddress, voteAddress, voteId }: UseDaoVote
     await applyAction(() => vote.withdraw());
   }, [vote, applyAction]);
 
+  // The vote address comes from the link. Voting grants that contract an allowance and applying
+  // runs the DAO's vote `voteId`, so both need it to be that vote. Read fresh: the state this page
+  // loaded can predate a vote created moments ago. Revoke and withdraw grant nothing, and stay
+  // open so tokens can come back from the votes of a DAO that was replaced.
+  const ensureListed = useCallback(async () => {
+    const address = (await dao.dao?.state())?.votes.get(voteId)?.[1];
+    if (address !== voteAddress) throw new Error(VOTE_NOT_LISTED);
+  }, [dao.dao, voteId, voteAddress]);
+
   const applyVote = useCallback(async () => {
-    await applyAction(() => dao.applyVoteSubject(voteId));
-  }, [dao, voteId, applyAction]);
+    await applyAction(async () => {
+      await ensureListed();
+      await dao.applyVoteSubject(voteId);
+    });
+  }, [dao, voteId, applyAction, ensureListed]);
 
   // Votes with the account's whole token balance, which the vote contract then holds.
   const voteOption = useCallback(async (option: boolean) => {
@@ -217,40 +143,38 @@ export function useDaoVote({ tokenSaleAddress, voteAddress, voteId }: UseDaoVote
       return;
     }
 
-    await applyAction(async () => vote.vote(option, dao.userTokenBalance!, dao.tokenInstanceRef!));
-  }, [vote, dao.userTokenBalance, dao.tokenInstanceRef, applyAction]);
+    await applyAction(async () => {
+      await ensureListed();
+      await vote.vote(option, dao.userTokenBalance!, dao.tokenInstanceRef!);
+    });
+  }, [vote, dao.userTokenBalance, dao.tokenInstanceRef, applyAction, ensureListed]);
 
   // Initialize when tokenSaleAddress changes
   useEffect(() => {
-    init().catch(() => undefined);
+    setLoadError(false);
+    // A wrong or missing vote address would otherwise leave the page loading forever.
+    init().catch(() => setLoadError(true));
   }, [tokenSaleAddress, init]);
 
   return {
     vote,
     voteState,
-    voteStateLabel,
     actionLoading,
     actionError,
-
-    canVote,
-    canRevokeVote,
-    canWithdraw,
-    canApply,
-    userVoteOrLockedInfo,
+    loadError,
 
     status,
     tally,
     position,
     actions,
-    voteTimeout: dao.state ? Number(dao.state.vote_timeout) : undefined,
+    voteTimeout,
+    fromEarlierDao,
     tokenSymbol: dao.tokenMetaInfo?.symbol,
     tokenDecimals: dao.tokenMetaInfo ? Number(dao.tokenMetaInfo.decimals) : 18,
     userTokenBalance: dao.userTokenBalance,
     daoLoaded: dao.loaded,
-
-    voteYesPercentage,
-    voteStakeYesPercentage,
-    hasTokenBalance: dao.userTokenBalance,
+    // The DAO's setup finished without its state, so the status and the ballot can't be shown.
+    daoFailed: dao.loaded && !dao.state,
 
     // methods
     voteOption,

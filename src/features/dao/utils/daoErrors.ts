@@ -1,3 +1,5 @@
+import { ACCOUNT_CHANGED } from '@/utils/pinSigner';
+
 /** Contract abort codes from `DAO.aes` / `DAOVote.aes` that a voter can run into, mapped to `dao.voting.errors.*`. */
 const CONTRACT_ERRORS: Record<string, string> = {
   ADD_VOTE_TOKEN_HOLDER_MISSMATCH: 'notEnoughTokensToCreate',
@@ -16,6 +18,28 @@ const CONTRACT_ERRORS: Record<string, string> = {
   VOTE_NOT_YET_FINAL: 'voteNotClosed',
 };
 
+/** Raised by the app, not a contract: the link's vote contract is not the DAO's vote of that id. */
+export const VOTE_NOT_LISTED = 'VOTE_NOT_LISTED';
+/** Creating a vote: another one from this account is still unconfirmed. */
+export const VOTE_ALREADY_SENT = 'VOTE_ALREADY_SENT';
+/** Creating a vote: its record could not be stored, so it was not sent. */
+export const VOTE_NOT_SAVED = 'VOTE_NOT_SAVED';
+/** Creating a vote: the node turned the transaction down. */
+export const VOTE_REFUSED = 'VOTE_REFUSED';
+/** Creating a vote: the transaction was not mined in time, and no longer can be. */
+export const VOTE_EXPIRED = 'VOTE_EXPIRED';
+/** Creating a vote: another transaction took its nonce. */
+export const VOTE_REPLACED = 'VOTE_REPLACED';
+
+const APP_ERRORS: Record<string, string> = {
+  [VOTE_NOT_LISTED]: 'voting.errors.notListed',
+  [ACCOUNT_CHANGED]: 'voting.errors.accountChanged',
+  [VOTE_NOT_SAVED]: 'voting.errors.notSaved',
+  [VOTE_REFUSED]: 'voting.errors.refused',
+  [VOTE_EXPIRED]: 'voting.errors.expired',
+  [VOTE_REPLACED]: 'voting.errors.replaced',
+};
+
 /** Returns an i18n key under the `dao` namespace for a failed DAO call. */
 export function daoErrorKey(error: unknown): string {
   const raw = String((error as any)?.message ?? error ?? '');
@@ -23,8 +47,11 @@ export function daoErrorKey(error: unknown): string {
   if (lc.includes('rejected by user') || lc.includes('user rejected')) {
     return 'voting.errors.rejected';
   }
+  // Before the app's own codes: the node's reason for refusing a transaction can name it.
+  if (lc.includes('insufficient') && lc.includes('balance')) return 'voting.errors.notEnoughAe';
+  const raised = Object.keys(APP_ERRORS).find((c) => raw.includes(c));
+  if (raised) return APP_ERRORS[raised];
   const code = Object.keys(CONTRACT_ERRORS).find((c) => raw.includes(c));
   if (code) return `voting.errors.${CONTRACT_ERRORS[code]}`;
-  if (lc.includes('insufficient') && lc.includes('balance')) return 'voting.errors.notEnoughAe';
   return 'voting.errors.generic';
 }

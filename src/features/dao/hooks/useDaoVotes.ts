@@ -2,7 +2,9 @@ import {
   QueryKey, useMutation, useQuery, useQueryClient,
 } from '@tanstack/react-query';
 import type { AeSdkBase, Encoded } from '@aeternity/aepp-sdk';
-import { DAO, initDAOVote, VoteState } from 'bctsl-sdk';
+import {
+  DAO, initDAO, initDAOVote, VoteState,
+} from 'bctsl-sdk';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { saleDao } from '../utils/saleDao';
 import { DaoVoteStatus, voteStatus } from '../utils/voteRules';
@@ -91,6 +93,48 @@ export function withStatus(
   }));
 }
 
+/**
+ * Close heights of the votes still open at `height`, newest first. Vote ids follow creation order
+ * and every vote of a DAO runs equally long, so close heights never decrease with the id: the walk
+ * stops at the first closed vote instead of reading them all.
+ */
+export async function fetchOpenVoteCloseHeights(
+  sdk: AeSdkBase,
+  saleAddress: Encoded.ContractAddress,
+  height: number,
+): Promise<number[]> {
+  const dao = await saleDao(sdk, saleAddress);
+  const newest = Array.from((await dao.state()).votes.entries()).sort(([a], [b]) => Number(b - a));
+  const closes: number[] = [];
+  for (let i = 0; i < newest.length; i += 1) {
+    const [id, [, address]] = newest[i];
+    // eslint-disable-next-line no-await-in-loop -- sequential: stop at the first closed vote
+    const { decodedResult } = await (await initDAOVote(sdk, address, id)).contract.close_height();
+    const close = Number(decodedResult);
+    if (close <= height) break;
+    closes.push(close);
+  }
+  return closes;
+}
+
+/** Open votes of a token's DAO, for the count on the token page's Voting tab. */
+export function useDaoOpenVoteCount(saleAddress?: string): number {
+  const { staticAeSdk, currentBlockHeight } = useAeSdk();
+  const { data } = useQuery({
+    queryKey: [...daoVotesQueryKey(saleAddress), 'open'],
+    queryFn: () => fetchOpenVoteCloseHeights(
+      staticAeSdk,
+      saleAddress as Encoded.ContractAddress,
+      currentBlockHeight as number,
+    ),
+    enabled: !!staticAeSdk && !!saleAddress?.startsWith('ct_') && currentBlockHeight != null,
+    staleTime: 60_000,
+    retry: 1,
+  });
+  if (!data || currentBlockHeight == null) return 0;
+  return data.filter((close) => currentBlockHeight < close).length;
+}
+
 function useVotesOf(queryKey: QueryKey, enabled: boolean, getDao: () => Promise<DAO>) {
   const { staticAeSdk, currentBlockHeight } = useAeSdk();
   const queryClient = useQueryClient();
@@ -135,4 +179,28 @@ export function useDaoVotes(saleAddress?: string) {
     !!saleAddress?.startsWith('ct_'),
     () => saleDao(staticAeSdk, saleAddress as Encoded.ContractAddress),
   );
+}
+
+/**
+ * Votes of the DAO the token was created with, once another one owns the sale: voters may still
+ * have tokens in them. Only that first DAO is known, so a second replacement hides the one between.
+ */
+export function useEarlierDaoVotes(saleAddress?: string, originalDao?: string) {
+  const { staticAeSdk } = useAeSdk();
+  const { data: currentDao } = useQuery({
+    queryKey: [...daoVotesQueryKey(saleAddress), 'dao'],
+    queryFn: async () => (await saleDao(staticAeSdk, saleAddress as Encoded.ContractAddress)).address,
+    enabled: !!staticAeSdk && !!originalDao && !!saleAddress?.startsWith('ct_'),
+    staleTime: 60_000,
+    retry: 1,
+  });
+  const replaced = !!originalDao && !!currentDao && currentDao !== originalDao;
+  return {
+    ...useVotesOf(
+      [...daoVotesQueryKey(saleAddress), 'earlier', originalDao],
+      replaced,
+      () => initDAO(staticAeSdk, originalDao as Encoded.ContractAddress),
+    ),
+    replaced,
+  };
 }

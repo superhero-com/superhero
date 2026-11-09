@@ -6,7 +6,8 @@ import {
 } from 'vitest';
 import { saleDao } from '../../utils/saleDao';
 import {
-  daoVotesQueryKey, fetchDaoVotes, useDaoVotes, withStatus,
+  daoVotesQueryKey, fetchDaoVotes, fetchOpenVoteCloseHeights, useDaoOpenVoteCount, useDaoVotes,
+  useEarlierDaoVotes, withStatus,
 } from '../useDaoVotes';
 
 // A fake chain: the sale's DAO, its vote list and each vote contract's state, keyed by address.
@@ -14,32 +15,36 @@ let daoVotes: Map<bigint, [boolean, string]>;
 let voteStates: Record<string, { close_height: bigint; vote_state: Map<boolean, bigint> }>;
 let reads: string[];
 let salesRead: string[];
+let owner: string;
 // Vote contracts whose reads fail, and the most reads that ran at once.
 let unreachable: Set<string>;
 let running: number;
 let mostRunning: number;
 let tokenRead: boolean;
+let height: number | null;
 // Holds vote reads back until it resolves.
 let gate: Promise<void> | undefined;
 
 vi.mock('@/hooks/useAeSdk', () => ({
-  useAeSdk: () => ({ staticAeSdk: {}, currentBlockHeight: 250 }),
+  useAeSdk: () => ({ staticAeSdk: {}, currentBlockHeight: height }),
 }));
 
 vi.mock('bctsl-sdk', async (importOriginal) => {
-  const saleDaoNow = {
+  const daoAt = (address: string) => ({
+    address,
     state: async () => ({ vote_timeout: 960n, votes: daoVotes }),
     tokenContractInstance: async () => {
       tokenRead = true;
       return { total_supply: async () => ({ decodedResult: 1000n }) };
     },
-  };
+  });
   return {
     ...(await importOriginal<object>()),
     initFallBack: async (_sdk: unknown, sale: string) => {
       salesRead.push(sale);
-      return { checkAndGetDAO: async () => saleDaoNow };
+      return { checkAndGetDAO: async () => daoAt(owner) };
     },
+    initDAO: async (_sdk: unknown, address: string) => daoAt(address),
     initDAOVote: async (_sdk: unknown, address: string) => ({
       state: async () => {
         reads.push(address);
@@ -49,6 +54,12 @@ vi.mock('bctsl-sdk', async (importOriginal) => {
         running -= 1;
         if (unreachable.has(address)) throw new Error('node unreachable');
         return voteStates[address];
+      },
+      contract: {
+        close_height: async () => {
+          reads.push(address);
+          return { decodedResult: voteStates[address].close_height };
+        },
       },
     }),
   };
@@ -67,9 +78,11 @@ beforeEach(() => {
   reads = [];
   salesRead = [];
   tokenRead = false;
+  owner = 'ct_dao';
   unreachable = new Set();
   running = 0;
   mostRunning = 0;
+  height = 250;
   gate = undefined;
 });
 
@@ -180,5 +193,68 @@ describe('useDaoVotes', () => {
 
     expect(client.getQueryData(daoVotesQueryKey(SALE)))
       .toMatchObject({ votes: [], missing: [[1n, [false, 'ct_new1']]] });
+  });
+});
+
+describe('useEarlierDaoVotes', () => {
+  it('reads the votes of the first DAO once another one owns the sale', async () => {
+    const { result } = render(() => useEarlierDaoVotes(SALE, 'ct_first'));
+
+    await waitFor(() => expect(result.current.votes).toHaveLength(3));
+    expect(result.current.replaced).toBe(true);
+  });
+
+  it('reads no votes while the first DAO still owns the sale', async () => {
+    owner = 'ct_first';
+    const { result } = render(() => useEarlierDaoVotes(SALE, 'ct_first'));
+    await waitFor(() => expect(salesRead).toEqual([SALE]));
+    await act(async () => {});
+
+    expect(result.current.replaced).toBe(false);
+    expect(reads).toEqual([]);
+  });
+});
+
+describe('open vote count', () => {
+  beforeEach(() => {
+    daoVotes = new Map([0, 1, 2, 3].map((id): [bigint, [boolean, string]] => [BigInt(id), [false, `ct_v${id}`]]));
+    voteStates = {
+      ct_v0: vote(100), ct_v1: vote(200), ct_v2: vote(300), ct_v3: vote(400),
+    };
+  });
+
+  it('reads only the votes that can still be open, newest first', async () => {
+    expect(await fetchOpenVoteCloseHeights(SDK, SALE, 250)).toEqual([400, 300]);
+    expect(reads).toEqual(['ct_v3', 'ct_v2', 'ct_v1']);
+    expect(salesRead).toEqual([SALE]);
+  });
+
+  it('reads no vote of a DAO without votes', async () => {
+    daoVotes = new Map();
+
+    expect(await fetchOpenVoteCloseHeights(SDK, SALE, 250)).toEqual([]);
+    expect(reads).toEqual([]);
+  });
+
+  const renderCount = () => render(() => useDaoOpenVoteCount('ct_sale'));
+
+  it('counts against the live height without reading the votes again', async () => {
+    height = 250;
+    const { result, rerender } = renderCount();
+    await waitFor(() => expect(result.current).toBe(2));
+
+    height = 350;
+    rerender();
+
+    expect(result.current).toBe(1);
+    expect(reads).toEqual(['ct_v3', 'ct_v2', 'ct_v1']);
+  });
+
+  it('waits for the block height before reading anything', () => {
+    height = null;
+    const { result } = renderCount();
+
+    expect(result.current).toBe(0);
+    expect(reads).toEqual([]);
   });
 });

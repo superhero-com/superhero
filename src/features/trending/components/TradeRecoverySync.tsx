@@ -9,12 +9,12 @@ import {
 import { CONFIG } from '@/config';
 import { TxPayloadType, useTransactionNotification } from '@/features/transaction-notification';
 import { useAeSdk } from '@/hooks/useAeSdk';
+import { TRANSACTION_CHECK_TIMEOUT_MS } from '@/libs/sentTransaction';
 import type { setupContractInstance } from '../libs/tokenTradeContract';
 import { decodeTradeReceipt, getTradePayload, refreshTrade } from '../libs/tradeSettlement';
 import {
   forgetOldTradeSettlements, listTradeJournal, observeTradeTransaction, reconcileTradeTransaction,
-  subscribeToTradeJournal, TRADE_CHECK_TIMEOUT_MS, TRADE_CONFIRMATION_POLL_MS,
-  TRADE_RECOVERY_POLL_MS,
+  subscribeToTradeJournal, TRADE_CONFIRMATION_POLL_MS, TRADE_RECOVERY_POLL_MS,
   type PendingTradeTransaction, type TradeJournalEntry, type TradeTransactionScope,
 } from '../libs/tradeTransactionRecovery';
 
@@ -25,7 +25,7 @@ type Observation = Awaited<ReturnType<typeof observeTradeTransaction>>;
 function withinCheckLimit(check: Promise<boolean>) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(true), TRADE_CHECK_TIMEOUT_MS);
+    timer = setTimeout(() => resolve(true), TRANSACTION_CHECK_TIMEOUT_MS);
   });
   return Promise.race([check.catch(() => true), limit]).finally(() => clearTimeout(timer));
 }

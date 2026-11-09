@@ -3,9 +3,11 @@ import { VOTE_TYPE } from 'bctsl-sdk';
 import {
   DAO_VOTE_RULES, formatPercent, summarizeSubject, voterActions, voteStatus, voteTally,
 } from '../voteRules';
+import { draftToMetadata, validateDraft } from '../../components/VoteCreateForm';
 
 const E18 = 10n ** 18n;
 const AK = 'ak_46WPtSJH9Mc1rNbRaWo6k2v6Bm8dc1FuCFxS2n6gFo7M27Ucu';
+const CT = 'ct_4yo5ZzPDUKCsoucyTX2GfktgoyjxM9cjFUWqkiQsUJrWLdLS7';
 
 const state = (yes: bigint, no: bigint, close = 100) => ({
   vote_state: new Map([[true, yes], [false, no]]),
@@ -96,5 +98,41 @@ describe('voteRules', () => {
     expect(summarizeSubject({ [VOTE_TYPE.DeleteModerator]: [AK] } as any).kind).toBe('removeModerator');
     expect(summarizeSubject({ [VOTE_TYPE.ChangeMinimumTokenThreshold]: [E18] } as any).tokenAmount).toBe(E18);
     expect(summarizeSubject(undefined).kind).toBe('unknown');
+  });
+});
+
+describe('create vote draft', () => {
+  const base = {
+    kind: 'payout' as const, account: AK, amount: '12.5', description: 'Fund the meetup', link: '',
+  };
+
+  it('builds the VotePayoutAmount subject with the amount in aettos', () => {
+    expect(draftToMetadata(base)).toEqual({
+      subject: { VotePayoutAmount: [AK, 12_500_000_000_000_000_000n] },
+      description: 'Fund the meetup',
+      link: '',
+    });
+  });
+
+  it('sends ChangeDAO with the address form of the contract key', () => {
+    const md = draftToMetadata({ ...base, kind: 'changeDao', account: CT });
+    expect(md.subject).toEqual({ ChangeDAO: ['ak_4yo5ZzPDUKCsoucyTX2GfktgoyjxM9cjFUWqkiQsUJrWLdLS7'] });
+    expect(validateDraft({ ...base, kind: 'changeDao', account: CT })).toEqual({});
+  });
+
+  it('validates per type', () => {
+    expect(validateDraft(base)).toEqual({});
+    expect(validateDraft({ ...base, account: CT }).account)
+      .toBe('voting.create.errors.accountInvalid');
+    expect(validateDraft({ ...base, amount: '0' }).amount).toBe('voting.create.errors.amountInvalid');
+    expect(validateDraft({ ...base, amount: '20' }, 10n * E18).amount).toBe('voting.create.errors.amountOverTreasury');
+    expect(validateDraft({ ...base, description: 'x'.repeat(301) }).description)
+      .toBe('voting.create.errors.descriptionTooLong');
+    // eslint-disable-next-line no-script-url -- the scheme a link must not get through with
+    expect(validateDraft({ ...base, link: 'javascript:alert(1)' }).link)
+      .toBe('voting.create.errors.linkInvalid');
+    expect(validateDraft({
+      ...base, kind: 'minimumTokens', account: '', amount: '100',
+    })).toEqual({});
   });
 });

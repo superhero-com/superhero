@@ -52,7 +52,7 @@ interface StakeForOption {
   votes: unknown[];
 }
 
-interface PollOverviewResponse {
+export interface PollOverviewResponse {
   pollState: PollState;
   stakesAtHeight: StakeAtHeight[];
   stakesForOption: StakeForOption[];

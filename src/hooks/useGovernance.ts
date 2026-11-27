@@ -1,13 +1,43 @@
 import {
-  useMutation, useQueries, useQuery, useQueryClient,
+  QueryKey, useMutation, useQueries, useQuery, useQueryClient,
 } from '@tanstack/react-query';
 import { Contract, Encoded } from '@aeternity/aepp-sdk';
-import { GovernanceApi } from '../api/governance';
+import { GovernanceApi, PollOverviewResponse } from '../api/governance';
 import { useAeSdk } from './useAeSdk';
 import { CONFIG } from '../config';
 import REGISTRY_WITH_EVENTS_ACI from '../api/GovernanceRegistryACI.json';
 import GOVERNANCE_POLL_ACI from '../api/GovernancePollACI.json';
 import { track } from '../lib/journey';
+import { pinSigner } from '../utils/pinSigner';
+
+// One request serves a poll's details and its results.
+const pollOverview = (id?: Encoded.ContractAddress) => ({
+  queryKey: ['governance', 'poll', id],
+  queryFn: () => GovernanceApi.getPollOverview(id!),
+  enabled: !!id,
+  staleTime: 1 * 60 * 1000, // 1 minute
+});
+
+// Shape results for UI consumption
+const pollResults = (overview: PollOverviewResponse) => {
+  const voteOptions: Record<string, string> = overview.pollState.vote_options || {};
+  const options = [...overview.stakesForOption || []]
+    .sort((a, b) => Number(a.option) - Number(b.option))
+    .map((opt) => ({
+      value: Number(opt.option),
+      label: voteOptions[String(opt.option)] ?? `Option ${opt.option}`,
+      votes: Array.isArray(opt.votes) ? opt.votes.length : 0,
+      percentageOfTotal: Number(opt.percentageOfTotal),
+      optionStake: opt.optionStake,
+    }));
+
+  return {
+    options,
+    totalVotes: overview.voteCount || 0,
+    totalStake: overview.totalStake,
+    percentOfTotalSupply: overview.percentOfTotalSupply,
+  } as const;
+};
 
 export const useGovernance = () => {
   const { activeAccount: activeAccountUntyped, sdk, currentBlockHeight } = useAeSdk();
@@ -84,38 +114,28 @@ export const useGovernance = () => {
   };
 
   // Single poll query
-  const usePoll = (id?: Encoded.ContractAddress) => useQuery({
-    queryKey: ['governance', 'poll', id],
-    queryFn: () => (id ? GovernanceApi.getPollOverview(id) : undefined),
-    enabled: !!id,
-    staleTime: 2 * 60 * 1000, // 2 minutes
-  });
+  const usePoll = (id?: Encoded.ContractAddress) => useQuery(pollOverview(id));
 
   // Poll results query
-  const usePollResults = (id: Encoded.ContractAddress) => useQuery({
-    queryKey: ['governance', 'pollResults', id],
+  const usePollResults = (id?: Encoded.ContractAddress) => useQuery({
+    ...pollOverview(id), select: pollResults,
+  });
+
+  // The account's own vote, or null. From the poll contract: the governance server only learns of
+  // a mined vote some time later.
+  const useMyVote = (id?: Encoded.ContractAddress) => useQuery({
+    queryKey: ['governance', 'myVote', id, activeAccount],
+    enabled: !!id && !!activeAccount,
     queryFn: async () => {
-      const overview = await GovernanceApi.getPollOverview(id);
-
-      // Shape results for UI consumption
-      const voteOptions: Record<string, string> = overview.pollState.vote_options || {};
-      const options = (overview.stakesForOption || [])
-        .sort((a, b) => Number(a.option) - Number(b.option))
-        .map((opt) => ({
-          value: Number(opt.option),
-          label: voteOptions[String(opt.option)] ?? `Option ${opt.option}`,
-          votes: Array.isArray(opt.votes) ? opt.votes.length : 0,
-          percentageOfTotal: Number(opt.percentageOfTotal),
-          optionStake: opt.optionStake,
-        }));
-
-      return {
-        options,
-        totalVotes: overview.voteCount || 0,
-        totalStake: overview.totalStake,
-        percentOfTotalSupply: overview.percentOfTotalSupply,
-        myVote: overview.pollState?.votes[activeAccount] as number | undefined,
-      } as const;
+      const poll = await Contract.initialize<{
+          voted_option:(voter: Encoded.AccountAddress) => bigint | undefined
+            }>({
+              ...sdk.getContext(),
+              aci: GOVERNANCE_POLL_ACI as any,
+              address: id,
+            });
+      const { decodedResult } = await poll.voted_option(activeAccount);
+      return decodedResult == null ? null : Number(decodedResult);
     },
     staleTime: 1 * 60 * 1000, // 1 minute
   });
@@ -123,6 +143,7 @@ export const useGovernance = () => {
   // Delegation query
   const useDelegation = () => useQuery<Encoded.AccountAddress | null>({
     queryKey: ['governance', 'delegation', activeAccount],
+    enabled: !!activeAccount,
     queryFn: async () => {
       const registry = await Contract.initialize<{
           delegatee:(account: Encoded.AccountAddress) => Encoded.AccountAddress | undefined
@@ -139,29 +160,50 @@ export const useGovernance = () => {
   // Delegators query
   const useDelegators = () => useQuery({
     queryKey: ['governance', 'delegators', activeAccount],
+    enabled: !!activeAccount,
     queryFn: async () => (await GovernanceApi.getDelegatedPower(activeAccount)).flattenedDelegationTree,
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
+
+  // SDK calls wait for a mined transaction and reject failed contract execution.
+  // Indexer notifications are best effort and must not turn a confirmed vote into a failure.
+  const notifyIndexer = (topic: string, pollAddress?: Encoded.ContractAddress) => {
+    GovernanceApi.submitContractEvent(topic, pollAddress).then(() => {
+      queryClient.invalidateQueries({
+        queryKey: pollAddress
+          ? ['governance', 'poll', pollAddress]
+          : ['governance', 'delegation'],
+      });
+    }).catch(() => { /* Normal query refresh recovers if the indexer is temporarily unavailable. */ });
+  };
+
+  // A read started before the transaction was mined would bring the old value back if it finished
+  // after this.
+  const setMinedData = async (queryKey: QueryKey, value: unknown) => {
+    await queryClient.cancelQueries({ queryKey });
+    queryClient.setQueryData(queryKey, value);
+  };
 
   // Submit vote mutation
   const useSubmitVote = () => useMutation({
     mutationFn: async ({ pollAddress, option }: { pollAddress: Encoded.ContractAddress; option: number }) => {
       if (!activeAccount) throw new Error('No wallet connected');
+      const signer = pinSigner(sdk, activeAccount);
 
       const poll = await Contract.initialize<{
           vote:(opt: number) => void
             }>({
-              ...sdk.getContext(),
+              ...signer.getContext(),
               aci: GOVERNANCE_POLL_ACI as any,
               address: pollAddress,
             });
-      await poll.vote(option);
+      await poll.vote(option, { waitMined: true, confirm: false });
       track('governance_vote_done');
-      await GovernanceApi.submitContractEvent('Vote', pollAddress);
+      return signer.address;
     },
-    onSuccess: (_, { pollAddress }) => {
-      // Invalidate related queries
-      queryClient.invalidateQueries({ queryKey: ['governance', 'pollResults', pollAddress] });
+    onSuccess: async (account, { pollAddress, option }) => {
+      await setMinedData(['governance', 'myVote', pollAddress, account], option);
+      notifyIndexer('Vote', pollAddress);
     },
   });
 
@@ -169,20 +211,21 @@ export const useGovernance = () => {
   const useRevokeVote = () => useMutation({
     mutationFn: async (pollAddress: Encoded.ContractAddress) => {
       if (!activeAccount) throw new Error('No wallet connected');
+      const signer = pinSigner(sdk, activeAccount);
 
       const poll = await Contract.initialize<{
           revoke_vote:() => void
             }>({
-              ...sdk.getContext(),
+              ...signer.getContext(),
               aci: GOVERNANCE_POLL_ACI as any,
               address: pollAddress,
             });
-      await poll.revoke_vote();
-      await GovernanceApi.submitContractEvent('RevokeVote', pollAddress);
+      await poll.revoke_vote({ waitMined: true, confirm: false });
+      return signer.address;
     },
-    onSuccess: (_, pollAddress) => {
-      // Invalidate related queries
-      queryClient.invalidateQueries({ queryKey: ['governance', 'pollResults', pollAddress] });
+    onSuccess: async (account, pollAddress) => {
+      await setMinedData(['governance', 'myVote', pollAddress, account], null);
+      notifyIndexer('RevokeVote', pollAddress);
     },
   });
 
@@ -190,21 +233,22 @@ export const useGovernance = () => {
   const useSetDelegation = () => useMutation({
     mutationFn: async (delegateTo: Encoded.AccountAddress) => {
       if (!activeAccount) throw new Error('No wallet connected');
+      const signer = pinSigner(sdk, activeAccount);
 
       const registry = await Contract.initialize<{
           delegate:(to: Encoded.AccountAddress) => void
             }>({
-              ...sdk.getContext(),
+              ...signer.getContext(),
               aci: REGISTRY_WITH_EVENTS_ACI as any,
               address: CONFIG.GOVERNANCE_CONTRACT_ADDRESS,
             });
 
-      await registry.delegate(delegateTo);
-      await GovernanceApi.submitContractEvent('Delegation');
+      await registry.delegate(delegateTo, { waitMined: true, confirm: false });
+      return signer.address;
     },
-    onSuccess: () => {
-      // Invalidate delegation query
-      queryClient.invalidateQueries({ queryKey: ['governance', 'delegation', activeAccount] });
+    onSuccess: async (account, delegateTo) => {
+      await setMinedData(['governance', 'delegation', account], delegateTo);
+      notifyIndexer('Delegation');
     },
   });
 
@@ -212,21 +256,22 @@ export const useGovernance = () => {
   const useRevokeDelegation = () => useMutation({
     mutationFn: async () => {
       if (!activeAccount) throw new Error('No wallet connected');
+      const signer = pinSigner(sdk, activeAccount);
 
       const registry = await Contract.initialize<{
           revoke_delegation:() => void
             }>({
-              ...sdk.getContext(),
+              ...signer.getContext(),
               aci: REGISTRY_WITH_EVENTS_ACI as any,
               address: CONFIG.GOVERNANCE_CONTRACT_ADDRESS,
             });
 
-      await registry.revoke_delegation();
-      await GovernanceApi.submitContractEvent('RevokeDelegation');
+      await registry.revoke_delegation({ waitMined: true, confirm: false });
+      return signer.address;
     },
-    onSuccess: () => {
-      // Invalidate delegation query
-      queryClient.invalidateQueries({ queryKey: ['governance', 'delegation', activeAccount] });
+    onSuccess: async (account) => {
+      await setMinedData(['governance', 'delegation', account], null);
+      notifyIndexer('RevokeDelegation');
     },
   });
 
@@ -235,6 +280,7 @@ export const useGovernance = () => {
     usePolls,
     usePoll,
     usePollResults,
+    useMyVote,
     useDelegation,
     useDelegators,
 

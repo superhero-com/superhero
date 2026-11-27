@@ -360,6 +360,10 @@ const VoteCreateForm = ({
         <h2 id="dao-v-create-title">{t('voting.create.title')}</h2>
         <span className="dao-v-muted">{t('voting.create.step', { step: 1, total: 2 })}</span>
       </div>
+      <div className="dao-v-note">
+        <Info aria-hidden="true" />
+        <p>{t('governance:experience.feeUpfront')}</p>
+      </div>
       {outcomeNote}
       <fieldset className="dao-v-types">
         <legend>{t('voting.create.whatLabel')}</legend>

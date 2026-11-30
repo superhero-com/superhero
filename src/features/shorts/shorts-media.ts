@@ -1,4 +1,5 @@
-import { playbackRetryDelay, PLAYBACK_RETRY_WINDOW_MS, waitForPlaybackRetry } from './playback-retry';
+import { waitForRetry } from './request-retry';
+import { playbackRetryDelay, PLAYBACK_RETRY_WINDOW_MS } from './playback-retry';
 import { ShortsApiError } from './api';
 import type { QualitySnapshot } from './shorts-qoe';
 
@@ -47,7 +48,7 @@ export async function shortsPlaybackSession(
     const delay = playbackRetryDelay(response.status, response.headers.get('Retry-After'), attempt);
     if (delay === null || Date.now() + delay > deadline) return response;
     await response.body?.cancel();
-    await waitForPlaybackRetry(delay, signal);
+    await waitForRetry(delay, signal);
     return request(attempt + 1);
   };
   const response = await request(0);

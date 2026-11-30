@@ -1,6 +1,7 @@
 import { sha256 as incrementalSha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { request, ShortsApiError } from './api';
+import { retryAfterMs, waitForRetry } from './request-retry';
 import { ORIGINAL_UPLOAD_MAX_BYTES, UPLOAD_PART_BYTES } from './shorts-upload-policy';
 
 export async function hashUploadFile(file: Blob, assertCurrent: () => unknown) {
@@ -61,57 +62,80 @@ export async function encryptUploadPart(part: Blob, encryption: UploadEncryption
     encrypted.slice(-16), encrypted.slice(0, -16)], { type: 'application/octet-stream' });
 }
 
-export async function uploadDirectPart(id: string, index: number, part: Blob, options: {
+interface PartUploadOptions {
   token: () => string;
   signal: AbortSignal;
-}) {
-  const path = `/uploads/${encodeURIComponent(id)}/parts/${index}`;
-  const control = { signal: options.signal, timeout: 15000 };
-  const sha256 = await uploadHash(await part.arrayBuffer());
-  const encryption = await request<UploadEncryption>(`${path}/prepare`, { sha256 }, options.token(), control);
-  const body = await encryptUploadPart(part, encryption);
-  const checksum = await uploadHash(await body.arrayBuffer());
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+}
+
+async function retryPartRequest<T>(
+  operation: () => Promise<T>,
+  options: PartUploadOptions,
+): Promise<T> {
+  let waited = 0;
+  for (let attempt = 0; ; attempt += 1) {
     options.signal.throwIfAborted();
     options.token();
     try {
       // eslint-disable-next-line no-await-in-loop
-      const permission = await request<UploadPermission>(`${path}/authorize`, { checksum }, options.token(), control);
-      const url = new URL(permission.url);
-      if ((url.protocol !== 'https:' && !(import.meta.env.DEV && url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname)))
-        || url.username || url.password || permission.method !== 'PUT' || permission.expiresAt <= Date.now()) {
-        throw new Error('Storage upload permission is unavailable. Please try again.');
-      }
-      options.token();
-      // Never send Studio credentials to storage or follow a redirect.
-      // eslint-disable-next-line no-await-in-loop
-      const response = await fetch(url.href, {
-        method: 'PUT',
-        body,
-        headers: permission.headers,
-        credentials: 'omit',
-        redirect: 'error',
-        referrerPolicy: 'no-referrer',
-        signal: AbortSignal.any([options.signal, AbortSignal.timeout(120000)]),
-      });
-      // Only the API's HEAD validation can accept a retry after a lost response.
-      if (!response.ok && response.status !== 412) {
-        // eslint-disable-next-line no-await-in-loop
-        await response.body?.cancel();
-        throw new ShortsApiError('Video upload interrupted. Please try again.', response.status);
-      }
-      // eslint-disable-next-line no-await-in-loop
-      await response.body?.cancel();
-      // eslint-disable-next-line no-await-in-loop
-      await request(`${path}/complete`, {}, options.token(), control);
-      return;
+      return await operation();
     } catch (error) {
       options.signal.throwIfAborted();
       options.token();
-      if (attempt === 2 || !(error instanceof TypeError
+      const apiError = error instanceof ShortsApiError ? error : undefined;
+      const status = apiError?.status;
+      const busy = status === 429 || status === 503;
+      const transient = busy || error instanceof TypeError
         || (error instanceof DOMException && error.name === 'TimeoutError')
-        || (error instanceof ShortsApiError
-          && [403, 408, 409, 429, 500, 502, 503, 504].includes(error.status)))) throw error;
+        || (status !== undefined && [403, 408, 409, 500, 502, 504].includes(status));
+      if (!transient || attempt >= (busy ? 5 : 2)) throw error;
+      const backoff = (busy ? 1000 : 250) * (2 ** attempt);
+      const delay = Math.max(backoff, retryAfterMs(apiError?.retryAfter))
+        + Math.floor(Math.random() * (backoff / 4));
+      if (waited + delay > 60000) throw error;
+      waited += delay;
+      // eslint-disable-next-line no-await-in-loop
+      await waitForRetry(delay, options.signal);
     }
   }
+}
+
+export async function uploadDirectPart(
+  id: string,
+  index: number,
+  part: Blob,
+  options: PartUploadOptions,
+) {
+  const path = `/uploads/${encodeURIComponent(id)}/parts/${index}`;
+  const control = { signal: options.signal, timeout: 15000 };
+  const sha256 = await uploadHash(await part.arrayBuffer());
+  const prepare = () => request<UploadEncryption>(`${path}/prepare`, { sha256 }, options.token(), control);
+  const encryption = await retryPartRequest(prepare, options);
+  const body = await encryptUploadPart(part, encryption);
+  const checksum = await uploadHash(await body.arrayBuffer());
+  await retryPartRequest(async () => {
+    const permission = await request<UploadPermission>(`${path}/authorize`, { checksum }, options.token(), control);
+    const url = new URL(permission.url);
+    if ((url.protocol !== 'https:' && !(import.meta.env.DEV && url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname)))
+      || url.username || url.password || permission.method !== 'PUT' || permission.expiresAt <= Date.now()) {
+      throw new Error('Storage upload permission is unavailable. Please try again.');
+    }
+    options.token();
+    // Never send Studio credentials to storage or follow a redirect.
+    const response = await fetch(url.href, {
+      method: 'PUT',
+      body,
+      headers: permission.headers,
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal: AbortSignal.any([options.signal, AbortSignal.timeout(120000)]),
+    });
+    // Only the API's HEAD validation can accept a retry after a lost response.
+    if (!response.ok && response.status !== 412) {
+      await response.body?.cancel();
+      throw new ShortsApiError('Video upload interrupted. Please try again.', response.status, response.headers.get('Retry-After'));
+    }
+    await response.body?.cancel();
+  }, options);
+  await retryPartRequest(() => request(`${path}/complete`, {}, options.token(), control), options);
 }

@@ -44,6 +44,7 @@ export interface Account {
   rewardAccounts?: { contract: string; available: string }[];
 }
 export interface Config {
+  tipping?: boolean;
   uploads?: UploadCapability;
   likeMode?: 'free' | 'paid';
   likeSponsorship?: {

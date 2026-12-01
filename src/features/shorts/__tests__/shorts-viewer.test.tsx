@@ -388,7 +388,7 @@ it('keeps quality on demand, preserves Auto reset, and groups the primary social
   expect(await actions.findByLabelText('4 comments')).toHaveTextContent('4');
   expect(actions.queryByText(/^(Comments|Save|Saved|Share)$/)).not.toBeInTheDocument();
   expect(actions.getAllByRole('button').map((button) => button.getAttribute('aria-label')))
-    .toEqual(['Like', 'Video comments', 'Save Short', 'Copy Short link']);
+    .toEqual(['Like', 'Video comments', 'Copy Short link']);
   fireEvent.click(actions.getByRole('button', { name: 'Video comments' }));
   expect(props.onComments).toHaveBeenCalledWith(clips[0]);
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();

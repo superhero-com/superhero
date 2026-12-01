@@ -52,6 +52,7 @@ function getIconVariant(payload: TxPayload): 'superhero' | 'diamond' {
 // User must sign in their wallet — the app is waiting for that action.
 function getSubmittedMeta(payload: TxPayload, t: TFunction): { title: string; subtitle: string } {
   switch (payload.type) {
+    case TxPayloadType.Tip:
     case TxPayloadType.ShortsAction:
     case TxPayloadType.BuyToken:
     case TxPayloadType.SellToken:
@@ -154,6 +155,8 @@ function getSubmittedMeta(payload: TxPayload, t: TFunction): { title: string; su
 // Tx is broadcast; we're waiting for the blockchain to confirm.
 function getPendingMeta(payload: TxPayload, t: TFunction): { title: string; subtitle: string } {
   switch (payload.type) {
+    case TxPayloadType.Tip:
+      return { title: t('common.titles.sendATip'), subtitle: t('common.transactionNotification.confirmingOnBlockchain') };
     case TxPayloadType.ShortsAction:
       return {
         title: payload.pendingTitle,
@@ -333,6 +336,8 @@ function getConfirmedMeta(payload: TxPayload, t: TFunction): {
       return { title: t('common.transactionNotification.postPublished'), line: null };
     case TxPayloadType.ShortsAction:
       return { title: payload.confirmedTitle, line: null };
+    case TxPayloadType.Tip:
+      return { title: t('common.modals.tip.tipSentSuccessfully'), line: null };
     case TxPayloadType.CreateComment:
       return { title: t('common.transactionNotification.replyPublished'), line: null };
     case TxPayloadType.ClaimChainName:

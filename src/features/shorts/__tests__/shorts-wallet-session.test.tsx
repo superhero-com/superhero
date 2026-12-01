@@ -3,7 +3,7 @@ import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 
-vi.mock('@/config', () => ({ CONFIG: { NETWORK: 'ae_uat' } }));
+vi.mock('@/config', () => ({ API_BASE_URL: 'http://127.0.0.1:3334', CONFIG: { NETWORK: 'ae_uat' } }));
 const session = {
   address: 'ak_creator',
   token: 'test-session',

@@ -42,7 +42,7 @@ export async function openConnectedCreatorSession(
   contract: string,
   accept: (session: CreatorSession) => boolean,
 ) {
-  if (!address || network !== 'ae_uat' || network !== CONFIG.NETWORK || !contract) {
+  if (!address || !['ae_uat', 'ae_mainnet'].includes(network) || network !== CONFIG.NETWORK || !contract) {
     throw new Error('Connect your wallet on æternity testnet to open Studio.');
   }
   const scope = JSON.stringify([SHORTS_API, address, network, contract]);

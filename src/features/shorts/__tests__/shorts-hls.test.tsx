@@ -457,7 +457,13 @@ describe('playback session boundary', () => {
     fetchMock.mockResolvedValueOnce(new Response('', { status: 401 }));
     await expect(shortsPlaybackProof('one', 'expired')).rejects.toMatchObject({ status: 401 });
   });
+  it('accepts bounded shared-instance signatures as opaque playback evidence', async () => {
+    const proof = `m2.e30.${Array(8).fill('a'.repeat(43)).join(',')}`;
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ proof })));
+    expect(await shortsPlaybackProof('one', 'example')).toBe(proof);
+  });
   it.each([
+    { name: 'too many signatures', proof: `m2.e30.${Array(9).fill('a'.repeat(43)).join(',')}` },
     { name: 'malformed', proof: 'not-a-proof' },
     { name: 'unknown version', proof: `m3.e30.${'a'.repeat(43)}` },
     { name: 'oversized', proof: `m2.${'a'.repeat(2048)}.${'a'.repeat(43)}` },

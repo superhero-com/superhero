@@ -1,7 +1,6 @@
 import { API_BASE_URL } from '@/config';
 
-export const SHORTS_API = (import.meta.env.VITE_SHORTS_API_URL
-  || (import.meta.env.DEV ? 'http://127.0.0.1:3334' : API_BASE_URL)).replace(/\/$/, '');
+export const SHORTS_API = API_BASE_URL.replace(/\/$/, '');
 export class ShortsApiError extends Error {
   constructor(message: string, public status: number, public retryAfter?: string | null) {
     super(message);

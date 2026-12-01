@@ -43,6 +43,7 @@ export type PendingTransactionKind =
   | 'create_post'
   | 'create_comment'
   | 'tip_post'
+  | 'tip_short'
   | 'trade';
 
 export type PendingTransactionStep = 'sent' | 'confirmed';
@@ -58,7 +59,7 @@ export type PendingTransaction = {
   meta: Record<string, string | null>;
 };
 
-export type PendingTransactionOutcome = 'settled' | 'timed_out';
+export type PendingTransactionOutcome = 'settled' | 'timed_out' | 'failed';
 
 export type PendingTransactionSettledEvent = {
   transaction: PendingTransaction;
@@ -88,6 +89,7 @@ const KINDS: ReadonlySet<string> = new Set<PendingTransactionKind>([
   'create_post',
   'create_comment',
   'tip_post',
+  'tip_short',
   'trade',
 ]);
 
@@ -100,6 +102,13 @@ type Watcher = {
 
 const watchers = new Map<string, Watcher>();
 const resolvers = new Map<PendingTransactionKind, PendingTransactionResolver>();
+type ExecutionObserver = (transaction: PendingTransaction) => Promise<'sent' | 'confirmed' | 'failed'>;
+const executionObservers = new Map<PendingTransactionKind, ExecutionObserver>();
+
+/** An execution-aware observer can also detect a reorg before indexing settles. */
+export function registerPendingExecutionObserver(kind: PendingTransactionKind, observer: ExecutionObserver) {
+  executionObservers.set(kind, observer);
+}
 const listeners = new Set<() => void>();
 const settledListeners = new Set<(event: PendingTransactionSettledEvent) => void>();
 let version = 0;
@@ -241,7 +250,19 @@ const watch = (txHash: string, options: WatchOptions = {}) => {
     }
     checking = true;
     try {
-      if (transaction.step === 'sent') {
+      const observe = executionObservers.get(transaction.kind);
+      if (observe) {
+        const step = await observe(transaction);
+        const latest = current();
+        if (!latest) return;
+        if (step === 'failed') { finish(txHash, 'failed', {}); return; }
+        if (latest.step !== step) {
+          transactions.set(txHash, { ...latest, step });
+          persist();
+          emit();
+        }
+        if (step !== 'confirmed') return;
+      } else if (transaction.step === 'sent') {
         let mined = false;
         try {
           mined = await (options.isMined ?? isTransactionMined)(txHash);
@@ -265,6 +286,8 @@ const watch = (txHash: string, options: WatchOptions = {}) => {
         return;
       }
       if (result && current()) finish(txHash, 'settled', result);
+    } catch {
+      // Missing execution evidence remains pending and is retried, never success.
     } finally {
       checking = false;
       if (recheckQueued) {

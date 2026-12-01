@@ -3,7 +3,7 @@ import { playbackRetryDelay, PLAYBACK_RETRY_WINDOW_MS } from './playback-retry';
 import { ShortsApiError } from './api';
 import type { QualitySnapshot } from './shorts-qoe';
 
-const STREAM_ORIGIN = (import.meta.env.VITE_SHORTS_STREAM_URL || 'http://127.0.0.1:3335').replace(/\/$/, '');
+const STREAM_ORIGIN = (import.meta.env.VITE_SHORTS_SERVICE_URL || 'http://127.0.0.1:3335').replace(/\/$/, '');
 
 export async function shortsQualityReport(id: string, token: string, snapshot: QualitySnapshot, signal: AbortSignal) {
   const response = await fetch(`${STREAM_ORIGIN}/videos/${encodeURIComponent(id)}/quality`, {
@@ -88,6 +88,6 @@ export async function shortsPlaybackProof(id: string, token: string): Promise<st
     throw new ShortsApiError('Playback measurement unavailable', response.status);
   }
   const value = await response.json();
-  if (typeof value.proof !== 'string' || value.proof.length > 2048 || !/^m[12]\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(value.proof)) throw new Error('Invalid playback measurement');
+  if (typeof value.proof !== 'string' || value.proof.length > 2048 || !/^m[12]\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}(?:,[A-Za-z0-9_-]{43}){0,7}$/.test(value.proof)) throw new Error('Invalid playback measurement');
   return value.proof;
 }

@@ -4,7 +4,7 @@ import {
 } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Bookmark, Captions, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clapperboard,
+  Captions, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clapperboard,
   Flag, Info, Maximize2, Pause, Play, Plus, Share2, SlidersHorizontal,
   Volume2, VolumeX, X, EyeOff, Eye, RefreshCw,
 } from 'lucide-react';
@@ -17,6 +17,8 @@ import { ShortsContentWarning } from './shorts-content-warning';
 import { ShortsDialog } from './shorts-dialog';
 import { ShortsLikeButton } from './shorts-like-button';
 import { ShortsCommentButton } from './shorts-comment-button';
+import { ShortsTipButton } from './shorts-tip-button';
+import type { ShortTipTarget } from './shorts-tips';
 import { ShortsPlaybackSettings } from './shorts-playback-settings';
 import { ShortsPlayerSkeleton, ShortsVideoLoading } from './shorts-player-skeleton';
 import { ShortsCreator } from './shorts-creator';
@@ -30,6 +32,7 @@ type Props = {
   feed: Short[];
   topics: string[];
   pricing?: ShortsPricing;
+  tipping?: Omit<ShortTipTarget, 'id'>;
   topic: string;
   onTopic: (topic: string) => void;
   onLike: (short: Short) => void;
@@ -56,15 +59,16 @@ type Props = {
 const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 const ShortPlayer = ({
-  short, active, warm, quality, onQuality, muted, onMute, onLike, onComments, onDetails, onShare, busy, onPlayback, onSave, saved, measurementSession, pricing,
+  short, active, warm, quality, onQuality, muted, onMute, onLike, onComments, onDetails, onShare, busy, onPlayback, measurementSession, pricing, tipping, onConnect,
 }: {
   quality: ShortsQuality; onQuality: (mode: ShortsQuality) => void;
   short: Short; active: boolean; warm: boolean; muted: boolean; busy: boolean;
   onComments?: () => void;
   onMute: () => void; onLike: () => void; onDetails: () => void; onShare: () => void;
-  onPlayback?: Props['onPlayback']; onSave?: () => void; saved?: boolean;
+  onPlayback?: Props['onPlayback'];
   measurementSession?: string;
   pricing?: ShortsPricing;
+  tipping?: Props['tipping']; onConnect?: Props['onConnect'];
 }) => {
   const video = useRef<HTMLVideoElement>(null);
   const [paused, setPaused] = useState(true);
@@ -323,11 +327,7 @@ const ShortPlayer = ({
         {!covered && onComments && (
         <ShortsCommentButton id={short.id} active={active} onClick={onComments} />
         )}
-        {!covered && onSave && (
-        <div className="sv-action">
-          <button type="button" className="sv-action-button" aria-label={saved ? 'Unsave Short' : 'Save Short'} title={saved ? 'Unsave Short' : 'Save Short'} aria-pressed={saved} onClick={onSave}><Bookmark size={23} fill={saved ? 'currentColor' : 'none'} /></button>
-        </div>
-        )}
+        {!covered && tipping && <ShortsTipButton target={{ ...tipping, id: short.id }} creator={short.creator} active={active} busy={busy} onConnect={onConnect} />}
         <div className="sv-action">
           <button type="button" className="sv-action-button" aria-label="Copy Short link" title="Share" onClick={onShare}><Share2 size={23} /></button>
         </div>
@@ -344,7 +344,7 @@ const ShortPlayer = ({
 
 export const ShortsViewer = ({
   feed, topics, topic, onTopic, onLike, onComments, onReport, onStudio, onUpload,
-  loadError, onRetry, busy, suspended, ready, personal, social, onConnect, onPlayback, measurementSession, shared = false, pagination, pricing,
+  loadError, onRetry, busy, suspended, ready, personal, social, onConnect, onPlayback, measurementSession, shared = false, pagination, pricing, tipping,
 }: Props) => {
   const networkLabel = freeLikeNetworkLabel(pricing);
   const scroller = useRef<HTMLDivElement>(null);
@@ -458,7 +458,7 @@ export const ShortsViewer = ({
           <button type="button" className="sv-discover" onClick={() => setFilters(true)}>
             <span>
               {topic !== 'All' ? topic : ({
-                'for-you': 'For you', following: 'Following', recent: 'Recent', saved: 'Saved',
+                'for-you': 'For you', following: 'Following', recent: 'Recent',
               }[prefs?.mode || 'for-you'])}
             </span>
             <ChevronDown size={15} />
@@ -494,6 +494,8 @@ export const ShortsViewer = ({
             return (
               <article key={short.id} className="sv-slide" data-short-id={short.id} aria-label={`Short ${i + 1} of ${feed.length}: ${short.title}`} inert={i !== index}>
                 <ShortPlayer
+                  tipping={tipping}
+                  onConnect={onConnect}
                   pricing={pricing}
                   short={short}
                   active={i === index && !suspended && !details && !filters && !reporting && visible}
@@ -507,8 +509,6 @@ export const ShortsViewer = ({
                   onComments={onComments ? () => onComments(short) : undefined}
                   onPlayback={onPlayback}
                   measurementSession={measurementSession}
-                  onSave={personal ? () => personal.toggle('saved', short.id) : undefined}
-                  saved={prefs?.saved.includes(short.id)}
                   onDetails={() => setDetails(short)}
                   onShare={() => share(short)}
                 />
@@ -576,19 +576,19 @@ export const ShortsViewer = ({
             {personal && prefs && (
             <div className="sv-preferences">
               <h3>Your feed</h3>
-              <div className="sv-topic-grid">{(['for-you', 'following', 'recent', 'saved'] as const).map((mode) => <button key={mode} type="button" aria-pressed={prefs.mode === mode} className={prefs.mode === mode ? 'selected' : ''} onClick={() => { personal.update({ mode }); onTopic('All'); }}>{mode.replace('-', ' ')}</button>)}</div>
+              <div className="sv-topic-grid">{(['for-you', 'following', 'recent'] as const).map((mode) => <button key={mode} type="button" aria-pressed={prefs.mode === mode} className={prefs.mode === mode ? 'selected' : ''} onClick={() => { personal.update({ mode }); onTopic('All'); }}>{mode.replace('-', ' ')}</button>)}</div>
               <h3>Your interests</h3>
               <div className="sv-topic-grid">{topics.filter((t) => t !== 'All').map((value) => <button type="button" key={value} aria-pressed={prefs.topics.includes(value)} className={prefs.topics.includes(value) ? 'selected' : ''} onClick={() => personal.toggle('topics', value)}>{value}</button>)}</div>
               <label htmlFor="viewer-language">
                 Language
                 <select id="viewer-language" value={prefs.language} onChange={(e) => personal.update({ language: e.target.value })}>{[['all', 'All languages'], ['und', 'Unspecified'], ['en', 'English'], ['ar', 'Arabic'], ['fr', 'French'], ['es', 'Spanish'], ['de', 'German'], ['zh', 'Chinese']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
               </label>
-              <p>Follows sync with your Superhero profile. Saved videos, interests and hidden creators stay in this browser. Payments never boost ranking.</p>
+              <p>Follows sync with your Superhero profile. Interests and hidden creators stay in this browser. Payments never boost ranking.</p>
               <button
                 type="button"
                 onClick={() => {
                   personal.update({
-                    topics: [], hidden: [], blocked: [], saved: [], language: 'all', mode: 'for-you',
+                    topics: [], hidden: [], blocked: [], language: 'all', mode: 'for-you',
                   }); onTopic('All');
                 }}
               >

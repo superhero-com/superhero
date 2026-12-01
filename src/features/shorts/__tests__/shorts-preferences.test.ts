@@ -12,7 +12,7 @@ describe('local Shorts discovery', () => {
     const { result } = renderHook(useShortsPreferences);
     expect(result.current.preferences).not.toHaveProperty('measured');
     expect(result.current.preferences.topics).toEqual(['Art']);
-    expect(result.current.preferences.saved).toEqual(['clip']);
+    expect(JSON.parse(localStorage.getItem('superhero.shorts.preferences.v1') || '{}').saved).toEqual(['clip']);
     act(() => result.current.update({ language: 'en' }));
     expect(JSON.parse(localStorage.getItem('superhero.shorts.preferences.v1')!)).not.toHaveProperty('measured');
     localStorage.clear();
@@ -30,12 +30,11 @@ describe('local Shorts discovery', () => {
     expect(rankShorts(clips.map((s) => ({ ...s, likes: s.id === 'c' ? 9999 : 0 })), defaultPreferences).map((s) => s.id)).toEqual(['a', 'c', 'b']);
     expect(clips).toHaveLength(3);
   });
-  it('honors contract follows independently of local preferences, saved videos and language', () => {
+  it('honors contract follows independently of local preferences and language', () => {
     const clips = [make('a', 'one'), make('b', 'two'), { ...make('c', 'two'), language: 'fr' }];
     expect(rankShorts(clips, {
       ...defaultPreferences, mode: 'following', language: 'en',
     }, 'All', ['two']).map((s) => s.id)).toEqual(['b']);
-    expect(rankShorts(clips, { ...defaultPreferences, mode: 'saved', saved: ['a'] }).map((s) => s.id)).toEqual(['a']);
   });
   it('uses recent watch quality only in For You while keeping interests stronger and a place for new videos', () => {
     const now = 10 * 86400000;
@@ -56,7 +55,7 @@ describe('local Shorts discovery', () => {
     localStorage.setItem('superhero.shorts.preferences.v1', JSON.stringify({ followed: ['legacy'], saved: ['clip'], mode: 'following' }));
     const { result } = renderHook(useShortsPreferences);
     expect(result.current.preferences).not.toHaveProperty('followed');
-    expect(result.current.preferences.saved).toEqual(['clip']);
+    expect(JSON.parse(localStorage.getItem('superhero.shorts.preferences.v1') || '{}').saved).toEqual(['clip']);
     expect(rankShorts([make('clip', 'legacy')], result.current.preferences)).toEqual([]);
     act(() => result.current.update(defaultPreferences));
     expect(JSON.parse(localStorage.getItem('superhero.shorts.preferences.v1')!)).not.toHaveProperty('followed');
@@ -74,4 +73,12 @@ it('persists quality modes and migrates older or invalid preference records to A
   const restored = renderHook(() => useShortsPreferences());
   expect(restored.result.current.preferences.quality).toBe('data-saver');
   restored.unmount(); localStorage.clear();
+});
+
+it('falls back from the retired saved feed and preserves bookmarks when preferences change', () => {
+  localStorage.setItem('superhero.shorts.preferences.v1', JSON.stringify({ mode: 'saved', saved: ['old-short'] }));
+  const { result } = renderHook(useShortsPreferences);
+  expect(result.current.preferences.mode).toBe('for-you');
+  act(() => result.current.update({ mode: 'recent', topics: ['Art'] }));
+  expect(JSON.parse(localStorage.getItem('superhero.shorts.preferences.v1') || '{}')).toMatchObject({ saved: ['old-short'], mode: 'recent', topics: ['Art'] });
 });

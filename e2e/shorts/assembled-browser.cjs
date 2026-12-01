@@ -42,9 +42,8 @@ window.fixture.render();
     // Only this ephemeral fixture chooses its service at runtime; product code
     // still uses its normal compiled, validated streaming-origin setting.
     define: {
-      'import.meta.env.VITE_SHORTS_STREAM_URL': 'window.__streamOrigin',
+      'import.meta.env.VITE_SHORTS_SERVICE_URL': 'window.__streamOrigin',
       'import.meta.env.ENABLE_SHORTS': JSON.stringify('true'),
-      'import.meta.env.VITE_SHORTS_API_URL': 'window.location.origin',
       'import.meta.env.VITE_SUPERHERO_API_URL': 'window.location.origin',
       'import.meta.env.VITE_NETWORK': JSON.stringify('ae_uat'),
       // Pin the parent fixture's intended release independently of HTTP config.

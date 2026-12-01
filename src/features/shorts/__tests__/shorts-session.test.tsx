@@ -35,7 +35,7 @@ vi.mock('@/hooks/useAeSdk', () => ({
 }));
 vi.mock('@/hooks/useModal', () => ({ useModal: () => ({ openModal: mocks.openModal }) }));
 vi.mock('@/hooks/useWalletConnect', () => ({ useWalletConnect: () => ({ connectWallet: mocks.connect, disconnectWallet: mocks.disconnect }) }));
-vi.mock('@/config', () => ({ CONFIG: { NETWORK: 'ae_uat' } }));
+vi.mock('@/config', () => ({ API_BASE_URL: 'http://127.0.0.1:3334', CONFIG: { NETWORK: 'ae_uat' } }));
 vi.mock('@aeternity/aepp-sdk', () => ({ Contract: { initialize: async () => ({ $call: mocks.call }) } }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate, useLocation: () => ({ pathname: mocks.pathname, search: mocks.search }) }));
 // Feed/session tests isolate release identity; the SDK suite verifies real hashes.
@@ -302,120 +302,6 @@ describe('Global Following integration', () => {
     await waitFor(() => expect(hook.result.current.feedWindow?.error).toBeTruthy());
     expect(hook.result.current.feed).toEqual([]);
     expect(mocks.request.mock.calls.some(([path]) => path.startsWith('/feed'))).toBe(false);
-  });
-});
-
-describe('Saved feed integration', () => {
-  const old = { ...clip, id: 'older-bookmark', createdAt: 0 };
-  const prepare = (saved: string[] = [old.id], mode = 'saved') => {
-    mocks.pathname = '/shorts';
-    localStorage.setItem('superhero.shorts.preferences.v1', JSON.stringify({ saved, mode }));
-    pagedFeed();
-    const original = mocks.request.getMockImplementation()!;
-    mocks.request.mockImplementation(async (
-      path: string,
-      body: { ids?: string[] },
-      ...args: unknown[]
-    ) => {
-      if (path === '/feed/state') return { items: body.ids!.filter((id) => id !== 'unavailable').map((id) => ({ ...old, id })) };
-      return original(path, body, ...args);
-    });
-  };
-
-  it('resolves an older saved video outside the recent page and switches back to the normal feed', async () => {
-    prepare([old.id], 'for-you');
-    const hook = renderHook(useShorts);
-    await waitFor(() => expect(hook.result.current.feed).toHaveLength(20));
-    expect(hook.result.current.feed.some((item) => item.id === old.id)).toBe(false);
-    const recentReads = mocks.request.mock.calls.filter(([path]) => path.startsWith('/feed?')).length;
-    act(() => hook.result.current.personal.update({ mode: 'saved' }));
-    await waitFor(() => expect(hook.result.current.feed.map((item) => item.id)).toEqual([old.id]));
-    expect(mocks.request.mock.calls.filter(([path]) => path.startsWith('/feed?'))).toHaveLength(recentReads);
-    expect(mocks.request).toHaveBeenCalledWith('/feed/state', { ids: [old.id], address: 'ak_creator' }, undefined, expect.objectContaining({ signal: expect.any(AbortSignal), timeout: 30000 }));
-    act(() => hook.result.current.personal.update({ mode: 'recent' }));
-    await waitFor(() => expect(hook.result.current.feed).toHaveLength(20));
-    expect(hook.result.current.feed.some((item) => item.id === old.id)).toBe(false);
-    expect(mocks.sign).not.toHaveBeenCalled(); expect(mocks.call).not.toHaveBeenCalled();
-  });
-
-  it('pages bookmarks directly and refreshes only the loaded window', async () => {
-    const saved = Array.from({ length: 45 }, (_, i) => `old-${i}`);
-    prepare(saved); const hook = renderHook(useShorts);
-    await waitFor(() => expect(hook.result.current.feed).toHaveLength(20));
-    await act(async () => { await hook.result.current.loadMoreFeed(); });
-    expect(hook.result.current.feed).toHaveLength(40);
-    await act(async () => { await hook.result.current.loadMoreFeed(); });
-    expect(new Set(hook.result.current.feed.map((item) => item.id))).toEqual(new Set(saved));
-    expect(hook.result.current.feedWindow?.next).toBeNull();
-    mocks.request.mockClear();
-    act(() => window.dispatchEvent(new Event('online')));
-    await waitFor(() => expect(mocks.request.mock.calls.filter(([path]) => path === '/feed/state')).toHaveLength(3));
-    expect(mocks.request.mock.calls.filter(([path]) => path === '/feed/state').map(([, body]) => body.ids.length)).toEqual([20, 20, 5]);
-    expect(mocks.request.mock.calls.some(([path]) => path.startsWith('/feed?'))).toBe(false);
-  });
-
-  it('handles unavailable and removed bookmarks without falling back to unrelated videos', async () => {
-    prepare(['unavailable', old.id]); const hook = renderHook(useShorts);
-    await waitFor(() => expect(hook.result.current.feed.map((item) => item.id)).toEqual([old.id]));
-    expect(hook.result.current.personal.preferences.saved).toEqual(['unavailable', old.id]);
-    act(() => hook.result.current.personal.toggle('saved', old.id));
-    await waitFor(() => {
-      expect(hook.result.current.feedReady && !hook.result.current.feedWindow?.loading).toBe(true);
-    });
-    expect(hook.result.current.feed).toEqual([]);
-    act(() => hook.result.current.personal.toggle('saved', 'unavailable'));
-    await waitFor(() => {
-      expect(hook.result.current.feedReady && !hook.result.current.feedWindow?.loading).toBe(true);
-    });
-    expect(hook.result.current.feedWindow?.next).toBeNull();
-    expect(mocks.request.mock.calls.some(([path, body]) => path === '/feed/state' && body.ids.length === 0)).toBe(false);
-    expect(mocks.request.mock.calls.some(([path]) => path.startsWith('/feed?'))).toBe(false);
-  });
-
-  it.each(['selection', 'mode', 'account'] as const)('cancels pending saved reads when the %s changes and rejects late results', async (change) => {
-    prepare(); const original = mocks.request.getMockImplementation()!;
-    let finish!: (value: unknown) => void;
-    let oldSignal: AbortSignal | undefined;
-    mocks.request.mockImplementation((
-      path: string,
-      body: unknown,
-      token: unknown,
-      options: { signal?: AbortSignal },
-    ) => {
-      if (path === '/feed/state' && !oldSignal) {
-        oldSignal = options.signal;
-        return new Promise((resolve) => { finish = resolve; });
-      }
-      return original(path, body, token, options);
-    });
-    const hook = renderHook(useShorts);
-    await waitFor(() => expect(oldSignal).toBeDefined());
-    if (change === 'selection') act(() => hook.result.current.personal.update({ saved: ['new-bookmark'] }));
-    else if (change === 'mode') act(() => hook.result.current.personal.update({ mode: 'recent' }));
-    else { mocks.actor = 'ak_other'; hook.rerender(); }
-    await waitFor(() => expect(hook.result.current.feedReady).toBe(true));
-    expect(oldSignal?.aborted).toBe(true);
-    const expected = hook.result.current.feed;
-    await act(async () => { finish({ items: [{ ...old, title: 'Stale response', liked: true }] }); });
-    expect(hook.result.current.feed).toEqual(expected);
-    expect(hook.result.current.feed.some((item) => item.title === 'Stale response')).toBe(false);
-    if (change === 'account') expect(mocks.request).toHaveBeenCalledWith('/feed/state', { ids: [old.id], address: 'ak_other' }, undefined, expect.anything());
-  });
-
-  it('shows a retryable saved-feed error and recovers without scanning recent pages', async () => {
-    prepare(); const original = mocks.request.getMockImplementation()!; let offline = true;
-    mocks.request.mockImplementation(async (path: string, ...args: unknown[]) => {
-      if (path === '/feed/state' && offline) throw new Error('Offline');
-      return original(path, ...args);
-    });
-    const hook = renderHook(useShorts);
-    await waitFor(() => expect(hook.result.current.feedWindow?.error).toContain('try again'));
-    expect(hook.result.current.feed).toEqual([]);
-    offline = false;
-    await act(async () => { await hook.result.current.restartFeed(); });
-    expect(hook.result.current.feed.map((item) => item.id)).toEqual([old.id]);
-    expect(hook.result.current.feedWindow?.error).toBe('');
-    expect(mocks.request.mock.calls.some(([path]) => path.startsWith('/feed?'))).toBe(false);
   });
 });
 
@@ -1450,4 +1336,16 @@ describe('durable upload creation', () => {
     await act(async () => { await hook.result.current.publishUpload(data(), 'new-draft'); });
     expect(keys[2]).not.toBe(keys[0]);
   });
+});
+
+it('keeps verified tipping available when Like sponsorship is disabled', async () => {
+  mocks.pathname = '/shorts';
+  const original = mocks.request.getMockImplementation()!;
+  mocks.request.mockImplementation(async (path, ...args) => {
+    const response = await original(path, ...args);
+    return path === '/config' ? { ...response, tipping: true, likeSponsorship: { enabled: false } } : response;
+  });
+  const hook = renderHook(useShorts);
+  await waitFor(() => expect(hook.result.current.tipRelease?.contract).toBe('ct_test'));
+  expect(hook.result.current.paymentRelease).toBeUndefined();
 });

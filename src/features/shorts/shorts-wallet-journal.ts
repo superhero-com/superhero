@@ -321,10 +321,10 @@ export class WalletJournal {
 
   async begin(intent: WalletIntent) {
     if (
-      intent.network !== 'ae_uat'
+      !['ae_uat', 'ae_mainnet'].includes(intent.network)
       || !isAddressValid(intent.address, Encoding.AccountAddress)
       || !isAddressValid(intent.contract, Encoding.ContractAddress)
-    ) throw new Error('Wallet recovery requires the configured testnet wallet and contract.');
+    ) throw new Error('Wallet recovery requires a supported network, wallet and contract.');
     const record: WalletAction = {
       ...intent,
       id: crypto.randomUUID(),

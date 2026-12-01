@@ -26,20 +26,13 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
     await expect(page.locator('.sv-slide:not([inert]) .sv-creator-identity')).toHaveCount(1);
     assert.ok(reads.some(read => read.path === '/api/shorts/feed' && read.status === 200));
     await expect.poll(() => sockets.some(frame => frame.startsWith('40/shorts,')), { timeout: 10000 }).toBe(true);
-    await page.getByRole('button', { name: 'Save Short', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Unsave Short', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(Save|Unsave) Short$/ })).toHaveCount(0);
     async function mode(name) {
       await page.locator('.sv-discover').click();
       const dialog = page.getByRole('dialog', { name: 'Discover Shorts' });
       await dialog.getByRole('button', { name, exact: true }).click();
       await dialog.getByRole('button', { name: 'Close topics' }).click();
     }
-    await mode('saved'); await playable();
-    assert.ok(reads.some(read => read.path === '/api/shorts/feed/state' && read.status === 200));
-    await page.reload(); await playable();
-    await expect(page.locator('.sv-discover')).toHaveText('Saved');
-    await page.getByRole('button', { name: 'Unsave Short', exact: true }).click();
-    await expect(page.locator('.sv-slide video')).toHaveCount(0);
     await mode('following');
     await expect(page.locator('.sv-empty').getByRole('button', { name: 'Connect wallet' })).toBeVisible();
     assert.ok(!reads.some(read => read.path === '/api/shorts/feed/following'), 'guest does not request another account’s Following');

@@ -118,7 +118,7 @@ export async function verifyShortsRelease(config: Config, expected: Trust = trus
   if (!hexHash(expected.pin)) throw new Error('Studio and wallet actions aren’t configured for this website. Your wallet connection is unchanged.');
   const release = canonicalShortsRelease(config?.release);
   if (await shortsDigest(JSON.stringify(release)) !== expected.pin) throw new Error('This Shorts release does not match the website. Please refresh or contact support.');
-  if (release.network !== 'ae_uat' || release.network !== expected.network
+  if (release.network !== expected.network
     || release.node !== expected.node.replace(/\/$/, '') || release.middleware !== expected.middleware.replace(/\/$/, '')
     || (release.schemaVersion === 1 && (release.likeFeeAetto !== '100000000000000000' || release.treasuryBps !== 2000))) throw new Error('Shorts network or payment configuration is not supported by this website.');
   const policy = release.schemaVersion === 2 ? publicPolicy(config.policy)

@@ -84,7 +84,7 @@ describe('deploy-time overrides', () => {
   it('allows direct uploads only to the configured storage origin', () => {
     const destination = 'https://uploads.example.com';
     expect(directive(policy(), 'connect-src')).not.toContain(destination);
-    const csp = policy({ SHORTS_UPLOAD_ORIGIN: destination });
+    const csp = policy({ VITE_SHORTS_SERVICE_URL: destination });
     expect(directive(csp, 'connect-src').split(' ')).toContain(destination);
     expect(directive(csp, 'script-src')).not.toContain(destination);
   });

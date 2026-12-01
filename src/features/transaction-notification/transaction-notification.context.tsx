@@ -23,9 +23,11 @@ export const TxPayloadType = {
   UnlinkX: 'unlink_x',
   SocialGraph: 'social_graph',
   ShortsAction: 'shorts_action',
+  Tip: 'tip',
 } as const;
 
 export type TxPayload =
+  | { type: typeof TxPayloadType.Tip; id: string; account: string }
   | { type: typeof TxPayloadType.ShortsAction; id: string; pendingTitle: string; pendingMessage: string; confirmedTitle: string; wallet: boolean }
   | { type: typeof TxPayloadType.BuyToken; tokenName: string; tokenSymbol: string; coinAmount: string; estimatedTokens: string; saleAddress?: string }
   | { type: typeof TxPayloadType.SellToken; tokenName: string; tokenSymbol: string; tokenAmount: string; estimatedCoin: string; saleAddress?: string }

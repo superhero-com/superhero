@@ -13,7 +13,6 @@ import {
 import { useShortsPreferences, rankShorts } from './shorts-preferences';
 import { PublicationReviewPending, publicationProgress, publishAndWait } from './shorts-publication-session';
 import { ShortsFeedWindow, type FeedSnapshot, type FeedPage } from './shorts-feed-window';
-import { savedFeedPage } from './shorts-saved-feed';
 import { PlaybackDelivery, type PlaybackResult } from './shorts-playback';
 import { shortsPlaybackProof } from './shorts-media';
 import { studioContentQuery, useShortsStudioRead } from './use-shorts-studio-read';
@@ -52,7 +51,6 @@ export function useShorts() {
   const section = location.pathname.split('/')[3] || 'overview';
   const tab = location.pathname === '/shorts' || location.pathname === '/shorts/' ? 'feed' : ({ upload: 'publish', review: 'review' }[section] || 'studio');
   const personal = useShortsPreferences();
-  const savedSelection = personal.preferences.mode === 'saved' ? JSON.stringify(personal.preferences.saved) : '';
   const followingMode = personal.preferences.mode === 'following';
   const [days, updateDays] = useState(28);
   const setDays = (value: number) => {
@@ -75,6 +73,7 @@ export function useShorts() {
   const [configError, setConfigError] = useState('');
   const [releaseError, setReleaseError] = useState('');
   const [paymentRelease, setPaymentRelease] = useState<ShortsRelease>();
+  const [tipRelease, setTipRelease] = useState<ShortsRelease>();
   const connectionOnly = config?.creatorAccess === 'connected-wallet';
   const [creatorConnecting, setCreatorConnecting] = useState(false);
   const [creatorConnectionError, setCreatorConnectionError] = useState('');
@@ -100,7 +99,7 @@ export function useShorts() {
   const [sharedResult, setSharedResult] = useState<{ id: string; video?: Short }>();
   const sharedVideo = sharedResult?.id === sharedId ? sharedResult.video : undefined;
   const social = useShortsSocial(sharedVideo ? [sharedVideo, ...feed.filter((item) => item.id !== sharedVideo.id)] : feed, actor, followingMode && tab === 'feed' && !sharedId);
-  const feedSource = JSON.stringify([savedSelection, followingMode, followingMode ? social.contract : '']);
+  const feedSource = JSON.stringify([followingMode, followingMode ? social.contract : '']);
   const followingRevision = followingMode ? social.revision : 0;
   const currentFeedSource = useRef(feedSource);
   currentFeedSource.current = feedSource;
@@ -233,7 +232,7 @@ export function useShorts() {
           };
           const window = new ShortsFeedWindow({
             revisioned: followingMode && !!actor,
-            page: savedSelection ? savedFeedPage(JSON.parse(savedSelection), state) : page,
+            page,
             state,
             changed: (snapshot) => {
               if (feedPager.current?.window !== window || currentAddress.current !== actor
@@ -271,6 +270,7 @@ export function useShorts() {
       if (gen !== generation.current) return;
       setFeedError('');
       setConfig(c);
+      setTipRelease(payment?.release);
       setPaymentRelease(payment?.freeLikes && c.likeSponsorship?.enabled === true ? { ...payment.release, likeFeeAetto: payment.policy.likeFeeAetto, treasuryBps: payment.policy.treasuryBps } : undefined);
       if (f) setFeed(f.map(withConfirmedLike));
       setSharedResult(sharedId ? { id: sharedId, video: shared ? withConfirmedLike(shared) : undefined } : undefined);
@@ -286,7 +286,7 @@ export function useShorts() {
       }
       throw error;
     }
-  }, [actor, topic, token, sharedId, setLogin, login?.kind, tab, days, withConfirmedLike, savedSelection, followingMode, feedSource]);
+  }, [actor, topic, token, sharedId, setLogin, login?.kind, tab, days, withConfirmedLike, followingMode, feedSource]);
   useEffect(() => {
     let disposed = false;
     const queued = createShortsRefresh(async () => {
@@ -782,6 +782,7 @@ export function useShorts() {
       await transact('add_comment', [commentShort.id], '0', undefined, { text, sequence: author.nextSequence });
     }, 'Comment published.', { backgroundRefresh: true, transactionNotification: true }),
     paymentRelease,
+    tipRelease,
     measurementSession,
     authenticated,
     restoringCreatorSession: !!actor && ((!config && !configError) || creatorConnecting || (connectionOnly && !authenticated && !creatorConnectionError)),

@@ -2,21 +2,20 @@ import { useState } from 'react';
 import type { Short } from './types';
 import { isShortsQuality, type ShortsQuality } from './shorts-quality';
 
-export type FeedMode = 'for-you' | 'following' | 'recent' | 'saved';
+export type FeedMode = 'for-you' | 'following' | 'recent';
 export interface Preferences {
   quality: ShortsQuality;
   mode: FeedMode; topics: string[]; language: string;
-  blocked: string[]; hidden: string[]; saved: string[];
+  blocked: string[]; hidden: string[];
 }
 export const defaultPreferences: Preferences = {
-  quality: 'auto', mode: 'for-you', topics: [], language: 'all', blocked: [], hidden: [], saved: [],
+  quality: 'auto', mode: 'for-you', topics: [], language: 'all', blocked: [], hidden: [],
 };
 const key = 'superhero.shorts.preferences.v1';
 export function rankShorts(feed: Short[], prefs: Preferences, topic = 'All', followed: readonly string[] = [], now = Date.now()): Short[] {
   const eligible = feed.filter((s) => s.status === 'active' && !prefs.blocked.includes(s.creator)
     && !prefs.hidden.includes(s.id) && (prefs.language === 'all' || s.language === prefs.language)
-    && (prefs.mode !== 'following' || followed.includes(s.creator))
-    && (prefs.mode !== 'saved' || prefs.saved.includes(s.id)));
+    && (prefs.mode !== 'following' || followed.includes(s.creator)));
   const score = (s: Short) => (prefs.mode === 'for-you'
     ? (prefs.topics.includes(s.topic) ? 4 : 0) + (followed.includes(s.creator) ? 2 : 0)
       + (Number.isFinite(s.engagement?.score) ? Math.max(0, Math.min(1, s.engagement!.score)) : 0.5)
@@ -38,18 +37,22 @@ export function useShortsPreferences() {
       return {
         ...defaultPreferences,
         quality: isShortsQuality(saved.quality) ? saved.quality : 'auto',
-        ...Object.fromEntries(['topics', 'blocked', 'hidden', 'saved'].map((field) => [field, Array.isArray(saved[field]) ? saved[field].filter((s: unknown) => typeof s === 'string').slice(0, 1000) : []])),
-        mode: ['for-you', 'following', 'recent', 'saved'].includes(saved.mode) ? saved.mode : 'for-you',
+        ...Object.fromEntries(['topics', 'blocked', 'hidden'].map((field) => [field, Array.isArray(saved[field]) ? saved[field].filter((s: unknown) => typeof s === 'string').slice(0, 1000) : []])),
+        mode: ['for-you', 'following', 'recent'].includes(saved.mode) ? saved.mode : 'for-you',
         language: typeof saved.language === 'string' ? saved.language : 'all',
       };
     } catch { return defaultPreferences; }
   });
   const update = (patch: Partial<Preferences>) => set((previous) => {
     const next = { ...previous, ...patch };
-    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* This session still works when storage is unavailable. */ }
+    try {
+      // Retain legacy bookmark data without exposing it as a feed or control.
+      const legacy = JSON.parse(localStorage.getItem(key) || '{}');
+      localStorage.setItem(key, JSON.stringify({ ...(Array.isArray(legacy?.saved) ? { saved: legacy.saved } : {}), ...next }));
+    } catch { /* This session still works when storage is unavailable. */ }
     return next;
   });
-  const toggle = (field: 'saved' | 'topics', value: string) => update({
+  const toggle = (field: 'topics', value: string) => update({
     [field]: preferences[field].includes(value) ? preferences[field].filter((v) => v !== value) : [...preferences[field], value].slice(-1000),
   });
   return { preferences, update, toggle };

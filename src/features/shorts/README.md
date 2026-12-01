@@ -1,4 +1,4 @@
-# Shorts testnet feature
+# Shorts feature
 
 Run `npm run start:shorts:testnet` and open `http://127.0.0.1:5180/shorts`. The command explicitly sets `ENABLE_SHORTS=true`. The script selects `ae_uat`; the feature uses the existing Superhero wallet providers and never imports test keys.
 
@@ -10,7 +10,7 @@ Creator Studio shares the main wallet connection. In the explicit local connecte
 
 Studio provides free publication, content management and audience analytics, including measured browser reach and watch time. Reward balances, claims, earnings and revenue history are not part of Creator Studio. There are no creator hosting plans, top-ups, payment-source selectors or expiry dates. Content screening and feed eligibility remain separate from storage; the local demo can bypass scanning using the API's explicit demo flag.
 
-The public feed uses reviewed topics, explicit interests, Superhero contract follows, language, recent watch quality, freshness and creator diversity. Watch quality blends watched fraction and completion over seven days, with a neutral score for new or small samples; Recent remains chronological. Follow/unfollow uses the same wallet-signed social contract and relationship cache as profiles; Following and For You use those relationships for the current feed's creators. Wallet switches select a separate relationship cache. Old browser-only follows are ignored, and resetting feed preferences never changes contract follows. An unavailable social API shows retry guidance; no local follow is substituted. Saved videos, interests, hidden creators and not-interested controls remain browser preferences. Payments never affect ranking. Creator-supplied captions are supported; playback uses prepared HLS segments. Official publication, discovery and playback all require the API content-policy checks. Unreviewed, failed or blocked scans do not grant public access. Published videos are shareable through `/shorts?short=<id>`, resolved separately from the ranked feed. The server denies ineligible shared links and media; a browser cover cannot override that decision. Withdrawn videos cannot be played or resolved by link. JEV is implemented as an optional server-side text suggestion adapter and stays disabled until configured. The sponsored Like flow currently supports testnet. Native mobile remains a separate integration.
+The public feed uses reviewed topics, explicit interests, Superhero contract follows, language, recent watch quality, freshness and creator diversity. Watch quality blends watched fraction and completion over seven days, with a neutral score for new or small samples; Recent remains chronological. Follow/unfollow uses the same wallet-signed social contract and relationship cache as profiles; Following and For You use those relationships for the current feed's creators. Wallet switches select a separate relationship cache. Old browser-only follows are ignored, and resetting feed preferences never changes contract follows. An unavailable social API shows retry guidance; no local follow is substituted. Interests, hidden creators and not-interested controls remain browser preferences. Payments never affect ranking. Creator-supplied captions are supported; playback uses prepared HLS segments. Official publication, discovery and playback all require the API content-policy checks. Unreviewed, failed or blocked scans do not grant public access. Published videos are shareable through `/shorts?short=<id>`, resolved separately from the ranked feed. The server denies ineligible shared links and media; a browser cover cannot override that decision. Withdrawn videos cannot be played or resolved by link. JEV is implemented as an optional server-side text suggestion adapter and stays disabled until configured. The sponsored Like flow currently supports testnet. Native mobile remains a separate integration.
 
 ## Wallet release verification
 
@@ -38,7 +38,7 @@ The Like dialog and video details explain that Superhero covers the network fee.
 
 The build-pinned release is still required for claims and other wallet actions.
 These checks do not establish source reproducibility, an independent contract
-audit or mainnet support.
+audit or permission to activate a paused contract.
 
 ## Feature flag and staging configuration
 
@@ -48,13 +48,15 @@ Unset, `false`, `1` and other values stay disabled. Rebuild after changing it; s
 an environment variable only on an already-built static server cannot change its bundle.
 No broad environment prefix is exposed to the browser.
 
-Set `VITE_SHORTS_API_URL` to the staging API origin (without `/api/shorts`), and
-`VITE_SHORTS_STREAM_URL` to the public HTTPS streaming origin. API defaults to the
-normal configured API in deployed builds, and loopback port 3334 in development.
-Set `VITE_NETWORK=ae_uat` for the current testnet contract. The API separately needs
+Set `VITE_SUPERHERO_API_URL` to the staging API origin (without `/api/shorts`), and
+`VITE_SHORTS_SERVICE_URL=https://shorts.superhero.chat` for playback and direct uploads.
+Shorts API requests use the existing application API configuration in every build;
+there is no separate Shorts API URL. For the loopback demo, set the existing
+`VITE_SUPERHERO_API_URL` to the demo API origin explicitly.
+Set `VITE_NETWORK` to the intended `ae_uat` or `ae_mainnet` network, and pin the matching canonical release hash. The API separately needs
 `ENABLE_SHORTS=true`. Never put IPFS, moderation or streaming service keys in these variables.
 
-Docker accepts `ENABLE_SHORTS`, `VITE_NETWORK`, `VITE_SHORTS_RELEASE_HASH`, `VITE_SHORTS_API_URL` and `VITE_SHORTS_STREAM_URL` as build arguments. CI reads `ENABLE_SHORTS` from its
+Docker accepts `ENABLE_SHORTS`, `VITE_NETWORK`, `VITE_SHORTS_RELEASE_HASH`, `VITE_SUPERHERO_API_URL` and `VITE_SHORTS_SERVICE_URL` as build arguments. CI reads `ENABLE_SHORTS` from its
 repository variable (default false), with `DEV_ENABLE_SHORTS` for preview builds.
 The existing prefixed build-argument collection accepts `VITE_SHORTS_RELEASE_HASH`
 and the preview override `DEV_VITE_SHORTS_RELEASE_HASH`; both values are public
@@ -63,9 +65,9 @@ The Docker image carries these public origins into the Express CSP. Standalone
 Express deployments must supply them at runtime. Other hosting providers must add their
 exact origins to `connect-src` (HLS fetch) and keep `blob:` in `media-src`.
 
-For hosted direct uploads, also set `SHORTS_UPLOAD_ORIGIN` on the Express server
-to the API's public MinIO upload origin (for example `https://uploads.example.com`).
-This adds that origin to CSP without exposing storage credentials. Other hosts
+The same `VITE_SHORTS_SERVICE_URL` configures playback and upload CSP; Docker
+carries the build argument into the Express environment. For a standalone Express
+server, supply that same value at runtime. No second upload origin is needed. Other hosts
 must add the same origin to `connect-src`. Configure storage CORS for the exact
 website origin and deploy workers that understand `SHPRIV02` before enabling the
 updated API. See the API's `src/shorts/DIRECT-UPLOADS.md` for the rollout guide.
@@ -191,7 +193,7 @@ available 480 tier. Native HLS keeps the same session lifecycle but the browser
 owns its rendition and buffering decisions.
 
 Run the local playback stack with `make start` from `superhero-shorts/streaming/`
-alongside the API and IPFS. Set `VITE_SHORTS_STREAM_URL` to the public playback
+alongside the API and IPFS. Set `VITE_SHORTS_SERVICE_URL` to the public playback
 origin (default `http://127.0.0.1:3335`). Ingest prepares adaptive tracks from the
 original. The streaming worker packages them as pinned two-second HLS segments.
 Publication enqueues preparation, and the viewer shows “Preparing video” until the
@@ -259,13 +261,7 @@ cache and exclude blocks in both directions. When a creator enters the Following
 window, their relationship is rechecked even if a profile or For You view recently
 cached an exclusion. Ordinary metadata refreshes do not repeat that request.
 
-Saved resolves browser bookmarks directly through `/shorts/feed/state`, in batches
-of at most 20 IDs, independently of recent catalog pages. Up to 1,000 bookmarks
-are kept locally, with the most recently saved IDs requested first. The API still
-checks current publication and safety eligibility for every result. Missing,
-withdrawn or restricted videos are skipped without deleting their bookmarks.
-Changing the saved selection or entering/leaving Saved cancels the previous feed
-request and resets its cursor; late responses cannot replace the new selection.
+Legacy browser bookmarks are retained locally but have no Shorts controls or feed mode.
 
 Each page has at most 20 candidates. Filtered or empty pages can have continuation;
 automatic look-ahead stops after three pages for the same active video. The More
@@ -341,7 +337,7 @@ signed TTL plus three key blocks. A timeout or a missing node transaction alone
 is insufficient. Expired signed envelopes and reserved sponsor costs remain in
 the server journal.
 
-Records are scoped by API, testnet, wallet and contract. Atomic browser updates
+Records are scoped by API, network, wallet and contract. Atomic browser updates
 prevent duplicate admission across tabs. Browser clearing or eviction can remove
 local records; they are not a cross-device lock. Three confirmations are not
 absolute finality. Retained observations are rechecked after reorganization.
@@ -389,3 +385,25 @@ to include wallet switching, both block directions and live Following updates.
 The viewer tests exercise adaptive quality selection, recovery from HTTP
 backpressure and navigation across a 25-item catalog. Use an absolute
 `SHORTS_TEST_BROWSER_OUTPUT` directory to capture optional screenshots.
+
+### Creator tips
+
+Shorts reuse the post Tip modal and wallet-signed AE SpendTx flow. The memo is
+`TIP_SHORT:<network>:<contract>:<short-id>` and the recipient is the Short creator.
+The client requires a verified release and the API's `tipping` capability before
+showing the action. The modal rechecks the creator and wallet network before signing.
+The action opens the shared amount dialog for guests and connected wallets, with
+1, 10, 100 and 500 AE presets or a custom amount. Guests connect from the dialog;
+connecting does not send a tip. The user must select Send tip to request signing.
+
+Broadcast receipts survive reloads in the shared pending-transactions store.
+Only a matching, successfully mined transfer completes the notification and adds
+to the displayed total; no extra confirmation depth is required. Pending execution
+is rechecked for reorgs until indexing settles. The summary endpoint returns the
+indexed total and which pending transaction hashes it already includes in one
+snapshot, preventing double counting. Failed or unverified transactions never add
+to totals. Self tips are disabled. Post and profile tips retain their shared flow.
+
+Deploy the API migration and tipping indexer support before enabling the web action.
+
+Wallet actions and recovery support both configured AE networks. The verified release must still match the website network, node, middleware and release hash; a paused mainnet contract remains paused.

@@ -1,3 +1,4 @@
+import { useModal } from '@/hooks/useModal';
 import { ShortsStudio } from './shorts-studio';
 import { useShorts } from './use-shorts';
 import { ShortsComments } from './shorts-comments';
@@ -11,6 +12,7 @@ import './shorts-viewer.css';
 
 export const ShortsPage = () => {
   const s = useShorts();
+  const { openedModals } = useModal();
   const { walletRecovery } = s;
   const pending = walletRecovery.action;
   const unsent = pending && (!pending.tx || pending.submission === 'prepared');
@@ -24,6 +26,7 @@ export const ShortsPage = () => {
         <ShortsViewer
           feed={s.feed}
           pricing={s.paymentRelease}
+          tipping={s.config?.tipping && s.tipRelease ? { network: s.tipRelease.network, contract: s.tipRelease.contract } : undefined}
           topics={s.config?.topics || []}
           topic={s.topic}
           onTopic={s.setTopic}
@@ -40,7 +43,7 @@ export const ShortsPage = () => {
           loadError={s.feedError}
           onRetry={s.retryFeed}
           busy={s.busy}
-          suspended={!!s.like || !!s.commentShort || walletRecovery.blocked || s.busy}
+          suspended={!!s.like || !!s.commentShort || walletRecovery.blocked || s.busy || openedModals.length > 0}
           ready={s.feedReady}
           shared={s.shared}
           pagination={s.config?.catalogPaging && !s.shared ? {

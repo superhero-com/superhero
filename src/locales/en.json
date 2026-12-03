@@ -470,6 +470,13 @@
       "more": "More",
       "proTips": "Pro Tips"
     },
+    "analyticsConsent": {
+      "title": "Help us improve Superhero",
+      "description": "Allow usage statistics? We record which pages and steps are used under a random ID, never your wallet, name or posts. Nothing is recorded unless you allow it.",
+      "learnMore": "Privacy Policy",
+      "allow": "Allow",
+      "decline": "No thanks"
+    },
     "buyAeRail": {
       "buttonSubtitle": "Buy or earn æternity",
       "title": "Get AE",
@@ -3025,6 +3032,18 @@
         "streakRule": "Streak days follow UTC (now {{time}} UTC). Only posts with your referral link count. A UTC day with no such post resets the streak to 0.",
         "streakNone": "No active streak. Post with your referral link to start one.",
         "complete": "Milestone complete — {{amount}} AE earned"
+      }
+    },
+    "tokenEarnPrompt": {
+      "title": "Earn AE on X",
+      "body": "Link your X account and post about Superhero to earn {{amount}}\u00a0AE. Your X account needs at least 100 followers.",
+      "bodyPerPost": "Post on X with your referral link to earn 10 to 30\u00a0AE per post, based on your follower count.",
+      "dismiss": "Hide Earn AE",
+      "cta": {
+        "start": "See how to earn",
+        "linkX": "Link X",
+        "firstPost": "Post & earn",
+        "perPost": "Post & earn"
       }
     },
     "onboarding": {

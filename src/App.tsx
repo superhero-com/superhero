@@ -31,6 +31,7 @@ import { usePreferredChainNameSync } from './hooks/usePreferredChainName';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { isMobileDevice } from './utils/displayMode';
 import { useJourneyPageViews } from './lib/journey';
+import AnalyticsConsentBanner from './components/AnalyticsConsentBanner';
 
 const CookiesDialog = React.lazy(
   () => import('./components/modals/CookiesDialog'),
@@ -293,6 +294,8 @@ const App = () => {
             open={installGuideOpen}
             onOpenChange={setInstallGuideOpen}
           />
+          {/* Usage statistics are opt-in: nothing is recorded until the visitor allows it. */}
+          <AnalyticsConsentBanner />
         </AppContainer>
       </ChatProvider>
     </NotificationsProvider>

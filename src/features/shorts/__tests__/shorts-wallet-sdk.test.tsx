@@ -138,7 +138,6 @@ function fixture(previous = false, v2 = true) {
     },
     ...(previous ? { previousContract, previousAci: aci } : {}),
   } as Config;
-  vi.stubEnv('VITE_SHORTS_RELEASE_HASH', digest(JSON.stringify(release)));
   const calls: string[] = [];
   const state = {
     network: 'ae_uat',

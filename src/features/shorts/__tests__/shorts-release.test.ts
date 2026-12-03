@@ -38,7 +38,7 @@ it('formats integer aetto exactly without floating-point rounding', () => {
   expect(shortsAe('0')).toBe('0');
 });
 
-it.each(['ae_uat', 'ae_mainnet'] as const)('the %s free release binds its policy and both interfaces before exposing a legacy claim', async (network) => {
+it.each(['ae_uat', 'ae_mainnet'] as const)('the %s API release works without a build hash and verifies its network, policy and interfaces', async (network) => {
   const aci = [
     {
       contract: {
@@ -80,7 +80,6 @@ it.each(['ae_uat', 'ae_mainnet'] as const)('the %s free release binds its policy
     network: release.network,
     node: release.node,
     middleware: release.middleware,
-    pin: await shortsDigest(JSON.stringify(canonicalShortsRelease(release))),
   };
   const policy = {
     version: '4',
@@ -119,6 +118,9 @@ it.each(['ae_uat', 'ae_mainnet'] as const)('the %s free release binds its policy
     policy,
     previousAci,
   });
+  await expect(verifyShortsRelease(config, { ...trust, network: network === 'ae_uat' ? 'ae_mainnet' : 'ae_uat' })).rejects.toThrow(/network/);
+  await expect(verifyShortsRelease(config, { ...trust, node: 'https://unexpected.invalid' })).rejects.toThrow(/network/);
+  await expect(verifyShortsRelease({ ...config, aci: previousAci }, trust)).rejects.toThrow(/interface/);
   await expect(verifyShortsRelease({ ...config, previousAci: aci }, trust)).rejects.toThrow(
     /interface/,
   );

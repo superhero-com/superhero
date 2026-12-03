@@ -14,13 +14,11 @@ The public feed uses reviewed topics, explicit interests, Superhero contract fol
 
 ## Wallet release verification
 
-Set `VITE_SHORTS_RELEASE_HASH` at build time to the SHA-256 of the normalized,
-reviewed API release manifest. Use the **Contract release identity** instructions
-in the API's `src/shorts/README.md` to calculate it from the independently approved
-file. This is a public configuration value, not a service key. Never generate or
-accept this trust value from the public API response. Rebuild the website when
-changing the release. An absent or mismatched hash disables Shorts wallet actions;
-public browsing remains available.
+The configured API supplies the release manifest and contract interfaces. No
+release-hash environment variable is required. The website trusts that API to
+select the release and rejects a different network, node or middleware from its
+own application configuration. Deploy API release changes together with the
+corresponding contract and service configuration.
 
 The browser validates the release and ACI before enabling Likes. The reviewed
 artifact must expose a nonpayable, stateful `like(string, int)` entrypoint with a
@@ -36,7 +34,7 @@ an isolated fee payer validates them again and submits the sponsored envelope.
 The app never falls back to charging the user when sponsorship is unavailable.
 The Like dialog and video details explain that Superhero covers the network fee.
 
-The build-pinned release is still required for claims and other wallet actions.
+Claims and other wallet actions use the same API release and node checks.
 These checks do not establish source reproducibility, an independent contract
 audit or permission to activate a paused contract.
 
@@ -53,14 +51,11 @@ Set `VITE_SUPERHERO_API_URL` to the staging API origin (without `/api/shorts`), 
 Shorts API requests use the existing application API configuration in every build;
 there is no separate Shorts API URL. For the loopback demo, set the existing
 `VITE_SUPERHERO_API_URL` to the demo API origin explicitly.
-Set `VITE_NETWORK` to the intended `ae_uat` or `ae_mainnet` network, and pin the matching canonical release hash. The API separately needs
+Set `VITE_NETWORK` to the intended `ae_uat` or `ae_mainnet` network. The API separately needs
 `ENABLE_SHORTS=true`. Never put IPFS, moderation or streaming service keys in these variables.
 
-Docker accepts `ENABLE_SHORTS`, `VITE_NETWORK`, `VITE_SHORTS_RELEASE_HASH`, `VITE_SUPERHERO_API_URL` and `VITE_SHORTS_SERVICE_URL` as build arguments. CI reads `ENABLE_SHORTS` from its
+Docker accepts `ENABLE_SHORTS`, `VITE_NETWORK`, `VITE_SUPERHERO_API_URL` and `VITE_SHORTS_SERVICE_URL` as build arguments. CI reads `ENABLE_SHORTS` from its
 repository variable (default false), with `DEV_ENABLE_SHORTS` for preview builds.
-The existing prefixed build-argument collection accepts `VITE_SHORTS_RELEASE_HASH`
-and the preview override `DEV_VITE_SHORTS_RELEASE_HASH`; both values are public
-even when stored through that workflow’s secret collection.
 The Docker image carries these public origins into the Express CSP. Standalone
 Express deployments must supply them at runtime. Other hosting providers must add their
 exact origins to `connect-src` (HLS fetch) and keep `blob:` in `media-src`.

@@ -21,9 +21,8 @@ export type ShortsRelease = ArtifactIdentity & {
   storage?: { contract: string; sourceHash: string };
   rewardContracts?: (ArtifactIdentity & { contract: string })[];
 };
-type Trust = { pin: string; network: string; node: string; middleware: string };
+type Trust = { network: string; node: string; middleware: string };
 const trust = (): Trust => ({
-  pin: import.meta.env.VITE_SHORTS_RELEASE_HASH || '',
   network: CONFIG.NETWORK,
   node: CONFIG.NODE_URL,
   middleware: CONFIG.MIDDLEWARE_URL,
@@ -115,9 +114,7 @@ function publicPolicy(p: Config['policy']) {
 }
 
 export async function verifyShortsRelease(config: Config, expected: Trust = trust()) {
-  if (!hexHash(expected.pin)) throw new Error('Studio and wallet actions aren’t configured for this website. Your wallet connection is unchanged.');
   const release = canonicalShortsRelease(config?.release);
-  if (await shortsDigest(JSON.stringify(release)) !== expected.pin) throw new Error('This Shorts release does not match the website. Please refresh or contact support.');
   if (release.network !== expected.network
     || release.node !== expected.node.replace(/\/$/, '') || release.middleware !== expected.middleware.replace(/\/$/, '')
     || (release.schemaVersion === 1 && (release.likeFeeAetto !== '100000000000000000' || release.treasuryBps !== 2000))) throw new Error('Shorts network or payment configuration is not supported by this website.');

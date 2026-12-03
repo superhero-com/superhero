@@ -10,9 +10,8 @@ const { assembledFeed } = require('./assembled-feed.cjs');
 const { assembledCreator } = require('./assembled-creator.cjs');
 const { walletModule } = require('./assembled-wallet.cjs');
 
-exports.assembledBrowser = async (t, { id, api, port, releasePin, uploadOrigin, changeVisibility, notify, creator, outsider, verifyRevoked, upload, social, adaptive = false }) => {
+exports.assembledBrowser = async (t, { id, api, port, uploadOrigin, changeVisibility, notify, creator, outsider, verifyRevoked, upload, social, adaptive = false }) => {
   const root = join(__dirname, '../..');
-  assert.match(releasePin, /^[a-f0-9]{64}$/);
   if (uploadOrigin) assert.equal(new URL(uploadOrigin).hostname, '127.0.0.1');
   assert.equal(JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).name, 'superhero');
   const requireWeb = createRequire(join(root, 'package.json'));
@@ -46,8 +45,6 @@ window.fixture.render();
       'import.meta.env.ENABLE_SHORTS': JSON.stringify('true'),
       'import.meta.env.VITE_SUPERHERO_API_URL': 'window.location.origin',
       'import.meta.env.VITE_NETWORK': JSON.stringify('ae_uat'),
-      // Pin the parent fixture's intended release independently of HTTP config.
-      'import.meta.env.VITE_SHORTS_RELEASE_HASH': JSON.stringify(releasePin),
     },
     css: { postcss: { plugins: [requireWeb('tailwindcss')({ ...tailwind,
       content: tailwind.content.map(pattern => join(root, pattern)),

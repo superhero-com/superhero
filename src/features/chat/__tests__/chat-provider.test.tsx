@@ -149,6 +149,21 @@ describe('ChatProvider startup', () => {
     await flush(10_000);
     expect(mocks.fetchEvents).toHaveBeenCalledTimes(startupCalls + 2);
   });
+
+  it('names kind 4 whenever it reads its own events, so the relay authenticates and returns sent DMs', async () => {
+    mocks.fetchEvents.mockResolvedValue([]);
+    await renderChat();
+    await flush(500);
+
+    const own = { authors: ['me'], kinds: [0, 4] };
+    expect(mocks.fetchEvents).toHaveBeenCalledWith([own]);
+    expect(mocks.subscribe).toHaveBeenCalledWith(expect.arrayContaining([own]));
+    expect(mocks.fetchEvents).toHaveBeenLastCalledWith(expect.arrayContaining([own]));
+
+    const reads = [...mocks.fetchEvents.mock.calls, ...mocks.subscribe.mock.calls]
+      .flatMap(([filters]: [NostrFilter[]]) => filters);
+    expect(reads.filter((f) => f.authors?.includes('me') && !f.kinds)).toEqual([]);
+  });
 });
 
 describe('ChatProvider DM receive', () => {

@@ -117,7 +117,9 @@ describe.skipIf(!url)('live relay two-account DM delivery', () => {
         .resolves.toBe('Superhero delivery test B to A');
       const fresh = new NostrClient(bob.identity, { [url!]: { read: true, write: true } });
       clients.push(fresh);
-      expect((await fresh.fetchEvents([{ ids: [idA] }])).map((event) => event.id)).toContain(idA);
+      // Same reason as ownEventsFilter's kind 4.
+      const history = await fresh.fetchEvents([{ ids: [idA], kinds: [4] }]);
+      expect(history.map((event) => event.id)).toContain(idA);
     } finally {
       clients.forEach((client) => client.destroy());
       sessions.forEach((session) => session.lock('explicit'));

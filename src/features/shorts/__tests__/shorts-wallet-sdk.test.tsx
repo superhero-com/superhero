@@ -375,11 +375,11 @@ it('keeps wallet confirmation open beyond the preparation deadline and submits o
   try {
     await act(async () => {
       const outcome = execute(hook, f).catch((error: Error) => error);
-      for (let i = 0; i < 100 && !f.sign.mock.calls.length; i += 1) {
-        // eslint-disable-next-line no-await-in-loop
-        await vi.advanceTimersByTimeAsync(1);
-      }
-      expect(f.sign).toHaveBeenCalledTimes(1);
+      // Real WebCrypto finishes on the host clock while SDK batching uses fake
+      // timers. Wait for the signing boundary instead of a fixed number of ticks.
+      await vi.waitFor(() => expect(f.sign).toHaveBeenCalledTimes(1), {
+        timeout: 5000, interval: 10,
+      });
       const { id } = saved()!;
       await vi.advanceTimersByTimeAsync(60000);
       expect(saved()?.id).toBe(id);

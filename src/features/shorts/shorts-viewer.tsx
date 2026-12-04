@@ -365,7 +365,7 @@ export const ShortsViewer = ({
   const unavailable = !!requestedId && ready && !feed.some((v) => v.id === requestedId);
   const [visible, setVisible] = useState(!document.hidden);
   let emptyTitle = ready ? 'No Shorts in this feed yet' : 'Finding your next Short…';
-  let emptyMessage = ready ? 'Try another topic, follow creators, or save videos to build your feed.' : 'Connecting to Superhero Shorts.';
+  let emptyMessage = ready ? 'Try another topic or follow creators to build your feed.' : 'Connecting to Superhero Shorts.';
   if (ready && prefs?.mode === 'following') {
     if (social?.status === 'disconnected') {
       emptyTitle = 'Your follows, together'; emptyMessage = 'Connect your wallet to see Shorts from the creators you follow on Superhero.';

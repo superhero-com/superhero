@@ -24,7 +24,8 @@ function originOf(url) {
 const RUNTIME_CONNECT_ENV_KEYS = [
   'BACKEND_URL', 'SUPERHERO_API_URL', 'SUPERHERO_WS_URL', 'NODE_URL', 'WALLET_URL',
   'MIDDLEWARE_URL', 'DEX_BACKEND_URL', 'MAINNET_DEX_BACKEND_URL', 'TESTNET_DEX_BACKEND_URL',
-  'GOVERNANCE_API_URL', 'EXPLORER_URL',
+  'GOVERNANCE_API_URL', 'EXPLORER_URL', 'VITE_SHORTS_SERVICE_URL',
+  'VITE_SUPERHERO_API_URL', 'VITE_PROFILE_MEDIA_API_URL',
 ];
 
 // The mainnet/testnet API/middleware/node/DEX/governance/compiler origins from src/config.ts,
@@ -36,6 +37,7 @@ const CONNECT_SRC_ALLOWLIST = [
   'https://api.superhero.com', 'wss://api.superhero.com',
   'https://testnet.api.dev.tokensale.org', 'wss://testnet.api.dev.tokensale.org',
   'https://mdw.wordcraft.fun',
+  'https://mainnet.aeternity.io',
   'https://testnet.aeternity.io',
   'https://v7.compiler.aepps.com',
   'https://dex-backend-mainnet.prd.service.aepps.com',

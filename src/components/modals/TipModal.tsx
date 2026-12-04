@@ -6,6 +6,12 @@ import { useTranslation } from 'react-i18next';
 import { encode, Encoded, Encoding } from '@aeternity/aepp-sdk';
 import { useAtom } from 'jotai';
 import { useQueryClient } from '@tanstack/react-query';
+import { CONFIG } from '@/config';
+import { useTransactionNotification, TxPayloadType, type TxPayload } from '@/features/transaction-notification';
+import { waitForTip } from '@/features/social/utils/tipExecution';
+import {
+  pendingShortTips, shortTipPayload, shortTipSummary, trackShortTip, type ShortTipTarget,
+} from '@/features/shorts/shorts-tips';
 import { useAccount, useAeSdk } from '../../hooks';
 import { toAettos, fromAettos } from '../../libs/dex';
 import { Decimal } from '../../libs/decimal';
@@ -20,10 +26,14 @@ const TipModal = ({
   toAddress,
   onClose,
   payload,
+  short,
+  onConnect,
 }: {
   toAddress: string;
   onClose: () => void;
   payload?: string;
+  short?: ShortTipTarget;
+  onConnect?: () => unknown;
 }) => {
   const { t } = useTranslation();
   const { sdk, activeAccount, activeNetwork } = useAeSdk();
@@ -31,6 +41,9 @@ const TipModal = ({
   const { chainName } = useChainName(toAddress);
   const [, setTipStatus] = useAtom(tipStatusAtom);
   const queryClient = useQueryClient();
+  const {
+    notifySubmitted, notifyPending, notifyConfirmed, notifyError,
+  } = useTransactionNotification();
 
   const aeBalanceAe = useMemo(() => {
     try {
@@ -42,6 +55,7 @@ const TipModal = ({
 
   const [amount, setAmount] = useState('');
   const [sending, setSending] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
   const amountInputId = useId();
@@ -63,7 +77,7 @@ const TipModal = ({
   }, []);
 
   const insufficient = useMemo(() => {
-    if (!amount) return false;
+    if (!amount || !activeAccount) return false;
     const v = Number(amount);
     if (!Number.isFinite(v) || v <= 0) return true;
     try {
@@ -71,11 +85,25 @@ const TipModal = ({
     } catch {
       return true;
     }
-  }, [amount, aeBalanceAe]);
+  }, [amount, aeBalanceAe, activeAccount]);
 
-  const disabled = !activeAccount || !amount || Number(amount) <= 0 || insufficient || sending;
+  const disabled = !activeAccount || !amount || Number(amount) <= 0 || insufficient || sending
+    || (!!short && activeAccount === toAddress);
 
   const handleQuick = (val: string) => setAmount(val);
+
+  async function handleConnect() {
+    if (!onConnect || connecting) return;
+    setConnecting(true);
+    setError(null);
+    try {
+      await onConnect();
+    } catch (e: any) {
+      setError(e?.message || t('common.messages.connectWalletFirst'));
+    } finally {
+      setConnecting(false);
+    }
+  }
 
   // removed Max button per request
 
@@ -93,15 +121,45 @@ const TipModal = ({
       setTipStatus((s) => ({ ...s, [tipKey]: { status: 'pending', updatedAt: Date.now() } }));
     }
     onClose();
+    const notification: TxPayload = { type: TxPayloadType.Tip, id: payload || 'profile', account: activeAccount! };
+    notifySubmitted(notification);
     try {
+      const memo = short ? shortTipPayload(short) : payload ?? 'TIP_PROFILE';
+      if (short) {
+        if (short.network !== CONFIG.NETWORK || activeNetwork.networkId !== short.network
+          || (await sdk.getNodeInfo()).nodeNetworkId !== short.network) throw new Error('Connect your wallet to the Shorts network');
+        if (activeAccount === toAddress) throw new Error('You cannot tip your own Short');
+        if (pendingShortTips(short).length >= 20) throw new Error('Wait for your earlier tips to finish indexing');
+        const summary = await shortTipSummary(short);
+        if (summary.creator !== toAddress) throw new Error('Short creator changed. Reload the video before tipping.');
+      }
       const res: any = await sdk.spend?.(
         value.toString() as any,
         toAddress as Encoded.AccountAddress,
         {
-          payload: encode(new TextEncoder().encode(payload ?? 'TIP_PROFILE'), Encoding.Bytearray),
+          payload: encode(new TextEncoder().encode(memo), Encoding.Bytearray),
+          waitMined: false,
+          confirm: false,
         },
       );
       const hash = res?.hash || res?.transactionHash || res?.tx?.hash || null;
+      if (!hash) throw new Error('The wallet did not return a tip transaction hash');
+      const receipt = {
+        txHash: hash,
+        account: activeAccount!,
+        recipient: toAddress,
+        amount: value.toString(),
+        payload: memo,
+        network: CONFIG.NETWORK,
+      };
+      const pendingNotification = { ...notification, id: hash };
+      notifyPending(pendingNotification);
+      if (short) {
+        trackShortTip(receipt, short);
+        return;
+      }
+      await waitForTip(receipt);
+      notifyConfirmed(pendingNotification);
       setTxHash(hash);
       track('tip_sent');
       if (tipKey) {
@@ -174,6 +232,7 @@ const TipModal = ({
         timeoutRefs.current.add(successResetTimeoutId);
       }
     } catch (e: any) {
+      notifyError(e?.message || t('common.modals.tip.failedToSend'), notification);
       setError(e?.message || t('common.modals.tip.failedToSend'));
       if (tipKey) {
         setTipStatus((s) => ({ ...s, [tipKey]: { status: 'error', updatedAt: Date.now() } }));
@@ -256,7 +315,7 @@ const TipModal = ({
         <div className="flex items-center justify-between text-xs text-white/70 mb-2">
           <span>{t('common.labels.balance')}</span>
           <span>
-            {aeBalanceAe.prettify()}
+            {activeAccount ? aeBalanceAe.prettify() : '—'}
             {' '}
             AE
           </span>
@@ -273,40 +332,24 @@ const TipModal = ({
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.0"
-                className="flex-1 px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-base focus:border-[#4ecdc4] focus:outline-none"
+                className="flex-1 min-w-0 w-full px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-white text-base focus:border-[#4ecdc4] focus:outline-none"
               />
             </div>
           </label>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleQuick('1')}
-              className="px-3 py-1.5 rounded-lg border border-white/10 bg-white/[0.06] text-white/90 text-xs hover:bg-white/[0.1] transition-colors"
-            >
-              1 AE
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuick('10')}
-              className="px-3 py-1.5 rounded-lg border border-white/10 bg-white/[0.06] text-white/90 text-xs hover:bg-white/[0.1] transition-colors"
-            >
-              10 AE
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuick('100')}
-              className="px-3 py-1.5 rounded-lg border border-white/10 bg-white/[0.06] text-white/90 text-xs hover:bg-white/[0.1] transition-colors"
-            >
-              100 AE
-            </button>
-            <button
-              type="button"
-              onClick={() => handleQuick('500')}
-              className="px-3 py-1.5 rounded-lg border border-white/10 bg-white/[0.06] text-white/90 text-xs hover:bg-white/[0.1] transition-colors"
-            >
-              500 AE
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {['1', '10', '100', '500'].map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={amount === value}
+                onClick={() => handleQuick(value)}
+                className="px-3 py-1.5 rounded-lg border border-white/10 bg-white/[0.06] text-white/90 text-xs hover:bg-white/[0.1] aria-pressed:border-[#4ecdc4] aria-pressed:bg-[#4ecdc4]/15 transition-colors"
+              >
+                {value}
+                {' AE'}
+              </button>
+            ))}
           </div>
 
           {insufficient && (
@@ -317,9 +360,15 @@ const TipModal = ({
 
       {/* Actions */}
       <div className="flex items-center gap-2 mt-4">
-        <AeButton onClick={handleSend} disabled={disabled} loading={sending}>
-          {txHash ? t('common.modals.tip.sendAgain') : t('common.modals.tip.sendTip')}
-        </AeButton>
+        {!activeAccount && onConnect ? (
+          <AeButton onClick={handleConnect} disabled={connecting} loading={connecting}>
+            {t('common.buttons.connectWallet')}
+          </AeButton>
+        ) : (
+          <AeButton onClick={handleSend} disabled={disabled} loading={sending}>
+            {txHash ? t('common.modals.tip.sendAgain') : t('common.modals.tip.sendTip')}
+          </AeButton>
+        )}
         <AeButton variant="ghost" onClick={onClose}>
           {txHash ? t('common.buttons.close') : t('common.buttons.cancel')}
         </AeButton>

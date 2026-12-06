@@ -15,7 +15,7 @@ import { useShortsWalletTransactions, WalletActionPending } from '../use-shorts-
 import type { WalletAction } from '../shorts-wallet-journal';
 
 const mocks = vi.hoisted(() => ({
-  rows: new Map<string, unknown>(), request: vi.fn(), rejectSubmissionWrite: false,
+  network: 'ae_uat', rows: new Map<string, unknown>(), request: vi.fn(), rejectSubmissionWrite: false,
 }));
 vi.mock('../shorts-wallet-journal', async (original) => {
   const actual = await original<typeof import('../shorts-wallet-journal')>();
@@ -39,7 +39,7 @@ vi.mock('../shorts-wallet-journal', async (original) => {
     },
   };
 });
-vi.mock('@/config', () => ({ CONFIG: { NETWORK: 'ae_uat', NODE_URL: 'https://node.invalid', MIDDLEWARE_URL: 'https://node.invalid/mdw' } }));
+vi.mock('@/config', () => ({ CONFIG: { get NETWORK() { return mocks.network; }, NODE_URL: 'https://node.invalid', MIDDLEWARE_URL: 'https://node.invalid/mdw' } }));
 vi.mock('../api', () => ({ SHORTS_API: 'https://api.example', request: mocks.request }));
 
 const aci = [{
@@ -141,6 +141,8 @@ function fixture(previous = false, v2 = true) {
   const calls: string[] = [];
   const state = {
     network: 'ae_uat',
+    gasPrice: 1000000000,
+    utilization: 0,
     bytecode,
     previous: previousContract,
     cfg: v2 ? [{
@@ -238,7 +240,7 @@ function fixture(previous = false, v2 = true) {
         referrer_ids: [],
       };
     } else if (url.pathname === '/v3/recent-gas-prices') {
-      value = [{ min_gas_price: 1000000000, utilization: 0, minutes: 1 }];
+      value = [{ min_gas_price: state.gasPrice, utilization: state.utilization, minutes: 1 }];
     } else if (url.pathname === '/v3/key-blocks/current/height') value = { height: 100 };
     else if (url.pathname === '/v3/dry-run') {
       value = {
@@ -313,6 +315,7 @@ const execute = (
   vi.fn(),
 );
 beforeEach(() => {
+  mocks.network = 'ae_uat';
   vi.clearAllMocks();
   vi.stubGlobal('crypto', webcrypto);
   vi.stubGlobal('Uint8Array', Object.getPrototypeOf(Buffer.prototype).constructor);
@@ -564,7 +567,7 @@ it.each(['disabled', 'legacy auth', 'gas', 'fee', 'price', 'ttl', 'policy', 'fro
   if (change === 'legacy auth') delete f.config.likeSponsorship!.authorization;
   if (change === 'disabled') f.config.likeSponsorship!.enabled = false;
   if (change === 'gas') f.config.likeSponsorship!.gasLimit = 200001;
-  if (change === 'fee') f.config.likeSponsorship!.maxFee = '10000000000000001';
+  if (change === 'fee') f.config.likeSponsorship!.maxFee = '100000000000000001';
   if (change === 'price') f.config.likeSponsorship!.gasPrice = '100000000001';
   if (change === 'ttl') f.config.likeSponsorship!.ttlBlocks = 61;
   if (change === 'policy') f.state.cfg[1] = 4n;
@@ -626,4 +629,31 @@ it('signs a bounded zero-payment Like at the public testnet gas price', async ()
   expect(String(call.gasPrice)).toBe('30300000000');
   expect(String(call.amount)).toBe('0');
   expect(BigInt(call.fee)).toBeLessThanOrEqual(10000000000000000n);
+});
+
+it('persists a mainnet sponsored Like using the API fee quote above the old testnet bound', async () => {
+  const f = fixture();
+  mocks.network = 'ae_mainnet';
+  f.state.network = 'ae_mainnet';
+  f.state.gasPrice = 83100000000;
+  f.state.utilization = 90;
+  f.config.network = 'ae_mainnet';
+  f.config.release!.network = 'ae_mainnet';
+  f.options.network = 'ae_mainnet';
+  f.config.likeSponsorship!.gasPrice = '83931000000';
+  f.config.likeSponsorship!.maxFee = '30000000000000000';
+  const hook = renderHook(() => useShortsWalletTransactions(f.options));
+  try {
+    await act(async () => { await expect(execute(hook, f)).rejects.toBeInstanceOf(WalletActionPending); });
+    expect(f.sign).toHaveBeenCalledOnce();
+    expect(f.sign.mock.calls[0][1]).toMatchObject({ networkId: 'ae_mainnet', innerTx: true });
+    const call = unpackTx(saved()!.rawInner as `tx_${string}`, Tag.SignedTx).encodedTx;
+    if (call.tag !== Tag.ContractCallTx) throw new Error('Expected Like call');
+    expect(BigInt(call.amount)).toBe(0n);
+    expect(BigInt(call.fee)).toBeGreaterThan(10000000000000000n);
+    expect(BigInt(call.fee)).toBeLessThanOrEqual(30000000000000000n);
+    expect(saved()?.submission).toBe('attempted');
+    expect(mocks.request).toHaveBeenCalledWith('/like-sponsorships', expect.objectContaining({ signedInnerTx: saved()!.rawInner }), undefined, { timeout: 20000 });
+    expect(f.state.submitted).toEqual([]);
+  } finally { hook.unmount(); }
 });

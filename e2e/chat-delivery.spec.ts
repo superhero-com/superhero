@@ -85,9 +85,25 @@ async function onboard(page: Page, register = false) {
   await page.evaluate((active) => {
     localStorage.setItem('account:activeAccount', JSON.stringify(active));
   }, address);
+  // Registration must wait for the lazy wallet confirmation host, including on
+  // a cold/slow reload. Hold that module until the disabled state is verified.
+  let releasePrompt = () => {};
+  if (register) {
+    const promptReady = new Promise<void>((resolve) => { releasePrompt = resolve; });
+    await page.route('**/src/features/wallet/components/WalletSignPrompt.tsx*', async (route) => {
+      await promptReady;
+      await route.continue();
+    });
+  }
   await page.goto('/chat');
   if (register) {
-    await page.getByRole('button', { name: 'Enable', exact: true }).click();
+    const enable = page.getByRole('button', { name: 'Enable', exact: true });
+    try {
+      await expect(enable).toBeDisabled();
+    } finally {
+      releasePrompt();
+    }
+    await enable.click();
     await page.locator('input[type="password"]').fill(PASSPHRASE);
     await page.getByRole('button', { name: 'Approve & link', exact: true }).click();
     await page.getByRole('button', { name: 'Approve & sign', exact: true }).waitFor();

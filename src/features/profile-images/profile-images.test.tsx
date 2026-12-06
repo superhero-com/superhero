@@ -83,9 +83,16 @@ describe('recoverable profile changes', () => {
   it('clears the operation only after authoritative confirmation', async () => {
     const { client } = mount(); fireEvent.click(screen.getByText('Save'));
     await waitFor(() => expect(screen.getByTestId('pending').textContent).toBe(id));
-    client.setQueryData(['profile-image-write', 'profile-image-write:ae_uat:ak_alice', id], {
+    const queryKey = ['profile-image-write', 'profile-image-write:ae_uat:ak_alice', id];
+    // Let the initial status request settle before the API confirms the change.
+    // Writing directly into the cache races that in-flight submitted response.
+    await waitFor(() => expect(client.getQueryState(queryKey)).toMatchObject({
+      status: 'success', fetchStatus: 'idle',
+    }));
+    mocks.request.mockResolvedValue({
       id, role: 'avatar', cid, status: 'confirmed',
     });
+    fireEvent.click(screen.getByText('Resume'));
     await waitFor(() => expect(screen.getByTestId('pending').textContent).toBe(''));
     expect(localStorage.length).toBe(0); expect(mocks.notifications.notifyConfirmed).toHaveBeenCalledOnce();
     expect(mocks.sign).toHaveBeenCalledWith('ak_alice', mocks.wallet.signMessage, `link:ak_alice:avatar:ipfs_superhero_images_${cid}:4`);

@@ -45,6 +45,6 @@ python3-pyc=3.14.10-r2
 python3-pycache-pyc0=3.14.10-r2
 readline=8.3.3-r1
 sqlite-libs=3.53.4-r0
-xz-libs=5.8.4-r0
+xz-libs=5.8.5-r0
 zlib=1.4-r0
 zstd-libs=1.6.0-r1

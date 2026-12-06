@@ -1005,6 +1005,10 @@
         "pageTitle": "交易状态 – Superhero",
         "pageDescription": "在 Superhero 上追踪你的交易状态。"
       },
+      "shorts": {
+        "pageTitle": "短视频 – Superhero",
+        "pageDescription": "在 Superhero 观看短视频，与创作者互动。"
+      },
       "chat": {
         "pageTitle": "聊天 – Superhero",
         "pageDescription": "在 Superhero 上与好友和代币社区聊天。"

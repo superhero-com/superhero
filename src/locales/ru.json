@@ -417,6 +417,10 @@
         "pageTitle": "Статус транзакции – Superhero",
         "pageDescription": "Следите за статусом вашей транзакции в Superhero."
       },
+      "shorts": {
+        "pageTitle": "Короткие видео – Superhero",
+        "pageDescription": "Смотрите короткие видео и общайтесь с авторами на Superhero."
+      },
       "chat": {
         "pageTitle": "Чат – Superhero",
         "pageDescription": "Общайтесь с друзьями и сообществами токенов в Superhero."

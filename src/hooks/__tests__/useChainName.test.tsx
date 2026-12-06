@@ -153,8 +153,10 @@ describe('useChainName', () => {
     const { store, result } = renderName((s) => {
       s.set(preferredChainNamesAtom, { [ADDRESS]: { name: 'expired.chain', seenAt: Date.now() } });
     }, true);
-    await waitFor(() => expect(store.get(preferredChainNamesAtom)).toEqual({}));
-    expect(result.current.chainName).toBeUndefined();
+    await waitFor(() => {
+      expect(store.get(preferredChainNamesAtom)).toEqual({});
+      expect(result.current.chainName).toBeUndefined();
+    });
   });
 
   it("leaves the active account's preferred name to its own sync", async () => {

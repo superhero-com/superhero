@@ -129,7 +129,7 @@ if (import.meta.env.DEV) {
 
 if (SHORTS_ENABLED) {
   const Shorts = lazy(() => import('./features/shorts/shorts-page').then((m) => ({ default: m.ShortsPage })));
-  devRoutes.push({ path: '/shorts/*', element: <Shorts /> });
+  devRoutes.push({ path: '/shorts/*', element: <PageHead page="shorts"><Shorts /></PageHead> });
 }
 
 export const routes: RouteObject[] = [

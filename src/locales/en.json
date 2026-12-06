@@ -1276,6 +1276,10 @@
         "pageTitle": "Transaction Status – Superhero",
         "pageDescription": "Track the status of your transaction on Superhero."
       },
+      "shorts": {
+        "pageTitle": "Shorts – Superhero",
+        "pageDescription": "Watch short videos and connect with creators on Superhero."
+      },
       "chat": {
         "pageTitle": "Chat – Superhero",
         "pageDescription": "Chat with friends and token communities on Superhero."

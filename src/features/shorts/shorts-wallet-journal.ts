@@ -145,7 +145,7 @@ function validate(value: unknown, scope: WalletScope): WalletAction | undefined 
       record.method !== 'like' || !Number.isSafeInteger(record.sponsorship.gasLimit)
       || record.sponsorship.gasLimit <= 0 || record.sponsorship.gasLimit > 200000
       || !/^[1-9]\d{0,12}$/.test(record.sponsorship.gasPrice) || BigInt(record.sponsorship.gasPrice) > 100000000000n
-      || !/^[1-9]\d{0,16}$/.test(record.sponsorship.maxFee) || BigInt(record.sponsorship.maxFee) > 10000000000000000n
+      || !/^[1-9]\d{0,17}$/.test(record.sponsorship.maxFee) || BigInt(record.sponsorship.maxFee) > 100000000000000000n
       || !Number.isSafeInteger(record.sponsorship.ttl) || record.sponsorship.ttl <= 0
     ))
     || !/^[0-9a-f-]{36}$/.test(record.id)

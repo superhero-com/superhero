@@ -193,13 +193,13 @@ docker run --rm --read-only --cap-drop=ALL \
   -e PORT=8080 -p 127.0.0.1:8080:8080 superhero-web:local
 ```
 
-For Shorts, also pass `ENABLE_SHORTS=true`, `VITE_SUPERHERO_API_URL`,
+For Shorts, pass `VITE_SUPERHERO_API_URL`,
 `VITE_SHORTS_SERVICE_URL` and the matching `VITE_NETWORK` as build
 arguments. `VITE_SUPERHERO_API_URL` and `VITE_SUPERHERO_WS_URL` select the client
 API endpoints. The SEO server uses `SUPERHERO_API_URL` at runtime and falls back
 to the image’s `VITE_SUPERHERO_API_URL`. These are
-public configuration values, so never place credentials in them. Shorts remains
-disabled unless explicitly enabled at build time.
+public configuration values, so never place credentials in them. Shorts is included
+by default; the API determines availability from its configured service credentials.
 
 If a Git dependency requires authentication, provide a least-privilege token
 through BuildKit: `--secret id=GITHUB_TOKEN,env=GITHUB_TOKEN`. Existing image CI

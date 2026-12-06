@@ -1,7 +1,6 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly ENABLE_SHORTS?: string;
   readonly VITE_SHORTS_SERVICE_URL?: string;
   readonly VITE_PROFILE_MEDIA_API_URL?: string;
   readonly VITE_PROFILE_MEDIA_PUBLIC_URL?: string;

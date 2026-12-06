@@ -33,7 +33,7 @@
     "check:types": "node ./scripts/check-types.cjs",
     "release": "standard-version",
     "postinstall": "node ./scripts/update-package-type.cjs",
-    "start:shorts:testnet": "ENABLE_SHORTS=true VITE_NETWORK=ae_uat vite --host 127.0.0.1 --port 5180 --strictPort"
+    "start:shorts:testnet": "VITE_NETWORK=ae_uat vite --host 127.0.0.1 --port 5180 --strictPort"
   },
   "dependencies": {
     "@aeternity/aepp-calldata": "^1.9.1",

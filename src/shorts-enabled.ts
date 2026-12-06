@@ -1,2 +1,2 @@
-// Opt in explicitly at build time; changing this requires rebuilding the web app.
-export const SHORTS_ENABLED = import.meta.env.ENABLE_SHORTS === 'true';
+// Shorts is always part of the app; API configuration determines service availability.
+export const SHORTS_ENABLED = true;

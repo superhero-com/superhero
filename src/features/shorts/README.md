@@ -1,6 +1,6 @@
 # Shorts feature
 
-Run `npm run start:shorts:testnet` and open `http://127.0.0.1:5180/shorts`. The command explicitly sets `ENABLE_SHORTS=true`. The script selects `ae_uat`; the feature uses the existing Superhero wallet providers and never imports test keys.
+Run `npm run start:shorts:testnet` and open `http://127.0.0.1:5180/shorts`. The script selects `ae_uat`; the feature uses the existing Superhero wallet providers and never imports test keys.
 
 Start the separate Shorts API on loopback port 3334 using its `src/shorts/README.md`. Its testnet deployment supplies the ACI and contract identity. The API verifies the deployed bytecode before serving.
 
@@ -38,12 +38,11 @@ Claims and other wallet actions use the same API release and node checks.
 These checks do not establish source reproducibility, an independent contract
 audit or permission to activate a paused contract.
 
-## Feature flag and staging configuration
+## Runtime and staging configuration
 
-Shorts is off by default in development and deployed builds. Set **`ENABLE_SHORTS=true`**
-when building to include its route, desktop/mobile navigation and wallet session bridge.
-Unset, `false`, `1` and other values stay disabled. Rebuild after changing it; setting
-an environment variable only on an already-built static server cannot change its bundle.
+Shorts routes, desktop/mobile navigation and the wallet session bridge are included
+in every build. No enable flag is needed; old `ENABLE_SHORTS` values are ignored.
+The API reports service and sponsorship availability from its configured credentials.
 No broad environment prefix is exposed to the browser.
 
 Set `VITE_SUPERHERO_API_URL` to the staging API origin (without `/api/shorts`), and
@@ -51,11 +50,12 @@ Set `VITE_SUPERHERO_API_URL` to the staging API origin (without `/api/shorts`), 
 Shorts API requests use the existing application API configuration in every build;
 there is no separate Shorts API URL. For the loopback demo, set the existing
 `VITE_SUPERHERO_API_URL` to the demo API origin explicitly.
-Set `VITE_NETWORK` to the intended `ae_uat` or `ae_mainnet` network. The API separately needs
-`ENABLE_SHORTS=true`. Never put IPFS, moderation or streaming service keys in these variables.
+Set `VITE_NETWORK` to the intended `ae_uat` or `ae_mainnet` network. The API activates
+Shorts from its valid media configuration and shared key. Never put IPFS, moderation
+or streaming service keys in these variables.
 
-Docker accepts `ENABLE_SHORTS`, `VITE_NETWORK`, `VITE_SUPERHERO_API_URL` and `VITE_SHORTS_SERVICE_URL` as build arguments. CI reads `ENABLE_SHORTS` from its
-repository variable (default false), with `DEV_ENABLE_SHORTS` for preview builds.
+Docker accepts `VITE_NETWORK`, `VITE_SUPERHERO_API_URL` and `VITE_SHORTS_SERVICE_URL`
+as build arguments. CI does not need Shorts enable variables for production or previews.
 The Docker image carries these public origins into the Express CSP. Standalone
 Express deployments must supply them at runtime. Other hosting providers must add their
 exact origins to `connect-src` (HLS fetch) and keep `blob:` in `media-src`.

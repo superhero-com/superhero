@@ -37,13 +37,14 @@ body:has(.shorts-watching) { overflow: hidden; }
 .sv-creator-identity { min-width: 0; flex: 1; container-type: inline-size; }
 .sv-creator-avatar { display: flex; flex-shrink: 0; width: fit-content; border-radius: 14px; box-shadow: 0 0 0 2px #08090d, 0 0 0 3px #ffffff20; }
 .shorts-app .sv-creator-identity h3 { margin: 0; font-size: 14px; line-height: 1.35; font-weight: 800; letter-spacing: -.2px; }
-.shorts-app .sv-creator-identity h3[aria-label^="ak_"] { font: 650 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0; }
-/* Keep the full creator address readable even beside the mobile action rail. */
+.shorts-app .sv-creator-identity h3[aria-label^="ak_"] { font: 650 clamp(8px, calc(100cqi / (var(--sv-address-length) * .62)), 10px)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0; }
+/* Fit the full address to its column; allow wrapping on exceptionally narrow screens. */
 .shorts-app .sv-creator-identity h3[aria-label^="ak_"] > span:first-child,
 .shorts-app .sv-creator-identity [data-testid="profile-address-chip"] > span { white-space: normal; overflow-wrap: anywhere; }
 .shorts-app .sv-creator-identity button { min-height: 30px; padding: 4px 8px; border: 1px solid #ffffff1a; background: #ffffff0a; border-radius: 12px; font: 10px/1.5 ui-monospace, monospace; color: #ffffffb3; }
 .shorts-app .sv-creator-identity button:hover { background: #ffffff14; border-color: #ffffff40; }
-.shorts-app .sv-creator-identity [data-testid="profile-address-chip"] { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; letter-spacing: 0; }
+.shorts-app .sv-creator-identity [data-testid="profile-address-chip"] { width: 100%; gap: 4px; padding-inline: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: clamp(8px, calc((100cqi - 28px) / (var(--sv-address-length) * .62)), 9px); letter-spacing: 0; }
+.shorts-app .sv-creator-identity [data-testid="profile-address-chip"] > svg { width: 12px; height: 12px; }
 .sv-details .sv-creator { margin: 24px 0 0; align-items: flex-start; }
 .sv-follow-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 .shorts-app button.sv-follow-button { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 20px; border-radius: 100px; border: 1px solid #ffffff26; background: var(--neon-teal); color: #031b12; font-size: 13px; font-weight: 650; }

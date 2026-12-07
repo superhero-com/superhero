@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import BigNumber from 'bignumber.js';
 import { expect, test, type Page } from '@playwright/test';
 import { AeSdk, Contract, Node } from '@aeternity/aepp-sdk';
+import { NETWORKS } from '../src/config';
 
 /**
  * The trade card's quotes, checked against the sale contract that would settle them.
@@ -16,7 +17,7 @@ import { AeSdk, Contract, Node } from '@aeternity/aepp-sdk';
  * account has no wallet behind it and broadcasting is blocked, so nothing can be signed.
  */
 
-const NODE_URL = 'https://mdw.wordcraft.fun'; // CONFIG.NODE_URL on mainnet, the dev server's default
+const { NODE_URL } = NETWORKS.ae_mainnet;
 const ACCOUNT = 'ak_gAWT7XdGs2wtyCMPJe1K1SneofRFeDGf6Sp5ueftdev36XwHH';
 // A long-dormant sale, so its supply holds still while a test runs (checked after each).
 const TOKEN_NAME = 'LUSCOFUSCO';

@@ -36,6 +36,7 @@ const CONNECT_SRC_ALLOWLIST = [
   'https://api.superhero.com', 'wss://api.superhero.com',
   'https://testnet.api.dev.tokensale.org', 'wss://testnet.api.dev.tokensale.org',
   'https://mdw.wordcraft.fun',
+  'https://mainnet.aeternity.io',
   'https://testnet.aeternity.io',
   'https://v7.compiler.aepps.com',
   'https://dex-backend-mainnet.prd.service.aepps.com',

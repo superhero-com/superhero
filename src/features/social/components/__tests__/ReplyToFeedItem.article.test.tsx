@@ -1,0 +1,99 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import {
+  beforeEach, describe, expect, it, vi,
+} from 'vitest';
+import { changeLanguage } from '@/i18n';
+import { PostsService } from '@/api/generated';
+import ReplyToFeedItem from '../ReplyToFeedItem';
+
+vi.mock('@/hooks', () => ({ useWallet: () => ({ chainNames: {}, profileDisplayNames: {} }) }));
+vi.mock('@/hooks/useCommunityFactory', () => ({ useHashtagAllowedChars: () => undefined }));
+vi.mock('@/hooks/useChainName', () => ({
+  useStorePostSenderChainNames: () => {},
+  useChainName: () => ({ chainName: 'writer.chain' }),
+}));
+vi.mock('@/@components/Address/AddressAvatarWithChainName', () => ({ AddressAvatarWithChainName: () => null }));
+vi.mock('@/components/AddressAvatar', () => ({ default: () => null }));
+vi.mock('../PostTipButton', () => ({ default: () => null }));
+vi.mock('../SharePopover', () => ({ default: () => null }));
+vi.mock('../BlockchainInfoPopover', () => ({ BlockchainInfoPopover: () => null }));
+vi.mock('../LinkPreviewCard', () => ({ LinkPreviewCard: ({ url }: { url: string }) => <p>{`web preview ${url}`}</p> }));
+
+const post = (content: string) => ({
+  id: '9_v3',
+  slug: '9_v3',
+  content,
+  sender_address: 'ak_author',
+  created_at: '2026-12-07T10:00:00.000Z',
+  media: [],
+  tx_args: [],
+  total_comments: 0,
+});
+
+const article = {
+  id: 'free-to-read',
+  title: 'Free to read, paid by tips',
+  excerpt: 'The article is free to read.',
+  cover_url: 'https://media.example/cover.webp',
+  author_address: 'ak_2maRHR7dpLyGUe7YLXyVKEc116SJe4zpQCQNTmUvmFpJhd1gs3',
+  published_at: '2026-12-07T09:30:00.000Z',
+  reading_minutes: 3,
+  post_id: '1_v3',
+};
+
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+const renderPost = (content: string) => render(
+  <QueryClientProvider client={newClient()}>
+    <MemoryRouter>
+      <ReplyToFeedItem item={post(content) as any} onOpenPost={() => {}} />
+    </MemoryRouter>
+  </QueryClientProvider>,
+);
+
+let fetchMock: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  changeLanguage('en');
+  vi.spyOn(PostsService, 'getById').mockResolvedValue(null as any);
+  vi.spyOn(PostsService, 'getComments')
+    .mockResolvedValue({ items: [], meta: { currentPage: 1, totalPages: 1 } } as any);
+  fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/api/articles/free-to-read')) {
+      return new Response(JSON.stringify(article), { status: 200 });
+    }
+    if (url.includes('/api/articles/')) return new Response('{}', { status: 404 });
+    return new Response('[]', { status: 200 });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+describe('posts that link an article', () => {
+  it('show the small article card instead of a web page preview', async () => {
+    renderPost('New long read, tips welcome https://superhero.com/articles/free-to-read');
+    const card = await screen.findByTestId('article-preview-small');
+    expect(card).toHaveAttribute('href', '/articles/free-to-read');
+    expect(card).toHaveTextContent('Free to read, paid by tips');
+    expect(card).toHaveTextContent('3 min read');
+    expect(card).toHaveTextContent('writer.chain');
+    expect(screen.queryByText(/web preview/)).not.toBeInTheDocument();
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.endsWith('/api/articles/free-to-read'))).toBe(true);
+  });
+
+  it('show nothing extra when the article is gone, leaving the link in the text', async () => {
+    renderPost('Old link https://superhero.com/articles/deleted-one');
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading article' })).not.toBeInTheDocument());
+    expect(screen.queryByTestId('article-preview-small')).not.toBeInTheDocument();
+    expect(screen.queryByText(/web preview/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Old link/)).toBeInTheDocument();
+  });
+
+  it('keep the normal preview for other links', async () => {
+    renderPost('Look https://news.example/story');
+    expect(await screen.findByText('web preview https://news.example/story')).toBeInTheDocument();
+    expect(screen.queryByTestId('article-preview-small')).not.toBeInTheDocument();
+  });
+});

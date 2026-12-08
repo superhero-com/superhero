@@ -1282,6 +1282,10 @@
         "pageTitle": "Shorts – Superhero",
         "pageDescription": "Watch short videos and connect with creators on Superhero."
       },
+      "articles": {
+        "pageTitle": "Articles – Superhero",
+        "pageDescription": "Long reads from people on Superhero. Free to read."
+      },
       "chat": {
         "pageTitle": "Chat – Superhero",
         "pageDescription": "Chat with friends and token communities on Superhero."
@@ -2415,6 +2419,29 @@
       "loading": "Loading trending assets",
       "previous": "Previous assets",
       "next": "Next assets"
+    },
+    "articles": {
+      "label": "Article",
+      "read": "Read",
+      "readTime_one": "{{count}} min read",
+      "readTime_other": "{{count}} min read",
+      "openArticle": "Read “{{title}}” by {{author}}, {{readTime}}",
+      "loading": "Loading article",
+      "title": "Articles",
+      "subtitle": "Long reads from people on Superhero. Free to read. Tip writers directly, no middleman.",
+      "empty": "No articles yet.",
+      "freeToRead": "Free to read",
+      "tipWriter": "Tip the writer",
+      "tipNote": "Liked it? Tip the writer directly. 100% goes to them, no middleman.",
+      "cardTipNote": "Tips go straight to the writer's wallet.",
+      "discuss": "Replies",
+      "linkCopied": "Link copied",
+      "allArticles": "All articles",
+      "notFoundTitle": "Article not found",
+      "notFoundText": "This article doesn't exist or is no longer available.",
+      "loadErrorTitle": "Couldn't load this article",
+      "loadErrorText": "Check your connection and try again.",
+      "listErrorTitle": "Couldn't load articles"
     }
   },
   "governance": {

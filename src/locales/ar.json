@@ -1011,6 +1011,10 @@
         "pageTitle": "فيديوهات قصيرة – Superhero",
         "pageDescription": "شاهد فيديوهات قصيرة وتواصل مع صناع المحتوى على Superhero."
       },
+      "articles": {
+        "pageTitle": "مقالات – Superhero",
+        "pageDescription": "مقالات طويلة من مستخدمي Superhero. القراءة مجانية."
+      },
       "chat": {
         "pageTitle": "الدردشة – Superhero",
         "pageDescription": "دردش مع أصدقائك ومجتمعات الرموز على Superhero."
@@ -2307,6 +2311,33 @@
       "loading": "جارٍ تحميل الأصول الرائجة",
       "previous": "الأصول السابقة",
       "next": "الأصول التالية"
+    },
+    "articles": {
+      "label": "مقال",
+      "read": "اقرأ",
+      "readTime_zero": "{{count}} دقيقة قراءة",
+      "readTime_one": "دقيقة قراءة واحدة",
+      "readTime_two": "دقيقتا قراءة",
+      "readTime_few": "{{count}} دقائق قراءة",
+      "readTime_many": "{{count}} دقيقة قراءة",
+      "readTime_other": "{{count}} دقيقة قراءة",
+      "openArticle": "اقرأ «{{title}}» بقلم {{author}}، {{readTime}}",
+      "loading": "جارٍ تحميل المقال",
+      "title": "مقالات",
+      "subtitle": "مقالات طويلة من أشخاص على Superhero. مجانية للقراءة. ادعم الكتّاب مباشرة، بلا وسيط.",
+      "empty": "لا توجد مقالات بعد.",
+      "freeToRead": "قراءة مجانية",
+      "tipWriter": "أرسل إكرامية للكاتب",
+      "tipNote": "أعجبك؟ ادعم الكاتب مباشرة. 100% يذهب إليه، بلا وسيط.",
+      "cardTipNote": "يذهب الدعم مباشرة إلى محفظة الكاتب.",
+      "discuss": "الردود",
+      "linkCopied": "تم نسخ الرابط",
+      "allArticles": "كل المقالات",
+      "notFoundTitle": "المقال غير موجود",
+      "notFoundText": "هذا المقال غير موجود أو لم يعد متاحًا.",
+      "loadErrorTitle": "تعذّر تحميل المقال",
+      "loadErrorText": "تحقق من اتصالك وحاول مرة أخرى.",
+      "listErrorTitle": "تعذّر تحميل المقالات"
     }
   },
   "governance": {

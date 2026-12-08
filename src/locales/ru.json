@@ -421,6 +421,10 @@
         "pageTitle": "Короткие видео – Superhero",
         "pageDescription": "Смотрите короткие видео и общайтесь с авторами на Superhero."
       },
+      "articles": {
+        "pageTitle": "Статьи – Superhero",
+        "pageDescription": "Длинные тексты от людей на Superhero. Читайте бесплатно."
+      },
       "chat": {
         "pageTitle": "Чат – Superhero",
         "pageDescription": "Общайтесь с друзьями и сообществами токенов в Superhero."
@@ -716,6 +720,31 @@
       "following": "Подписки",
       "followingEmptyNoFollows": "Подпишитесь на людей, чтобы видеть их публикации здесь.",
       "followingEmptyNoPosts": "Аккаунты, на которые вы подписаны, ещё ничего не опубликовали."
+    },
+    "articles": {
+      "label": "Статья",
+      "read": "Читать",
+      "readTime_one": "{{count}} мин чтения",
+      "readTime_few": "{{count}} мин чтения",
+      "readTime_many": "{{count}} мин чтения",
+      "readTime_other": "{{count}} мин чтения",
+      "openArticle": "Читать «{{title}}», автор {{author}}, {{readTime}}",
+      "loading": "Загрузка статьи",
+      "title": "Статьи",
+      "subtitle": "Длинные тексты от людей на Superhero. Читать бесплатно. Чаевые авторам напрямую, без посредников.",
+      "empty": "Статей пока нет.",
+      "freeToRead": "Бесплатно",
+      "tipWriter": "Поддержать автора",
+      "tipNote": "Понравилось? Отправьте чаевые автору напрямую. 100% достаются ему, без посредников.",
+      "cardTipNote": "Чаевые идут прямо в кошелёк автора.",
+      "discuss": "Ответы",
+      "linkCopied": "Ссылка скопирована",
+      "allArticles": "Все статьи",
+      "notFoundTitle": "Статья не найдена",
+      "notFoundText": "Этой статьи нет или она больше недоступна.",
+      "loadErrorTitle": "Не удалось загрузить статью",
+      "loadErrorText": "Проверьте подключение и попробуйте снова.",
+      "listErrorTitle": "Не удалось загрузить статьи"
     }
   },
   "dex": {

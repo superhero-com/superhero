@@ -138,7 +138,11 @@ const articleRoutes: RouteObject[] = [];
 if (ARTICLES_ENABLED) {
   const ArticlesList = lazy(() => import('./features/articles/ArticlesList'));
   const ArticleReader = lazy(() => import('./features/articles/ArticleReader'));
+  const ArticleEditor = lazy(() => import('./features/articles/ArticleEditor'));
   articleRoutes.push(
+    // Writers create and edit here; the editor sets its own title and is not indexed.
+    { path: 'articles/new', element: <ArticleEditor /> },
+    { path: 'articles/:id/edit', element: <ArticleEditor /> },
     { path: 'articles', element: <PageHead page="articles"><ArticlesList /></PageHead> },
     // The reader sets its own title and share image once the article loads.
     { path: 'articles/:id', element: <PageHead page="articles"><ArticleReader /></PageHead> },

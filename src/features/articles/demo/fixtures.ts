@@ -3,6 +3,10 @@ import type { ArticleDto } from '../types';
 // Sample content for `npm run dev` with VITE_ARTICLES_DEMO=1 until superhero-api serves
 // /api/articles. Loaded with a dynamic import, so production bundles do not include it.
 // The author addresses are freshly generated and belong to nobody.
+
+/** Delay for each fake save and cover upload step, so progress states are visible. */
+export const DEMO_UPLOAD_STEP_MS = 700;
+
 export const DEMO_ARTICLES: ArticleDto[] = [
   {
     id: 'free-to-read',

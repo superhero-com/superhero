@@ -1,0 +1,202 @@
+/* Article editor: create and edit. Builds on the reader tokens in articles.css. */
+.article-editor { --article-danger: light-dark(#b42318, #ff8a80); }
+
+.article-editor .article-reader__back { margin-inline-start: -14px; }
+.article-editor__head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 14px; }
+.article-editor__head h1 { margin: 0; font-size: 22px; line-height: 30px; font-weight: 700; }
+.article-editor__pill { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid var(--article-line); color: var(--article-muted); }
+.article-editor__pill.is-published { color: light-dark(#1d7a5b, #76d9ba); border-color: light-dark(#a6dcc8, #1f5a48); }
+.article-editor__pill.is-hidden { color: var(--article-danger); }
+
+.article-editor__form { display: grid; gap: 14px; min-width: 0; }
+.article-editor__sheet { display: grid; gap: 22px; padding: 20px; overflow: visible; }
+.article-editor__field { display: grid; gap: 8px; min-width: 0; }
+.article-editor__label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+.article-editor__label { font-size: 14px; line-height: 20px; font-weight: 650; color: var(--article-text); }
+.article-editor__hint { margin: 0; font-size: 13px; line-height: 19px; color: var(--article-muted); }
+.article-editor__count { flex: none; font-size: 12px; line-height: 18px; color: var(--article-muted); font-variant-numeric: tabular-nums; }
+.article-editor__count.is-near { color: light-dark(#a15c07, #f5c26b); }
+.article-editor__error { margin: 0; font-size: 13px; line-height: 19px; color: var(--article-danger); }
+
+/* Inputs: reset the app's global input style to the reader look. */
+.article-editor textarea.article-editor__title-input,
+.article-editor textarea.article-editor__body-input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid light-dark(#b6c4d8, #3d4a62);
+  border-radius: 12px;
+  background: light-dark(#ffffff, #0b0f15);
+  box-shadow: none;
+  color: var(--article-text);
+  transform: none;
+}
+.article-editor textarea.article-editor__title-input { display: block; resize: none; overflow: hidden; field-sizing: content; min-height: 52px; padding: 12px 14px; font-size: 20px; line-height: 28px; font-weight: 650; }
+.article-editor textarea.article-editor__body-input {
+  display: block;
+  min-height: 360px;
+  padding: 14px;
+  resize: vertical;
+  font-size: 16px;
+  line-height: 1.65;
+  font-weight: 400;
+}
+.article-editor :is(textarea.article-editor__title-input, textarea.article-editor__body-input)::placeholder { color: light-dark(#8090a6, #66748a); font-weight: 400; }
+.article-editor :is(textarea.article-editor__title-input, textarea.article-editor__body-input):focus {
+  border-color: #5e96f1;
+  box-shadow: 0 0 0 3px #1161fe40;
+  transform: none;
+  background: light-dark(#ffffff, #0b0f15);
+}
+.article-editor :is(input, textarea)[aria-invalid="true"] { border-color: var(--article-danger); }
+.article-editor :is(input, textarea)[aria-invalid="true"]:focus-visible { outline-color: var(--article-danger); box-shadow: 0 0 0 3px light-dark(#d92d2033, #f9706640); }
+
+/* Write / Preview */
+.article-editor__tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: light-dark(#eef2f7, #0b0f15); border: 1px solid var(--article-line); justify-self: start; }
+.article-editor__tab {
+  min-height: 44px;
+  min-width: 96px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--article-muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.article-editor__tab[aria-selected="true"] { background: light-dark(#ffffff, #1a2333); color: var(--article-text); box-shadow: 0 1px 2px #0000003d; }
+.article-editor__preview { border: 1px solid var(--article-line); border-radius: 12px; overflow: hidden; min-height: 360px; background: light-dark(#ffffff, #0b0f15); }
+.article-editor__preview-inner { padding: 18px 20px 22px; }
+.article-editor__preview .article-reader__title { margin-top: 0; }
+
+/* Cover */
+.article-editor__dropzone {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 168px;
+  padding: 20px 16px;
+  border: 1.5px dashed light-dark(#9fb0c8, #44536e);
+  border-radius: 14px;
+  background: light-dark(#f8fafd, #0b0f15);
+  color: var(--article-muted);
+  text-align: center;
+  cursor: pointer;
+}
+.article-editor__dropzone svg { width: 28px; height: 28px; color: var(--article-accent-text); }
+.article-editor__dropzone-title { font-size: 15px; font-weight: 650; color: var(--article-text); }
+.article-editor__dropzone-text { font-size: 13px; line-height: 19px; max-width: 34ch; }
+.article-editor__dropzone.is-dragging { border-color: #5e96f1; background: light-dark(#eef4fc, #152135); }
+.article-editor__dropzone.has-error { border-color: var(--article-danger); }
+.article-editor__cover { position: relative; overflow: hidden; border-radius: 14px; border: 1px solid var(--article-line); background: #0b0f15; }
+.article-editor__cover img { display: block; width: 100%; aspect-ratio: 1.91 / 1; object-fit: cover; }
+.article-editor__cover.is-uploading img { opacity: .45; }
+.article-editor__cover-actions { position: absolute; inset-block-end: 10px; inset-inline-end: 10px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.article-editor .article-editor__on-image { background: #000000b3; border-color: #ffffff2e; color: #fff; backdrop-filter: blur(6px); }
+.article-editor__cover-progress { position: absolute; inset: auto 0 0; display: grid; gap: 10px; justify-items: start; padding: 32px 14px 14px; background: linear-gradient(180deg, transparent, #000000d9 40%); font-variant-numeric: tabular-nums; color: #fff; }
+.article-editor__cover-progress-text { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+.article-editor__progress { position: relative; display: block; width: 100%; height: 8px; border-radius: 999px; background: #ffffff4d; overflow: hidden; }
+.article-editor__progress > span { display: block; height: 100%; border-radius: inherit; background: var(--article-accent); transition: width .3s ease; }
+
+/* Action bar */
+.article-editor__form > .article-editor__bar {
+  position: sticky;
+  /* Flush with the viewport so nothing shows underneath it. */
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--article-line);
+  border-radius: 16px;
+  background: light-dark(#fffffff2, #12171ef2);
+  box-shadow: 0 -8px 24px light-dark(#0f172a14, #00000066);
+  backdrop-filter: blur(10px);
+  overflow: visible;
+}
+.article-editor__bar-status { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 140px; min-width: 0; min-height: 20px; font-size: 13px; color: var(--article-muted); }
+.article-editor__bar-status svg { width: 16px; height: 16px; flex: none; }
+/* Keep the live region in the DOM when it has nothing to say. */
+.article-editor__bar-status:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.article-editor__bar-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+.article-editor__danger-ghost { color: var(--article-danger); border-color: transparent !important; }
+.article-editor__failure { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid light-dark(#f4b4ae, #6b2a25); background: light-dark(#fef3f2, #2a1513); color: var(--article-danger); font-size: 14px; line-height: 20px; }
+.article-editor__failure svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+
+.article-editor__icon-button { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+.article-editor__icon-button svg { width: 18px; height: 18px; }
+.article-editor__icon-button:disabled { opacity: .4; cursor: default; }
+.article-editor__dialog .article-reader__button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 8px 16px; border: 1px solid #34405a; border-radius: 10px;
+  background: transparent; color: #f3f6fc; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.article-editor__dialog .article-reader__button--primary { background: #1161fe; border-color: #1161fe; color: #fff; }
+.article-editor .article-editor__danger, .article-editor__dialog .article-reader__button.article-editor__danger { background: #d92d20; border-color: #d92d20; color: #fff; }
+.article-editor__dialog .article-reader__button:disabled { opacity: .6; cursor: default; }
+.article-editor__dialog :is(button):focus-visible { outline: 2px solid #6198ef; outline-offset: 2px; }
+/* The kit's close button is icon-sized; give it a 44px target in these dialogs. */
+.article-editor__dialog > button.absolute { top: 8px; right: 8px; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; }
+[dir='rtl'] .article-editor__dialog > button.absolute { right: auto; left: 8px; }
+
+/* Status and success */
+.article-editor__status { display: grid; justify-items: center; gap: 4px; }
+.article-editor__status-icon { width: 32px; height: 32px; margin-bottom: 8px; color: var(--article-accent-text); }
+.article-editor__connect { min-height: 44px; padding-inline: 20px; }
+.article-editor__loading { color: var(--article-muted); }
+.article-editor__done { display: grid; gap: 16px; }
+.article-editor__done-head { display: flex; align-items: flex-start; gap: 12px; }
+.article-editor__done-head h2 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; }
+.article-editor__done-head h2:focus { outline: none; }
+.article-editor__done-head p { margin: 2px 0 0; color: var(--article-muted); font-size: 14px; line-height: 21px; }
+.article-editor__done-icon { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 999px; background: light-dark(#dcf5ea, #123d2f); color: light-dark(#1d7a5b, #76d9ba); }
+.article-editor__done-icon svg { width: 20px; height: 20px; }
+
+.article-editor :is(a, button, [role="tab"]):focus-visible { outline: 2px solid #6198ef; outline-offset: 2px; }
+.article-editor button:disabled { opacity: .55; cursor: default; }
+.article-editor__spin { width: 16px; height: 16px; flex: none; animation: article-editor-spin 1s linear infinite; }
+@keyframes article-editor-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 640px) {
+  .article-editor__sheet { padding: 14px; gap: 18px; border-radius: 16px; }
+  .article-editor textarea.article-editor__title-input { font-size: 18px; line-height: 26px; }
+  .article-editor textarea.article-editor__body-input { min-height: 300px; font-size: 15px; }
+  .article-editor__preview { min-height: 300px; }
+  .article-editor__preview-inner { padding: 14px; }
+  /* Phones already have the bottom nav; the action bar sits at the end of the form. */
+  .article-editor__form > .article-editor__bar { position: static; padding: 10px; box-shadow: none; }
+  .article-editor__bar-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .article-editor__bar-actions > :only-child { grid-column: 1 / -1; }
+  .article-editor__cover-actions { inset-inline: 8px; inset-block-end: 8px; justify-content: stretch; }
+  .article-editor__cover-actions > * { flex: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .article-editor *, .article-editor__dialog * { transition: none !important; animation: none !important; }
+}
+
+/* Grow with the text so long articles scroll with the page, not inside a box. */
+.article-editor textarea.article-editor__body-input { field-sizing: content; max-height: none; }
+.article-editor__error--block { display: flex; align-items: flex-start; gap: 6px; font-weight: 550; }
+.article-editor__error--block svg { width: 16px; height: 16px; flex: none; margin-top: 1.5px; }
+.article-editor__dropzone.has-error { background: light-dark(#fdecea, #2a1414); }
+
+/* Crop dialog: a clear frame and a darker outside so the kept area is obvious. */
+.article-editor__crop .reactEasyCrop_CropArea { border: 2px solid #fff; box-shadow: 0 0 0 9999em rgb(0 0 0 / 0.62); border-radius: 6px; }
+.article-editor__dialog > button.absolute { display: grid; place-items: center; width: 44px; height: 44px; right: 6px; top: 6px; }
+.article-editor__dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+@media (max-width: 640px) {
+  .article-editor__dialog-actions { display: grid; grid-template-columns: 1fr 1fr; }
+}
+.article-editor__cover-progress .article-editor__on-image { border-color: #ffffffb3; background: #ffffff1f; }
+.article-editor__crop:focus:not(:focus-visible) { outline: none; }
+.article-editor__crop:focus-visible { outline: 2px solid var(--article-accent); outline-offset: 2px; }
+
+.article-editor button.article-reader__button--primary:disabled { opacity: .45; filter: saturate(.25); }
+.article-editor [role=tabpanel] > .article-editor__hint { margin-top: 8px; }
+.article-editor__head { scroll-margin-top: 80px; }
+.article-editor__done > .article-reader__actions { margin: 0; }

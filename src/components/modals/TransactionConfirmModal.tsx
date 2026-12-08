@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   averageTokenPriceAtom,
   desiredSlippageAtom,
@@ -55,7 +56,6 @@ const TradeTransactionConfirm = ({
 
   const handleConfirm = () => {
     onConfirm();
-    onClose();
   };
 
   const handleCancel = () => {
@@ -191,7 +191,6 @@ const DefaultTransactionConfirm = ({
   const { t } = useTranslation();
   const handleConfirm = () => {
     onConfirm();
-    onClose();
   };
 
   const handleCancel = () => {
@@ -250,7 +249,7 @@ const CreateTokenTransactionConfirm = ({
   const { t } = useTranslation();
   const details = useAtomValue(createTokenDetailsAtom);
 
-  const handleConfirm = () => { onConfirm(); onClose(); };
+  const handleConfirm = () => { onConfirm(); };
   const handleCancel = () => { onCancel(); onClose(); };
 
   const hasInitialBuy = details?.inputMode === 'AE'
@@ -352,16 +351,80 @@ const CreateTokenTransactionConfirm = ({
   );
 };
 
-const TransactionConfirmModal = (props: TransactionConfirmModalProps) => {
-  const transactionType = useAtomValue(transactionTypeAtom);
+interface RecoveryConfirmProps extends TransactionConfirmModalProps {
+  requestId?: string;
+  settledSignal?: AbortSignal;
+  onRecover?: (response: string) => void;
+}
 
-  if (transactionType === 'trade') {
-    return <TradeTransactionConfirm {...props} />;
+const TransactionConfirmBody = (props: RecoveryConfirmProps) => {
+  const { t } = useTranslation('common');
+  const transactionType = useAtomValue(transactionTypeAtom);
+  const [waiting, setWaiting] = useState(false);
+  const [response, setResponse] = useState('');
+  const [error, setError] = useState(false);
+  const {
+    settledSignal, onClose, onRecover, onConfirm, onCancel,
+  } = props;
+  useEffect(() => {
+    if (settledSignal?.aborted) onClose();
+    settledSignal?.addEventListener('abort', onClose, { once: true });
+    return () => settledSignal?.removeEventListener('abort', onClose);
+  }, [settledSignal, onClose]);
+
+  if (waiting) {
+    return (
+      <div className="w-full max-w-md space-y-4">
+        <h2 className="text-xl font-semibold">{t('walletRelay.waiting')}</h2>
+        <p className="text-sm text-white/80">{t('walletRelay.waitingHelp')}</p>
+        <details className="space-y-3">
+          <summary className="cursor-pointer text-blue-300">{t('walletRelay.recoverTitle')}</summary>
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              try {
+                onRecover?.(response);
+                onClose();
+              } catch {
+                setError(true);
+              }
+            }}
+          >
+            <label htmlFor="wallet-response-input" className="block text-sm">{t('walletRelay.pasteHelp')}</label>
+            <textarea
+              id="wallet-response-input"
+              value={response}
+              onChange={(event) => { setResponse(event.target.value); setError(false); }}
+              rows={3}
+              maxLength={1_000_000}
+              autoComplete="off"
+              spellCheck={false}
+              className="w-full rounded-lg bg-black/30 p-3 text-sm border border-white/20"
+            />
+            {error && <p role="alert" className="text-sm text-red-300">{t('walletRelay.invalid')}</p>}
+            <AeButton type="submit" disabled={!response.trim()} fullWidth>{t('walletRelay.continue')}</AeButton>
+          </form>
+        </details>
+        <AeButton variant="secondary" fullWidth onClick={() => { onCancel(); onClose(); }}>
+          {t('buttons.cancel')}
+        </AeButton>
+      </div>
+    );
   }
-  if (transactionType === 'create-token') {
-    return <CreateTokenTransactionConfirm {...props} />;
-  }
-  return <DefaultTransactionConfirm {...props} />;
+  const confirm = () => {
+    onConfirm();
+    if (onRecover) setWaiting(true);
+    else onClose();
+  };
+  const confirmProps = { ...props, onConfirm: confirm };
+  if (transactionType === 'trade') return <TradeTransactionConfirm {...confirmProps} />;
+  if (transactionType === 'create-token') return <CreateTokenTransactionConfirm {...confirmProps} />;
+  return <DefaultTransactionConfirm {...confirmProps} />;
 };
+
+const TransactionConfirmModal = ({ requestId, ...props }: RecoveryConfirmProps) => (
+  <TransactionConfirmBody key={requestId ?? 'legacy'} {...props} />
+);
 
 export default TransactionConfirmModal;

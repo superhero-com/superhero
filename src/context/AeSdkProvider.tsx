@@ -24,18 +24,20 @@ import {
 } from '../atoms/txQueueAtoms';
 import { walletInfoAtom } from '../atoms/walletAtoms';
 import { useModal } from '../hooks/useModal';
-import { CURRENT_NETWORK, IS_MOBILE } from '../utils/constants';
+import { CURRENT_NETWORK } from '../utils/constants';
 import { safeLocalStringStorage } from '../utils/jotaiSafeLocalStorage';
 import { INetwork } from '../utils/types';
 import { createDeepLinkUrl, openDeepLink } from '../utils/url';
 import {
-  TX_QUEUE_BROADCAST_PARAM,
+  TX_QUEUE_ACK_MESSAGE,
   clearSignRequestPending,
-  getTxNonce,
-  isNonceUsed,
+  createQueueChannel,
+  createSignRequestId,
   markSignRequestPending,
+  postQueueMessage,
+  readTransactionResponse,
+  validateTransactionResponse,
 } from '../utils/txQueueRelay';
-import i18n from '../i18n';
 
 type TxQueueEntry = {
   status: string;
@@ -188,6 +190,9 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   const transactionsQueueRef = useRef(transactionsQueue);
   const activeAccountRef = useRef<string | undefined>(activeAccount);
   const walletInfoRef = useRef<typeof walletInfo>(walletInfo);
+  const networkIdRef = useRef(activeNetwork.networkId);
+  networkIdRef.current = activeNetwork.networkId;
+  const delegatedRequestsRef = useRef(new Set<AbortController>());
   const generationPollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const { openModal } = useModal();
 
@@ -202,6 +207,10 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     walletInfoRef.current = walletInfo;
   }, [walletInfo]);
+
+  useEffect(() => () => {
+    delegatedRequestsRef.current.forEach((request) => request.abort());
+  }, []);
 
   // Cleanup generation polling interval on unmount
   useEffect(() => () => {
@@ -265,9 +274,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     }));
 
     return new Promise((resolve, reject) => {
-      const ackChannel = typeof BroadcastChannel !== 'undefined'
-        ? new BroadcastChannel(TX_QUEUE_ACK_CHANNEL)
-        : null;
+      const ackChannel = createQueueChannel(TX_QUEUE_ACK_CHANNEL);
       const storedResultKey = `${TX_QUEUE_RESULT_PREFIX}${uniqueId}`;
       const storedRequestKey = `${TX_QUEUE_REQUEST_PREFIX}${uniqueId}`;
       if (options?.request) {
@@ -376,246 +383,151 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       tx: Encoded.Transaction,
       options?: { innerTx?: boolean },
     ): Promise<Encoded.Transaction> {
-      const uniqueId = Math.random().toString(36).substring(7);
+      const uniqueId = createSignRequestId();
+      const { networkId } = activeNetwork;
       const currentUrl = new URL(window.location.href);
-      // reset url
       currentUrl.searchParams.delete('transaction');
       currentUrl.searchParams.delete('status');
-
-      const currentDomain = currentUrl.origin;
-
-      // append transaction parameter for success case
-      // const successUrl = new URL(currentUrl.href);
-      const successUrl = new URL(`${currentDomain}/tx-queue/${uniqueId}`);
+      const successUrl = new URL(`/tx-queue/${uniqueId}`, currentUrl.origin);
       successUrl.searchParams.set('transaction', '{transaction}');
       successUrl.searchParams.set('status', 'completed');
-      // Lets the callback tab post the tx itself when it can't reach this tab
-      // (iOS Safari Private Browsing isolates storage per tab). Inner txs are
-      // wrapped and sent by someone else, so never post those directly.
-      const broadcastAllowed = options?.innerTx !== true;
-      if (broadcastAllowed) {
-        successUrl.searchParams.set(TX_QUEUE_BROADCAST_PARAM, '1');
-        // Where the callback tab goes once it is done, so the user lands back on
-        // the page they started from instead of the home page.
-        successUrl.searchParams.set('returnUrl', `${currentUrl.pathname}${currentUrl.search}`);
-      }
-
-      // append transaction parameter for failed case
-      const cancelUrl = new URL(`${currentDomain}/tx-queue/${uniqueId}`);
+      successUrl.searchParams.set('relay', 'transaction');
+      successUrl.searchParams.set('networkId', networkId);
+      successUrl.searchParams.set('returnUrl', `${currentUrl.pathname}${currentUrl.search}`);
+      const cancelUrl = new URL(`/tx-queue/${uniqueId}`, currentUrl.origin);
       cancelUrl.searchParams.set('status', 'cancelled');
-
-      const signUrl: any = createDeepLinkUrl({
-        type: 'sign-transaction',
+      cancelUrl.searchParams.set('networkId', networkId);
+      cancelUrl.searchParams.set('relay', 'transaction');
+      const request = {
+        type: 'sign-transaction' as const,
         transaction: tx,
-        networkId: activeNetwork.networkId,
+        networkId,
         innerTx: options?.innerTx === true ? 'true' : undefined,
         'replace-caller': 'true',
-        // decode these urls because they will be encoded again
         'x-success': decodeURI(successUrl.href),
         'x-cancel': decodeURI(cancelUrl.href),
-      });
-
+      };
       setTransactionsQueue((prev) => ({
         ...prev,
-        [uniqueId]: {
-          status: 'pending',
-          tx,
-          signUrl,
-        },
+        [uniqueId]: { status: 'pending', tx, signUrl: createDeepLinkUrl(request).toString() },
       }));
 
       return new Promise((resolve, reject) => {
         let newWindow: Window | null = null;
-        const ackChannel = typeof BroadcastChannel !== 'undefined'
-          ? new BroadcastChannel(TX_QUEUE_ACK_CHANNEL)
-          : null;
-        const windowFeatures = [
-          'name=Superhero Wallet',
-          'width=362',
-          'height=594',
-          'toolbar=false',
-          'location=false',
-          'menubar=false',
-          'popup',
-        ].join(',');
-
-        let interval: NodeJS.Timeout | null = null;
-        let timeout: NodeJS.Timeout | null = null;
-        let isCleanedUp = false;
-        let unloadHandler: (() => void) | null = null;
+        let started = false;
+        let settled = false;
+        let interval: ReturnType<typeof setInterval> | undefined;
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        const ackChannel = createQueueChannel(TX_QUEUE_ACK_CHANNEL);
+        const relayController = new AbortController();
+        delegatedRequestsRef.current.add(relayController);
         const storedResultKey = `${TX_QUEUE_RESULT_PREFIX}${uniqueId}`;
-        const txNonce = IS_MOBILE && broadcastAllowed ? getTxNonce(tx) : null;
-        let pollTicks = 0;
-        let nonceCheckInFlight = false;
-        let visibilityHandler: (() => void) | null = null;
         markSignRequestPending(uniqueId);
 
-        // Cleanup function to prevent memory leaks
         const cleanup = () => {
-          if (isCleanedUp) return;
-          isCleanedUp = true;
+          settled = true;
+          clearInterval(interval);
+          clearTimeout(timeout);
           clearSignRequestPending(uniqueId);
-
-          if (interval) {
-            clearInterval(interval);
-            interval = null;
-          }
-          if (timeout) {
-            clearTimeout(timeout);
-            timeout = null;
-          }
-          if (unloadHandler && typeof window !== 'undefined') {
-            window.removeEventListener('beforeunload', unloadHandler);
-            unloadHandler = null;
-          }
-          if (visibilityHandler && typeof document !== 'undefined') {
-            document.removeEventListener('visibilitychange', visibilityHandler);
-            visibilityHandler = null;
-          }
-          if (newWindow) {
-            newWindow.close();
-            newWindow = null;
-          }
-          ackChannel?.close();
+          safeLocalStringStorage.removeItem(storedResultKey);
+          setTransactionsQueue((prev) => {
+            const next = { ...prev };
+            delete next[uniqueId];
+            return next;
+          });
+          delegatedRequestsRef.current.delete(relayController);
+          relayController.abort();
+          try { ackChannel?.close(); } catch { /* Optional browser transport. */ }
+          try { newWindow?.close(); } catch { /* The wallet may have detached its window. */ }
         };
-
-        // The wallet result may land in a tab that can't hand it back to this one
-        // (iOS Safari Private Browsing). That tab posts the tx itself, so watch
-        // the account nonce and stop waiting once the tx has been used on chain.
-        const checkNonce = () => {
-          if (txNonce == null || nonceCheckInFlight || isCleanedUp) return;
-          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-          nonceCheckInFlight = true;
-          isNonceUsed(nodes[0].instance as any, address, txNonce)
-            .then((used) => {
-              if (!used || isCleanedUp) return;
-              cleanup();
-              const newQueue = { ...transactionsQueueRef.current };
-              delete newQueue[uniqueId];
-              setTransactionsQueue(newQueue);
-              reject(new Error(i18n.t('common.messages.txCompletedInWalletTab')));
-            })
-            .finally(() => {
-              nonceCheckInFlight = false;
-            });
+        const cancel = (message: string) => {
+          if (settled) return;
+          cleanup();
+          reject(new Error(message));
         };
-
+        const isCurrent = () => activeAccountRef.current === address
+          && networkIdRef.current === networkId;
+        const accept = (result: { status: string; transaction?: string }) => {
+          if (settled || !started) throw new Error('This wallet request is no longer waiting.');
+          if (!isCurrent()) {
+            cancel('Wallet account or network changed. Nothing was sent.');
+            return;
+          }
+          if (result.status === 'cancelled') {
+            postQueueMessage(ackChannel, { id: uniqueId, status: 'cancelled' });
+            cancel('Transaction cancelled');
+            return;
+          }
+          const signed = validateTransactionResponse(result.transaction ?? '', tx, address, networkId, options?.innerTx === true);
+          postQueueMessage(ackChannel, { id: uniqueId, status: 'completed' });
+          cleanup();
+          // The caller still validates/journals/submits and verifies mined execution.
+          resolve(signed);
+        };
+        const recover = (value: unknown) => {
+          const result = readTransactionResponse(value);
+          if (!result || result.id !== uniqueId || result.networkId !== networkId) {
+            throw new Error('This response belongs to a different wallet request.');
+          }
+          accept(result);
+        };
+        function onMessage(event: MessageEvent) {
+          if (settled || !started || event.origin !== window.location.origin
+            || !newWindow || event.source !== newWindow) return;
+          try {
+            recover(event.data);
+            (event.source as Window).postMessage({ type: TX_QUEUE_ACK_MESSAGE, id: uniqueId }, event.origin);
+          } catch { /* Invalid or unrelated messages must not settle a request. */ }
+        }
+        function poll() {
+          if (settled || !started) return;
+          if (!isCurrent()) {
+            cancel('Wallet account or network changed. Nothing was sent.');
+            return;
+          }
+          const stored = safeLocalStringStorage.getItem(storedResultKey);
+          let result = transactionsQueueRef.current[uniqueId];
+          try { if (stored) result = JSON.parse(stored); } catch {
+            safeLocalStringStorage.removeItem(storedResultKey);
+          }
+          // Pending entries do not disable polling; a response may arrive at any time.
+          if (result?.status !== 'completed' && result?.status !== 'cancelled') return;
+          try { accept(result); } catch (error) {
+            cancel(error instanceof Error ? error.message : 'Invalid wallet response');
+          }
+        }
+        relayController.signal.addEventListener('abort', () => cancel('Wallet request ended. Nothing was sent.'), { once: true });
+        window.addEventListener('message', onMessage, { signal: relayController.signal });
+        document.addEventListener('visibilitychange', poll, { signal: relayController.signal });
+        interval = setInterval(poll, 500);
+        timeout = setTimeout(() => cancel('Transaction polling timeout'), 5 * 60 * 1000);
         openModal({
           name: 'transaction-confirm',
           props: {
             transaction: tx,
+            requestId: uniqueId,
+            settledSignal: relayController.signal,
+            onRecover: recover,
             onConfirm: () => {
-              /**
-               * By setting a name and width/height,
-               * the extension is forced to open in a new window
-               */
-              newWindow = openDeepLink({
-                type: 'sign-transaction',
-                transaction: tx,
-                networkId: activeNetwork.networkId,
-                innerTx: options?.innerTx === true ? 'true' : undefined,
-                'replace-caller': 'true',
-                'x-success': decodeURI(successUrl.href),
-                'x-cancel': decodeURI(cancelUrl.href),
-                target: '_blank',
-                windowFeatures,
-              });
-            },
-            onCancel: () => {
-              cleanup();
-              // Remove transaction from queue
-              const currentQueue = transactionsQueueRef.current;
-              if (Object.keys(currentQueue).includes(uniqueId)) {
-                const newQueue = { ...currentQueue };
-                delete newQueue[uniqueId];
-                setTransactionsQueue(newQueue);
-              }
-              reject(new Error('Transaction cancelled'));
-            },
-          },
-        });
-
-        // Set a timeout to prevent infinite polling (5 minutes max)
-        const MAX_POLL_TIME = 5 * 60 * 1000; // 5 minutes
-        timeout = setTimeout(() => {
-          safeLocalStringStorage.removeItem(storedResultKey);
-          cleanup();
-          reject(new Error('Transaction polling timeout'));
-        }, MAX_POLL_TIME);
-
-        // Handle page unload to cleanup interval
-        if (typeof window !== 'undefined' && !IS_MOBILE) {
-          unloadHandler = () => {
-            cleanup();
-          };
-          window.addEventListener('beforeunload', unloadHandler);
-        }
-
-        // Check right away when the user switches back to this tab, rather than
-        // waiting for the next poll.
-        if (txNonce != null && typeof document !== 'undefined') {
-          visibilityHandler = () => {
-            if (document.visibilityState === 'visible') checkNonce();
-          };
-          document.addEventListener('visibilitychange', visibilityHandler);
-        }
-
-        interval = setInterval(() => {
-          const currentQueue = transactionsQueueRef.current;
-          const storedResult = safeLocalStringStorage.getItem(storedResultKey);
-          let parsedStoredResult: any = null;
-          try {
-            parsedStoredResult = storedResult ? JSON.parse(storedResult) : null;
-          } catch {
-            safeLocalStringStorage.removeItem(storedResultKey);
-          }
-          const queueEntry = parsedStoredResult ?? currentQueue[uniqueId];
-          pollTicks += 1;
-
-          if (!queueEntry && pollTicks % 10 === 0) checkNonce();
-
-          if (queueEntry) {
-            if (queueEntry.status === 'cancelled') {
-              ackChannel?.postMessage({ id: uniqueId, status: 'cancelled' });
-              safeLocalStringStorage.removeItem(storedResultKey);
-              cleanup();
-              reject(new Error('Transaction cancelled'));
-              // delete transaction from queue
-              const newQueue = { ...currentQueue };
-              delete newQueue[uniqueId];
-              setTransactionsQueue(newQueue);
-              return;
-            }
-
-            if (
-              queueEntry.status === 'completed'
-            ) {
-              const signedTx = queueEntry.transaction;
-              if (!signedTx || typeof signedTx !== 'string' || !signedTx.startsWith('tx_')) {
-                safeLocalStringStorage.removeItem(storedResultKey);
-                cleanup();
-                // delete transaction from queue
-                const newQueue = { ...currentQueue };
-                delete newQueue[uniqueId];
-                setTransactionsQueue(newQueue);
-                reject(new Error('Wallet did not return a signed transaction'));
+              if (settled || started) return;
+              if (!isCurrent()) {
+                cancel('Wallet account or network changed. Nothing was sent.');
                 return;
               }
-              ackChannel?.postMessage({ id: uniqueId, status: 'completed' });
-              safeLocalStringStorage.removeItem(storedResultKey);
-              cleanup();
-              resolve(signedTx as Encoded.Transaction);
-              // delete transaction from queue
-              const newQueue = { ...currentQueue };
-              delete newQueue[uniqueId];
-              setTransactionsQueue(newQueue);
-            }
-          }
-        }, 500);
+              started = true;
+              newWindow = openDeepLink({
+                ...request,
+                target: '_blank',
+                windowFeatures: 'name=Superhero Wallet,width=362,height=594,toolbar=false,location=false,menubar=false,popup',
+              });
+            },
+            onCancel: () => cancel('Transaction cancelled'),
+          },
+        });
       });
     },
     signMessage,
-  } as any), [activeNetwork.networkId, setTransactionsQueue, openModal, signMessage]);
+  } as any), [activeNetwork, setTransactionsQueue, openModal, signMessage]);
 
   const addStaticAccount = useCallback(async (address: string) => {
     // should wait till staticAeSdk is initialized

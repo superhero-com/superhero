@@ -86,7 +86,50 @@ per-deploy value and credentials that don't carry between previews.
 
 `VITE_JOURNEY_ANALYTICS` — set to `false` to turn off the anonymous user
 journey analytics (`src/lib/journey`): nothing is queued or sent. When it is on,
-the journey id lives only in memory for one page load and is never stored. For the Docker images, add it as a `VITE_JOURNEY_ANALYTICS` repo secret.
+the journey id lives only in memory for one page load and is never stored. For the Docker images, set it in the GitHub Environment (see below).
+
+### CI/CD configuration (GitHub Environments)
+
+Every configurable value is listed with its default in [`.env.example`](.env.example)
+(`VITE_*` keys are Docker build args, the rest are injected into the container at deploy
+time). The workflows render it with `scripts/render-env.sh`: a key keeps its default
+unless the GitHub Environment being built/deployed has a **secret** with the same name. There
+are no name prefixes (`DEV_`, `PROD_`, `DEV_VITE_`), and only keys listed there are used.
+
+Every config value is an environment **secret**, so none is visible in the repository or the
+UI. Workflows that dump the whole `secrets` context (`toJSON(secrets)`) are held for approval in
+this public repository, so each key is passed by name instead
+(`S_<KEY>: ${{ secrets.<KEY> }}` in `dockerhub.yaml`, `pr_preview.yaml` for `VITE_*` and
+`ssh_deploy.yaml` for the rest). To add a key: add it to `.env.example`, add the line in those
+workflows, and for `VITE_*` an `ARG` to the Dockerfile; the render step fails if any is missing.
+
+| Environment | Trigger | Image tag | Network | Container / port |
+| --- | --- | --- | --- | --- |
+| `develop` | push to `develop` | `develop` | `ae_mainnet` | `develop-superhero-mainnet` / 3000 |
+| `testnet` | push to `develop` | `develop-testnet` | `ae_uat` (set by the workflow, don't override) | `develop-superhero-testnet` / 3002 (same server as develop) |
+| `staging` | push to `staging` (no branch/host yet) | `staging` | `ae_mainnet` | `staging-superhero-mainnet` / 3001 |
+| `production` | push to `main`; `v*` tags build only | `main` (tags: `v*`) | `ae_mainnet` | `production-superhero-mainnet` / 3003 |
+| `preview` | PRs, `develop` previews, manual builds of other branches | `pr-<N>` | `ae_mainnet` | ArgoCD (`gitops-apps-superhero`, `stg`) |
+
+- Deploy environments (`develop`, `testnet`, `staging`, `production`) need the secrets `DEPLOY_HOST`,
+  `DEPLOY_USERNAME` and `DEPLOY_KEY` (a dedicated ssh key per server). `DOCKERHUB_*` and
+  `NPM_GITHUB_TOKEN` are repository secrets.
+- Per environment, set only what differs from the defaults, e.g. `VITE_SUPERHERO_API_URL`,
+  `VITE_SHORTS_SERVICE_URL`, `VITE_X_OAUTH_CLIENT_ID`, `VITE_WEBAUTHN_RP_ID`. Never set `VITE_NETWORK` in
+  `testnet`. `preview` defaults `VITE_WEBAUTHN_RP_ID` to `stg.service.aepps.com`.
+- The actual hosts and values are kept by the ops team (aeternity handover repo, "Superhero frontend").
+- Repository-level `VITE_*`, `DEV_*`, `PROD_*` and `DEV_VITE_*` secrets from the old setup are also visible to
+  these jobs by name, so **delete them before the first build**, or an environment without its own value
+  inherits them.
+- `VITE_WEBAUTHN_RP_ID` must be a registrable suffix of the domain the environment is served on
+  (empty = `superhero.com`, correct for production only).
+- Manual runs of `dockerhub.yaml` take a `VERSION` image tag (rollback); testnet uses it with a `-testnet` suffix.
+
+To render the same output locally:
+
+```bash
+ALL_VARS='{"VITE_NETWORK":"ae_uat"}' scripts/render-env.sh .env.example build Dockerfile
+```
 
 ```bash
 # Example overrides at build/dev time

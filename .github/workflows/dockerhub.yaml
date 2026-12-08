@@ -1,14 +1,53 @@
 name: Dockerhub
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      VERSION:
+        description: "Docker image tag to deploy (leave empty to use the branch default; useful for rollbacks). The testnet deploy uses this tag with a -testnet suffix."
+        required: false
+        type: string
   push:
     tags: [v*]
     branches: [main, staging, develop]
 concurrency: ${{ github.workflow }}-${{ github.ref_name }}
 jobs:
-  buildx:
-    name: Docker Buildx
+  # Decides which GitHub Environments this ref builds for. VITE_NETWORK is baked
+  # into the bundle, so the testnet environment needs its own image, tagged
+  # `<branch>-testnet`. Release tags and main build for production; any other
+  # branch run (manual dispatch) gets the preview environment so production
+  # values never leak into an image that is not deployed to production.
+  plan:
+    name: Plan
     runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+    steps:
+      - id: plan
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = tag ] || [ "$REF_NAME" = main ]; then
+            targets='[{"environment":"production","tag_suffix":"","inputs":"{}"}]'
+          elif [ "$REF_NAME" = develop ]; then
+            targets='[{"environment":"develop","tag_suffix":"","inputs":"{}"},{"environment":"testnet","tag_suffix":"-testnet","inputs":"{\"VITE_NETWORK\":\"ae_uat\"}"}]'
+          elif [ "$REF_NAME" = staging ]; then
+            targets='[{"environment":"staging","tag_suffix":"","inputs":"{}"}]'
+          else
+            targets='[{"environment":"preview","tag_suffix":"","inputs":"{}"}]'
+          fi
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  buildx:
+    name: Docker Buildx (${{ matrix.target.environment }})
+    needs: plan
+    runs-on: ubuntu-latest
+    # Build-time VITE_* values come from the GitHub Environment of the target.
+    environment: ${{ matrix.target.environment }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -33,25 +72,29 @@ jobs:
             type=ref,event=tag
           flavor: |
             latest=${{ contains(github.ref_name, '-rc.') && 'false' || 'auto' }}
-      # Collect every secret whose name starts with one of PREFIXES and emit it as a
-      # KEY=VALUE build-arg line, so new matching secrets are picked up automatically
-      # without editing this workflow. PREFIXES is a space-separated list.
-      # eg. PREFIXES: "VITE_ NEXT_PUBLIC_"
-      - name: Collect prefixed secrets as build-args
-        id: vite_args
+            suffix=${{ matrix.target.tag_suffix }}
+      # Every VITE_* key in .env.example keeps its default unless the environment
+      # defines a secret with the same name. The target's static
+      # inputs (VITE_NETWORK for testnet) apply when the environment has none.
+      - name: Generate build-args from .env.example
+        id: build_env
         env:
-          SECRETS_JSON: ${{ toJSON(secrets) }}
-          PREFIXES: "VITE_"
+          ALL_INPUTS: ${{ matrix.target.inputs }}
+          S_VITE_NETWORK: ${{ secrets.VITE_NETWORK }}
+          S_VITE_SUPERHERO_API_URL: ${{ secrets.VITE_SUPERHERO_API_URL }}
+          S_VITE_SUPERHERO_WS_URL: ${{ secrets.VITE_SUPERHERO_WS_URL }}
+          S_VITE_SHORTS_SERVICE_URL: ${{ secrets.VITE_SHORTS_SERVICE_URL }}
+          S_VITE_PROFILE_MEDIA_API_URL: ${{ secrets.VITE_PROFILE_MEDIA_API_URL }}
+          S_VITE_PROFILE_MEDIA_PUBLIC_URL: ${{ secrets.VITE_PROFILE_MEDIA_PUBLIC_URL }}
+          S_VITE_X_OAUTH_CLIENT_ID: ${{ secrets.VITE_X_OAUTH_CLIENT_ID }}
+          S_VITE_WEBAUTHN_RP_ID: ${{ secrets.VITE_WEBAUTHN_RP_ID }}
+          S_VITE_JOURNEY_ANALYTICS: ${{ secrets.VITE_JOURNEY_ANALYTICS }}
         run: |
+          delimiter="BUILD_ARGS_$(openssl rand -hex 8)"
           {
-            echo 'build_args<<__BUILD_ARGS_EOF__'
-            echo "$SECRETS_JSON" | jq -r --arg prefixes "$PREFIXES" '
-              ($prefixes | split(" ") | map(select(length > 0))) as $p
-              | to_entries[]
-              | select(.key as $k | $p | any(. as $pre | $k | startswith($pre)))
-              | "\(.key)=\(.value)"
-            '
-            echo '__BUILD_ARGS_EOF__'
+            echo "build_args<<$delimiter"
+            scripts/render-env.sh .env.example build Dockerfile
+            echo "$delimiter"
           } >> "$GITHUB_OUTPUT"
       - name: Build and push
         uses: docker/build-push-action@v7
@@ -64,22 +107,52 @@ jobs:
           secrets: |
             "GITHUB_TOKEN=${{ secrets.NPM_GITHUB_TOKEN }}"
           build-args: |
-            ${{ steps.vite_args.outputs.build_args }}
+            ${{ steps.build_env.outputs.build_args }}
+
   deploy_develop:
     if: github.ref_name == 'develop'
-    name: Develop Deploy
-    uses: ./.github/workflows/deploy_develop.yaml
-    secrets: inherit
+    name: Deploy (develop)
     needs: buildx
+    uses: ./.github/workflows/ssh_deploy.yaml
+    with:
+      VERSION: ${{ inputs.VERSION || 'develop' }}
+      ENVIRONMENT: develop
+      CONTAINER_NAME: develop-superhero-mainnet
+      HOST_PORT: "3000"
+    secrets: inherit
+
+  deploy_testnet:
+    if: github.ref_name == 'develop'
+    name: Deploy (testnet)
+    needs: buildx
+    uses: ./.github/workflows/ssh_deploy.yaml
+    with:
+      VERSION: ${{ format('{0}-testnet', inputs.VERSION || 'develop') }}
+      ENVIRONMENT: testnet
+      CONTAINER_NAME: develop-superhero-testnet
+      HOST_PORT: "3002"
+    secrets: inherit
+
   deploy_staging:
     if: github.ref_name == 'staging'
-    name: Staging Deploy
-    uses: ./.github/workflows/deploy_staging.yaml
-    secrets: inherit
+    name: Deploy (staging)
     needs: buildx
-  deploy_main:
+    uses: ./.github/workflows/ssh_deploy.yaml
+    with:
+      VERSION: ${{ inputs.VERSION || 'staging' }}
+      ENVIRONMENT: staging
+      CONTAINER_NAME: staging-superhero-mainnet
+      HOST_PORT: "3001"
+    secrets: inherit
+
+  deploy_production:
     if: github.ref_name == 'main'
-    name: Production Deploy
-    uses: ./.github/workflows/deploy_main.yaml
-    secrets: inherit
+    name: Deploy (production)
     needs: buildx
+    uses: ./.github/workflows/ssh_deploy.yaml
+    with:
+      VERSION: ${{ inputs.VERSION || 'main' }}
+      ENVIRONMENT: production
+      CONTAINER_NAME: production-superhero-mainnet
+      HOST_PORT: "3003"
+    secrets: inherit

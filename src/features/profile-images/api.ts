@@ -1,7 +1,8 @@
 import { API_BASE_URL } from '@/config';
 
 export type ImageRole = 'avatar' | 'cover';
-export type MediaRole = ImageRole | 'post';
+/** `article-cover`: a wide (1.91:1) article cover, uploaded like a post image. */
+export type MediaRole = ImageRole | 'post' | 'article-cover';
 export interface ProfileImages {
   address: string; avatarurl: string; avatar_thumbnail_url: string; coverurl: string;
   avatar_cid: string | null; cover_cid: string | null;

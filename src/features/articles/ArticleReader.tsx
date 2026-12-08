@@ -1,47 +1,31 @@
-import { useCallback, useState, type ComponentProps } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
+import { useAtomValue } from 'jotai';
 import {
-  ArrowLeft, Check, Leaf, Link2, MessageCircle,
+  ArrowLeft, Check, Leaf, Link2, MessageCircle, PenLine,
 } from 'lucide-react';
+import { activeAccountAtom } from '@/atoms/accountAtoms';
 import AddressAvatar from '@/components/AddressAvatar';
 import { IconDiamond } from '@/icons';
 import { useModal } from '@/hooks/useModal';
 import { Head } from '@/seo/Head';
 import { copyToClipboard } from '@/utils/address';
-import { safeHref } from '@/utils/safeHref';
 import { buildTipPostPayload } from '@/features/social/utils/tips';
 import { ArticleNotFoundError } from './api';
 import { useArticleAuthorName } from './article-byline';
+import { ArticleMarkdown } from './article-markdown';
 import { ARTICLE_ID_PATTERN, articlePath } from './article-link';
 import { useArticle } from './use-article';
 import type { Article } from './types';
 import './articles.css';
-
-const markdownComponents: ComponentProps<typeof ReactMarkdown>['components'] = {
-  a: ({ href, children }) => {
-    const safe = safeHref(href);
-    if (!safe) return <span>{children}</span>;
-    const external = /^https?:/i.test(safe);
-    return (
-      <a href={safe} {...(external ? { target: '_blank', rel: 'noopener noreferrer nofollow ugc' } : {})}>
-        {children}
-      </a>
-    );
-  },
-  img: ({ src, alt }) => {
-    const safe = typeof src === 'string' && /^https:/i.test(src) ? safeHref(src) : undefined;
-    return safe ? <img src={safe} alt={alt ?? ''} loading="lazy" decoding="async" /> : null;
-  },
-};
 
 const ArticleBody = ({ article }: { article: Article }) => {
   const { t, i18n } = useTranslation('social');
   const { openModal } = useModal();
   const author = useArticleAuthorName(article);
   const [copied, setCopied] = useState(false);
+  const isOwner = useAtomValue(activeAccountAtom) === article.authorAddress;
   const readTime = t('articles.readTime', { count: article.readingMinutes });
   const date = new Date(article.publishedAt);
 
@@ -99,9 +83,7 @@ const ArticleBody = ({ article }: { article: Article }) => {
           </span>
         </div>
         <div className="article-reader__body" dir="auto">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} skipHtml>
-            {article.body || article.excerpt}
-          </ReactMarkdown>
+          <ArticleMarkdown>{article.body || article.excerpt}</ArticleMarkdown>
         </div>
         <p className="article-reader__tip-note">{t('articles.tipNote')}</p>
         <div className="article-reader__actions">
@@ -119,6 +101,12 @@ const ArticleBody = ({ article }: { article: Article }) => {
             {copied ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
             {copied ? t('articles.linkCopied') : t('copyLink')}
           </button>
+          {isOwner && (
+            <Link className="article-reader__button" to={`${articlePath(article.id)}/edit`}>
+              <PenLine aria-hidden="true" />
+              {t('articles.editor.edit')}
+            </Link>
+          )}
         </div>
       </div>
     </article>

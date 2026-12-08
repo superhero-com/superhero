@@ -70,6 +70,8 @@ describe('route titles', () => {
   const OWN_HEAD_OR_EXEMPT = new Set([
     'index', 'post/:slug', 'users/:address', '/trends/tokens', '/trends/tokens/:tokenName',
     '/trends/leaderboard', '/defi/swap', '/get-ae', '*', '/profile/x/callback', '/wallet-lab',
+    // The article editor sets its own title and is not indexed.
+    'articles/new', 'articles/:id/edit',
   ]);
 
   const isRedirect = (element: React.ReactElement) => {

@@ -190,8 +190,6 @@
     },
     "messages": {
       "somethingWentWrong": "Something went wrong",
-      "txCompletedInWalletTab": "Your transaction was confirmed from the wallet tab. Refresh this page to see the result.",
-      "txSendFromCallbackFailed": "Could not send the signed transaction: {{error}}",
       "success": "Success",
       "savingProfile": "Saving profile…",
       "failedToUpdateProfile": "Failed to update profile",
@@ -1460,6 +1458,20 @@
       "empty": "No posts in {{language}} yet",
       "showAll": "Show all languages",
       "error": "Couldn’t load posts in {{language}}. Try again or show posts in all languages."
+    },
+    "walletRelay": {
+      "returnTitle": "Return to your original tab",
+      "returnHelp": "This tab could not reach the tab where you started. Copy the wallet response, return to that original tab, and paste it under “Wallet returned in another tab?” before the request expires. This tab has not sent a transaction.",
+      "responseLabel": "Wallet response",
+      "copy": "Copy wallet response",
+      "copied": "Copied. Return to your original tab.",
+      "selectToCopy": "Select the response above and copy it manually.",
+      "waiting": "Waiting for your wallet",
+      "waitingHelp": "Finish signing in your wallet. Keep this tab open; the transaction will continue here when the response arrives.",
+      "recoverTitle": "Wallet returned in another tab?",
+      "pasteHelp": "Paste the wallet response from the callback tab.",
+      "continue": "Continue transaction",
+      "invalid": "This response is invalid, belongs to another request, or has expired. Return to the original tab and check the response."
     }
   },
   "dex": {

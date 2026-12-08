@@ -127,8 +127,6 @@
       "profileBio": "向世界介绍你自己…"
     },
     "messages": {
-      "txCompletedInWalletTab": "您的交易已在钱包标签页中确认。请刷新此页面查看结果。",
-      "txSendFromCallbackFailed": "无法发送已签名的交易：{{error}}",
       "somethingWentWrong": "出了点问题",
       "success": "成功",
       "savingProfile": "正在保存个人资料…",
@@ -1397,6 +1395,20 @@
       "empty": "暂无{{language}}的帖子",
       "showAll": "显示所有语言",
       "error": "无法加载{{language}}的帖子。请重试或显示所有语言的帖子。"
+    },
+    "walletRelay": {
+      "returnTitle": "返回原来的标签页",
+      "returnHelp": "此标签页无法联系您发起操作的标签页。请复制钱包响应，返回原来的标签页，并在请求过期前将其粘贴到“钱包返回了另一个标签页？”中。此标签页尚未发送交易。",
+      "responseLabel": "钱包响应",
+      "copy": "复制钱包响应",
+      "copied": "已复制。请返回原来的标签页。",
+      "selectToCopy": "请选择上方的响应并手动复制。",
+      "waiting": "正在等待钱包",
+      "waitingHelp": "请在钱包中完成签名并保持此标签页打开。收到响应后，交易将在此继续。",
+      "recoverTitle": "钱包返回了另一个标签页？",
+      "pasteHelp": "请粘贴钱包返回标签页中的响应。",
+      "continue": "继续交易",
+      "invalid": "此响应无效、属于其他请求或已过期。请返回原来的标签页并检查响应。"
     }
   },
   "dex": {

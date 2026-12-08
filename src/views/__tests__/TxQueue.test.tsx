@@ -1,5 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
+import {
+  act, fireEvent, render, screen,
+} from '@testing-library/react';
 import { createStore, Provider as JotaiProvider } from 'jotai';
 import {
   MemoryRouter, Route, Routes, useLocation,
@@ -21,7 +23,7 @@ const { VALID_SIGNATURE, postTransaction } = vi.hoisted(() => ({
   postTransaction: vi.fn(),
 }));
 
-// The callback page posts to the node only when it is cut off from the requesting tab.
+// Callback recovery must never submit, including old broadcast=1 URLs.
 vi.mock('@aeternity/aepp-sdk', async (importOriginal) => ({
   ...await importOriginal<typeof import('@aeternity/aepp-sdk')>(),
   Node: vi.fn(function FakeNode(this: { postTransaction: typeof postTransaction }) {
@@ -115,29 +117,29 @@ describe('TxQueue wallet callback page', () => {
     expect(screen.getByText(destination)).toBeInTheDocument();
   });
 
-  it('leaves on its own when no app tab answers and there is nothing to resume', async () => {
+  it('keeps the signed response available when no tab acknowledges it', async () => {
     renderCallback(`transaction=${SIGNED_TX}&status=completed`);
 
     await advance(RELAY_ACK_TIMEOUT_MS - 1);
     expect(screen.getByText('Processing transaction…')).toBeInTheDocument();
 
     await advance(1);
-    expect(screen.getByText('left for /')).toBeInTheDocument();
+    expect((screen.getByLabelText('Wallet response') as HTMLTextAreaElement).value).toContain(SIGNED_TX);
+    expect(postTransaction).not.toHaveBeenCalled();
   });
 
   describe('when the requesting tab cannot be reached (iOS Safari Private Browsing)', () => {
     const search = `transaction=${SIGNED_TX}&status=completed&broadcast=1`
       + `&returnUrl=${encodeURIComponent('/defi/swap')}`;
 
-    it('posts the signed transaction itself and goes back to the page it came from', async () => {
+    it('offers explicit recovery instead of broadcasting even for legacy broadcast URLs', async () => {
       renderCallback(search);
 
       await advance(RELAY_ACK_TIMEOUT_MS);
 
-      expect(postTransaction).toHaveBeenCalledWith({ tx: SIGNED_TX });
-      expect(window.close).toHaveBeenCalled();
-      expect(screen.getByText('left for /defi/swap')).toBeInTheDocument();
-      expect(storedResult()).toBeNull();
+      expect(postTransaction).not.toHaveBeenCalled();
+      expect(window.close).not.toHaveBeenCalled();
+      expect((screen.getByLabelText('Wallet response') as HTMLTextAreaElement).value).toContain(SIGNED_TX);
     });
 
     it('does not post it when this tab can see the requesting tab, even after it stopped waiting', async () => {
@@ -151,14 +153,17 @@ describe('TxQueue wallet callback page', () => {
       expect(screen.getByText('left for /defi/swap')).toBeInTheDocument();
     });
 
-    it('stays and says why when the node rejects the transaction', async () => {
+    it('keeps selectable response text when clipboard access fails', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => {});
       postTransaction.mockRejectedValue(new Error('Invalid tx'));
       renderCallback(search);
 
       await advance(RELAY_ACK_TIMEOUT_MS);
 
-      expect(screen.getByText(/Invalid tx/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Copy wallet response' }));
+      await advance(0);
+      expect(screen.getByRole('status')).toHaveTextContent('Select the response above');
+      expect(postTransaction).not.toHaveBeenCalled();
     });
   });
 

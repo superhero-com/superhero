@@ -1,25 +1,80 @@
-import { unpackTx, type Encoded } from '@aeternity/aepp-sdk';
+import {
+  decode, hash, rebuildUnpackedTx, Tag, unpackTx, verifySignature, type Encoded,
+} from '@aeternity/aepp-sdk';
 import { safeLocalStringStorage } from './jotaiSafeLocalStorage';
 
-/**
- * Wallet callbacks land on `/tx-queue/:id`, usually in a different tab from the
- * one that asked for the signature (the wallet app re-opens the browser on the
- * callback URL). The requesting tab normally picks the result up through shared
- * localStorage or a BroadcastChannel. iOS Safari Private Browsing gives every tab
- * its own storage and BroadcastChannel scope, so neither reaches the requesting
- * tab and it keeps waiting for a result that never arrives.
- *
- * To handle that, the requesting tab leaves a "pending" marker in localStorage.
- * A callback tab that cannot see the marker knows it is cut off from the
- * requester, so it posts the signed transaction to the node itself. The
- * requesting tab watches the account nonce and stops waiting once the
- * transaction has been used on chain.
- */
+// A callback only transports a signature. The waiting caller owns validation,
+// journaling, submission and execution status, including sponsored inner txs.
+export const TX_QUEUE_RESULT_MESSAGE = 'superhero:transaction-result';
+export const TX_QUEUE_ACK_MESSAGE = 'superhero:transaction-ack';
+export const createSignRequestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)))
+  .map((byte) => byte.toString(16).padStart(2, '0')).join('');
+export type TransactionResponse = {
+  type: typeof TX_QUEUE_RESULT_MESSAGE;
+  id: string;
+  networkId: string;
+  status: 'completed' | 'cancelled';
+  transaction?: string;
+};
+
+export function readTransactionResponse(value: unknown): TransactionResponse | null {
+  try {
+    if (typeof value === 'string' && value.length > 1_000_000) return null;
+    const result = typeof value === 'string' ? JSON.parse(value) : value;
+    if (!result || typeof result !== 'object'
+      || result.type !== TX_QUEUE_RESULT_MESSAGE
+      || typeof result.id !== 'string' || !result.id || result.id.length > 128
+      || typeof result.networkId !== 'string'
+      || !['completed', 'cancelled'].includes(result.status)
+      || (result.status === 'completed' && (
+        typeof result.transaction !== 'string' || !result.transaction.startsWith('tx_')
+        || result.transaction.length > 1_000_000
+      ))) return null;
+    return result as TransactionResponse;
+  } catch {
+    return null;
+  }
+}
+
+/** Some browsers expose BroadcastChannel but throw when it is constructed/used. */
+export const createQueueChannel = (name: string): BroadcastChannel | null => {
+  try {
+    return typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(name);
+  } catch {
+    return null;
+  }
+};
+
+export const postQueueMessage = (channel: BroadcastChannel | null, message: unknown) => {
+  try { channel?.postMessage(message); } catch { /* Storage/postMessage/manual relay remain. */ }
+};
+
+/** Accept the wallet's refreshed nonce, never a changed action, account or signing domain. */
+export function validateTransactionResponse(
+  transaction: string,
+  requested: Encoded.Transaction,
+  address: string,
+  networkId: string,
+  innerTx: boolean,
+): Encoded.Transaction {
+  try {
+    const unsigned = unpackTx(requested);
+    const signed = unpackTx(transaction as Encoded.Transaction, Tag.SignedTx);
+    const returned = signed.encodedTx;
+    const normalized = 'nonce' in unsigned && 'nonce' in returned
+      ? { ...returned, nonce: unsigned.nonce } : returned;
+    const bytes = decode(rebuildUnpackedTx(returned));
+    const prefix = new TextEncoder().encode(innerTx ? `${networkId}-inner_tx` : networkId);
+    if (signed.signatures.length !== 1
+      || rebuildUnpackedTx(normalized) !== requested
+      || ![hash(bytes), bytes].some((payload) => verifySignature(new Uint8Array([...prefix, ...payload]), signed.signatures[0], address as Encoded.AccountAddress))) throw new Error('mismatch');
+    return transaction as Encoded.Transaction;
+  } catch {
+    throw new Error('The wallet response does not match this transaction. Nothing was sent.');
+  }
+}
 
 export const TX_QUEUE_PENDING_PREFIX = 'txQueue:pending:';
-
-/** Query param on the wallet success URL: the signed tx can be posted to the node as-is. */
-export const TX_QUEUE_BROADCAST_PARAM = 'broadcast';
 
 /** Markers older than this are dropped the next time a request starts. */
 export const PENDING_MARKER_TTL_MS = 15 * 60 * 1000;
@@ -49,107 +104,12 @@ export const markSignRequestPending = (id: string) => {
 /**
  * Called when the requesting tab stops waiting. The marker is kept (as "done")
  * rather than removed: a callback tab that shares storage must still see it,
- * otherwise a late or missed acknowledgement looks exactly like an isolated tab
- * and the callback would post the transaction a second time and stay open.
+ * so a late callback can leave without offering recovery for an expired request.
  */
 export const clearSignRequestPending = (id: string) => {
   safeLocalStringStorage.setItem(`${TX_QUEUE_PENDING_PREFIX}${id}`, `done:${Date.now()}`);
 };
 
-export const isSignRequestVisible = (id: string): boolean => (
-  safeLocalStringStorage.getItem(`${TX_QUEUE_PENDING_PREFIX}${id}`) != null
+export const isSignRequestDone = (id: string): boolean => (
+  safeLocalStringStorage.getItem(`${TX_QUEUE_PENDING_PREFIX}${id}`)?.startsWith('done:') === true
 );
-
-/**
- * The callback tab should post the transaction itself only when nobody else
- * will: the request allows it, there is no opener tab polling for it, and the
- * requesting tab's pending marker is not visible from here.
- */
-export const shouldBroadcastFromCallback = ({
-  id,
-  signedTx,
-  broadcastAllowed,
-  hasOpener,
-}: {
-  id: string;
-  signedTx?: string;
-  broadcastAllowed: boolean;
-  hasOpener: boolean;
-}): boolean => (
-  Boolean(signedTx)
-  && broadcastAllowed
-  && !hasOpener
-  && !isSignRequestVisible(id)
-);
-
-type PostTransactionNode = {
-  postTransaction: (body: { tx: Encoded.Transaction }) => Promise<{ txHash: string }>;
-};
-
-export const BROADCAST_TIMEOUT_MS = 20000;
-
-const withTimeout = async <T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  message: string,
-): Promise<T> => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
-  });
-  try {
-    return await Promise.race([promise, timeout]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-};
-
-/** Post a signed transaction to the node, bounded so the callback page can't hang. */
-export const broadcastSignedTransaction = async (
-  node: PostTransactionNode,
-  signedTx: Encoded.Transaction,
-  timeoutMs = BROADCAST_TIMEOUT_MS,
-): Promise<string> => {
-  const { txHash } = await withTimeout(
-    node.postTransaction({ tx: signedTx }),
-    timeoutMs,
-    'Transaction broadcast timeout',
-  );
-  return txHash;
-};
-
-/** Nonce of an unsigned transaction, or null when it has none / can't be decoded. */
-export const getTxNonce = (tx: Encoded.Transaction): number | null => {
-  try {
-    const nonce = Number((unpackTx(tx) as { nonce?: unknown }).nonce);
-    return Number.isInteger(nonce) && nonce > 0 ? nonce : null;
-  } catch {
-    return null;
-  }
-};
-
-type AccountNonceNode = {
-  getAccountByPubkey: (address: string) => Promise<{ nonce: number | bigint }>;
-};
-
-/**
- * True once the account has used `nonce` on chain, i.e. the transaction we are
- * waiting for (or one replacing it) was mined. Errors count as "not yet".
- */
-export const isNonceUsed = async (
-  node: AccountNonceNode,
-  address: string,
-  nonce: number,
-  timeoutMs = 10000,
-): Promise<boolean> => {
-  try {
-    const account = await withTimeout(
-      node.getAccountByPubkey(address),
-      timeoutMs,
-      'Account lookup timeout',
-    );
-    return Number(account.nonce) >= nonce;
-  } catch {
-    return false;
-  }
-};

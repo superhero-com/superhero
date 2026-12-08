@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useAtom } from 'jotai';
 import { useQueryClient } from '@tanstack/react-query';
-import { Node, type Encoded } from '@aeternity/aepp-sdk';
 import {
   TX_QUEUE_ACK_CHANNEL,
   TX_QUEUE_REQUEST_PREFIX,
@@ -20,9 +19,10 @@ import {
 import i18n from '../i18n';
 import { CURRENT_NETWORK } from '../utils/constants';
 import {
-  TX_QUEUE_BROADCAST_PARAM,
-  broadcastSignedTransaction,
-  shouldBroadcastFromCallback,
+  TX_QUEUE_ACK_MESSAGE,
+  TX_QUEUE_RESULT_MESSAGE,
+  createQueueChannel,
+  isSignRequestDone,
 } from '../utils/txQueueRelay';
 
 const RELAY_ACK_TIMEOUT_MS = 1500;
@@ -226,6 +226,9 @@ const TxQueue = () => {
     address?: string;
   } | null>(null);
 
+  const [recoveryResponse, setRecoveryResponse] = useState<string | null>(null);
+  const [copyMessage, setCopyMessage] = useState('');
+
   const query = useMemo(
     () => Object.fromEntries(new URLSearchParams(location.search).entries()),
     [location.search],
@@ -253,6 +256,7 @@ const TxQueue = () => {
     let ackChannel: BroadcastChannel | null = null;
     let acked = false;
     let fallbackStarted = false;
+    let messageHandler: ((event: MessageEvent) => void) | undefined;
 
     if (id) {
       const leaveQueue = (targetPath = getSafeReturnPath((query as any).returnUrl)) => {
@@ -262,8 +266,8 @@ const TxQueue = () => {
         }
       };
 
-      if (typeof BroadcastChannel !== 'undefined') {
-        ackChannel = new BroadcastChannel(TX_QUEUE_ACK_CHANNEL);
+      ackChannel = createQueueChannel(TX_QUEUE_ACK_CHANNEL);
+      if (ackChannel) {
         ackChannel.onmessage = (event) => {
           if (event.data?.id !== id) return;
           acked = true;
@@ -271,6 +275,15 @@ const TxQueue = () => {
           leaveQueue();
         };
       }
+
+      messageHandler = (event: MessageEvent) => {
+        if (event.origin !== window.location.origin || event.source !== window.opener
+          || event.data?.type !== TX_QUEUE_ACK_MESSAGE || event.data?.id !== id) return;
+        acked = true;
+        if (timer) window.clearTimeout(timer);
+        leaveQueue();
+      };
+      window.addEventListener('message', messageHandler);
 
       // Update the transactions queue
       const isCompleted = status === 'completed' && Boolean(signedTx || signature);
@@ -296,43 +309,30 @@ const TxQueue = () => {
         }),
       );
 
-      // Android Chrome may open the callback in a temporary tab while the original
-      // app tab is still alive. Give that tab a moment to acknowledge the relay
-      // before closing or navigating away.
+      const response = {
+        type: TX_QUEUE_RESULT_MESSAGE,
+        id,
+        networkId: query.networkId || CURRENT_NETWORK.networkId,
+        status: isCompleted && signedTx ? 'completed' : 'cancelled',
+        ...(signedTx ? { transaction: signedTx } : {}),
+      };
+      const isTransactionCallback = Boolean(signedTx) || query.relay === 'transaction';
+      if (isTransactionCallback) {
+        try { window.opener?.postMessage(response, window.location.origin); } catch {
+          // Storage, BroadcastChannel or explicit recovery can still deliver the response.
+        }
+      }
+
       timer = window.setTimeout(async () => {
         if (acked) return;
-
-        // Nothing acknowledged the result and the requesting tab's pending marker
-        // isn't visible here: this tab can't reach it (iOS Safari Private Browsing
-        // isolates storage per tab), so post the signed transaction ourselves
-        // instead of leaving the requester spinning forever.
-        if (shouldBroadcastFromCallback({
-          id,
-          signedTx: isCompleted ? signedTx : undefined,
-          broadcastAllowed: (query as any)[TX_QUEUE_BROADCAST_PARAM] === '1',
-          hasOpener: Boolean(window.opener),
-        })) {
-          if (fallbackStarted) return;
-          fallbackStarted = true;
-          try {
-            await broadcastSignedTransaction(
-              new Node(CURRENT_NETWORK.url),
-              signedTx as Encoded.Transaction,
-            );
-            safeLocalStringStorage.removeItem(`${TX_QUEUE_RESULT_PREFIX}${id}`);
-            // Sent: leave the callback page like the normal relay does, back to
-            // the page the user signed from.
+        if (isTransactionCallback) {
+          if (isSignRequestDone(id)) {
             leaveQueue();
-          } catch (error) {
-            // eslint-disable-next-line no-console
-            console.error('[tx-queue] failed to broadcast signed transaction', error);
-            setMessageResult({
-              status: 'error',
-              message: tCommon('messages.txSendFromCallbackFailed', {
-                error: error instanceof Error ? error.message : String(error || ''),
-              }),
-            });
+            return;
           }
+          // No ACK can mean an isolated, suspended or closed tab. Never submit
+          // here: only the original caller can validate/journal/submit its action.
+          setRecoveryResponse(JSON.stringify(response));
           return;
         }
 
@@ -393,6 +393,7 @@ const TxQueue = () => {
     return () => {
       if (timer) window.clearTimeout(timer);
       ackChannel?.close();
+      if (messageHandler) window.removeEventListener('message', messageHandler);
     };
   }, [
     id,
@@ -405,6 +406,42 @@ const TxQueue = () => {
     tCommon,
     queryClient,
   ]);
+
+  if (recoveryResponse) {
+    return (
+      <div className="min-h-screen w-full flex items-center justify-center px-6 py-8">
+        <div className="w-full max-w-md space-y-4">
+          <h1 className="text-xl font-semibold">{tCommon('walletRelay.returnTitle')}</h1>
+          <p className="text-white/80">{tCommon('walletRelay.returnHelp')}</p>
+          <label className="block text-sm" htmlFor="wallet-response">{tCommon('walletRelay.responseLabel')}</label>
+          <textarea
+            id="wallet-response"
+            readOnly
+            value={recoveryResponse}
+            onFocus={(event) => event.currentTarget.select()}
+            rows={4}
+            className="w-full rounded-lg bg-black/30 p-3 text-sm break-all border border-white/20"
+          />
+          <button
+            type="button"
+            className="rounded-lg bg-blue-600 px-4 py-3 text-white"
+            onClick={async () => {
+              try {
+                if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+                await navigator.clipboard.writeText(recoveryResponse);
+                setCopyMessage(tCommon('walletRelay.copied'));
+              } catch {
+                setCopyMessage(tCommon('walletRelay.selectToCopy'));
+              }
+            }}
+          >
+            {tCommon('walletRelay.copy')}
+          </button>
+          <p role="status" className="text-sm text-white/80">{copyMessage}</p>
+        </div>
+      </div>
+    );
+  }
 
   if (messageResult) {
     return (

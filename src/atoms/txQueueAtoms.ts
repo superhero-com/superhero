@@ -1,5 +1,6 @@
 import { Encoded } from '@aeternity/aepp-sdk';
 import { atom, SetStateAction } from 'jotai';
+import { createQueueChannel, postQueueMessage } from '../utils/txQueueRelay';
 
 export type TxQueueEntry = {
   status: string;
@@ -84,11 +85,13 @@ export const TX_QUEUE_REQUEST_PREFIX = 'txQueue:request:';
 function atomWithBroadcast<Value>(key: string, initialValue: Value) {
   const baseAtom = atom(initialValue);
   const listeners = new Set<(event: MessageEvent<any>) => void>();
-  const channel = new BroadcastChannel(key);
+  const channel = createQueueChannel(key);
 
-  channel.onmessage = (event) => {
-    listeners.forEach((l) => l(event));
-  };
+  if (channel) {
+    channel.onmessage = (event) => {
+      listeners.forEach((l) => l(event));
+    };
+  }
 
   const broadcastAtom = atom(
     (get) => get(baseAtom),
@@ -96,7 +99,7 @@ function atomWithBroadcast<Value>(key: string, initialValue: Value) {
       set(baseAtom, update.value);
 
       if (!update.isEvent) {
-        channel.postMessage(get(baseAtom));
+        postQueueMessage(channel, get(baseAtom));
       }
     },
   );

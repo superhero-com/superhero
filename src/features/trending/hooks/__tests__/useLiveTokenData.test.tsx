@@ -2,7 +2,7 @@ import React from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
-  describe, expect, it, vi,
+  beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import type { TokenDto } from '@/api/generated';
 import { useLiveTokenData } from '../useLiveTokenData';
@@ -11,6 +11,32 @@ const { subscribe } = vi.hoisted(() => ({ subscribe: vi.fn<(_address: string, _c
 vi.mock('@/libs/WebSocketClient', () => ({ default: { subscribeForTokenUpdates: subscribe } }));
 
 describe('live token supply', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([undefined, null])('waits safely for token data when the initial query value is %s', (initialValue) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result, rerender } = renderHook(({ value }: { value: TokenDto | null | undefined }) => useLiveTokenData({ token: value }), {
+      wrapper, initialProps: { value: initialValue as TokenDto | null | undefined },
+    });
+    expect(result.current.tokenData).toBe(initialValue);
+    expect(subscribe).not.toHaveBeenCalled();
+
+    const token = { sale_address: 'ct_sale', symbol: 'ONE', total_supply: '100' } as TokenDto;
+    rerender({ value: token });
+    expect(result.current.tokenData).toEqual(token);
+    expect(subscribe).toHaveBeenCalledOnce();
+
+    const push = subscribe.mock.calls[0][1];
+    act(() => push({ data: { total_supply: '200' } }));
+    expect(result.current.tokenData?.total_supply).toBe('200');
+    rerender({ value: undefined });
+    act(() => push({ data: { total_supply: '999' } }));
+    expect(result.current.tokenData).toBeUndefined();
+  });
+
   it('accepts later REST supply, retains partial pushes, and ignores a departed token subscription', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrapper = ({ children }: { children: React.ReactNode }) => (

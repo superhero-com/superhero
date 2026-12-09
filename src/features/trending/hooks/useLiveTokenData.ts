@@ -23,8 +23,9 @@ export function useLiveTokenData({ token, onUpdate }: ILiveTokenData) {
   // An incoming query result supersedes the previous push snapshot. Keeping an
   // independent full token here used to hide later REST supply/identity updates.
   const [liveUpdate, setLiveUpdate] = useState<{ source: typeof token; data: TokenDto }>();
+  const tokenData = liveUpdate && liveUpdate.source === token ? liveUpdate.data : token;
   const tokenRef = useRef(token);
-  tokenRef.current = liveUpdate?.source === token ? liveUpdate.data : token;
+  tokenRef.current = tokenData;
   const sourceRef = useRef(token);
   sourceRef.current = token;
   const queryClient = useQueryClient();
@@ -79,6 +80,6 @@ export function useLiveTokenData({ token, onUpdate }: ILiveTokenData) {
   }, [token?.sale_address, token?.symbol, queryClient, onUpdate]);
 
   return {
-    tokenData: liveUpdate?.source === token ? liveUpdate.data : token,
+    tokenData,
   };
 }

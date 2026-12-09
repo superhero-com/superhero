@@ -1,5 +1,5 @@
 import {
-  Contract, ContractMethodsBase, Encoded, Tag,
+  Contract, ContractMethodsBase, Encoded,
 } from '@aeternity/aepp-sdk';
 import { type BondingCurveTokenSale, tokenContractInstance } from 'bctsl-sdk';
 import BigNumber from 'bignumber.js';
@@ -72,18 +72,17 @@ async function submitPrepared(
   sale: BondingCurveTokenSale,
   options: CallOptions = {},
 ) {
-  const simulation = await contract.$call(method, args, {
+  // Keep gas policy in the SDK while pinning its simulation to one block.
+  // eslint-disable-next-line no-underscore-dangle
+  const gasLimit = await contract._estimateGas(method, args, {
     ...options,
     ...await snapshot(contract),
   });
-  if (simulation.result?.returnType !== 'ok' || simulation.tx.tag !== Tag.ContractCallTx) {
-    throw new Error('Trade simulation did not succeed');
-  }
   assertTradeContext(sale);
   const result = await contract.$call(method, args, {
     ...options,
     callStatic: false,
-    gasLimit: Math.floor(simulation.result.gasUsed * 1.25),
+    gasLimit,
     omitUnknown: true,
     waitMined: true,
     confirm: false,

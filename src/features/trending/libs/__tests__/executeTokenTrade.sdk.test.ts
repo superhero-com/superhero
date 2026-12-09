@@ -6,7 +6,10 @@ import { ContractByteArrayEncoder, TypeResolver } from '@aeternity/aepp-calldata
 import { expect, it, vi } from 'vitest';
 import { sellWithMinimumReturn } from '../executeTokenTrade';
 
-it('pins SDK simulation state after allowance and obtains a fresh pending-aware write nonce', async () => {
+it.each([
+  { minimumGasPrice: 1000000000n, contractBaseGas: 180000 },
+  { minimumGasPrice: 2000000000n, contractBaseGas: 360000 },
+])('keeps nonce safety with gas price $minimumGasPrice and base gas $contractBaseGas', async ({ minimumGasPrice, contractBaseGas }) => {
   // Public synthetic addresses only. The signing boundary is intercepted;
   // this regression test never creates a key or accesses a real node.
   const actor = encode(new Uint8Array(32).fill(1), Encoding.AccountAddress);
@@ -15,11 +18,31 @@ it('pins SDK simulation state after allowance and obtains a fresh pending-aware 
   const value = new ContractByteArrayEncoder().encodeWithType(22500000000000000n, new TypeResolver().resolveType('int'));
   const dryRuns: { nonce: number; top?: string }[] = [];
   const sign = vi.fn(async (tx: string) => {
-    expect(unpackTx(tx as any, Tag.ContractCallTx).nonce).toBe(5);
+    const prepared = unpackTx(tx as any, Tag.ContractCallTx);
+    expect(prepared.nonce).toBe(5);
+    expect(BigInt(prepared.gasPrice)).toBe(minimumGasPrice);
+    // A fixed fee that fits one schedule must not hide a change to the next.
+    expect(BigInt(prepared.fee)).toBeGreaterThanOrEqual(BigInt(contractBaseGas) * minimumGasPrice);
+    expect(BigInt(prepared.fee)).toBeLessThan(BigInt(contractBaseGas + 100000) * minimumGasPrice);
     throw new Error('Captured signing boundary');
   });
   const node = {
     getTopHeader: vi.fn(async () => ({ hash: top })),
+    getProtocolParameters: vi.fn(async () => ({
+      currentProtocolVersion: 6,
+      protocols: [{
+        version: 6,
+        minimumGasPrice,
+        gasPerByte: 20,
+        txBaseGas: {},
+        contractTxBaseGas: [{ txType: 'ContractCallTx', abiVersion: 3, txBaseGas: contractBaseGas }],
+        stateGasPerBlock: {},
+      }],
+    })),
+    getNodeSettings: vi.fn(async () => ({
+      minMinerGasPrice: minimumGasPrice, blockGasLimit: 6000000, maxAuthFunGas: 50000,
+    })),
+    getRecentGasPrices: vi.fn(async () => [{ minGasPrice: minimumGasPrice, utilization: 0 }]),
     getNetworkId: vi.fn(async () => 'ae_uat'),
     getAccountByPubkey: vi.fn(async () => ({ kind: 'basic', nonce: 2 })),
     getAccountByPubkeyAndHash: vi.fn(async (_actor: string, hash: string) => {
@@ -41,7 +64,7 @@ it('pins SDK simulation state after allowance and obtains a fresh pending-aware 
               callerNonce: tx.nonce,
               contractId: address,
               height: 10,
-              gasPrice: 1000000000,
+              gasPrice: Number(minimumGasPrice),
               gasUsed: 1000,
               log: [],
               returnType: 'ok',
@@ -73,9 +96,7 @@ it('pins SDK simulation state after allowance and obtains a fresh pending-aware 
     onAccount: { address: actor, signTransaction: sign } as any,
     address,
     abiVersion: 3,
-    fee: '1000000000000000',
     gasLimit: 10000,
-    gasPrice: 1000000000,
     amount: 0,
     ttl: 0,
   });
@@ -89,6 +110,8 @@ it('pins SDK simulation state after allowance and obtains a fresh pending-aware 
     { nonce: 4, top },
   ]);
   expect(node.getAccountNextNonce).toHaveBeenCalledOnce();
+  expect(node.getProtocolParameters).toHaveBeenCalledOnce();
+  expect(node.getNodeSettings).toHaveBeenCalledOnce();
   expect(sign).toHaveBeenCalledOnce();
   expect(node.postTransaction).not.toHaveBeenCalled();
 });

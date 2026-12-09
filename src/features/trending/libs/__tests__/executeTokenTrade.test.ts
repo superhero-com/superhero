@@ -19,6 +19,7 @@ function fixture() {
     failPreparation: false,
     failSubmission: false,
     minedReturnType: 'ok',
+    estimatedGas: 1250,
   };
   const writes: string[] = [];
   const call = vi.fn(async (method: string, args: any[], options: any) => {
@@ -33,7 +34,9 @@ function fixture() {
       if (state.failPreparation && method === 'sell') throw new Error('Read-only preparation failed');
       return { result: { returnType: 'ok', gasUsed: 1000 }, tx: { tag: Tag.ContractCallTx, nonce: 4 } };
     }
-    expect(options).toMatchObject({ gasLimit: 1250, waitMined: true, confirm: false });
+    expect(options).toMatchObject({ gasLimit: state.estimatedGas, waitMined: true, confirm: false });
+    expect(options).not.toHaveProperty('fee');
+    expect(options).not.toHaveProperty('gasPrice');
     expect(options).not.toHaveProperty('top');
     expect(options).not.toHaveProperty('nonce'); // Fresh pending-aware nonce is resolved by the SDK.
     writes.push(method);
@@ -42,17 +45,35 @@ function fixture() {
     if (method === 'change_allowance') state.allowance = (state.allowance ?? 0n) + BigInt(args[1]);
     return { hash: `th_${method}`, result: { returnType: state.minedReturnType } };
   });
-  const contract = { $options: { onNode, onAccount: { address: 'ak_qa' } }, $call: call };
+  const estimateGas = vi.fn(async (method, args, options) => {
+    await call(method, args, { ...options, callStatic: true });
+    return state.estimatedGas;
+  });
+  const contract = {
+    $options: { onNode, onAccount: { address: 'ak_qa' } },
+    $call: call,
+    _estimateGas: estimateGas,
+  };
   mocks.token.mockResolvedValue(contract);
   const sale = { contract, address: 'ct_sale', aeSdk: { address: 'ak_qa', api: onNode } } as any;
   return {
-    sale, call, writes, state, onNode,
+    sale, call, writes, state, onNode, estimateGas,
   };
 }
 
 beforeEach(() => vi.clearAllMocks());
 
 describe('bounded token trades', () => {
+  it('uses the SDK gas estimate without replacing its network fee policy', async () => {
+    const f = fixture();
+    f.state.estimatedGas = 7311;
+    await buyWithBudget(f.sale, 1, 0.05, 1);
+    expect(f.estimateGas).toHaveBeenCalledOnce();
+    expect(f.call).toHaveBeenLastCalledWith('buy', ['1000000000000000000'], expect.objectContaining({
+      gasLimit: 7311, amount: '50500000000000000',
+    }));
+  });
+
   it('rejects the stale 0.05 AE quote before any signature or write', async () => {
     const f = fixture();
     f.state.price = 169295357432955598n;

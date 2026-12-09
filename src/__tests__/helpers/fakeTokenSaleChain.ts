@@ -1,3 +1,4 @@
+import { Contract } from '@aeternity/aepp-sdk';
 import { buyPrice, curvePrice, sellReturn } from './bondingCurveContract';
 
 type FakeAeSdk = {
@@ -95,6 +96,8 @@ export function createFakeTokenSaleChain({
 
   const simulated = () => ({ result: { returnType: 'ok', gasUsed: 1000 }, tx: { tag: 43, nonce: txCount + 1 } });
   const tokenContract = {
+    // eslint-disable-next-line no-underscore-dangle
+    _estimateGas: Contract.prototype._estimateGas,
     $options: { onNode: node, onAccount: { address: account } },
     balance: async (address: string) => ({ decodedResult: address === account ? chain.tokens : 0n }),
     $call: async (method: string, args: any[], options: any) => {
@@ -109,6 +112,8 @@ export function createFakeTokenSaleChain({
     },
   };
   const contract = {
+    // eslint-disable-next-line no-underscore-dangle
+    _estimateGas: Contract.prototype._estimateGas,
     $options: { onNode: node, onAccount: { address: account } },
     $call: async (method: string, args: any[], options: any) => {
       if (method === 'token_contract') return { decodedResult: token };

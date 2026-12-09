@@ -91,10 +91,10 @@ async function quoted(field: ReturnType<Page['getByRole']>) {
   return field.inputValue();
 }
 
-// The card cuts the AE side of a quote to three significant decimals.
+// Compare the full-precision quote with the chain, allowing floating-point noise.
 function expectSettledAsShown(settled: bigint, shown: string) {
   const gap = settled - aettos(shown);
-  expect(gap >= 0n && gap < aettos(0.001), `${ae(settled)} AE settles, ${shown} AE shown`).toBe(true);
+  expect(gap > -aettos(0.000000001) && gap < aettos(0.000000001), `${ae(settled)} AE settles, ${shown} AE shown`).toBe(true);
 }
 
 test.describe(`trade quotes for #${TOKEN_NAME} match its sale contract`, () => {

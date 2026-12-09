@@ -4,7 +4,7 @@ import { TokenDto } from '@/api/generated';
 import WebSocketClient from '@/libs/WebSocketClient';
 
 export interface ILiveTokenData {
-  token: TokenDto;
+  token: TokenDto | null | undefined;
   onUpdate?: (token: TokenDto) => void;
 }
 
@@ -20,59 +20,65 @@ const SECONDARY_REFETCH_THROTTLE_MS = 15_000;
 const lastSecondaryRefetchAt = new Map<string, number>();
 
 export function useLiveTokenData({ token, onUpdate }: ILiveTokenData) {
-  const [tokenData, setTokenData] = useState<TokenDto>({
-    ...token,
-  });
-
-  const subscriptionRef = useRef<(() => void) | null>(null);
+  // An incoming query result supersedes the previous push snapshot. Keeping an
+  // independent full token here used to hide later REST supply/identity updates.
+  const [liveUpdate, setLiveUpdate] = useState<{ source: typeof token; data: TokenDto }>();
+  const tokenRef = useRef(token);
+  tokenRef.current = liveUpdate?.source === token ? liveUpdate.data : token;
+  const sourceRef = useRef(token);
+  sourceRef.current = token;
   const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!token?.sale_address) return () => {};
-    subscriptionRef.current = WebSocketClient.subscribeForTokenUpdates(
+    let active = true;
+    const unsubscribe = WebSocketClient.subscribeForTokenUpdates(
       token.sale_address,
       (newComingTokenData: any) => {
-        setTokenData((currentTokenData) => {
-          const newTokenData = {
-            ...currentTokenData,
-            ...newComingTokenData.data,
-          };
+        if (!active || tokenRef.current?.sale_address !== token.sale_address) return;
+        const source = sourceRef.current;
+        const newTokenData = {
+          ...tokenRef.current,
+          ...newComingTokenData.data,
+        };
 
-          queryClient.setQueryData(['TokensService.findByAddress', token.sale_address], newTokenData);
-          queryClient.setQueryData(['TokensService.findByAddress', token.symbol], newTokenData);
+        tokenRef.current = newTokenData;
+        setLiveUpdate({ source, data: newTokenData });
 
-          const now = Date.now();
-          const lastRefetch = lastSecondaryRefetchAt.get(token.sale_address) || 0;
-          if (now - lastRefetch >= SECONDARY_REFETCH_THROTTLE_MS) {
-            lastSecondaryRefetchAt.set(token.sale_address, now);
+        queryClient.setQueryData(['TokensService.findByAddress', token.sale_address], newTokenData);
+        queryClient.setQueryData(['TokensService.findByAddress', token.symbol], newTokenData);
 
-            queryClient.refetchQueries({
-              queryKey: ['TokensService.listTokenRankings', token.sale_address],
-            });
+        const now = Date.now();
+        const lastRefetch = lastSecondaryRefetchAt.get(token.sale_address) || 0;
+        if (now - lastRefetch >= SECONDARY_REFETCH_THROTTLE_MS) {
+          lastSecondaryRefetchAt.set(token.sale_address, now);
 
-            queryClient
-              .refetchQueries({
-                queryKey: ['TokensService.getHolders', token.sale_address],
-              })
-              .then(() => {
-                queryClient.refetchQueries({
-                  queryKey: ['TokensService.findByAddress', token.symbol],
-                });
+          queryClient.refetchQueries({
+            queryKey: ['TokensService.listTokenRankings', token.sale_address],
+          });
+
+          queryClient
+            .refetchQueries({
+              queryKey: ['TokensService.getHolders', token.sale_address],
+            })
+            .then(() => {
+              queryClient.refetchQueries({
+                queryKey: ['TokensService.findByAddress', token.symbol],
               });
-          }
+            });
+        }
 
-          onUpdate?.(newTokenData);
-          return newTokenData;
-        });
+        onUpdate?.(newTokenData);
       },
     );
 
     return () => {
-      subscriptionRef.current?.();
+      active = false;
+      unsubscribe?.();
     };
   }, [token?.sale_address, token?.symbol, queryClient, onUpdate]);
 
   return {
-    tokenData,
+    tokenData: liveUpdate?.source === token ? liveUpdate.data : token,
   };
 }

@@ -15,6 +15,7 @@ let bondingCurveInstance: Contract<ContractMethodsBase> | undefined;
 export async function setupContractInstance(
   sdk: AeSdkBase,
   token: TokenDto,
+  { forTrade = false }: { forTrade?: boolean } = {},
 ): Promise<{
   tokenSaleInstance: BondingCurveTokenSale;
   bondingCurveInstance: Contract<ContractMethodsBase>;
@@ -23,18 +24,31 @@ export async function setupContractInstance(
     throw new Error('Token sale address not found');
   }
 
+  // Resolve SDK proxies now: subsequent account/network selections must not
+  // change a pending order's caller or chain.
+  // Browsing/quoting remains available without a selected account.
+  // _resolveAccount is the SDK's public resolver; getContext alone returns a proxy.
+  // eslint-disable-next-line no-underscore-dangle
+  const context = forTrade ? sdk.getContext({ onAccount: sdk._resolveAccount(), onNode: sdk.api }) : undefined;
+
   // Initialize token sale contract
-  tokenSaleInstance = await initAffiliationTokenGatingTokenSale(
+  const saleInstance = await initAffiliationTokenGatingTokenSale(
     sdk,
     token.sale_address as Encoded.ContractAddress,
   );
+  if (context) {
+    saleInstance.contract.$options.onAccount = context.onAccount;
+    saleInstance.contract.$options.onNode = context.onNode;
+  }
 
   // Get bonding curve contract instance
-  bondingCurveInstance = (await tokenSaleInstance.bondingCurveContract()).instance;
+  const curveInstance = (await saleInstance.bondingCurveContract()).instance;
+  tokenSaleInstance = saleInstance;
+  bondingCurveInstance = curveInstance;
 
   return {
-    tokenSaleInstance,
-    bondingCurveInstance,
+    tokenSaleInstance: saleInstance,
+    bondingCurveInstance: curveInstance,
   };
 }
 

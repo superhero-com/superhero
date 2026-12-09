@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   beforeEach, describe, expect, it, vi,
@@ -15,6 +15,16 @@ const mockFetchUserTokenBalance = vi.fn();
 const mockGetTokenSymbolName = vi.fn();
 const mockGetContractInstances = vi.fn();
 const mockTrackTokenTrade = vi.fn();
+const mockBuyWithBudget = vi.fn();
+const mockEnsureSellAllowance = vi.fn();
+const mockSellWithMinimumReturn = vi.fn();
+
+vi.mock('../../libs/executeTokenTrade', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../libs/executeTokenTrade')>(),
+  buyWithBudget: (...args: any[]) => mockBuyWithBudget(...args),
+  ensureSellAllowance: (...args: any[]) => mockEnsureSellAllowance(...args),
+  sellWithMinimumReturn: (...args: any[]) => mockSellWithMinimumReturn(...args),
+}));
 
 vi.mock('../../utils/pendingTrades', () => ({
   trackTokenTrade: (...args: any[]) => mockTrackTokenTrade(...args),
@@ -34,8 +44,8 @@ vi.mock('../useTokenTradeStore', () => ({
 vi.mock('../../../../hooks/useAeSdk', () => ({
   useAeSdk: () => ({
     sdk: { id: 'sdk' },
-    aeSdk: { _accounts: { current: { ak_wallet: {} } } },
-    staticAeSdk: { id: 'static-sdk' },
+    aeSdk: { address: 'ak_wallet', _accounts: { current: { ak_wallet: {} } } },
+    staticAeSdk: { id: 'static-sdk', address: 'ak_wallet' },
     activeAccount: 'ak_wallet',
   }),
 }));
@@ -84,6 +94,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
     updateLoadingTransaction: vi.fn(),
     updateIsAllowSelling: vi.fn(),
     updateSlippage: vi.fn(),
+    setDesiredSlippage: vi.fn(),
     ...overrides,
   };
 }
@@ -111,6 +122,7 @@ describe('useTokenTrade', () => {
     });
 
     saleInstance = {
+      address: token.sale_address,
       buy: vi.fn(),
       createSellAllowance: vi.fn(),
       sellWithExistingAllowance: vi.fn(),
@@ -139,12 +151,13 @@ describe('useTokenTrade', () => {
   it('records successful buy transactions with derived amounts and refreshed balances', async () => {
     store = createStore({
       isBuying: true,
+      tokenA: 3,
       tokenB: 25,
       slippage: 1,
     });
     mockUseTokenTradeStore.mockReturnValue(store);
 
-    saleInstance.buy.mockResolvedValue({
+    mockBuyWithBudget.mockResolvedValue({
       hash: 'th_buy',
       decodedEvents: [
         { name: 'Buy', args: ['3000000000000000000'] },
@@ -159,7 +172,7 @@ describe('useTokenTrade', () => {
       await result.current.buy();
     });
 
-    expect(saleInstance.buy).toHaveBeenCalledWith(25, undefined, 1);
+    expect(mockBuyWithBudget).toHaveBeenCalledWith(saleInstance, 25, 3, 1);
     expect(mockFetchUserTokenBalance).toHaveBeenCalledWith(saleInstance, token, 'ak_wallet');
 
     const successArg = store.updateSuccessTxData.mock.calls[0][0];
@@ -180,12 +193,13 @@ describe('useTokenTrade', () => {
     store = createStore({
       isBuying: false,
       tokenA: 12,
+      tokenB: 7,
       slippage: 0.75,
     });
     mockUseTokenTradeStore.mockReturnValue(store);
 
-    saleInstance.createSellAllowance.mockResolvedValue('12000000000000000000');
-    saleInstance.sellWithExistingAllowance.mockResolvedValue({
+    mockEnsureSellAllowance.mockResolvedValue('12000000000000000000');
+    mockSellWithMinimumReturn.mockResolvedValue({
       hash: 'th_sell',
       decodedEvents: [
         { name: 'Sell', args: ['7000000000000000000'] },
@@ -199,9 +213,11 @@ describe('useTokenTrade', () => {
       await result.current.sell();
     });
 
-    expect(saleInstance.createSellAllowance).toHaveBeenCalledWith('12');
-    expect(saleInstance.sellWithExistingAllowance).toHaveBeenCalledWith(
+    expect(mockEnsureSellAllowance).toHaveBeenCalledWith(saleInstance, 12, expect.any(Function));
+    expect(mockSellWithMinimumReturn).toHaveBeenCalledWith(
+      saleInstance,
       '12000000000000000000',
+      7,
       0.75,
     );
     expect(store.updateIsAllowSelling).toHaveBeenNthCalledWith(1, true);
@@ -218,5 +234,61 @@ describe('useTokenTrade', () => {
     expect(mockTrackTokenTrade).toHaveBeenCalledWith({
       account: 'ak_wallet', txHash: 'th_sell', saleAddress: token.sale_address, side: 'sell',
     });
+  });
+
+  it('recomputes an AE-input quote when delayed supply arrives and clears unknown supply', async () => {
+    store = createStore({ tokenA: 0.05, tokenAFocused: true });
+    mockUseTokenTradeStore.mockReturnValue(store);
+    const { rerender } = renderHook(({ supply }) => useTokenTrade({
+      token: { ...token, total_supply: supply },
+    }), { wrapper, initialProps: { supply: '0' as string | undefined } });
+    await waitFor(() => expect(store.updateTokenB).toHaveBeenLastCalledWith(90238.7));
+    rerender({ supply: '131396368992313000000000' });
+    await waitFor(() => expect(store.updateTokenB).toHaveBeenLastCalledWith(31624.72));
+    rerender({ supply: undefined });
+    expect(store.updateTokenB).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('recomputes a token-input quote on supply changes without overwriting the entered tokens', async () => {
+    store = createStore({ tokenB: 90238.7, tokenAFocused: false });
+    mockUseTokenTradeStore.mockReturnValue(store);
+    const { rerender } = renderHook(({ supply }) => useTokenTrade({ token: { ...token, total_supply: supply } }), {
+      wrapper, initialProps: { supply: '0' },
+    });
+    await waitFor(() => expect(store.updateTokenA).toHaveBeenCalled());
+    rerender({ supply: '131396368992313000000000' });
+    expect(store.updateTokenA.mock.lastCall?.[0]).toBeCloseTo(0.169295357433, 12);
+    expect(store.updateTokenB).not.toHaveBeenCalled();
+  });
+
+  it('retains a failed sell for retry and clears the allowance/loading states', async () => {
+    store = createStore({ isBuying: false, tokenA: 10000, tokenB: 0.0225 });
+    mockUseTokenTradeStore.mockReturnValue(store);
+    mockEnsureSellAllowance.mockResolvedValue('10000000000000000000000');
+    mockSellWithMinimumReturn.mockRejectedValue(new Error('Preparation failed'));
+    const { result } = renderHook(() => useTokenTrade({ token }), { wrapper });
+    await act(async () => { await result.current.placeTokenTradeOrder(token); });
+    expect(result.current.errorMessage).toBe('Preparation failed');
+    expect(store.resetFormData).not.toHaveBeenCalled();
+    expect(store.updateIsAllowSelling).toHaveBeenLastCalledWith(false);
+    expect(store.updateLoadingTransaction).toHaveBeenLastCalledWith(false);
+    expect(store.updateSuccessTxData).not.toHaveBeenCalled();
+  });
+
+  it('ignores repeated submit while a trade is pending', async () => {
+    store = createStore({ tokenA: 0.05, tokenB: 100 });
+    mockUseTokenTradeStore.mockReturnValue(store);
+    let finish!: (value: unknown) => void;
+    mockBuyWithBudget.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const { result } = renderHook(() => useTokenTrade({ token }), { wrapper });
+    await act(async () => {
+      const pending = result.current.placeTokenTradeOrder(token);
+      await vi.waitFor(() => expect(mockBuyWithBudget).toHaveBeenCalledOnce());
+      await result.current.placeTokenTradeOrder(token);
+      expect(mockBuyWithBudget).toHaveBeenCalledOnce();
+      finish({ hash: 'th_buy', decodedEvents: [] });
+      await pending;
+    });
+    expect(store.resetFormData).toHaveBeenCalledOnce();
   });
 });

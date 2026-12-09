@@ -25,6 +25,7 @@ const sdkBoundary = vi.hoisted(() => ({ chain: undefined as FakeTokenSaleChain |
 
 vi.mock('bctsl-sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('bctsl-sdk')>()),
+  tokenContractInstance: async () => sdkBoundary.chain!.tokenContract,
   initAffiliationTokenGatingTokenSale: async (sdk: FakeTokenSaleChain['sdk']) => sdkBoundary.chain!.saleFor(sdk),
 }));
 // Finding and connecting a wallet is its own feature; the card only asks whether it is underway.
@@ -39,11 +40,10 @@ const aettos = (amount: number | string) => BigInt(new BigNumber(amount).shifted
 const amountOf = (value: bigint) => new BigNumber(value.toString()).shiftedBy(-18).toNumber();
 const SUPPLY = aettos(5_000_000);
 
-// The card shows the AE side of a quote cut to three significant decimals, so what
-// settles is the shown amount plus less than 0.001 AE.
+// Compare UI estimates with the independent contract model, allowing floating-point noise.
 function expectSettledAsShown(settled: bigint, shown: string) {
   const gap = settled - aettos(shown);
-  expect(gap >= 0n && gap < aettos(0.001), `${amountOf(settled)} AE settled, ${shown} AE shown`).toBe(true);
+  expect(gap > -1000000n && gap < 1000000n, `${amountOf(settled)} AE settled, ${shown} AE shown`).toBe(true);
 }
 
 function market({ ae = aettos(100), tokens = 0n } = {}) {
@@ -253,7 +253,7 @@ describe('trading a token from its trade card', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Rejected by user');
     expect([chain.ae, chain.tokens, chain.supply]).toEqual([aettos(100), 0n, SUPPLY]);
     await waitFor(() => expect(payField()).toBeEnabled());
-    expect(payField()).toHaveValue('');
+    expect(payField()).toHaveValue('10');
   });
 
   describe('when other trades land while the wallet is open', () => {

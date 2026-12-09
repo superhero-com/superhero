@@ -1,18 +1,21 @@
-import BigNumber from 'bignumber.js';
+import { Contract } from '@aeternity/aepp-sdk';
 import { buyPrice, curvePrice, sellReturn } from './bondingCurveContract';
 
 type FakeAeSdk = {
+  address: string;
+  _resolveAccount: () => { address: string };
+  api: any;
+  getContext: (options: any) => any;
   getBalance: (address: string) => Promise<string>;
   _accounts: { current: Record<string, object> };
 };
-type FakeSale = Record<string, (...args: any[]) => Promise<unknown>>;
+type FakeSale = Record<string, any>;
 
 /**
  * One account trading one token sale on an in-memory chain, behind the parts of
- * bctsl-sdk's BondingCurveTokenSale and of the AeSdk that the app calls. Trades settle
- * through the contract model, and the SDK's slippage handling is kept as it is: a buy
- * sends the dry-run price plus the margin (the contract keeps what it charges), a sell
- * demands the dry-run return minus the margin. Both dry-run before the wallet signs and
+ * contract and AeSdk interfaces the app calls. Trades settle through an independent
+ * contract pricing model using the attachment/minimum actually requested by the app.
+ * Read-only preflight does not sign or change balances. Stateful calls sign and
  * execute after it, so `othersTrade` inside `holdNextSignature` moves the market the way
  * another block would.
  */
@@ -36,15 +39,9 @@ export interface FakeTokenSaleChain {
    * without a selected account, even though quoting only dry-runs.
    */
   saleFor: (sdk: FakeAeSdk) => FakeSale;
+  tokenContract: FakeSale;
 }
 
-const percentOf = (amount: bigint, percent: number | bigint | string) => BigInt(
-  new BigNumber(amount.toString()).times(percent.toString()).div(100).toFixed(0),
-);
-// What bctsl-sdk's toTokenDecimals does with a plain token count.
-const tokenDecimals = (count: number | string) => BigInt(
-  new BigNumber(count.toString()).shiftedBy(18).toFixed(),
-);
 const revert = (reason: string) => new Error(`Invocation failed: "${reason}"`);
 
 export function createFakeTokenSaleChain({
@@ -52,12 +49,13 @@ export function createFakeTokenSaleChain({
 }: {
   account: string; token: string; sale: string; supply: bigint; ae: bigint; tokens?: bigint;
 }): FakeTokenSaleChain {
-  let allowance = 0n;
+  let allowance: bigint | undefined;
   let rejection: string | undefined;
   let hold: { onRequest: () => void; released: Promise<void> } | undefined;
   let txCount = 0;
+  const node = { getTopHeader: async () => ({ hash: `mh_snapshot${txCount}` }) };
 
-  const chain: Omit<FakeTokenSaleChain, 'saleFor'> = {
+  const chain: Omit<FakeTokenSaleChain, 'saleFor' | 'tokenContract'> = {
     account,
     token,
     supply,
@@ -74,6 +72,10 @@ export function createFakeTokenSaleChain({
     },
     othersTrade: (supplyChange) => { chain.supply += supplyChange; },
     sdk: {
+      address: account,
+      _resolveAccount: () => ({ address: account }),
+      api: node,
+      getContext: () => ({ onAccount: { address: account }, onNode: node }),
       getBalance: async (address) => (address === account ? chain.ae : 0n).toString(),
       _accounts: { current: { [account]: {} } },
     },
@@ -92,54 +94,63 @@ export function createFakeTokenSaleChain({
     return `th_${entrypoint}${txCount}`;
   }
 
-  const saleContract: FakeSale = {
-    bondingCurveContract: async () => ({ instance: {} }),
-    tokenContractInstance: async () => ({
-      balance: async (address: string) => ({
-        decodedResult: address === account ? chain.tokens : 0n,
-      }),
-    }),
-    buy: async (count: number | string, _denomination: unknown, slippagePercent = 3) => {
-      const amount = tokenDecimals(count);
-      const quoted = buyPrice(chain.supply, amount);
-      const sent = quoted + percentOf(quoted, slippagePercent);
-      if (sent > chain.ae) throw new Error('Insufficient balance');
-      const hash = await sign('buy');
-      const charged = buyPrice(chain.supply, amount);
-      if (sent < charged) throw revert('AE_AMOUNT_NOT_SUFFICIENT');
+  const simulated = () => ({ result: { returnType: 'ok', gasUsed: 1000 }, tx: { tag: 43, nonce: txCount + 1 } });
+  const tokenContract = {
+    // eslint-disable-next-line no-underscore-dangle
+    _estimateGas: Contract.prototype._estimateGas,
+    $options: { onNode: node, onAccount: { address: account } },
+    balance: async (address: string) => ({ decodedResult: address === account ? chain.tokens : 0n }),
+    $call: async (method: string, args: any[], options: any) => {
+      if (method === 'meta_info') return { decodedResult: { decimals: 18n } };
+      if (method === 'allowance') return { decodedResult: allowance };
+      if (options.callStatic) return simulated();
+      const hash = await sign(method);
+      if (method === 'create_allowance') allowance = BigInt(args[1]);
+      else if (method === 'change_allowance') allowance = (allowance || 0n) + BigInt(args[1]);
+      else throw new Error(`Unexpected token write: ${method}`);
+      return { hash, result: { returnType: 'ok' } };
+    },
+  };
+  const contract = {
+    // eslint-disable-next-line no-underscore-dangle
+    _estimateGas: Contract.prototype._estimateGas,
+    $options: { onNode: node, onAccount: { address: account } },
+    $call: async (method: string, args: any[], options: any) => {
+      if (method === 'token_contract') return { decodedResult: token };
+      const amount = BigInt(args[0]);
+      if (method === 'price') return { decodedResult: buyPrice(chain.supply, amount) };
+      if (method === 'sell_return') return { decodedResult: sellReturn(chain.supply, amount) };
+      if (options.callStatic) return simulated();
+      const hash = await sign(method);
       const supplyBefore = chain.supply;
-      chain.ae -= charged;
-      chain.tokens += amount;
-      chain.supply += amount;
-      return {
-        hash,
-        decodedEvents: [
-          { name: 'Buy', args: [charged, charged - curvePrice(supplyBefore, amount), supplyBefore] },
-          { name: 'Mint', args: [account, amount], contract: { address: token } },
-        ],
-      };
-    },
-    createSellAllowance: async (count: number | string) => {
-      const amount = tokenDecimals(count);
-      await sign('create_allowance');
-      allowance = amount;
-      return amount.toString();
-    },
-    sellWithExistingAllowance: async (countTokenDecimals: string, slippagePercent = 3) => {
-      const amount = BigInt(countTokenDecimals);
-      const quoted = sellReturn(chain.supply, amount);
-      const minimum = quoted - percentOf(quoted, slippagePercent);
-      const hash = await sign('sell');
-      if (allowance < amount || chain.tokens < amount) throw revert('ALLOWANCE_NOT_EXISTENT');
+      if (method === 'buy') {
+        const charged = buyPrice(chain.supply, amount);
+        const sent = BigInt(options.amount);
+        if (sent > chain.ae) throw new Error('Insufficient balance');
+        if (sent < charged) throw revert('AE_AMOUNT_NOT_SUFFICIENT');
+        chain.ae -= charged;
+        chain.tokens += amount;
+        chain.supply += amount;
+        return {
+          hash,
+          result: { returnType: 'ok' },
+          decodedEvents: [
+            { name: 'Buy', args: [charged, charged - curvePrice(supplyBefore, amount), supplyBefore] },
+            { name: 'Mint', args: [account, amount], contract: { address: token } },
+          ],
+        };
+      }
+      if (method !== 'sell') throw new Error(`Unexpected sale write: ${method}`);
+      if ((allowance || 0n) < amount || chain.tokens < amount) throw revert('ALLOWANCE_NOT_EXISTENT');
       const paid = sellReturn(chain.supply, amount);
-      if (paid < minimum) throw revert('MINIMAL_RETURN_NOT_MEET');
-      const supplyBefore = chain.supply;
-      allowance -= amount;
+      if (paid < BigInt(args[1])) throw revert('MINIMAL_RETURN_NOT_MEET');
+      allowance = (allowance || 0n) - amount;
       chain.tokens -= amount;
       chain.supply -= amount;
       chain.ae += paid;
       return {
         hash,
+        result: { returnType: 'ok' },
         decodedEvents: [
           { name: 'Sell', args: [paid, supplyBefore] },
           { name: 'Burn', args: [sale.replace('ct_', 'ak_'), amount], contract: { address: token } },
@@ -147,8 +158,16 @@ export function createFakeTokenSaleChain({
       };
     },
   };
+  const saleContract: FakeSale = {
+    address: sale,
+    aeSdk: chain.sdk,
+    contract,
+    bondingCurveContract: async () => ({ instance: {} }),
+    tokenContractInstance: async () => tokenContract,
+  };
 
   return Object.assign(chain, {
+    tokenContract,
     saleFor: (sdk: FakeAeSdk) => {
       // eslint-disable-next-line no-underscore-dangle
       if (!Object.keys(sdk._accounts.current).length) {

@@ -6,7 +6,9 @@ import { track } from '@/lib/journey';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import BigNumber from 'bignumber.js';
 import { useAtom } from 'jotai';
-import { useCallback, useEffect, useRef } from 'react';
+import {
+  useCallback, useEffect, useRef, useState,
+} from 'react';
 import { useAeSdk } from '../../../hooks/useAeSdk';
 import { Decimal } from '../../../libs/decimal';
 import {
@@ -28,6 +30,9 @@ import {
 import { useTokenTradeStore } from './useTokenTradeStore';
 import { OWNED_TOKENS_QUERY_KEY } from '../../../hooks/useOwnedTokens';
 import { trackTokenTrade } from '../utils/pendingTrades';
+import {
+  buyWithBudget, ensureSellAllowance, sellWithMinimumReturn, TradeQuoteChangedError,
+} from '../libs/executeTokenTrade';
 
 interface UseTokenTradeProps {
   token: TokenDto;
@@ -45,7 +50,8 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
   const store = useTokenTradeStore();
 
   const tokenRef = useRef<TokenDto>(token);
-  const errorMessage = useRef<string | undefined>(undefined);
+  const [errorMessage, setErrorMessage] = useState<string>();
+  const submitting = useRef(false);
   // storeRef lets effects/callbacks always access the latest store without
   // listing `store` (a new object every render) as a reactive dependency.
   const storeRef = useRef(store);
@@ -74,7 +80,6 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
       storeRef.current.updateNextPrice(Decimal.ZERO);
     }
     // storeRef is a stable ref — intentionally omitted from deps
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Calculate token cost based on bonding curve
@@ -82,9 +87,14 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     amount?: number,
     _isBuying = false,
     _isUsingToken = false,
-  ): number => {
+  ): number | undefined => {
+    if (tokenRef.current.total_supply == null || tokenRef.current.total_supply === '') {
+      storeRef.current.updateNextPrice(Decimal.ZERO);
+      return undefined;
+    }
     const tokenDecimals = tokenRef.current.decimals ?? 18;
-    const tokenSupply = new BigNumber(tokenRef.current.total_supply ?? 0);
+    const tokenSupply = new BigNumber(tokenRef.current.total_supply);
+    if (!tokenSupply.isFinite() || tokenSupply.isNegative()) return undefined;
     let currentSupply = Decimal.from(toAe(tokenSupply.toString()));
 
     if (!amount || amount <= 0) {
@@ -107,7 +117,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
         tokenAmountCostDecimal = Decimal.from(
           calculateBuyTokensFromAE(tokenSupply, amount).toFixed(2, BigNumber.ROUND_DOWN),
         );
-        currentSupply = currentSupply.add(tokenAmountCostDecimal.toString());
+        currentSupply = currentSupply.add(tokenAmountCostDecimal.toStringWithoutPrecision());
       }
     } else if (_isUsingToken) {
       currentSupply = currentSupply.sub(Decimal.from(amount));
@@ -118,11 +128,11 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
       tokenAmountCostDecimal = Decimal.from(
         calculateSellTokensFromAE(tokenSupply, amount).toFixed(2, BigNumber.ROUND_UP),
       );
-      currentSupply = currentSupply.sub(tokenAmountCostDecimal.toString());
+      currentSupply = currentSupply.sub(tokenAmountCostDecimal.toStringWithoutPrecision());
     }
 
     calculateNextPrice(currentSupply);
-    return parseFloat(tokenAmountCostDecimal.toString());
+    return parseFloat(tokenAmountCostDecimal.toStringWithoutPrecision());
   }, [calculateNextPrice]);
 
   // Update token reference when prop changes
@@ -150,7 +160,10 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
   });
 
   const getTokenSaleInstance = useCallback(
-    () => getContractInstances().tokenSaleInstance || contractInstances?.tokenSaleInstance,
+    () => {
+      const instance = contractInstances?.tokenSaleInstance || getContractInstances().tokenSaleInstance;
+      return instance?.address === tokenRef.current.sale_address ? instance : undefined;
+    },
     [contractInstances?.tokenSaleInstance],
   );
 
@@ -205,8 +218,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     );
     s.updateTokenB(calculatedTokenB);
     // storeRef is stable — use the individual reactive values as deps instead
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.tokenA, store.isBuying, store.tokenAFocused, calculateTokenCost, contractInstances?.tokenSaleInstance]);
+  }, [store.tokenA, store.isBuying, store.tokenAFocused, calculateTokenCost, contractInstances?.tokenSaleInstance, token.total_supply, token.decimals, token.sale_address]);
 
   // Watch tokenB changes and calculate tokenA automatically
   useEffect(() => {
@@ -229,12 +241,11 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     );
     s.updateTokenA(calculatedTokenA);
     // storeRef is stable — use the individual reactive values as deps instead
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.tokenB, store.isBuying, store.tokenAFocused, calculateTokenCost, contractInstances?.tokenSaleInstance]);
+  }, [store.tokenB, store.isBuying, store.tokenAFocused, calculateTokenCost, contractInstances?.tokenSaleInstance, token.total_supply, token.decimals, token.sale_address]);
 
   const resetFormState = useCallback(() => {
     store.resetFormData(true);
-    errorMessage.current = undefined;
+    setErrorMessage(undefined);
     store.updateLoadingTransaction(false);
   }, [store]);
 
@@ -270,77 +281,75 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
   }, [store.isBuying, store.tokenA, store.tokenB]);
 
   // Handle transaction completion
-  const onTransactionComplete = useCallback(async () => {
+  const onTransactionComplete = useCallback(async (saleInstance: ReturnType<typeof getTokenSaleInstance>, tradeToken: TokenDto) => {
     queryClient.invalidateQueries({
-      queryKey: ['TokensService.findByAddress', token.sale_address],
+      queryKey: ['TokensService.findByAddress', tradeToken.sale_address],
     });
     queryClient.invalidateQueries({
-      queryKey: ['MiddlewareService.getTxsByScope', token.sale_address],
+      queryKey: ['MiddlewareService.getTxsByScope', tradeToken.sale_address],
     });
     // The user's holdings changed — refresh "Owned Trends" immediately
     // instead of waiting for the background poll.
     queryClient.invalidateQueries({ queryKey: OWNED_TOKENS_QUERY_KEY });
 
     // Refetch user balance
-    const saleInstance = getTokenSaleInstance();
     if (saleInstance && activeAccount) {
       const balance = await fetchUserTokenBalance(
         saleInstance,
-        token,
+        tradeToken,
         activeAccount,
       );
       store.updateUserBalance(balance);
       return balance;
     }
     return '0';
-  }, [queryClient, getTokenSaleInstance, activeAccount, token, store]);
+  }, [queryClient, activeAccount, store]);
 
   // The backend indexes a trade a while after it is mined: follow it until
   // then, so the token and the holdings refetch once they have it.
-  const trackTrade = useCallback((txHash: unknown, side: 'buy' | 'sell') => {
-    const saleAddress = tokenRef.current.sale_address;
+  const trackTrade = useCallback((txHash: unknown, side: 'buy' | 'sell', saleAddress: string) => {
     if (typeof txHash !== 'string' || !txHash || !activeAccount || !saleAddress) return;
     trackTokenTrade({
       account: activeAccount, txHash, saleAddress, side,
     });
   }, [activeAccount]);
 
-  // Buy tokens: call saleInstance.buy, parse decodedEvents, and update success state directly.
-  const buy = useCallback(async () => {
-    errorMessage.current = undefined;
-    const saleInstance = getTokenSaleInstance();
+  // Submit only within the accepted AE budget, then use mined execution events.
+  const buy = useCallback(async (saleInstance = getTokenSaleInstance(), tradeToken = tokenRef.current) => {
+    setErrorMessage(undefined);
     if (!saleInstance) {
-      errorMessage.current = 'Contract not initialized';
-      return;
+      setErrorMessage('Contract not initialized');
+      return false;
     }
 
-    if (!store.tokenB || +store.tokenB === 0) {
-      errorMessage.current = 'Amount not set';
-      return;
+    if (!store.tokenB || !store.tokenA || store.tokenB <= 0 || store.tokenA <= 0) {
+      setErrorMessage('Amount not set');
+      return false;
     }
 
-    const symbol = tokenRef.current.symbol || tokenRef.current.name || '';
+    const symbol = tradeToken.symbol || tradeToken.name || '';
     const buyPayload: TxPayload = {
       type: TxPayloadType.BuyToken,
-      tokenName: tokenRef.current.name || '',
+      tokenName: tradeToken.name || '',
       tokenSymbol: symbol,
       coinAmount: String(store.tokenA || 0),
       estimatedTokens: String(store.tokenB),
-      saleAddress: tokenRef.current.sale_address,
+      saleAddress: tradeToken.sale_address,
     };
 
     store.updateLoadingTransaction(true);
     notifySubmitted(buyPayload);
     try {
-      const result = await saleInstance.buy(store.tokenB, undefined, store.slippage) as any;
-      trackTrade(result?.hash, 'buy');
+      const result = await buyWithBudget(saleInstance, store.tokenB, store.tokenA, store.slippage) as any;
+      notifyConfirmed(buyPayload);
+      trackTrade(result?.hash, 'buy', tradeToken.sale_address);
       const events: any[] = result?.decodedEvents || [];
       const buyEvent = events.find((e: any) => e.name === 'Buy');
       const tokenMintEvent = events.find(
-        (e: any) => e.name === 'Mint' && e.contract?.address === tokenRef.current.address,
+        (e: any) => e.name === 'Mint' && e.contract?.address === tradeToken.address,
       );
       const protocolMintEvent = events.find(
-        (e: any) => e.name === 'Mint' && e.contract?.address !== tokenRef.current.address,
+        (e: any) => e.name === 'Mint' && e.contract?.address !== tradeToken.address,
       );
 
       const sourceAmount = Decimal.from(toAe(buyEvent?.args[0] || '0'));
@@ -352,7 +361,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
         ? await getTokenSymbolName(protocolMintEvent.contract.address, CONFIG.MIDDLEWARE_URL)
         : undefined;
 
-      const balance = await onTransactionComplete();
+      const balance = await onTransactionComplete(saleInstance, tradeToken);
       store.updateSuccessTxData({
         isBuying: true,
         symbol,
@@ -362,70 +371,68 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
         protocolReward,
         userBalance: Decimal.from(balance),
       });
-      notifyConfirmed(buyPayload);
       track('token_buy_done');
+      return true;
     } catch (error: any) {
-      errorMessage.current = error?.message;
+      if (error instanceof TradeQuoteChangedError) {
+        queryClient.invalidateQueries({ queryKey: ['TokensService.findByAddress'] });
+      }
+      setErrorMessage(error?.message || 'Buy transaction failed');
       notifyError(error?.message || 'Buy transaction failed');
+      return false;
+    } finally {
+      store.updateLoadingTransaction(false);
     }
-    store.updateLoadingTransaction(false);
   }, [
     getTokenSaleInstance, onTransactionComplete, store, trackTrade,
-    notifySubmitted, notifyConfirmed, notifyError,
+    notifySubmitted, notifyConfirmed, notifyError, queryClient,
   ]);
 
   // Sell tokens
-  const sell = useCallback(async () => {
-    errorMessage.current = undefined;
-    const saleInstance = getTokenSaleInstance();
+  const sell = useCallback(async (saleInstance = getTokenSaleInstance(), tradeToken = tokenRef.current) => {
+    setErrorMessage(undefined);
     if (!saleInstance) {
-      errorMessage.current = 'Contract not initialized';
-      return;
+      setErrorMessage('Contract not initialized');
+      return false;
     }
 
-    if (!store.tokenA || +store.tokenA === 0) {
-      errorMessage.current = 'Amount not set';
-      return;
+    if (!store.tokenA || !store.tokenB || store.tokenA <= 0 || store.tokenB <= 0) {
+      setErrorMessage('Amount not set');
+      return false;
     }
 
-    const symbol = tokenRef.current.symbol || tokenRef.current.name || '';
+    const symbol = tradeToken.symbol || tradeToken.name || '';
 
     store.updateLoadingTransaction(true);
     try {
       store.updateIsAllowSelling(true);
 
-      notifySubmitted({
+      const countTokenDecimals = await ensureSellAllowance(saleInstance, store.tokenA, () => notifySubmitted({
         type: TxPayloadType.ApproveAllowance,
-        tokenName: tokenRef.current.name || '',
+        tokenName: tradeToken.name || '',
         tokenSymbol: symbol,
         amount: String(store.tokenA),
         stepNumber: 1,
         totalSteps: 2,
-      });
-
-      const countTokenDecimals = await saleInstance.createSellAllowance(
-        store.tokenA?.toString(),
-      );
+      }));
 
       store.updateIsAllowSelling(false);
 
       const sellPayload: TxPayload = {
         type: TxPayloadType.SellToken,
-        tokenName: tokenRef.current.name || '',
+        tokenName: tradeToken.name || '',
         tokenSymbol: symbol,
         tokenAmount: String(store.tokenA),
         estimatedCoin: String(store.tokenB || 0),
-        saleAddress: tokenRef.current.sale_address,
+        saleAddress: tradeToken.sale_address,
       };
       notifySubmitted(sellPayload);
 
-      const sellResult = await saleInstance.sellWithExistingAllowance(
-        countTokenDecimals,
-        store.slippage,
-      ) as any;
-      trackTrade(sellResult?.hash, 'sell');
+      const sellResult = await sellWithMinimumReturn(saleInstance, countTokenDecimals, store.tokenB, store.slippage) as any;
+      notifyConfirmed(sellPayload);
+      trackTrade(sellResult?.hash, 'sell', tradeToken.sale_address);
 
-      const userBalanceValue = await onTransactionComplete();
+      const userBalanceValue = await onTransactionComplete(saleInstance, tradeToken);
       store.updateSuccessTxData({
         isBuying: false,
         destAmount: Decimal.from(
@@ -434,28 +441,35 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
         sourceAmount: Decimal.from(
           toAe(sellResult.decodedEvents.find((data: any) => data.name === 'Sell').args[0]),
         ),
-        symbol: token.symbol || '',
+        symbol: tradeToken.symbol || '',
         userBalance: Decimal.from(userBalanceValue),
       });
-      notifyConfirmed(sellPayload);
       track('token_sell_done');
 
-      await onTransactionComplete();
+      return true;
     } catch (error: any) {
-      errorMessage.current = error?.message;
+      if (error instanceof TradeQuoteChangedError) {
+        queryClient.invalidateQueries({ queryKey: ['TokensService.findByAddress'] });
+      }
+      setErrorMessage(error?.message || 'Sell transaction failed');
       notifyError(error?.message || 'Sell transaction failed');
+      return false;
+    } finally {
+      store.updateIsAllowSelling(false);
+      store.updateLoadingTransaction(false);
     }
-    store.updateLoadingTransaction(false);
   }, [
-    getTokenSaleInstance, store, token.symbol, onTransactionComplete, trackTrade,
-    notifySubmitted, notifyConfirmed, notifyError,
+    getTokenSaleInstance, store, onTransactionComplete, trackTrade,
+    notifySubmitted, notifyConfirmed, notifyError, queryClient,
   ]);
 
   const placeTokenTradeOrder = useCallback(async (tokenToTrade: TokenDto) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setTransactionType('trade');
     store.setDesiredSlippage(store.slippage);
     store.updateLoadingTransaction(true);
-    errorMessage.current = undefined;
+    setErrorMessage(undefined);
 
     try {
       const connectedWalletAddress = getConnectedWalletAddress();
@@ -472,33 +486,29 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
       if (!signingSdk || !normalizedActiveAccount) {
         throw new Error('Wallet not connected');
       }
+      if (signingSdk.address !== normalizedActiveAccount) {
+        throw new Error('Wallet account changed. Wait for it to reconnect and try again.');
+      }
 
       tokenRef.current = tokenToTrade;
       store.updateToken(tokenToTrade);
 
       // Rebind contract calls to the signer SDK selected above.
       // This prevents undefined signer state right after page refresh.
-      await setupContractInstance(signingSdk, tokenToTrade);
+      const { tokenSaleInstance: saleInstance } = await setupContractInstance(signingSdk, tokenToTrade, { forTrade: true });
+      if (saleInstance.address !== tokenToTrade.sale_address) throw new Error('Token sale changed. Review the trade and try again.');
 
-      // Fire-and-forget: buy/sell run with the same SDK we used for setup.
-      if (store.isBuying) {
-        buy().finally(() => {
-          setTransactionType(null);
-          store.updateLoadingTransaction(false);
-          store.resetFormData();
-        });
-      } else {
-        sell().finally(() => {
-          setTransactionType(null);
-          store.updateLoadingTransaction(false);
-          store.resetFormData();
-        });
-      }
+      // Keep this order bound to its own sale/signer, even if a background
+      // setup for another token completes while the wallet is open.
+      const succeeded = await (store.isBuying ? buy(saleInstance, tokenToTrade) : sell(saleInstance, tokenToTrade));
+      if (succeeded) store.resetFormData();
     } catch (error: any) {
-      errorMessage.current = error.message;
+      setErrorMessage(error.message);
+    } finally {
+      submitting.current = false;
       store.updateLoadingTransaction(false);
       setTransactionType(null);
-      store.resetFormData();
+      // Preserve inputs on failure so an approved sell can be retried.
     }
   }, [aeSdk, staticAeSdk, activeAccount, getConnectedWalletAddress, store, buy, sell, setTransactionType]);
 
@@ -513,7 +523,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     nextPrice: store.nextPrice,
     userBalance: store.userBalance,
     slippage: store.slippage,
-    errorMessage: errorMessage.current,
+    errorMessage,
     successTxData: store.successTxData,
 
     // Computed values

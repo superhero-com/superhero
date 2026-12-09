@@ -91,13 +91,31 @@ async function quoted(field: ReturnType<Page['getByRole']>) {
   return field.inputValue();
 }
 
-// The card cuts the AE side of a quote to three significant decimals.
+// Compare the full-precision quote with the chain, allowing floating-point noise.
 function expectSettledAsShown(settled: bigint, shown: string) {
   const gap = settled - aettos(shown);
-  expect(gap >= 0n && gap < aettos(0.001), `${ae(settled)} AE settles, ${shown} AE shown`).toBe(true);
+  expect(gap > -aettos(0.000000001) && gap < aettos(0.000000001), `${ae(settled)} AE settles, ${shown} AE shown`).toBe(true);
 }
 
 test.describe(`trade quotes for #${TOKEN_NAME} match its sale contract`, () => {
+  test('a cold token page stays usable while its token response is delayed', async ({ page }) => {
+    let releaseToken!: () => void;
+    const tokenResponse = new Promise<void>((resolve) => { releaseToken = resolve; });
+    await page.route(`**/api/tokens/${TOKEN_NAME}`, async (route) => {
+      await tokenResponse;
+      await route.fallback();
+    });
+    try {
+      await page.goto(`/trends/tokens/${TOKEN_NAME}`);
+      await expect(page.getByRole('region', { name: TOKEN_NAME, exact: true })).toHaveAttribute('aria-busy', 'true');
+      await expect(page.getByText('Something went wrong.', { exact: true })).toBeHidden();
+    } finally {
+      releaseToken();
+    }
+    await expect(page.getByRole('region', { name: `Trade #${TOKEN_NAME}` })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('region', { name: TOKEN_NAME, exact: true })).toHaveAttribute('aria-busy', 'false');
+  });
+
   test('AE to spend: the tokens quoted cost no more than that, fee included', async ({ page }) => {
     const { pay, receive } = await openTradeCard(page);
     await pay.fill('10');

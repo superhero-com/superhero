@@ -224,3 +224,31 @@ describe('Free three-step upload', () => {
     expect(within(overlay).queryByRole('link', { name: 'Watch & share' })).not.toBeInTheDocument();
   });
 });
+
+it('keeps the upload percentage visible through reconnect and preparation', () => {
+  const view = (overrides: Partial<State>) => (
+    <MemoryRouter>
+      <ShortsUpload s={state({
+        busy: true, uploadPublication: { status: 'uploading' }, uploadStage: 'uploading', uploadProgress: 44, ...overrides,
+      })}
+      />
+    </MemoryRouter>
+  );
+  const { rerender } = render(view({}));
+  const meter = () => screen.getByRole('progressbar', { name: 'Video upload' }) as HTMLProgressElement;
+  const preparation = () => screen.queryByRole('progressbar', { name: 'Prepare video' });
+  expect(preparation()).toBeNull();
+  expect(meter().value).toBe(44);
+  expect(screen.getByText('44%')).toBeTruthy();
+  rerender(view({ uploadReconnecting: true }));
+  expect(screen.getByText('Reconnecting…')).toBeTruthy();
+  expect(meter().value).toBe(44);
+  rerender(view({ uploadStage: 'processing' }));
+  expect(meter().value).toBe(100);
+  expect(screen.getByText('100%')).toBeTruthy();
+  expect(preparation()).toHaveAttribute('aria-valuetext', 'In progress');
+  expect(preparation()).not.toHaveAttribute('aria-valuenow');
+  rerender(view({ uploadPublication: { shortId: 'video', status: 'publishing' }, uploadStage: undefined }));
+  expect(preparation()).toHaveAttribute('value', '100');
+  expect(screen.getAllByText('100%')).toHaveLength(2);
+});

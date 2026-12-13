@@ -29,7 +29,7 @@ import {
 import { verifyShortsRelease, type ShortsRelease } from './shorts-release';
 import { createShortsRefresh, subscribeShortsUpdates } from './shorts-updates';
 import {
-  retryableUploadRead, uploadResumeKey, waitForPreparedShort, type UploadSession,
+  recoverUpload, transferUpload, uploadResumeKey, waitForPreparedShort, type UploadSession,
 } from './shorts-upload-session';
 import {
   readUploadCreation, saveUploadCreation, confirmUploadCreation, uploadCreationKey,
@@ -163,6 +163,7 @@ export function useShorts() {
   const [uploadEpoch, setUploadEpoch] = useState(0);
   const [preparedUpload, setPreparedUpload] = useState<{ video: Short; key: string }>();
   const [uploadPublication, setUploadPublication] = useState<{ shortId?: string; status: 'uploading' | 'publishing' | 'reviewing' | 'registered' | 'rechecking' | 'published' | 'error' }>();
+  const [uploadReconnecting, setUploadReconnecting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number>();
   const [uploadStage, setUploadStage] = useState<'checking' | 'uploading' | 'processing'>();
   const uploadRequest = useRef<AbortController | undefined>(undefined);
@@ -581,6 +582,10 @@ export function useShorts() {
     };
     const options = { signal: controller.signal, timeout: 15000 };
     uploadAuth();
+    const recovery = {
+      signal: controller.signal, assertCurrent: uploadAuth, onReconnect: setUploadReconnecting,
+    };
+    setUploadReconnecting(false);
     setUploadProgress(0); setUploadStage('checking');
     const details = {
       description: String(data.get('description') || ''), language: String(data.get('language') || 'und'), captions: String(data.get('captions') || ''), synthetic: data.get('synthetic') === 'true', sponsored: data.get('sponsored') === 'true',
@@ -602,7 +607,10 @@ export function useShorts() {
     };
     if (saved?.fingerprint === fingerprint) {
       try {
-        resume = await request<UploadSession>(`/uploads/${saved.id}`, undefined, uploadAuth(), options);
+        resume = await recoverUpload(
+          () => request<UploadSession>(`/uploads/${saved.id}`, undefined, uploadAuth(), options),
+          recovery,
+        );
         validateUploadSession(resume, metadata, saved.id);
       } catch (error) {
         uploadAuth();
@@ -644,34 +652,27 @@ export function useShorts() {
         id: resume.id, expires: resume.expires, fingerprint, source: uploadSourceSnapshot(resume.source),
       }));
     } catch { /* Uploading still works without persisted resume. */ }
-    const count = Math.ceil(file.size / resume.partSize);
+    const { id } = resume;
+    const readStatus = async () => {
+      const status = await request<UploadSession>(`/uploads/${id}`, undefined, uploadAuth(), options);
+      uploadAuth();
+      validateUploadSession(status, metadata, id);
+      return status;
+    };
     setUploadStage('uploading');
-    for (let i = 0; i < count && resume.status === 'uploading' && !resume.complete; i += 1) {
-      if (!resume.parts.includes(i)) {
-        const bytes = file.slice(i * resume.partSize, (i + 1) * resume.partSize);
-        // eslint-disable-next-line no-await-in-loop
-        await uploadDirectPart(resume.id, i, bytes, { token: uploadAuth, signal: controller.signal });
-      }
-      setUploadProgress(Math.round(((i + 1) / count) * 100));
-    }
+    const job = await transferUpload(resume, file, {
+      ...recovery,
+      read: readStatus,
+      send: (index, part) => uploadDirectPart(id, index, part, { token: uploadAuth, signal: controller.signal }),
+      finish: () => request<UploadSession>(`/uploads/${id}/finish`, {}, uploadAuth(), options),
+      progress: setUploadProgress,
+    });
+    setUploadProgress(100);
     setUploadStage('processing');
     setMessage('Upload received. Preparing your video for playback…');
-    const readStatus = () => request<UploadSession>(`/uploads/${resume!.id}`, undefined, uploadAuth(), options);
-    let job = resume;
-    if (job.status === 'uploading') {
-      try {
-        job = await request<UploadSession>(`/uploads/${resume.id}/finish`, {}, uploadAuth(), options);
-      } catch (error) {
-        uploadAuth();
-        if (!retryableUploadRead(error)) throw error;
-        // A lost acknowledgement may already have enqueued this ID. Read it first.
-        job = await readStatus();
-        if (!['queued', 'processing', 'ready'].includes(job.status)) throw error;
-      }
-    }
     const prepared = await waitForPreparedShort(job, {
       uploadId: resume.id,
-      read: readStatus,
+      read: () => recoverUpload(readStatus, recovery),
       assertCurrent: uploadAuth,
       signal: controller.signal,
       onStatus: (status) => setMessage(status === 'queued' ? 'Your upload is saved. Waiting to prepare your video…' : 'Preparing your video for playback…'),
@@ -753,7 +754,7 @@ export function useShorts() {
     } catch (error) {
       if (currentAddress.current === actor) setUploadPublication({ shortId: short?.id, status: error instanceof PublicationReviewPending ? 'reviewing' : 'error' });
       throw error;
-    } finally { setUploadStage(undefined); setUploadProgress(undefined); }
+    } finally { setUploadReconnecting(false); setUploadStage(undefined); setUploadProgress(undefined); }
   }, 'Your Short is registered.', { backgroundRefresh: true, pending: 'Uploading your Short' });
   const publish = (id: string) => perform(() => completePublication(id), 'Your Short is registered.', { backgroundRefresh: true, pending: 'Publishing your Short' });
   const confirmLike = (selected = like) => perform(async () => {
@@ -851,6 +852,7 @@ export function useShorts() {
     walletRecovery,
     notificationScope: creatorScope,
     uploadProgress,
+    uploadReconnecting,
     uploadMaxBytes,
     uploadLimitLabel,
     uploadDraft,

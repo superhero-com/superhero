@@ -108,6 +108,11 @@ export const UploadPublishOverlay = ({ s }: { s: State }) => {
   let title = titles[phase];
   let copy = 'Keep this page open while your video uploads.';
   if (s.uploadStage === 'processing') copy = 'Your upload is complete. We’re preparing the video and checking its content. Larger videos can take longer.';
+  const percent = phase > 0 ? 100 : s.uploadProgress ?? 0;
+  if (s.uploadReconnecting) {
+    title = 'Reconnecting…';
+    copy = 'Keep this page open. We’ll continue automatically when the connection returns.';
+  }
   if (publishing) copy = 'Your upload is saved. We’re confirming publication. You can check progress in Studio.';
   if (registered) { title = 'Your Short is registered.'; copy = 'The publication transaction succeeded. Your share link will appear when public delivery is ready.'; }
   if (publication.status === 'rechecking') copy = 'Checking the publication again. You can follow its progress in Studio.';
@@ -115,6 +120,7 @@ export const UploadPublishOverlay = ({ s }: { s: State }) => {
   if (failed) { title = 'Let’s try that again'; copy = 'Your details are saved. Retry to continue from where we left off.'; }
   if (reviewing) { title = 'Your Short is queued'; copy = 'Your Short will publish automatically after approval. It stays private during review. You can leave this page; there’s no need to press Publish again.'; }
   const stageStatus = (index: number) => {
+    if (index === 1 && phase > 1 && !failed) return '100%';
     if (index < phase) return 'Done';
     if (index > phase) return 'Next';
     if (reviewing) return 'Awaiting review';
@@ -129,7 +135,6 @@ export const UploadPublishOverlay = ({ s }: { s: State }) => {
         <div role="status" aria-atomic="true">
           <h2 ref={heading} tabIndex={-1}>{title}</h2>
           <p>{copy}</p>
-          {!done && !failed && s.uploadStage === 'uploading' && <progress aria-label="Video upload" max={100} value={s.uploadProgress} />}
           {failed && s.message && <p role="alert">{s.message}</p>}
         </div>
         <ol className="su-publish-steps" aria-label="Publishing progress">
@@ -137,7 +142,17 @@ export const UploadPublishOverlay = ({ s }: { s: State }) => {
             <li key={label} className={index < phase ? 'complete' : ''} aria-current={index === phase ? 'step' : undefined}>
               <span className="su-publish-step-icon" aria-hidden="true">{index < phase ? <CheckCircle2 size={19} /> : index + 1}</span>
               <span>{label}</span>
-              <small>{stageStatus(index)}</small>
+              <small>{index === 0 && !failed ? `${percent}%` : stageStatus(index)}</small>
+              {index === 0 && !failed && <progress aria-label="Video upload" max={100} value={percent} />}
+              {index === 1 && phase === 1 && !failed && (
+                <div
+                  className="su-preparation-meter"
+                  role="progressbar"
+                  aria-label="Prepare video"
+                  aria-valuetext={s.uploadReconnecting ? 'Reconnecting' : 'In progress'}
+                />
+              )}
+              {index === 1 && phase > 1 && !failed && <progress aria-label="Prepare video" max={100} value={100} />}
             </li>
           ))}
         </ol>

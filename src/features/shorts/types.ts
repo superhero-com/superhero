@@ -7,7 +7,7 @@ export interface Short {
   publicationStatus?: 'draft' | 'published' | 'withdrawn';
   publicationPending?: boolean;
   publicationExecution?: 'ok' | 'revert' | 'error';
-  publicationRequest?: 'preparing' | 'queued' | 'claimed' | 'signed' | 'confirmed' | 'reconciled' | 'cancelled' | 'reverted';
+  publicationRequest?: 'reviewing' | 'preparing' | 'queued' | 'claimed' | 'signed' | 'confirmed' | 'reconciled' | 'cancelled' | 'reverted';
   guidelines?: { status: 'analyzing' | 'reviewing' | 'eligible' | 'ineligible' | 'unavailable'; reason?: string; approval?: 'demo' };
   id: string;
   title: string;

@@ -3,19 +3,20 @@ import { retryableUploadRead } from './shorts-upload-session';
 
 export class PublicationReviewPending extends Error {
   constructor() {
-    super('Your upload is saved and awaiting review. Check its status in Studio.');
+    super('Your Short is queued. It will publish automatically after approval. You can leave this page.');
     this.name = 'PublicationReviewPending';
   }
 }
 
 export function publicationProgress(video: Short) {
-  if (video.publicationStatus === 'withdrawn' || video.moderation === 'rejected') return 'failed';
+  if (video.publicationStatus === 'withdrawn' || video.moderation === 'rejected' || video.guidelines?.status === 'ineligible') return 'failed';
   if (video.publicationRequest === 'cancelled' || video.publicationRequest === 'reverted') return 'failed';
   if (video.publicationStatus === 'published') return 'published';
   if (video.publicationRequest === 'signed') {
     if (video.publicationExecution === 'ok') return 'registered';
     if (video.publicationExecution === 'error' || video.publicationExecution === 'revert') return 'failed';
   }
+  if (video.publicationPending && video.publicationRequest === 'reviewing') return 'reviewing';
   return 'waiting';
 }
 
@@ -39,7 +40,6 @@ export async function publishAndWait(id: string, options: {
   let video = validate(await options.read());
   if (video.publicationStatus === 'published') return video;
   if (!video.publicationRequest) {
-    if (video.moderation === 'pending') throw new PublicationReviewPending();
     try { video = validate(await options.submit()); } catch (error) {
       check();
       if (!retryableUploadRead(error)) throw error;
@@ -53,6 +53,7 @@ export async function publishAndWait(id: string, options: {
     check();
     const progress = publicationProgress(video);
     if (progress === 'registered' || progress === 'published') return video;
+    if (progress === 'reviewing') throw new PublicationReviewPending();
     if (progress === 'failed') throw new Error('Your Short could not be published. Its draft is saved in Studio.');
     if (Date.now() >= deadline) throw new Error('Your Short is saved and publication is still pending. Return to it in Studio to check progress.');
     options.onWaiting();

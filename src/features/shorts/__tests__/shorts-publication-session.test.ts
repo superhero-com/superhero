@@ -21,17 +21,50 @@ function options() {
 }
 afterEach(() => vi.useRealTimers());
 
-it('keeps pending review separate from publication failure and allows publication after approval', async () => {
+it('records one publication intent during review and resumes it after reload without resubmitting', async () => {
+  const opts = options();
+  const reviewing = {
+    ...draft, moderation: 'pending' as const, publicationPending: true, publicationRequest: 'reviewing' as const,
+  };
+  opts.read.mockReset().mockResolvedValue({ ...draft, moderation: 'pending' });
+  opts.submit.mockResolvedValue(reviewing);
+  await expect(publishAndWait('owned', opts)).rejects.toBeInstanceOf(PublicationReviewPending);
+  expect(opts.submit).toHaveBeenCalledOnce();
+  expect(opts.onWaiting).not.toHaveBeenCalled();
+  opts.read.mockResolvedValue(reviewing);
+  await expect(publishAndWait('owned', opts)).rejects.toThrow('automatically after approval');
+  expect(opts.submit).toHaveBeenCalledOnce();
+  opts.read.mockResolvedValue(published);
+  expect(await publishAndWait('owned', opts)).toEqual(published);
+  expect(opts.submit).toHaveBeenCalledOnce();
+});
+
+it('recovers a lost review-queue acknowledgement without a second submission', async () => {
+  const opts = options();
+  opts.submit.mockRejectedValue(new TypeError('connection reset'));
+  opts.read.mockReset().mockResolvedValueOnce({ ...draft, moderation: 'pending' })
+    .mockResolvedValue({
+      ...draft, moderation: 'pending', publicationPending: true, publicationRequest: 'reviewing',
+    });
+  await expect(publishAndWait('owned', opts)).rejects.toBeInstanceOf(PublicationReviewPending);
+  expect(opts.submit).toHaveBeenCalledOnce();
+});
+
+it('does not claim an upload is queued when the API has not saved publication intent', async () => {
   const opts = options();
   opts.read.mockReset().mockResolvedValue({ ...draft, moderation: 'pending' });
-  await expect(publishAndWait('owned', opts)).rejects.toBeInstanceOf(PublicationReviewPending);
-  expect(opts.submit).not.toHaveBeenCalled();
-  vi.useFakeTimers();
-  opts.read.mockReset().mockResolvedValueOnce({ ...draft, moderation: 'approved' }).mockResolvedValue(published);
-  const promise = publishAndWait('owned', opts);
-  await vi.runAllTimersAsync();
-  expect(await promise).toEqual(published);
+  opts.submit.mockRejectedValue(new ShortsApiError('Not accepted', 503));
+  await expect(publishAndWait('owned', opts)).rejects.toThrow('Not accepted');
   expect(opts.submit).toHaveBeenCalledOnce();
+});
+
+it('surfaces rejected review even when the request was previously accepted', async () => {
+  const opts = options();
+  opts.read.mockReset().mockResolvedValue({
+    ...draft, moderation: 'rejected', publicationPending: true, publicationRequest: 'reviewing',
+  });
+  await expect(publishAndWait('owned', opts)).rejects.toThrow('could not be published');
+  expect(opts.submit).not.toHaveBeenCalled();
 });
 
 it('waits for confirmation instead of treating an accepted request as published', async () => {

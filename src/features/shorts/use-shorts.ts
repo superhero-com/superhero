@@ -131,6 +131,7 @@ export function useShorts() {
     token,
     studioReadScope,
     performanceRevision,
+    10000,
   );
   const studioVideo = useShortsStudioRead<StudioVideo>(
     config?.studioPaging && tab === 'studio' && videoId
@@ -138,7 +139,21 @@ export function useShorts() {
     token,
     studioReadScope,
     performanceRevision,
+    5000,
   );
+  // A single pending detail can observe verified execution before the catalog
+  // catches up. The scoped observer clears on wallet/deployment/video changes.
+  const studioPublication = useShortsStudioRead<Short>(
+    videoId && studioVideo.data?.video.id === videoId && studioVideo.data.video.publicationPending
+      ? `/${encodeURIComponent(videoId!)}/publication` : undefined,
+    token,
+    studioReadScope,
+    performanceRevision,
+    3000,
+  );
+  const currentStudioVideo = studioVideo.data && studioPublication.data?.id === videoId
+    ? { ...studioVideo, data: { ...studioVideo.data, video: { ...studioVideo.data.video, ...studioPublication.data } } }
+    : studioVideo;
   const [review, setReview] = useState<Review[]>([]);
   const [preview, setPreview] = useState<{ id: string; url: string }>();
   const previewRequest = useRef<AbortController | undefined>(undefined);
@@ -430,6 +445,7 @@ export function useShorts() {
       if (currentAddress.current !== actor) return false;
       if (e instanceof ShortsApiError && e.status === 401) { setLogin(undefined); setDashboard(undefined); setReview([]); }
       setMessageTone(e instanceof WalletActionPending || e instanceof PublicationReviewPending ? 'info' : 'error');
+      if (e instanceof PublicationReviewPending) setPerformanceRevision((value) => value + 1);
       const detail = e instanceof Error ? e.message : 'Please try again.';
       setMessage(transactionNotification && e instanceof WalletActionPending ? '' : detail);
       return false;
@@ -685,7 +701,7 @@ export function useShorts() {
     } finally { if (uploadRequest.current === controller) uploadRequest.current = undefined; }
   };
   // Verification of the mined transaction releases the form. Public delivery still follows the journal.
-  const deliveryId = uploadPublication && ['registered', 'rechecking'].includes(uploadPublication.status)
+  const deliveryId = uploadPublication && ['reviewing', 'registered', 'rechecking'].includes(uploadPublication.status)
     ? uploadPublication.shortId : undefined;
   useEffect(() => {
     if (!deliveryId || !token) return undefined;
@@ -697,10 +713,14 @@ export function useShorts() {
         if (controller.signal.aborted || currentCreatorScope.current !== creatorScope || video.id !== deliveryId) return;
         const progress = publicationProgress(video);
         const status = {
-          published: 'published', registered: 'registered', failed: 'error', waiting: 'rechecking',
+          published: 'published', registered: 'registered', failed: 'error', waiting: 'rechecking', reviewing: 'reviewing',
         } as const;
         setUploadPublication((current) => (current?.shortId === deliveryId ? { ...current, status: status[progress] } : current));
-        if (progress === 'published') return;
+        if (progress === 'registered' || progress === 'published') {
+          setMessageTone('success');
+          setMessage(progress === 'published' ? 'Your Short is live.' : 'Your Short is registered.');
+        }
+        if (progress === 'published') { setPerformanceRevision((value) => value + 1); return; }
         if (progress === 'failed') {
           setMessageTone('error'); setMessage('Publication failed. Your draft is saved in Studio.');
           return;
@@ -715,7 +735,7 @@ export function useShorts() {
     return () => { clearTimeout(timer); controller.abort(); };
   }, [deliveryId, token, creatorScope]);
   const publishUpload = (data: FormData, key: string) => perform(async () => {
-    if (uploadPublication && ['published', 'registered', 'rechecking'].includes(uploadPublication.status)) return;
+    if (uploadPublication && ['published', 'reviewing', 'registered', 'rechecking'].includes(uploadPublication.status)) return;
     let short = preparedUpload?.key === key ? preparedUpload.video : undefined;
     setUploadPublication({ shortId: short?.id, status: short ? 'publishing' : 'uploading' });
     try {
@@ -824,7 +844,7 @@ export function useShorts() {
       && dashboardScope === JSON.stringify([actor, config?.network, config?.contract, config?.bytecodeHash, token])
       && (!config?.studioPaging || dashboard.period?.days === days) ? dashboard : undefined,
     studioContent,
-    studioVideo,
+    studioVideo: currentStudioVideo,
     review,
     preview,
     busy,

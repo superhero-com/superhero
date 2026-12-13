@@ -40,7 +40,7 @@ const SafetyReceipt = ({ safety, busy, retry }: { safety?: VisualSafety; busy: b
     <p>{safety?.reason || 'This video must be scanned before feed inclusion.'}</p>
     {safety?.frameCount && <p>{`${safety.frameCount} frames · ${safety.sampling} · highest NSFW score ${((safety.maxNsfwScore || 0) * 100).toFixed(1)}%`}</p>}
     {!!safety?.labels?.length && <p>{`Visual topic suggestions: ${safety.labels.map((label) => label.topic).join(', ')}`}</p>}
-    <small>Model scores are screening signals. Sampled frames can miss brief content; the full video still needs human review.</small>
+    <small>Automated checks approve clean scans. Flagged or failed checks keep the video private.</small>
     <div className="ss-action-row"><button type="button" disabled={busy} onClick={retry}>Rescan video</button></div>
     {!!safety?.frames?.length && (
       <details>

@@ -106,13 +106,14 @@ export const UploadPublishOverlay = ({ s }: { s: State }) => {
   if (reviewing) StatusIcon = Clock3;
   const titles = ['Uploading your video', 'Preparing your Short', 'Publishing your Short'];
   let title = titles[phase];
-  let copy = 'We’re taking care of the rest. Keep this page open.';
+  let copy = 'Keep this page open while your video uploads.';
+  if (s.uploadStage === 'processing') copy = 'Your upload is complete. We’re preparing the video and checking its content. Larger videos can take longer.';
   if (publishing) copy = 'Your upload is saved. We’re confirming publication. You can check progress in Studio.';
   if (registered) { title = 'Your Short is registered.'; copy = 'The publication transaction succeeded. Your share link will appear when public delivery is ready.'; }
   if (publication.status === 'rechecking') copy = 'Checking the publication again. You can follow its progress in Studio.';
   if (done) { title = 'Your Short is published.'; copy = 'Your link is ready to share. Playback may still be preparing.'; }
   if (failed) { title = 'Let’s try that again'; copy = 'Your details are saved. Retry to continue from where we left off.'; }
-  if (reviewing) { title = 'Your Short is awaiting review'; copy = 'Your upload is saved. It will stay private until approved. You can check its status in Studio.'; }
+  if (reviewing) { title = 'Your Short is queued'; copy = 'Your Short will publish automatically after approval. It stays private during review. You can leave this page; there’s no need to press Publish again.'; }
   const stageStatus = (index: number) => {
     if (index < phase) return 'Done';
     if (index > phase) return 'Next';
@@ -123,7 +124,7 @@ export const UploadPublishOverlay = ({ s }: { s: State }) => {
     <section className="su-publish-overlay" aria-label="Publishing your Short">
       <div className={`su-publish-content ${done ? 'is-live' : ''}`}>
         <div className="su-publish-art" aria-hidden="true">
-          <StatusIcon className={!done && !failed && !reviewing ? 'su-publish-spinner' : undefined} size={40} />
+          <StatusIcon className={!done && !registered && !failed && !reviewing ? 'su-publish-spinner' : undefined} size={40} />
         </div>
         <div role="status" aria-atomic="true">
           <h2 ref={heading} tabIndex={-1}>{title}</h2>
@@ -132,7 +133,7 @@ export const UploadPublishOverlay = ({ s }: { s: State }) => {
           {failed && s.message && <p role="alert">{s.message}</p>}
         </div>
         <ol className="su-publish-steps" aria-label="Publishing progress">
-          {['Upload video', 'Prepare video', 'Publish'].map((label, index) => (
+          {['Upload video', 'Prepare video', reviewing ? 'Review' : 'Publish'].map((label, index) => (
             <li key={label} className={index < phase ? 'complete' : ''} aria-current={index === phase ? 'step' : undefined}>
               <span className="su-publish-step-icon" aria-hidden="true">{index < phase ? <CheckCircle2 size={19} /> : index + 1}</span>
               <span>{label}</span>
@@ -145,8 +146,8 @@ export const UploadPublishOverlay = ({ s }: { s: State }) => {
             {done && <Link className="ss-button primary" to={`/shorts?short=${publication.shortId}`}>Watch &amp; share</Link>}
             {publication.shortId && <Link className="ss-button" to={`/shorts/studio/video/${publication.shortId}`}>View in Studio</Link>}
             {failed && <button type="button" disabled={s.busy} onClick={s.resetUpload}>Start a new upload</button>}
-            {(failed || reviewing) && <button type="button" disabled={s.busy} onClick={s.dismissPublication}>Back to review</button>}
-            {(done || registered) && <button type="button" disabled={s.busy} onClick={s.resetUpload}>Create another Short</button>}
+            {(failed || reviewing) && <button type="button" disabled={s.busy} onClick={s.dismissPublication}>Back to details</button>}
+            {(done || registered || reviewing) && <button type="button" disabled={s.busy} onClick={s.resetUpload}>Create another Short</button>}
           </div>
         )}
       </div>

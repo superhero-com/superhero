@@ -210,13 +210,15 @@ export function useShorts() {
     setMessage('');
   }, [actor, setLogin]);
   useEffect(() => {
-    if (!login) return undefined;
-    const timer = setTimeout(() => {
-      setLogin(undefined); setDashboard(undefined); setReview([]); setPerformance(undefined);
-      if (!connectionOnly) { setMessageTone('info'); setMessage('Your Studio session expired. Continue with your connected wallet.'); }
-    }, Math.max(0, login.expiresAt - Date.now()));
-    return () => clearTimeout(timer);
-  }, [login, setLogin, connectionOnly]);
+    // The app-level wallet sync owns expiry. Studio already shows the sign-in
+    // action when access ends, and the public feed needs no Studio session.
+    if (login) return;
+    previewRequest.current?.abort();
+    setPreview(undefined);
+    setDashboard(undefined);
+    setReview([]);
+    setPerformance(undefined);
+  }, [login]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
   const refresh = useCallback(async () => {
     generation.current += 1;

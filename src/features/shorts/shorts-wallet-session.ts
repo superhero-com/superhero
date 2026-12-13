@@ -6,7 +6,7 @@ import { request, SHORTS_API } from './api';
 export type CreatorLogin = { address: string; token: string; expiresAt: number; kind?: 'connected-wallet' | 'wallet-signature' };
 export type CreatorSession = CreatorLogin & { api: string; network: string; contract: string };
 // Clear browser access immediately; ask the configured API to invalidate its token.
-// If offline, the server's short session lifetime still applies. Never send an old
+// If offline, the server's expiry still applies. Never send an old
 // environment's credential to a different API or persist a logout retry token.
 export const revokeCreatorSession = async (session: Pick<CreatorSession, 'api' | 'token'>) => {
   if (session.api !== SHORTS_API) return false;
@@ -75,6 +75,7 @@ const readSession = (): CreatorSession | undefined => {
       && typeof value.contract === 'string' && value.api === SHORTS_API
       && value.network === CONFIG.NETWORK && Number.isFinite(value.expiresAt)
       && value.expiresAt > Date.now()) return value;
+    if (value) sessionStorage.removeItem(storageKey);
   } catch { /* Storage may be unavailable; the in-memory session still works. */ }
   return undefined;
 };
@@ -107,7 +108,22 @@ export const useSyncShortsWalletSession = (address?: string) => {
       clear();
       return undefined;
     }
-    const timer = setTimeout(clear, session.expiresAt - Date.now());
-    return () => clearTimeout(timer);
+    // A background tab can miss its timer. Recheck the same absolute deadline
+    // on return, without extending the session or prompting the wallet.
+    let timer: ReturnType<typeof setTimeout>;
+    const scheduleExpiry = () => {
+      clearTimeout(timer);
+      const remaining = session.expiresAt - Date.now();
+      if (remaining <= 0) clear();
+      else timer = setTimeout(scheduleExpiry, remaining);
+    };
+    scheduleExpiry();
+    window.addEventListener('pageshow', scheduleExpiry);
+    document.addEventListener('visibilitychange', scheduleExpiry);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pageshow', scheduleExpiry);
+      document.removeEventListener('visibilitychange', scheduleExpiry);
+    };
   }, [address, session, setSession]);
 };

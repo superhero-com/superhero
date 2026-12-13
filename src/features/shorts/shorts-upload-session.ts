@@ -1,4 +1,5 @@
 import { ShortsApiError } from './api';
+import { retryAfterMs } from './request-retry';
 import type { Short } from './types';
 import type { UploadSource } from './shorts-upload-policy';
 
@@ -26,14 +27,100 @@ export function retryableUploadRead(error: unknown) {
     || (error instanceof ShortsApiError && (error.status === 429 || error.status >= 500));
 }
 
-function wait(ms: number, signal: AbortSignal) {
+function wait(ms: number, signal: AbortSignal, wakeOnline = false) {
   return new Promise<void>((resolve, reject) => {
     signal.throwIfAborted();
     let timer: ReturnType<typeof setTimeout>;
-    const abort = () => { clearTimeout(timer); reject(signal.reason); };
-    timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, ms);
-    signal.addEventListener('abort', abort, { once: true });
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      window.removeEventListener('online', finish);
+      if (signal.aborted) reject(signal.reason);
+      else resolve();
+    };
+    timer = setTimeout(finish, ms);
+    if (wakeOnline) window.addEventListener('online', finish);
+    signal.addEventListener('abort', finish, { once: true });
   });
+}
+
+interface Recovery {
+  signal: AbortSignal;
+  assertCurrent: () => void;
+  onReconnect: (waiting: boolean) => void;
+}
+
+/** Only replay reads or work tied to an existing upload ID. */
+export async function recoverUpload<T>(
+  operation: (retry: boolean) => Promise<T>,
+  recovery: Recovery,
+): Promise<T> {
+  const { signal, assertCurrent, onReconnect } = recovery;
+  let failures = 0;
+  const deadline = Date.now() + 10 * 60 * 1000;
+  for (;;) {
+    signal.throwIfAborted();
+    assertCurrent();
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      const result = await operation(failures > 0);
+      assertCurrent();
+      onReconnect(false);
+      return result;
+    } catch (error) {
+      signal.throwIfAborted();
+      assertCurrent();
+      const timeout = error instanceof ShortsApiError && error.status === 408;
+      if (!retryableUploadRead(error) && !timeout) throw error;
+      const hint = error instanceof ShortsApiError ? retryAfterMs(error.retryAfter) : 0;
+      const delay = Math.max(hint, Math.min(1000 * 2 ** failures, 15000));
+      if (Date.now() + delay > deadline) throw error;
+      failures += 1;
+      onReconnect(true);
+      // Probe even if the browser misses the online event. Respect server backoff.
+      // eslint-disable-next-line no-await-in-loop
+      await wait(delay, signal, !hint);
+    }
+  }
+}
+
+export async function transferUpload(initial: UploadSession, file: Blob, options: Recovery & {
+  read: () => Promise<UploadSession>;
+  send: (index: number, part: Blob) => Promise<void>;
+  finish: () => Promise<UploadSession>;
+  progress: (percent: number) => void;
+}) {
+  const { partSize } = initial;
+  const count = Math.ceil(file.size / partSize);
+  const size = (index: number) => Math.min(partSize, file.size - index * partSize);
+  let session = initial;
+  const report = (current: UploadSession) => {
+    const bytes = current.complete ? file.size
+      : current.parts.reduce((sum, index) => sum + size(index), 0);
+    options.progress(Math.floor((bytes / file.size) * 100));
+  };
+  while (session.status === 'uploading') {
+    const snapshot = session;
+    // Reconcile an ambiguous PUT, completion or finish against the same job first.
+    // eslint-disable-next-line no-await-in-loop
+    session = await recoverUpload(async (retry) => {
+      const current = retry ? await options.read() : snapshot;
+      options.assertCurrent();
+      if (current.status !== 'uploading') return current;
+      report(current);
+      let index = 0;
+      while (index < count && current.parts.includes(index)) index += 1;
+      if (current.complete || index === count) {
+        const finished = await options.finish();
+        if (finished.status === 'uploading') throw new Error('The upload was not accepted. Please retry.');
+        return finished;
+      }
+      const offset = index * partSize;
+      await options.send(index, file.slice(offset, offset + size(index)));
+      return { ...current, parts: [...current.parts, index] };
+    }, options);
+  }
+  return session;
 }
 
 /** Follow an accepted server job; status reads never resubmit preparation or publication. */

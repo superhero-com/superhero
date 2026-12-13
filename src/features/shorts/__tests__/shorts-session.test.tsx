@@ -987,6 +987,77 @@ describe('Creator access follows the main wallet', () => {
     expect(mocks.connect).not.toHaveBeenCalled();
   });
 
+  it('keeps a signed session across the old cutoff and checks the original deadline on wake', async () => {
+    const original = mocks.request.getMockImplementation()!;
+    const expiresAt = Date.now() + 24 * 60 * 60 * 1000;
+    mocks.request.mockImplementation(async (path, ...args) => (path === '/auth/verify'
+      ? {
+        address: mocks.actor, token: 'day', kind: 'wallet-signature', expiresAt,
+      }
+      : original(path, ...args)));
+    const sync = renderHook(() => useSyncShortsWalletSession(mocks.actor));
+    const first = await startLike();
+    first.unmount();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(expiresAt - 60000);
+    try {
+      act(() => { window.dispatchEvent(new Event('pageshow')); });
+      const studio = renderHook(useShorts);
+      await waitFor(() => expect(studio.result.current.dashboard).toEqual(dashboard));
+      expect(studio.result.current.authenticated).toBe(true);
+      expect(mocks.request).toHaveBeenCalledWith('/dashboard', undefined, 'day');
+      expect(JSON.parse(sessionStorage.getItem('shorts:creator-session')!).expiresAt).toBe(expiresAt);
+      now.mockReturnValue(expiresAt);
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(studio.result.current.authenticated).toBe(false);
+      expect(studio.result.current.dashboard).toBeUndefined();
+      expect(sessionStorage.getItem('shorts:creator-session')).toBeNull();
+      expect(mocks.sign).toHaveBeenCalledOnce();
+      expect(mocks.disconnect).not.toHaveBeenCalled();
+      studio.unmount();
+    } finally {
+      now.mockRestore();
+      sync.unmount();
+    }
+  });
+
+  it('restores a day-long session on reload and drops the cached token at expiry', async () => {
+    const first = await startLike();
+    first.unmount();
+    const expiresAt = Date.now() + 24 * 60 * 60 * 1000;
+    const session = { ...getDefaultStore().get(creatorSessionAtom)!, expiresAt };
+    sessionStorage.setItem('shorts:creator-session', JSON.stringify(session));
+    const now = vi.spyOn(Date, 'now').mockReturnValue(expiresAt - 1);
+    try {
+      vi.resetModules();
+      const restored = await import('../shorts-wallet-session');
+      expect(getDefaultStore().get(restored.creatorSessionAtom)).toEqual(session);
+      now.mockReturnValue(expiresAt);
+      vi.resetModules();
+      const expired = await import('../shorts-wallet-session');
+      expect(getDefaultStore().get(expired.creatorSessionAtom)).toBeUndefined();
+      expect(sessionStorage.getItem('shorts:creator-session')).toBeNull();
+    } finally { now.mockRestore(); }
+  });
+
+  it('expires a shorter token on time without showing a pending Studio message in the feed', async () => {
+    const first = await startLike();
+    first.unmount();
+    const { expiresAt } = getDefaultStore().get(creatorSessionAtom)!;
+    mocks.pathname = '/shorts';
+    vi.useFakeTimers({ now: expiresAt - 1000 });
+    try {
+      const feed = renderHook(useShorts);
+      const sync = renderHook(() => useSyncShortsWalletSession(mocks.actor));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(getDefaultStore().get(creatorSessionAtom)).toBeUndefined();
+      expect(feed.result.current.message).toBe('');
+      expect(mocks.sign).toHaveBeenCalledOnce();
+      expect(mocks.disconnect).not.toHaveBeenCalled();
+      sync.unmount();
+      feed.unmount();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('clears private access when the main wallet switches or disconnects outside Shorts', async () => {
     const first = await startLike(); first.unmount();
     const sync = renderHook(({ address }) => useSyncShortsWalletSession(address), { initialProps: { address: 'ak_creator' } });

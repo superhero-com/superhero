@@ -2,7 +2,9 @@ import {
   afterEach, expect, it, vi,
 } from 'vitest';
 import { request, ShortsApiError } from '../api';
-import { uploadResumeKey, waitForPreparedShort, type UploadSession } from '../shorts-upload-session';
+import {
+  transferUpload, uploadResumeKey, waitForPreparedShort, type UploadSession,
+} from '../shorts-upload-session';
 
 const queued: UploadSession = {
   id: 'owned', parts: [0], partSize: 1024, expires: 1000, complete: false, status: 'queued',
@@ -101,4 +103,58 @@ it('namespaces saved upload IDs by API, network, contract and wallet', () => {
     const changed = [...scope]; changed[i] += '-other';
     expect(uploadResumeKey(...changed as [string, string, string, string])).not.toBe(key);
   }
+});
+
+const partial: UploadSession = {
+  ...queued, status: 'uploading', parts: [0], partSize: 4,
+};
+const transfer = () => ({
+  ...options(), progress: vi.fn(), onReconnect: vi.fn(), send: vi.fn(), finish: vi.fn().mockResolvedValue(queued),
+});
+
+it('recovers after a long outage, counting confirmed bytes and skipping an acknowledged part', async () => {
+  vi.useFakeTimers();
+  const opts = transfer();
+  opts.send.mockRejectedValueOnce(new TypeError('response lost'));
+  opts.read.mockRejectedValue(new TypeError('offline'));
+  const result = transferUpload(partial, new Blob(['123456789']), opts);
+  await vi.advanceTimersByTimeAsync(90000);
+  expect(opts.progress).toHaveBeenLastCalledWith(44);
+  expect(opts.onReconnect).toHaveBeenLastCalledWith(true);
+  opts.read.mockResolvedValue({ ...partial, parts: [0, 1] });
+  window.dispatchEvent(new Event('online'));
+  await expect(result).resolves.toEqual(queued);
+  expect(opts.send.mock.calls.map(([index, part]) => [index, part.size])).toEqual([[1, 4], [2, 1]]);
+  expect(opts.progress).toHaveBeenLastCalledWith(100);
+  expect(opts.finish).toHaveBeenCalledTimes(1);
+  expect(opts.onReconnect).toHaveBeenLastCalledWith(false);
+});
+
+it('retries a missing part and recovers an accepted finish without submitting twice', async () => {
+  vi.useFakeTimers();
+  const opts = transfer();
+  opts.send.mockRejectedValueOnce(new TypeError('disconnected'));
+  opts.read.mockResolvedValueOnce(partial).mockResolvedValue(queued);
+  opts.finish.mockRejectedValueOnce(new TypeError('response lost'));
+  const result = transferUpload(partial, new Blob(['12345']), opts);
+  await vi.runAllTimersAsync();
+  await expect(result).resolves.toEqual(queued);
+  expect(opts.send.mock.calls.map(([index]) => index)).toEqual([1, 1]);
+  expect(opts.finish).toHaveBeenCalledTimes(1);
+});
+
+it('cancels reconnect on wallet change and stops on expired credentials', async () => {
+  vi.useFakeTimers();
+  const opts = transfer();
+  opts.send.mockRejectedValueOnce(new TypeError('offline'));
+  const result = transferUpload(partial, new Blob(['12345']), opts);
+  await vi.advanceTimersByTimeAsync(0);
+  opts.abort.abort();
+  window.dispatchEvent(new Event('online'));
+  await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+  expect(opts.read).not.toHaveBeenCalled();
+  const expired = transfer();
+  expired.send.mockRejectedValue(new ShortsApiError('expired', 401));
+  await expect(transferUpload(partial, new Blob(['12345']), expired)).rejects.toThrow('expired');
+  expect(expired.read).not.toHaveBeenCalled();
 });

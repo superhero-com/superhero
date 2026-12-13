@@ -5,7 +5,7 @@ import {
 import { studioContentQuery, useShortsStudioRead } from '../use-shorts-studio-read';
 import { request } from '../api';
 
-vi.mock('../api', () => ({ request: vi.fn() }));
+vi.mock('../api', async (original) => ({ ...await original<typeof import('../api')>(), request: vi.fn() }));
 const read = vi.mocked(request);
 beforeEach(() => { vi.useFakeTimers(); read.mockReset(); });
 afterEach(() => vi.useRealTimers());
@@ -64,6 +64,41 @@ describe('Scoped Studio reads', () => {
     hook.rerender({ path: '/studio/video/older?days=7', token: undefined });
     expect(hook.result.current.data).toBeUndefined();
     expect(hook.result.current.loading).toBe(false);
+  });
+
+  it('refreshes review status without clearing the page and stops after unmount', async () => {
+    read.mockResolvedValue({ moderation: 'pending' });
+    const hook = renderHook(() => useShortsStudioRead('/studio/video/one', 'alice', 'contract', 0, 5000));
+    await tick();
+    read.mockResolvedValue({ moderation: 'approved' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(4999); });
+    expect(hook.result.current.data).toEqual({ moderation: 'approved' });
+    expect(hook.result.current.loading).toBe(false);
+    hook.unmount();
+    const calls = read.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(read).toHaveBeenCalledTimes(calls);
+  });
+
+  it('pauses polling while hidden, resumes on return and never overlaps reads', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    read.mockResolvedValue({ status: 'draft' });
+    const hook = renderHook(() => useShortsStudioRead('/studio/video/one', 'alice', 'contract', 0, 5000));
+    await tick();
+    visibility.mockReturnValue('hidden');
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(read).toHaveBeenCalledTimes(1);
+    let finish!: (value: unknown) => void;
+    read.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    visibility.mockReturnValue('visible');
+    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    act(() => window.dispatchEvent(new Event('online')));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.data).toEqual({ status: 'draft' });
+    await act(async () => finish({ status: 'published' }));
+    expect(hook.result.current.data).toEqual({ status: 'published' });
+    hook.unmount(); visibility.mockRestore();
   });
 
   it('sends only supported library parameters and preserves literal search text', () => {

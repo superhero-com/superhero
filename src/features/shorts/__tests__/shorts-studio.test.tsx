@@ -284,6 +284,17 @@ describe('Paged creator library', () => {
     expect(screen.getByRole('button', { name: 'Return to first page' })).toBeVisible();
     expect(screen.queryByText('Your next idea belongs here')).not.toBeInTheDocument();
   });
+  it('keeps creator totals visible while another filter loads without showing old rows', () => {
+    const base = state('content');
+    studio({
+      ...base, config, dashboard: { ...base.dashboard!, library: counts }, studioContent: { ...read, data: undefined, loading: true },
+    }, '?status=withdrawn');
+    expect(screen.getByRole('button', { name: 'All Shorts 121' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Withdrawn 40' })).toBeVisible();
+    expect(screen.getByText('Loading your content…')).toBeVisible();
+    expect(screen.queryByText('Short 107')).not.toBeInTheDocument();
+    expect(screen.queryByText('No matching Shorts')).not.toBeInTheDocument();
+  });
   it('uses whole-library next actions and can open a Short outside the summary', () => {
     const base = state('overview');
     const view = studio({ ...base, config, dashboard: { ...base.dashboard!, library: counts } });

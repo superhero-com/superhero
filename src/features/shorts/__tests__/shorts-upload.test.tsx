@@ -193,7 +193,7 @@ describe('Free three-step upload', () => {
       const overlay = screen.getByRole('region', { name: 'Publishing your Short' });
       expect(within(overlay).queryByText(/payment|wallet|hosting/i)).not.toBeInTheDocument();
       if (phase === 'error') {
-        expect(within(overlay).getByRole('button', { name: 'Back to review' })).toBeEnabled();
+        expect(within(overlay).getByRole('button', { name: 'Back to details' })).toBeEnabled();
         expect(within(overlay).getByRole('button', { name: 'Start a new upload' })).toBeEnabled();
       }
       if (phase === 'published') expect(within(overlay).getByRole('link', { name: 'Watch & share' })).toHaveAttribute('href', '/shorts?short=video');
@@ -204,11 +204,13 @@ describe('Free three-step upload', () => {
   it('presents saved uploads awaiting review without failure or public playback actions', () => {
     render(<MemoryRouter><ShortsUpload s={state({ uploadPublication: { shortId: 'video', status: 'reviewing' } })} /></MemoryRouter>);
     const overlay = screen.getByRole('region', { name: 'Publishing your Short' });
-    expect(within(overlay).getByRole('heading', { name: 'Your Short is awaiting review' })).toBeVisible();
+    expect(within(overlay).getByRole('heading', { name: 'Your Short is queued' })).toBeVisible();
     expect(within(overlay).getByRole('link', { name: 'View in Studio' })).toHaveAttribute('href', '/shorts/studio/video/video');
     expect(within(overlay).queryByText('Let’s try that again')).not.toBeInTheDocument();
     expect(within(overlay).queryByRole('link', { name: 'Watch & share' })).not.toBeInTheDocument();
     expect(within(overlay).getByText('Awaiting review')).toBeVisible();
+    expect(within(overlay).getByRole('button', { name: 'Create another Short' })).toBeEnabled();
+    expect(within(overlay).getByText(/publish automatically after approval/)).toBeVisible();
   });
 
   it('lets creators leave a saved publication to check its progress in Studio', () => {

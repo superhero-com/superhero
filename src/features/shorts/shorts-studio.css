@@ -230,7 +230,11 @@
 .ss-layout .ss-content-tabs{gap:24px;margin:0;border-bottom:1px solid var(--line)}
 .ss-layout .ss-content-tabs button{position:relative;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:12px 0;margin-bottom:-1px;min-height:44px;font-size:13px}
 .ss-layout .ss-content-tabs button[aria-pressed=true]{background:transparent;color:#edf4ff;border-bottom-color:#78a5ff}
-.ss-content-tabs button span{background:#202b3d;padding:1px 5px;border-radius:4px;font-size:10px}
+.ss-content-tabs button span{display:inline-block;min-width:4ch;text-align:center;font-variant-numeric:tabular-nums;background:#202b3d;padding:1px 5px;border-radius:4px;font-size:10px}
+.ss-library-results{display:flow-root;min-height:340px}
+.ss-library-results .ss-loading .ss-panel{background:transparent;border:0;padding:20px 0}
+.ss-library-results .ss-skeleton-heading{display:none}
+.ss-library-results .ss-empty{padding-block:48px}
 .ss-library--full .ss-library-tools{padding:12px 0;margin:0;border-bottom:1px solid var(--line);align-items:center}
 .ss-library--full .ss-search{max-width:340px}
 .ss-library--full .ss-library-tools>.ss-select{display:flex;align-items:center;gap:8px;width:auto;max-width:none;white-space:nowrap;margin-left:auto}

@@ -17,7 +17,9 @@ export const StudioContent = ({ s, compact = false }: { s: ReturnType<typeof use
   const paged = !!s.config?.studioPaging;
   const remote = !compact && paged ? s.studioContent : undefined;
   const data = remote?.data;
-  const counts = compact ? s.dashboard?.library : data?.counts;
+  // Summary counts cover the same creator's whole library, independent of filters.
+  // Keep them visible while the new page loads, without retaining its old rows.
+  const counts = data?.counts ?? s.dashboard?.library;
   const viewsAvailable = paged || (!!s.performance && !s.performanceError);
   const completeViews = paged || (viewsAvailable && s.performance?.videoBreakdown?.complete !== false);
   const search = compact ? '' : params.get('q') || '';
@@ -120,122 +122,124 @@ export const StudioContent = ({ s, compact = false }: { s: ReturnType<typeof use
           )}
         </>
       )}
-      {remote?.error && (
+      <div className={compact ? undefined : 'ss-library-results'}>
+        {remote?.error && (
         <p className="ss-inline-error" role="alert">
           {data ? 'This page may be out of date. ' : 'Your content couldn’t be loaded. '}
           {remote.error}
           <button type="button" onClick={remote.retry}>Retry content</button>
           {params.has('cursor') && <button type="button" onClick={() => update('cursor', '')}>Return to first page</button>}
         </p>
-      )}
-      {!compact && data?.index.stale && <p className="ss-measurement-note" role="status">Publication status and Likes are catching up with the network.</p>}
-      {remote && !data && !remote.error && <StudioSkeleton page="content" label="Loading your content…" />}
-      {(!remote || data) && (shown.length > 0 ? (
-        <div className="ss-table-wrap ss-responsive-table">
-          <table className="ss-content-table">
-            <thead>
-              <tr>
-                <th scope="col">Short</th>
-                <th scope="col">Status</th>
-                {!compact && (
-                <th scope="col" aria-sort={sortDirection('newest', 'oldest')}>
-                  <button type="button" className="ss-sort-heading" onClick={() => update('sort', sort === 'newest' ? 'oldest' : 'newest')}>
-                    Date
-                    {sort === 'newest' && <ArrowDown size={13} />}
-                    {sort === 'oldest' && <ArrowUp size={13} />}
-                  </button>
-                </th>
-                )}
-                <th scope="col" className="ss-number-cell" aria-sort={sortDirection('views', 'views-asc')}>
-                  {compact ? 'Views' : (
-                    <button type="button" className="ss-sort-heading" disabled={!completeViews} onClick={() => update('sort', sort === 'views' ? 'views-asc' : 'views')}>
-                      Views
-                      {sort === 'views' && <ArrowDown size={13} />}
-                      {sort === 'views-asc' && <ArrowUp size={13} />}
+        )}
+        {!compact && data?.index.stale && <p className="ss-measurement-note" role="status">Publication status and Likes are catching up with the network.</p>}
+        {remote && !data && !remote.error && <StudioSkeleton page="content" label="Loading your content…" />}
+        {(!remote || data) && (shown.length > 0 ? (
+          <div className="ss-table-wrap ss-responsive-table">
+            <table className="ss-content-table">
+              <thead>
+                <tr>
+                  <th scope="col">Short</th>
+                  <th scope="col">Status</th>
+                  {!compact && (
+                  <th scope="col" aria-sort={sortDirection('newest', 'oldest')}>
+                    <button type="button" className="ss-sort-heading" onClick={() => update('sort', sort === 'newest' ? 'oldest' : 'newest')}>
+                      Date
+                      {sort === 'newest' && <ArrowDown size={13} />}
+                      {sort === 'oldest' && <ArrowUp size={13} />}
                     </button>
+                  </th>
                   )}
-                  <small className="ss-cell-note">{`Last ${s.days} days`}</small>
-                </th>
-                <th scope="col" className="ss-number-cell" aria-sort={sortDirection('likes', 'likes-asc')}>
-                  {compact ? 'Likes' : (
-                    <button type="button" className="ss-sort-heading" onClick={() => update('sort', sort === 'likes' ? 'likes-asc' : 'likes')}>
-                      Likes
-                      {sort === 'likes' && <ArrowDown size={13} />}
-                      {sort === 'likes-asc' && <ArrowUp size={13} />}
-                    </button>
-                  )}
-                  <small className="ss-cell-note">All time</small>
-                </th>
-                {!compact && <th scope="col">Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((v) => {
-                const published = publicationStatus(v);
-                const views = paged ? v.periodViews : s.performance?.videos[v.id]?.views ?? (completeViews ? 0 : undefined);
-                const path = `/shorts/studio/video/${encodeURIComponent(v.id)}`;
-                let visibility = feedLabel(v);
-                if (v.status === 'active') visibility = 'In the feed';
-                if (published === 'draft') visibility = 'Only you can see this';
-                if (published === 'withdrawn') visibility = 'Removed from the feed';
-                return (
-                  <tr key={v.id}>
-                    <td className="ss-content-identity">
-                      <Link className="ss-video-title" to={path}>
-                        {v.status === 'active' ? <img src={shortsMediaUrl(v.id, 'poster.jpg')} alt="" loading="lazy" /> : <span className="ss-thumbnail"><Clapperboard size={21} /></span>}
-                        <span>
-                          <b>{v.title}</b>
-                          <small>
-                            {`${v.topic} · ${Math.round(v.duration)}s`}
-                            {!compact && v.createdAt ? <span className="ss-content-date-inline">{` · ${new Date(v.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })}`}</span> : null}
-                          </small>
-                        </span>
-                      </Link>
-                    </td>
-                    <td className="ss-content-status">
-                      <span className={`ss-pill ${published}`}>{{ published: 'Published', draft: 'Draft', withdrawn: 'Withdrawn' }[published]}</span>
-                      <small className="ss-cell-note">{visibility}</small>
-                      {published !== 'withdrawn' && guidelinesStatus(v) === 'ineligible' && <Link className="ss-text-link" to={path}>Review issue</Link>}
-                    </td>
-                    {!compact && (
-                    <td className="ss-content-date">
-                      {v.createdAt ? new Date(v.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' }) : '—'}
-                      <small className="ss-cell-note">Uploaded</small>
-                    </td>
+                  <th scope="col" className="ss-number-cell" aria-sort={sortDirection('views', 'views-asc')}>
+                    {compact ? 'Views' : (
+                      <button type="button" className="ss-sort-heading" disabled={!completeViews} onClick={() => update('sort', sort === 'views' ? 'views-asc' : 'views')}>
+                        Views
+                        {sort === 'views' && <ArrowDown size={13} />}
+                        {sort === 'views-asc' && <ArrowUp size={13} />}
+                      </button>
                     )}
-                    <td className="ss-content-views ss-number-cell" data-label={`Views · ${s.days} days`}>{viewsAvailable && views !== undefined ? views.toLocaleString() : '—'}</td>
-                    <td className="ss-content-likes ss-number-cell" data-label="Likes · all time">{v.likes.toLocaleString()}</td>
-                    {!compact && (
-                    <td className="ss-content-actions">
-                      <div>
-                        <Link className="ss-text-link" aria-label={`Analytics for ${v.title}`} to={`${path}?panel=analytics`}>
-                          <BarChart3 size={15} />
-                          Analytics
-                        </Link>
-                        <Link className="ss-text-link" aria-label={`Manage ${v.title}`} to={path}>
-                          Manage
-                          <ArrowUpRight size={14} />
-                        </Link>
-                        {published === 'published' && <Link className="ss-text-link" aria-label={`Watch ${v.title}`} to={`/shorts?short=${encodeURIComponent(v.id)}`}>Watch</Link>}
-                      </div>
-                    </td>
+                    <small className="ss-cell-note">{`Last ${s.days} days`}</small>
+                  </th>
+                  <th scope="col" className="ss-number-cell" aria-sort={sortDirection('likes', 'likes-asc')}>
+                    {compact ? 'Likes' : (
+                      <button type="button" className="ss-sort-heading" onClick={() => update('sort', sort === 'likes' ? 'likes-asc' : 'likes')}>
+                        Likes
+                        {sort === 'likes' && <ArrowDown size={13} />}
+                        {sort === 'likes-asc' && <ArrowUp size={13} />}
+                      </button>
                     )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="ss-empty">
-          <Clapperboard size={30} />
-          <h3>{emptyTitle}</h3>
-          <p>{emptyText}</p>
-          {changedPage && <button type="button" onClick={() => update('cursor', '')}>Return to first page</button>}
-          {!changedPage && filtered && <button type="button" onClick={reset}>Clear filters</button>}
-          {!changedPage && !filtered && <Link className="ss-button primary" to="/shorts/studio/upload">Create your first Short</Link>}
-        </div>
-      ))}
+                    <small className="ss-cell-note">All time</small>
+                  </th>
+                  {!compact && <th scope="col">Actions</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((v) => {
+                  const published = publicationStatus(v);
+                  const views = paged ? v.periodViews : s.performance?.videos[v.id]?.views ?? (completeViews ? 0 : undefined);
+                  const path = `/shorts/studio/video/${encodeURIComponent(v.id)}`;
+                  let visibility = feedLabel(v);
+                  if (v.status === 'active') visibility = 'In the feed';
+                  if (published === 'draft') visibility = 'Only you can see this';
+                  if (published === 'withdrawn') visibility = 'Removed from the feed';
+                  return (
+                    <tr key={v.id}>
+                      <td className="ss-content-identity">
+                        <Link className="ss-video-title" to={path}>
+                          {v.status === 'active' ? <img src={shortsMediaUrl(v.id, 'poster.jpg')} alt="" loading="lazy" /> : <span className="ss-thumbnail"><Clapperboard size={21} /></span>}
+                          <span>
+                            <b>{v.title}</b>
+                            <small>
+                              {`${v.topic} · ${Math.round(v.duration)}s`}
+                              {!compact && v.createdAt ? <span className="ss-content-date-inline">{` · ${new Date(v.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })}`}</span> : null}
+                            </small>
+                          </span>
+                        </Link>
+                      </td>
+                      <td className="ss-content-status">
+                        <span className={`ss-pill ${published}`}>{{ published: 'Published', draft: 'Draft', withdrawn: 'Withdrawn' }[published]}</span>
+                        <small className="ss-cell-note">{visibility}</small>
+                        {published !== 'withdrawn' && guidelinesStatus(v) === 'ineligible' && <Link className="ss-text-link" to={path}>Review issue</Link>}
+                      </td>
+                      {!compact && (
+                      <td className="ss-content-date">
+                        {v.createdAt ? new Date(v.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' }) : '—'}
+                        <small className="ss-cell-note">Uploaded</small>
+                      </td>
+                      )}
+                      <td className="ss-content-views ss-number-cell" data-label={`Views · ${s.days} days`}>{viewsAvailable && views !== undefined ? views.toLocaleString() : '—'}</td>
+                      <td className="ss-content-likes ss-number-cell" data-label="Likes · all time">{v.likes.toLocaleString()}</td>
+                      {!compact && (
+                      <td className="ss-content-actions">
+                        <div>
+                          <Link className="ss-text-link" aria-label={`Analytics for ${v.title}`} to={`${path}?panel=analytics`}>
+                            <BarChart3 size={15} />
+                            Analytics
+                          </Link>
+                          <Link className="ss-text-link" aria-label={`Manage ${v.title}`} to={path}>
+                            Manage
+                            <ArrowUpRight size={14} />
+                          </Link>
+                          {published === 'published' && <Link className="ss-text-link" aria-label={`Watch ${v.title}`} to={`/shorts?short=${encodeURIComponent(v.id)}`}>Watch</Link>}
+                        </div>
+                      </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="ss-empty">
+            <Clapperboard size={30} />
+            <h3>{emptyTitle}</h3>
+            <p>{emptyText}</p>
+            {changedPage && <button type="button" onClick={() => update('cursor', '')}>Return to first page</button>}
+            {!changedPage && filtered && <button type="button" onClick={reset}>Clear filters</button>}
+            {!changedPage && !filtered && <Link className="ss-button primary" to="/shorts/studio/upload">Create your first Short</Link>}
+          </div>
+        ))}
+      </div>
       {!compact && paged && data && (data.total > 0 || data.previous) && (
         <div className="ss-pagination">
           <span>{`Showing ${shown.length} of ${data.total} Shorts`}</span>

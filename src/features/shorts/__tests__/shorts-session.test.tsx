@@ -1145,6 +1145,52 @@ it('publishes for free and resumes a confirmed video after a lost response witho
   expect(mocks.call).not.toHaveBeenCalled(); expect(mocks.sign).not.toHaveBeenCalled();
 });
 
+it('accepts one Publish during review and observes approval and mined success without another action', async () => {
+  vi.stubGlobal('crypto', { subtle: { digest: async () => new Uint8Array(32).buffer } });
+  const original = mocks.request.getMockImplementation()!;
+  let state: Short = {
+    ...clip, id: 'reviewed', creator: mocks.actor, moderation: 'pending', publicationStatus: 'draft',
+  };
+  mocks.request.mockImplementation(async (path: string, ...args: unknown[]) => {
+    if (path === '/uploads') {
+      return {
+        ...uploadedVideo, id: 'reviewed', parts: [0], partSize: 1048576, complete: true, status: 'ready', expires: 1, video: state,
+      };
+    }
+    if (path === '/reviewed/publication') return state;
+    if (path === '/reviewed/publish') {
+      state = { ...state, publicationPending: true, publicationRequest: 'reviewing' };
+      return state;
+    }
+    return original(path, ...args);
+  });
+  const hook = renderHook(useShorts);
+  await waitFor(() => expect(hook.result.current.config).toBeDefined());
+  await act(async () => { await hook.result.current.signIn(); });
+  vi.useFakeTimers();
+  try {
+    const file = new File(['video'], 'reviewed.mp4');
+    Object.defineProperty(file, 'slice', { value: () => ({ arrayBuffer: async () => new TextEncoder().encode('video').buffer }) });
+    const data = new FormData(); data.set('file', file);
+    await act(async () => { await hook.result.current.publishUpload(data, 'reviewed'); });
+    expect(hook.result.current.busy).toBe(false);
+    expect(hook.result.current.uploadPublication?.status).toBe('reviewing');
+    expect(hook.result.current.messageTone).toBe('info');
+    expect(hook.result.current.message).toContain('automatically after approval');
+    state = { ...state, moderation: 'approved', publicationRequest: 'preparing' };
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(hook.result.current.uploadPublication?.status).toBe('rechecking');
+    state = { ...state, publicationRequest: 'signed', publicationExecution: 'ok' };
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(hook.result.current.uploadPublication?.status).toBe('registered');
+    state = { ...state, publicationStatus: 'published', publicationRequest: 'confirmed' };
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(hook.result.current.uploadPublication?.status).toBe('published');
+    expect(mocks.request.mock.calls.filter(([path]) => path === '/reviewed/publish')).toHaveLength(1);
+    expect(mocks.call).not.toHaveBeenCalled();
+  } finally { hook.unmount(); vi.useRealTimers(); }
+});
+
 it('releases the creator action on a mined registration and enables sharing when delivery becomes public', async () => {
   vi.stubGlobal('crypto', { subtle: { digest: async () => new Uint8Array(32).buffer } });
   const original = mocks.request.getMockImplementation()!;
@@ -1215,6 +1261,32 @@ describe('Paged Studio integration', () => {
     act(() => hook.result.current.setDays(7));
     expect(mocks.navigate).toHaveBeenLastCalledWith({ search: 'sort=views' }, { replace: true });
     await waitFor(() => expect(hook.result.current.dashboard?.period?.days).toBe(7));
+  });
+  it('observes verified publication in an open detail before the catalog catches up', async () => {
+    prepare(); mocks.pathname = '/shorts/studio/video/older-short';
+    const original = mocks.request.getMockImplementation()!;
+    mocks.request.mockImplementation(async (path: string, ...args: unknown[]) => {
+      if (path.startsWith('/studio/video/')) {
+        return {
+          video: {
+            ...clip, id: 'older-short', publicationStatus: 'draft', publicationPending: true,
+          },
+        };
+      }
+      if (path === '/older-short/publication') {
+        return {
+          ...clip, id: 'older-short', publicationStatus: 'draft', publicationPending: true, publicationRequest: 'signed', publicationExecution: 'ok',
+        };
+      }
+      return original(path, ...args);
+    });
+    const hook = renderHook(useShorts);
+    await waitFor(() => expect(hook.result.current.config).toBeDefined());
+    await act(async () => { await hook.result.current.signIn(); });
+    await waitFor(() => expect(hook.result.current.studioVideo.data?.video.publicationExecution).toBe('ok'));
+    expect(mocks.request.mock.calls.some(([path]) => path.endsWith('/publish'))).toBe(false);
+    act(() => { mocks.actor = 'ak_other'; hook.rerender(); });
+    expect(hook.result.current.studioVideo.data).toBeUndefined();
   });
   it('loads a direct detail outside the latest summary and does not fetch a library page', async () => {
     prepare(); mocks.pathname = '/shorts/studio/video/older-short';

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { request } from './api';
+import { request, ShortsApiError } from './api';
 
 export function studioContentQuery(search: string, days: number) {
   const params = new URLSearchParams(search);
@@ -17,7 +17,7 @@ export function studioContentQuery(search: string, days: number) {
 
 // Scope includes the wallet and deployment. Old responses must never populate a
 // new account, period, filter or detail page, even if a transport ignores abort.
-export function useShortsStudioRead<T>(path: string | undefined, token: string | undefined, scope: string, revision: number) {
+export function useShortsStudioRead<T>(path: string | undefined, token: string | undefined, scope: string, revision: number, refreshIntervalMs = 0) {
   const key = path && token ? JSON.stringify([path, token, scope]) : undefined;
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState<{ key: string; data?: T; error: string; loading: boolean }>();
@@ -28,24 +28,48 @@ export function useShortsStudioRead<T>(path: string | undefined, token: string |
     setState((current) => ({
       key, data: current?.key === key ? current.data : undefined, error: '', loading: true,
     }));
-    // Debounce rapid searches; retain the same page during background refresh.
-    const timer = setTimeout(() => {
-      request<T>(path, undefined, token, { signal: controller.signal, timeout: 30000 }).then((data) => {
-        if (active) {
-          setState({
-            key, data, error: '', loading: false,
-          });
-        }
-      }).catch((error) => {
-        if (active) {
-          setState((current) => ({
-            key, data: current?.key === key ? current.data : undefined, loading: false, error: error instanceof Error ? error.message : 'Studio couldn’t load this page.',
-          }));
-        }
-      });
-    }, 150);
-    return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [key, path, token, revision, retry]);
+    let timer: ReturnType<typeof setTimeout>;
+    let reading = false;
+    let expired = false;
+    const load = async () => {
+      if (!active || reading || expired) return;
+      if (!refreshIntervalMs || document.visibilityState !== 'hidden') {
+        reading = true;
+        try {
+          const data = await request<T>(path, undefined, token, { signal: controller.signal, timeout: 30000 });
+          if (active) {
+            setState({
+              key, data, error: '', loading: false,
+            });
+          }
+        } catch (error) {
+          expired = error instanceof ShortsApiError && error.status === 401;
+          if (active) {
+            setState((current) => ({
+              key, data: current?.key === key ? current.data : undefined, loading: false, error: error instanceof Error ? error.message : 'Studio couldn’t load this page.',
+            }));
+          }
+        } finally { reading = false; }
+      }
+      if (active && refreshIntervalMs > 0 && !expired) timer = setTimeout(load, refreshIntervalMs);
+    };
+    const resume = () => {
+      if (document.visibilityState === 'hidden') return;
+      clearTimeout(timer);
+      load();
+    };
+    // Debounce searches; refresh the visible page without clearing its contents.
+    timer = setTimeout(load, 150);
+    if (refreshIntervalMs > 0) {
+      document.addEventListener('visibilitychange', resume);
+      window.addEventListener('online', resume);
+    }
+    return () => {
+      active = false; clearTimeout(timer); controller.abort();
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('online', resume);
+    };
+  }, [key, path, token, revision, retry, refreshIntervalMs]);
   const current = state?.key === key ? state : undefined;
   return {
     data: current?.data,

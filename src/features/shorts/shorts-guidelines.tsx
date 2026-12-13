@@ -9,12 +9,13 @@ export const publicationStatus = (video: Short): NonNullable<Short['publicationS
 export const guidelinesStatus = (video: Short): NonNullable<Short['guidelines']>['status'] => {
   if (video.guidelines) return video.guidelines.status;
   if (video.moderation === 'rejected') return 'ineligible';
+  if (video.moderation === 'pending') return 'reviewing';
   if (['ready', 'active'].includes(video.status)) return 'eligible';
   return 'analyzing';
 };
 const messages = {
   analyzing: ['Analyzing your video', 'We’re checking your video against our community guidelines for the Superhero feed.'],
-  reviewing: ['Under review', 'Our team is reviewing your video before it can appear in the Superhero feed.'],
+  reviewing: ['Under review', 'Your upload is complete. Automated checks approve videos that pass, then publication continues automatically.'],
   eligible: ['Eligible for the feed', 'Your video meets our community guidelines. It can appear in the feed once published.'],
   ineligible: ['Not eligible for the feed', 'This video won’t appear in the Superhero feed. You can request another review below.'],
   unavailable: ['Not in feed', ''],

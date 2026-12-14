@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { shortsContractPolicy } from '../shorts-contract-policy';
+import { SERVICE_UPLOAD_ACI, shortsContractPolicy } from '../shorts-contract-policy';
 import vector from './shorts-release-vector.fixture.json';
 
 const compact = {
@@ -52,4 +52,13 @@ it.each([
   { unknown: true }, { likes_enabled: 'true' }, { max_comment_bytes: 1121n }, { operator: 'ak_invalid' },
 ])('rejects malformed compact policy instead of silently supplying defaults', (change) => {
   expect(() => shortsContractPolicy([{ ...compact, ...change }, 0n], 2)).toThrow();
+});
+
+it('uses service upload policy only for the matching free contract interface', () => {
+  const config: Record<string, unknown> = { ...compact };
+  delete config.max_video_bytes;
+  expect(shortsContractPolicy([config, 0n], 2, SERVICE_UPLOAD_ACI).maxVideoBytes).toBe(300000000);
+  expect(() => shortsContractPolicy([config, 0n], 2)).toThrow();
+  expect(() => shortsContractPolicy([compact, 0n], 2, SERVICE_UPLOAD_ACI)).toThrow();
+  expect(() => shortsContractPolicy([{ ...config, ...economics }, 0n], 2, SERVICE_UPLOAD_ACI)).toThrow();
 });

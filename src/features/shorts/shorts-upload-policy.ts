@@ -1,7 +1,7 @@
 import type { Config } from './types';
 import type { UploadSession } from './shorts-upload-session';
 
-export const ORIGINAL_UPLOAD_MAX_BYTES = 100000000;
+export const ORIGINAL_UPLOAD_MAX_BYTES = 300000000;
 export const UPLOAD_PART_BYTES = 1048576;
 export interface UploadCapability {
   version: 1;

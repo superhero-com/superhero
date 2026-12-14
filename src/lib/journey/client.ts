@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '@/config';
 import type { JourneyEvent } from './events';
 import { createJourneyTracker, JOURNEY_PATH, type JourneyTracker } from './tracker';
+import { hasAnalyticsConsent, subscribeAnalyticsConsent } from './consent';
 
 let tracker: JourneyTracker | null = null;
 
@@ -17,6 +18,12 @@ function getTracker(): JourneyTracker {
       endpoint: API_BASE_URL ? `${API_BASE_URL}${JOURNEY_PATH}` : null,
       envFlag: env.VITE_JOURNEY_ANALYTICS,
       disabled: isTestOrServer(),
+      hasConsent: hasAnalyticsConsent,
+    });
+    const created = tracker;
+    // A "no" (or a "no" from another tab) drops what is still waiting to be sent.
+    subscribeAnalyticsConsent(() => {
+      if (!hasAnalyticsConsent()) created.discard();
     });
   }
   return tracker;
@@ -41,5 +48,18 @@ export function setJourneyPage(pattern: string): void {
     getTracker().setPage(pattern);
   } catch {
     // ignore
+  }
+}
+
+/**
+ * Whether asking for consent makes sense here: an API is configured, the build has analytics
+ * on, and the browser sends neither Do Not Track nor Global Privacy Control. Where any of those
+ * says no, nothing would be recorded anyway, so the question is not asked.
+ */
+export function canAskForAnalyticsConsent(): boolean {
+  try {
+    return getTracker().isEnabled();
+  } catch {
+    return false;
   }
 }

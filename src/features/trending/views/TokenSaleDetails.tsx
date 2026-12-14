@@ -56,6 +56,7 @@ import { pendingTransactionTitle } from '../../pending-transactions/titles';
 import { useTransactionNotification } from '../../transaction-notification';
 import TokenRanking from '../components/TokenRanking/TokenRanking';
 import TokenTradeCard from '../components/TokenTradeCard';
+import TokenEarnAePrompt from '../components/TokenEarnAePrompt';
 import { useLiveTokenData } from '../hooks/useLiveTokenData';
 import { usePendingTokenCreation, useTokenJustCreated } from '../utils/pendingTokenCreation';
 import { useTokenTradeStore } from '../hooks/useTokenTradeStore';
@@ -542,6 +543,9 @@ const TokenSaleDetails = () => {
 
           {/* Tab Content */}
           <div className={`p-0 md:p-1 ${isMobile ? 'mb-24 pb-4' : ''}`}>
+            {isMobile && activeTab === TAB_CHAT && !tokenDoesNotExist && token?.sale_address && (
+              <TokenEarnAePrompt className="mb-3" />
+            )}
             {isMobile && activeTab === TAB_DETAILS && (
               tokenDoesNotExist ? (
                 <Card className="bg-white/[0.02] border-white/10 p-6">
@@ -731,6 +735,7 @@ const TokenSaleDetails = () => {
               return (
                 <>
                   {showTradePanels && <TokenTradeCard token={token} />}
+                  <TokenEarnAePrompt />
                   <TokenSummary
                     showOverview={false}
                     token={token}

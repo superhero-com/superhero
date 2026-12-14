@@ -3,6 +3,7 @@ import { useLocation, type RouteObject } from 'react-router-dom';
 import { toRoutePattern } from './routePattern';
 import { pageViewEvents } from './pageViewEvents';
 import { setJourneyPage, track } from './client';
+import { useAnalyticsConsent } from './consent';
 
 /**
  * Mount once at the app root. Sends `page_view` with the route pattern on every route change,
@@ -10,6 +11,9 @@ import { setJourneyPage, track } from './client';
  */
 export function useJourneyPageViews(routes: RouteObject[]): void {
   const { pathname, search } = useLocation();
+  // Re-run when the visitor opts in, so the page they said yes on is counted. Before that,
+  // `track` drops every event.
+  const [consent] = useAnalyticsConsent();
   useEffect(() => {
     try {
       const pattern = toRoutePattern(pathname, routes);
@@ -18,7 +22,7 @@ export function useJourneyPageViews(routes: RouteObject[]): void {
     } catch {
       // never break navigation
     }
-  }, [pathname, routes]);
+  }, [pathname, routes, consent]);
 
   // The wallet app sends a deep-link connect back with these params (deepLinkWalletConnect);
   // the modal that started it is gone by then, and only this hook is mounted exactly once.

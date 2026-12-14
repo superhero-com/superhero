@@ -6,7 +6,7 @@ import { CONFIG } from '@/config';
 import type { Config } from './types';
 import type { WalletMethod } from './shorts-wallet-journal';
 import { shortsAe } from './shorts-pricing';
-import { shortsContractPolicy } from './shorts-contract-policy';
+import { SERVICE_UPLOAD_ACI, shortsContractPolicy } from './shorts-contract-policy';
 import { ShortsDeadline } from './shorts-deadline';
 
 export { shortsAe } from './shorts-pricing';
@@ -97,20 +97,22 @@ async function verifiedAci(value: unknown, expected: string) {
   if (json.length > 1048576 || await shortsDigest(json) !== expected) throw new Error('Shorts contract interface does not match this release.');
   return JSON.parse(json) as unknown[];
 }
-function publicPolicy(p: Config['policy']) {
+function publicPolicy(p: Config['policy'], aciHash: string) {
   if (!p) throw new Error('Shorts policy is unavailable. Refresh and try again.');
   const compact = p.treasury === null && p.likeFeeAetto === '0' && p.treasuryBps === 0;
-  return shortsContractPolicy([{
+  const policy = shortsContractPolicy([{
     operator: p.operator,
     ...(compact ? {} : { treasury: p.treasury, like_fee: p.likeFeeAetto, treasury_bps: p.treasuryBps }),
-    max_video_bytes: p.maxVideoBytes,
+    ...(aciHash === SERVICE_UPLOAD_ACI ? {} : { max_video_bytes: p.maxVideoBytes }),
     max_comment_chars: p.maxCommentChars,
     max_comment_bytes: p.maxCommentBytes,
     comment_cooldown: p.commentCooldown,
     publishing_enabled: p.publishingEnabled,
     likes_enabled: p.likesEnabled,
     comments_enabled: p.commentsEnabled,
-  }, p.version], 2);
+  }, p.version], 2, aciHash);
+  if (p.maxVideoBytes !== policy.maxVideoBytes) throw new Error('Invalid Shorts upload limit.');
+  return policy;
 }
 
 export async function verifyShortsRelease(config: Config, expected: Trust = trust()) {
@@ -118,7 +120,7 @@ export async function verifyShortsRelease(config: Config, expected: Trust = trus
   if (release.network !== expected.network
     || release.node !== expected.node.replace(/\/$/, '') || release.middleware !== expected.middleware.replace(/\/$/, '')
     || (release.schemaVersion === 1 && (release.likeFeeAetto !== '100000000000000000' || release.treasuryBps !== 2000))) throw new Error('Shorts network or payment configuration is not supported by this website.');
-  const policy = release.schemaVersion === 2 ? publicPolicy(config.policy)
+  const policy = release.schemaVersion === 2 ? publicPolicy(config.policy, release.aciHash)
     : shortsContractPolicy([release.operator, release.treasury, release.likeFeeAetto, release.treasuryBps], 1);
   if (config.network !== release.network || config.contract !== release.contract
     || config.operator !== policy.operator || config.bytecodeHash !== release.bytecodeHash
@@ -229,7 +231,7 @@ export async function verifyShortsWalletTarget(
     const contract = await Contract.initialize({ onNode: node, aci: verified.aci as any, address: release.contract as `ct_${string}` });
     const { decodedResult: cfg } = await contract.$call('get_config', [], { callStatic: true });
     active();
-    const policy = shortsContractPolicy(cfg, release.schemaVersion);
+    const policy = shortsContractPolicy(cfg, release.schemaVersion, release.aciHash);
     if (!previous && JSON.stringify(policy) !== JSON.stringify(verified.policy)) throw new Error('Shorts settings have changed. Refresh before signing.');
     if ((method === 'like' && !policy.likesEnabled) || (method === 'add_comment' && !policy.commentsEnabled)) throw new Error('This action is temporarily paused.');
     let predecessor;

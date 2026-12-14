@@ -17,6 +17,7 @@ import { balanceAtom } from '@/atoms/walletAtoms';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useXPostingReward } from '@/hooks/useXPostingReward';
 import { profileEditPath } from '@/hooks/useProfileEditDeepLink';
+import { track } from '@/lib/journey';
 
 export const TOKEN_EARN_PROMPT_DISMISSED_KEY = 'sh:token-earn-prompt-dismissed';
 
@@ -78,6 +79,7 @@ const TokenEarnAePrompt = ({ className }: { className?: string }) => {
   }
 
   const handleAction = useCallback(() => {
+    track('earn_ae_card_click');
     if (stage === 'linkX' && activeAccount) {
       navigate(profileEditPath(activeAccount, 'x'));
       return;

@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { useAccount } from '../hooks';
 import { CONFIG } from '../config';
 import AddressAvatar from './AddressAvatar';
+import { trackLinkOpen } from '../lib/journey';
 import { Badge } from './ui/badge';
 import {
   formatAddress,
@@ -73,6 +74,7 @@ export const AddressChip = ({
     } else if (linkToExplorer && CONFIG.EXPLORER_URL) {
       const url = prepareExplorerUrl(address, CONFIG.EXPLORER_URL, prefix);
       if (url) {
+        trackLinkOpen(url);
         window.open(url, '_blank', 'noopener,noreferrer');
       }
     }

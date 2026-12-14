@@ -5,6 +5,7 @@ import { useAtomValue } from 'jotai';
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { useInRouterContext, useNavigate } from 'react-router-dom';
 import type { TFunction } from 'i18next';
 import SuperheroIcon from '@/svg/favicon.svg?react';
 import { IconDiamond } from '@/icons';
@@ -507,6 +508,23 @@ const NotificationWaiting = ({
   );
 };
 
+/** In-app link to the profile: a full page load would restart the app. */
+const PortfolioButton = ({ href, label }: { href: string; label: string }) => {
+  const navigate = useNavigate();
+  return (
+    <button
+      type="button"
+      className="bg-green-400 rounded-full px-4 py-2 flex-shrink-0 cursor-pointer border-0"
+      onClick={(e) => {
+        e.stopPropagation();
+        navigate(href);
+      }}
+    >
+      <span className="text-[#0a0a0a] font-bold text-[13px]">{label}</span>
+    </button>
+  );
+};
+
 const NotificationConfirmed = ({
   payload,
   activeAccount,
@@ -516,7 +534,8 @@ const NotificationConfirmed = ({
 }) => {
   const { t } = useTranslation();
   const meta = getConfirmedMeta(payload, t);
-  const portfolioHref = activeAccount && payload.type !== TxPayloadType.ShortsAction
+  const inRouter = useInRouterContext();
+  const portfolioHref = inRouter && activeAccount && payload.type !== TxPayloadType.ShortsAction
     ? `/users/${encodeURIComponent(activeAccount)}`
     : undefined;
 
@@ -538,16 +557,7 @@ const NotificationConfirmed = ({
         )}
       </div>
       {portfolioHref ? (
-        <button
-          type="button"
-          className="bg-green-400 rounded-full px-4 py-2 flex-shrink-0 cursor-pointer border-0"
-          onClick={(e) => {
-            e.stopPropagation();
-            window.location.href = portfolioHref;
-          }}
-        >
-          <span className="text-[#0a0a0a] font-bold text-[13px]">{t('common.buttons.viewPortfolio')}</span>
-        </button>
+        <PortfolioButton href={portfolioHref} label={t('common.buttons.viewPortfolio')} />
       ) : (
         <div className="bg-green-400 rounded-full px-4 py-2 flex-shrink-0">
           <span className="text-[#0a0a0a] font-bold text-[13px]">{t('common.buttons.done')}</span>

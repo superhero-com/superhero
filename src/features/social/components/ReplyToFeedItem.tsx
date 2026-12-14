@@ -24,6 +24,7 @@ import { appendToThread, pendingReplies } from '../utils/pendingPosts';
 import { shouldOfferTranslation, translateUrl } from '../utils/translate';
 import PostAuthorHeader from './PostAuthorHeader';
 import PostContent from './PostContent';
+import { track } from '../../../lib/journey';
 import './FeedPost.css';
 
 // Small component so the hook is always called unconditionally
@@ -190,10 +191,16 @@ const ReplyToFeedItem = memo(({
     };
   }, [parentId, hideParentContext]);
 
+  // Every post opened from a card (feed, token feed, thread, parent link) counts as post_open.
+  const openPost = useCallback((slugOrId: string) => {
+    // Token-created cards share this callback but open a token page.
+    if (!String(slugOrId).startsWith('token-created:')) track('post_open');
+    onOpenPost(slugOrId);
+  }, [onOpenPost]);
   const handleOpen = useCallback(() => {
     const slugOrId = (item as any)?.slug || String(postId).replace(/_v3$/, '');
-    onOpenPost(slugOrId);
-  }, [onOpenPost, postId, item]);
+    openPost(slugOrId);
+  }, [openPost, postId, item]);
   const toggleReplies = useCallback(() => setShowReplies((s) => !s), []);
 
   const media = Array.isArray(item.media)
@@ -317,7 +324,7 @@ const ReplyToFeedItem = memo(({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onOpenPost((rootPost as any)?.slug || String(rootPost.id).replace(/_v3$/, ''));
+            openPost((rootPost as any)?.slug || String(rootPost.id).replace(/_v3$/, ''));
           }}
           className="mt-3 block w-full text-left bg-white/[0.02] border border-white/10 rounded-xl px-3 py-2 transition-none shadow-none hover:bg-white/[0.02] hover:border-white/40 hover:shadow-none"
           title={t('openParent')}
@@ -353,7 +360,7 @@ const ReplyToFeedItem = memo(({
           onClick={(e) => {
             e.stopPropagation();
             const slugOrId = (parent as any)?.slug || String(parentId).replace(/_v3$/, '');
-            onOpenPost(slugOrId);
+            openPost(slugOrId);
           }}
           className={cn(rootPost ? 'mt-2' : 'mt-3', 'mb-2 block w-full text-left bg-white/[0.04] border border-white/15 rounded-xl p-3 transition-none shadow-none hover:bg-white/[0.04] hover:border-white/40 hover:shadow-none')}
           title={t('openParent')}

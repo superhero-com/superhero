@@ -7,6 +7,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '../../../components/ui/dropdown-menu';
 import { CONFIG } from '../../../config';
+import { trackLinkOpen } from '../../../lib/journey';
 import { copyToClipboard } from '../../../utils/address';
 
 interface ProfileCoverActionsProps {
@@ -43,7 +44,10 @@ const ProfileCoverActions = ({ address }: ProfileCoverActionsProps) => {
     setTimeout(() => setCopied(false), 1500);
   };
 
-  const openAescan = () => window.open(aescanUrl, '_blank', 'noopener,noreferrer');
+  const openAescan = () => {
+    trackLinkOpen(aescanUrl);
+    window.open(aescanUrl, '_blank', 'noopener,noreferrer');
+  };
 
   return (
     <div className="flex items-center gap-2" data-testid="profile-cover-actions">

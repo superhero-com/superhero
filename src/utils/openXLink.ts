@@ -9,6 +9,8 @@
  * we fall back to the universal link so desktop and app-less users still work.
  */
 
+import { trackLinkOpen } from '@/lib/journey';
+
 /** Deep link that opens the native X/Twitter compose screen. */
 export function buildXComposeDeepLink(text: string): string {
   return `twitter://post?message=${encodeURIComponent(text)}`;
@@ -31,6 +33,7 @@ function isMobileUserAgent(): boolean {
  */
 function openWithDeepLinkFallback(deepLink: string, webLink: string): void {
   if (typeof window === 'undefined') return;
+  trackLinkOpen(webLink);
 
   // Desktop (or no app): open the universal link in a new tab as before.
   if (!isMobileUserAgent()) {

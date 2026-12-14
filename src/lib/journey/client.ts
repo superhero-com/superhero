@@ -2,6 +2,7 @@ import { API_BASE_URL } from '@/config';
 import type { JourneyEvent } from './events';
 import { createJourneyTracker, JOURNEY_PATH, type JourneyTracker } from './tracker';
 import { hasAnalyticsConsent, subscribeAnalyticsConsent } from './consent';
+import { linkOpenEvent } from './engagement';
 
 let tracker: JourneyTracker | null = null;
 
@@ -39,6 +40,21 @@ export function track(name: JourneyEvent, opts?: { page?: string }): void {
     getTracker().track(name, opts);
   } catch {
     // analytics must never break the app
+  }
+}
+
+/**
+ * Record that a link is being opened from code (`window.open`, a share button): another site
+ * counts as `outbound_click`, a page of this app in a new tab as `new_tab_open`, anything else
+ * nothing. The URL itself is never recorded.
+ */
+export function trackLinkOpen(href: string, newTab = true): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const name = linkOpenEvent(href, newTab, window.location);
+    if (name) getTracker().track(name);
+  } catch {
+    // ignore
   }
 }
 

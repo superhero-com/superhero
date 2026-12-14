@@ -2,6 +2,7 @@ import React, {
   useEffect, useMemo, useRef, useState, useCallback,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import {
   useLatestTransactions,
 } from '@/hooks/useLatestTransactions';
@@ -12,6 +13,7 @@ import './LatestTransactionsCarouselClassic.scss';
 
 const LatestTransactionsCarousel = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { latestTransactions } = useLatestTransactions();
   // Number of items visible at once for loading state
   const [itemsToShow, setItemsToShow] = useState(4);
@@ -261,14 +263,12 @@ const LatestTransactionsCarousel = () => {
         }}
         onClick={() => {
           if (saleAddress) {
-            window.location.href = `/trends/tokens/${encodeURIComponent(
-              tokenName,
-            )}`;
+            navigate(`/trends/tokens/${encodeURIComponent(tokenName)}`);
           }
         }}
         onKeyDown={(event) => {
           if ((event.key === 'Enter' || event.key === ' ') && saleAddress) {
-            window.location.href = `/trends/tokens/${encodeURIComponent(tokenName)}`;
+            navigate(`/trends/tokens/${encodeURIComponent(tokenName)}`);
           }
         }}
         role="button"

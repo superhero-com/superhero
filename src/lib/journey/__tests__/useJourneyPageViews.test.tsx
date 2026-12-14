@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  act, fireEvent, render, screen,
+} from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import {
-  beforeEach, describe, expect, it, vi,
+  afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import { routes } from '../../../routes';
 import { setJourneyPage, track } from '../client';
@@ -24,6 +26,9 @@ const App = () => {
   );
 };
 
+// Page events only: taps on the test buttons also count as engagement.
+const pageCalls = () => vi.mocked(track).mock.calls.filter(([name]) => name !== 'page_engaged');
+
 beforeEach(() => {
   vi.mocked(track).mockClear();
   vi.mocked(setJourneyPage).mockClear();
@@ -37,20 +42,20 @@ describe('useJourneyPageViews', () => {
       </MemoryRouter>,
     );
     expect(setJourneyPage).toHaveBeenLastCalledWith('/users/:address');
-    expect(vi.mocked(track).mock.calls).toEqual([
+    expect(pageCalls()).toEqual([
       ['page_view', { page: '/users/:address' }],
       ['profile_view', { page: '/users/:address' }],
     ]);
 
     fireEvent.click(screen.getByRole('button', { name: 'same page' }));
-    expect(track).toHaveBeenCalledTimes(2);
+    expect(pageCalls()).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: 'token page' }));
     expect(vi.mocked(setJourneyPage).mock.calls).toEqual([
       ['/users/:address'],
       ['/trends/tokens/:tokenName'],
     ]);
-    expect(vi.mocked(track).mock.calls.slice(2)).toEqual([
+    expect(pageCalls().slice(2)).toEqual([
       ['page_view', { page: '/trends/tokens/:tokenName' }],
       ['token_view', { page: '/trends/tokens/:tokenName' }],
     ]);
@@ -85,5 +90,30 @@ describe('useJourneyPageViews', () => {
       </MemoryRouter>,
     );
     expect(walletConnectedCalls()).toEqual([]);
+  });
+});
+
+describe('useJourneyPageViews engagement', () => {
+  const engagedCalls = () => vi.mocked(track).mock.calls.filter(([name]) => name === 'page_engaged');
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('sends page_engaged once per page view: on a tap, or after 10 s on the page', () => {
+    vi.useFakeTimers();
+    render(
+      <MemoryRouter initialEntries={['/trends/tokens/WORD']}>
+        <App />
+      </MemoryRouter>,
+    );
+    act(() => { vi.advanceTimersByTime(9_999); });
+    expect(engagedCalls()).toEqual([]);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(engagedCalls()).toEqual([['page_engaged']]);
+
+    // Next page: a bounce sends nothing until there is activity again.
+    fireEvent.click(screen.getByRole('button', { name: 'same page' }));
+    expect(engagedCalls()).toHaveLength(1);
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(engagedCalls()).toHaveLength(2);
+    expect(vi.mocked(track).mock.calls.every((call) => call.length <= 2)).toBe(true);
   });
 });

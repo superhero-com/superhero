@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { useWallet } from '../hooks';
 
 const GlobalNewAccountEducation = () => {
   const { t } = useTranslation('common');
+  const navigate = useNavigate();
   const {
     address, isNewAccount, setIsNewAccount,
   } = useWallet();
@@ -179,7 +181,7 @@ const GlobalNewAccountEducation = () => {
           <button
             type="button"
             onClick={() => {
-              window.location.href = '/defi';
+              navigate('/defi');
             }}
             style={{
               flex: 1,

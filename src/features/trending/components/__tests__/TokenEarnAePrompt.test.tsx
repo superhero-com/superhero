@@ -10,6 +10,9 @@ import TokenEarnAePrompt, {
   resetTokenEarnPromptForTests,
 } from '../TokenEarnAePrompt';
 
+const journey = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock('@/lib/journey', () => journey);
+
 const mockAeSdk: { activeAccount: string | undefined } = { activeAccount: undefined };
 vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => mockAeSdk }));
 
@@ -47,6 +50,7 @@ const renderPrompt = () => {
 describe('TokenEarnAePrompt', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    journey.track.mockClear();
     resetTokenEarnPromptForTests();
     mockAeSdk.activeAccount = undefined;
     // Signed-in cases start from an empty wallet, the only one the prompt is for.
@@ -65,8 +69,10 @@ describe('TokenEarnAePrompt', () => {
     renderPrompt();
     expect(screen.getByRole('region', { name: TITLE })).toBeInTheDocument();
     expect(screen.getByText(/earn 50\sAE/)).toBeInTheDocument();
+    expect(journey.track).not.toHaveBeenCalled();
     act(() => { screen.getByRole('button', { name: 'See how to earn' }).click(); });
     expect(screen.getByText('rewards page')).toBeInTheDocument();
+    expect(journey.track.mock.calls).toEqual([['earn_ae_card_click']]);
   });
 
   it('signed in without X: Link X opens the profile editor at the X section', () => {

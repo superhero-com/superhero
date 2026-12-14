@@ -24,6 +24,7 @@ import AppSelect, { Item as AppSelectItem } from '@/components/inputs/AppSelect'
 import Spinner from '@/components/Spinner';
 import { formatCompactNumber } from '@/utils/number';
 import { Decimal } from '@/libs/decimal';
+import { trackLinkOpen } from '@/lib/journey';
 import AddressChip from '../AddressChip';
 
 // Pagination response interface
@@ -77,7 +78,9 @@ function MobileTransactionCard({ transaction, txStyling }: TransactionCardProps)
   const handleOpenTx = React.useCallback(() => {
     if (transaction.tx_hash) {
       // Open transaction in explorer - you can customize this URL based on your needs
-      window.open(`https://explorer.aeternity.io/transactions/${transaction.tx_hash}`, '_blank');
+      const url = `https://explorer.aeternity.io/transactions/${transaction.tx_hash}`;
+      trackLinkOpen(url);
+      window.open(url, '_blank');
     }
   }, [transaction.tx_hash]);
 

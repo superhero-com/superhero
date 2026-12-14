@@ -5,6 +5,9 @@ import {
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  MemoryRouter, Route, Routes, useLocation,
+} from 'react-router-dom';
+import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import type { TokenHolderDto } from '../../../../api/generated/models/TokenHolderDto';
@@ -41,9 +44,10 @@ vi.mock('../../../../api/generated/services/TokensService', () => ({
 
 // Stub heavy children so we only assert which posts the feed decides to render.
 vi.mock('../ReplyToFeedItem', () => ({
-  default: ({ item }: any) => (
+  default: ({ item, onOpenPost }: any) => (
     <div data-testid="feed-post" data-sender={item.sender_address}>
       {item.sender_address}
+      <button type="button" onClick={() => onOpenPost(item.id)}>{`open ${item.sender_address}`}</button>
     </div>
   ),
 }));
@@ -90,12 +94,14 @@ function renderFeed(holdersOnly = true, onAutoDisableHoldersOnly?: () => void) {
   });
   return render(
     <QueryClientProvider client={client}>
-      <TokenTopicFeed
-        topicName="TOKEN"
-        tokenSaleAddress={TOKEN_ADDRESS}
-        holdersOnly={holdersOnly}
-        onAutoDisableHoldersOnly={onAutoDisableHoldersOnly}
-      />
+      <MemoryRouter>
+        <TokenTopicFeed
+          topicName="TOKEN"
+          tokenSaleAddress={TOKEN_ADDRESS}
+          holdersOnly={holdersOnly}
+          onAutoDisableHoldersOnly={onAutoDisableHoldersOnly}
+        />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -276,7 +282,9 @@ describe('TokenTopicFeed — paged topic posts', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     render(
       <QueryClientProvider client={client}>
-        <TokenTopicFeed topicName="#token" tokenSaleAddress={TOKEN_ADDRESS} holdersOnly={false} />
+        <MemoryRouter>
+          <TokenTopicFeed topicName="#token" tokenSaleAddress={TOKEN_ADDRESS} holdersOnly={false} />
+        </MemoryRouter>
       </QueryClientProvider>,
     );
     await waitFor(() => expect(renderedSenders()).toHaveLength(10));
@@ -288,5 +296,50 @@ describe('TokenTopicFeed — paged topic posts', () => {
     });
 
     await waitFor(() => expect(renderedSenders()[0]).toBe('ak_me'));
+  });
+});
+
+describe('TokenTopicFeed: opening a post', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    backendMocks.listPosts.mockResolvedValue({
+      items: [{ ...makePost(HOLDER), slug: 'gm-from-holder' }],
+      meta: { currentPage: 1, totalPages: 1, totalItems: 1 },
+    });
+    postsServiceMocks.listAll.mockResolvedValue({ items: [] });
+  });
+
+  // A full page load would restart the app and start a new journey id, so the token page
+  // would count as an exit although the visitor went on to the post.
+  it('opens the post inside the app, without a full page load', async () => {
+    const assign = vi.fn();
+    const realLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...realLocation, assign, href: realLocation.href },
+    });
+    const PostPage = () => <div data-testid="post-page">{useLocation().pathname}</div>;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    try {
+      render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={['/trends/tokens/TOKEN']}>
+            <Routes>
+              <Route
+                path="/trends/tokens/:tokenName"
+                element={<TokenTopicFeed topicName="TOKEN" tokenSaleAddress={TOKEN_ADDRESS} holdersOnly={false} />}
+              />
+              <Route path="/post/:slug" element={<PostPage />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      const open = await screen.findByRole('button', { name: `open ${HOLDER}` });
+      act(() => { open.click(); });
+      expect(assign).not.toHaveBeenCalled();
+      expect(await screen.findByTestId('post-page')).toHaveTextContent('/post/gm-from-holder');
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
+    }
   });
 });

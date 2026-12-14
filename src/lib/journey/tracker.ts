@@ -25,6 +25,8 @@ export type JourneyPayload = { v: number; a: string; e: QueuedEvent[] };
 
 type NavigatorLike = {
   doNotTrack?: string | null;
+  /** True in browsers driven by automation (headless crawlers, test bots). */
+  webdriver?: boolean;
   globalPrivacyControl?: boolean;
   sendBeacon?: (url: string, data?: BodyInit | null) => boolean;
 };
@@ -60,6 +62,8 @@ export type JourneyTracker = {
 export function isOptedOut(nav: NavigatorLike | undefined, envFlag?: string): boolean {
   if (envFlag === 'false') return true;
   if (!nav) return false;
+  // Automated browsers are not visitors: counting them would inflate one-page exits.
+  if (nav.webdriver === true) return true;
   return nav.doNotTrack === '1' || nav.globalPrivacyControl === true;
 }
 

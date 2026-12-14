@@ -4,6 +4,7 @@
 */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { Wordcloud } from '@visx/wordcloud';
 import { SuperheroApi } from '../../api/backend';
 
@@ -13,6 +14,7 @@ type Props = { embedded?: boolean; width?: number; height?: number };
 
 export default function TrendCloudVisx({ embedded, width = 1100, height = 520 }: Props) {
   const { t } = useTranslation('explore');
+  const navigate = useNavigate();
   const [tags, setTags] = useState<TrendingTag[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -64,7 +66,7 @@ export default function TrendCloudVisx({ embedded, width = 1100, height = 520 }:
                 textAnchor="middle"
                 fill={['#3b82f6', '#f59e0b', '#10b981', '#ef4444'][i % 4]}
                 className="cursor-pointer font-extrabold hover:opacity-80 transition-opacity duration-200"
-                onClick={() => window.location.assign(`/trends/create?tokenName=${encodeURIComponent(w.text)}`)}
+                onClick={() => navigate(`/trends/create?tokenName=${encodeURIComponent(w.text)}`)}
               >
                 {w.text}
               </text>

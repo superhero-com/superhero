@@ -52,6 +52,7 @@ import { useProfile } from '../hooks/useProfile';
 import { useAeSdk } from '../hooks/useAeSdk';
 import { useSocialGraphCounts } from '../hooks/useSocialGraph';
 import { isMobileDevice, isStandalone } from '../utils/displayMode';
+import { track } from '../lib/journey';
 
 type TabType = 'feed' | 'owned' | 'created' | 'transactions';
 
@@ -377,7 +378,10 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
         }}
         onEdit={openProfileEdit}
         onEditBio={openProfileEdit}
-        onTip={() => openModal({ name: 'tip', props: { toAddress: effectiveAddress } })}
+        onTip={() => {
+          track('tip_open');
+          openModal({ name: 'tip', props: { toAddress: effectiveAddress } });
+        }}
         onPostsClick={() => handleTabChange('feed')}
         errorSlotRef={socialErrorSlotRef}
       />

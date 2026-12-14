@@ -27,6 +27,7 @@ import { resolvePostByKey } from '../utils/resolvePost';
 import { usePostTipSummary } from '../hooks/usePostTipSummary';
 import { usePostTips } from '../hooks/usePostTips';
 import './PostDetail.css';
+import { track } from '../../../lib/journey';
 
 const PostTipOverview = ({ post, explorerUrl }: { post: any; explorerUrl?: string }) => {
   const { t } = useTranslation('social');
@@ -170,6 +171,7 @@ const PostDetail = ({ standalone = true }: { standalone?: boolean } = {}) => {
   }, [postData?.id, ancestors.length, isAncestorsLoading]);
 
   const focusReply = () => {
+    track('post_reply_open');
     composerRef.current?.scrollIntoView({ block: 'center', behavior: 'auto' });
     composerRef.current?.querySelector<HTMLElement>('textarea, button')?.focus({ preventScroll: true });
   };

@@ -1,8 +1,14 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/utils';
+import { trackLinkOpen } from '../../lib/journey';
 import CopyText from './CopyText';
 import { Button } from './button';
+
+function openShare(url: string) {
+  trackLinkOpen(url);
+  window.open(url);
+}
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -75,14 +81,14 @@ const ShareModal = ({
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(t('common.modals.share.checkOutToken'))}`)}
+                onClick={() => openShare(`https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(t('common.modals.share.checkOutToken'))}`)}
                 className="flex-1 px-3 py-2 bg-[#1DA1F2]/20 border border-[#1DA1F2]/30 text-[#1DA1F2] rounded-lg hover:bg-[#1DA1F2]/30 transition-colors text-sm font-medium"
               >
                 {t('common.modals.share.twitter')}
               </button>
               <button
                 type="button"
-                onClick={() => window.open(`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(t('common.modals.share.checkOutToken'))}`)}
+                onClick={() => openShare(`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(t('common.modals.share.checkOutToken'))}`)}
                 className="flex-1 px-3 py-2 bg-[#0088cc]/20 border border-[#0088cc]/30 text-[#0088cc] rounded-lg hover:bg-[#0088cc]/30 transition-colors text-sm font-medium"
               >
                 {t('common.modals.share.telegram')}

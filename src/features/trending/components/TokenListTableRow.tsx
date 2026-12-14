@@ -7,6 +7,7 @@ import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Decimal } from '../../../libs/decimal';
+import { trackLinkOpen } from '../../../lib/journey';
 import { TokenLineChart } from './TokenLineChart';
 
 interface TokenListTableRowProps {
@@ -70,8 +71,10 @@ const TokenListTableRow = ({
     (event: React.MouseEvent<HTMLTableRowElement>) => {
       if ((event.target as HTMLElement).closest('a, button')) return;
       if (event.metaKey || event.ctrlKey) {
+        trackLinkOpen(tokenHref);
         window.open(tokenHref, '_blank', 'noopener');
       } else if (event.shiftKey) {
+        trackLinkOpen(tokenHref);
         window.open(tokenHref);
       } else {
         navigate(tokenHref);
@@ -84,6 +87,7 @@ const TokenListTableRow = ({
     (event: React.MouseEvent<HTMLTableRowElement>) => {
       if (event.button === 1) {
         event.preventDefault();
+        trackLinkOpen(tokenHref);
         window.open(tokenHref, '_blank', 'noopener');
       }
     },
@@ -95,6 +99,7 @@ const TokenListTableRow = ({
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         if (event.metaKey || event.ctrlKey) {
+          trackLinkOpen(tokenHref);
           window.open(tokenHref, '_blank', 'noopener');
         } else {
           navigate(tokenHref);

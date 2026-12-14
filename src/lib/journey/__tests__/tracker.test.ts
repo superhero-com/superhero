@@ -256,6 +256,7 @@ describe('journey tracker', () => {
     it.each([
       ['Do Not Track', { navigator: { doNotTrack: '1' } }, {}],
       ['Global Privacy Control', { navigator: { globalPrivacyControl: true } }, {}],
+      ['an automated browser (navigator.webdriver)', { navigator: { webdriver: true } }, {}],
       ['VITE_JOURNEY_ANALYTICS=false', {}, { envFlag: 'false' }],
       ['no API configured', {}, { endpoint: null }],
       ['disabled (tests / SSR)', {}, { disabled: true }],
@@ -276,6 +277,8 @@ describe('journey tracker', () => {
       expect(isOptedOut({ doNotTrack: '1' })).toBe(true);
       expect(isOptedOut({ globalPrivacyControl: true })).toBe(true);
       expect(isOptedOut({ doNotTrack: '0' })).toBe(false);
+      expect(isOptedOut({ webdriver: true })).toBe(true);
+      expect(isOptedOut({ webdriver: false })).toBe(false);
       expect(isOptedOut({}, 'false')).toBe(true);
       expect(isOptedOut({}, 'true')).toBe(false);
     });

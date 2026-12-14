@@ -19,6 +19,8 @@ vi.mock('@/hooks/useCurrencies', () => ({
     getFiat: (amount: Decimal) => amount.mul(0.01),
   }),
 }));
+const journey = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock('@/lib/journey', () => journey);
 const token = { sale_address: 'ct_token', symbol: 'TEST', name: 'TEST' } as TokenDto;
 const onConnect = vi.fn();
 let trade: ReturnType<typeof useTokenTrade>;
@@ -130,5 +132,17 @@ describe('Token trade panel', () => {
     expect(input).toHaveValue('.5');
     view.rerender(<Amount reset />);
     expect(input).toHaveValue('');
+  });
+  it('records token_buy_open once per form when a buy is started, never for a sell', () => {
+    trade = { ...trade, isBuying: false };
+    const view = render(panel());
+    fireEvent.focus(screen.getByRole('textbox', { name: 'You pay' }));
+    expect(journey.track).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy' }));
+    trade = { ...trade, isBuying: true };
+    view.rerender(panel());
+    fireEvent.focus(screen.getByRole('textbox', { name: 'You pay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy' }));
+    expect(journey.track.mock.calls).toEqual([['token_buy_open']]);
   });
 });

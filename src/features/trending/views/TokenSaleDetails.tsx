@@ -60,6 +60,8 @@ import TokenEarnAePrompt from '../components/TokenEarnAePrompt';
 import { useLiveTokenData } from '../hooks/useLiveTokenData';
 import { usePendingTokenCreation, useTokenJustCreated } from '../utils/pendingTokenCreation';
 import { useTokenTradeStore } from '../hooks/useTokenTradeStore';
+import { track } from '../../../lib/journey';
+import { tokenTabEvent } from './tokenPageEvents';
 
 // Tab constants
 const TAB_DETAILS = 'details';
@@ -128,6 +130,13 @@ const TokenSaleDetails = () => {
     updateTokenB,
     updateTokenAFocused,
   } = useTokenTradeStore();
+
+  // A tab the visitor picked (not one switched to by the page itself).
+  const openTab = (tab: TabType) => {
+    const name = tokenTabEvent(tab);
+    if (name && tab !== activeTab) track(name);
+    setActiveTab(tab);
+  };
 
   const closeTradeActionSheet = () => {
     setTradeActionSheet(false);
@@ -294,6 +303,7 @@ const TokenSaleDetails = () => {
   };
 
   const openTradeFor = (buy: boolean) => {
+    if (buy) track('token_buy_open');
     switchTradeView(buy);
     openTradePanel();
   };
@@ -412,7 +422,7 @@ const TokenSaleDetails = () => {
                         if (tab.id === TAB_TRADE) {
                           ensureTradePanelsVisible();
                         }
-                        setActiveTab(tab.id as TabType);
+                        openTab(tab.id as TabType);
                       }}
                       className={`pb-1 transition-colors ${tabBorderClass(isDisabled, isActive)}`}
                       title={isDisabled ? t('trending.tokenSale.createTokenToUnlock') : undefined}
@@ -475,7 +485,10 @@ const TokenSaleDetails = () => {
             loading={isLoading}
             pending={isTokenPending}
             error={isError}
-            onShare={() => setShowShareModal(true)}
+            onShare={() => {
+              track('token_share_click');
+              setShowShareModal(true);
+            }}
           />
 
           {!isTokenPending && !tokenDoesNotExist && token?.sale_address && (
@@ -501,7 +514,7 @@ const TokenSaleDetails = () => {
             <div className="flex border-b border-white/10">
               <button
                 type="button"
-                onClick={() => setActiveTab(TAB_CHAT)}
+                onClick={() => openTab(TAB_CHAT)}
                 className={cn(
                   'flex-1 px-4 py-3 text-[10px] font-bold transition-colors',
                   activeTab === TAB_CHAT ? 'text-white border-b-2 border-[#4ecdc4]' : 'text-white/60 hover:text-white',
@@ -514,7 +527,7 @@ const TokenSaleDetails = () => {
               <button
                 type="button"
                 disabled={tokenDoesNotExist}
-                onClick={() => !tokenDoesNotExist && setActiveTab(TAB_TRANSACTIONS)}
+                onClick={() => !tokenDoesNotExist && openTab(TAB_TRANSACTIONS)}
                 className={`flex-1 px-4 py-3 text-[10px] font-bold transition-colors ${mobileTabBtnClass(tokenDoesNotExist, activeTab === TAB_TRANSACTIONS)}`}
                 title={tokenDoesNotExist ? t('trending.tokenSale.createTokenToUnlock') : undefined}
               >
@@ -526,7 +539,7 @@ const TokenSaleDetails = () => {
               <button
                 type="button"
                 disabled={tokenDoesNotExist}
-                onClick={() => !tokenDoesNotExist && setActiveTab(TAB_HOLDERS)}
+                onClick={() => !tokenDoesNotExist && openTab(TAB_HOLDERS)}
                 className={`flex-1 px-4 py-3 text-[10px] font-bold transition-colors ${mobileTabBtnClass(tokenDoesNotExist, activeTab === TAB_HOLDERS)}`}
                 title={tokenDoesNotExist ? t('trending.tokenSale.createTokenToUnlock') : undefined}
               >

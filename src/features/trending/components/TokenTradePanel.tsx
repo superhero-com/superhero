@@ -9,6 +9,7 @@ import type { TokenDto } from '@/api/generated/models/TokenDto';
 import Spinner from '@/components/Spinner';
 import { formatFractionalPrice } from '@/utils/common';
 import FractionFormatter from '@/features/shared/components/FractionFormatter';
+import { track } from '@/lib/journey';
 import type { useTokenTrade } from '../hooks/useTokenTrade';
 import TradeTokenInput from './TradeTokenInput';
 import './TokenTradePanel.css';
@@ -27,6 +28,13 @@ const TokenTradePanel = ({
 }: TokenTradePanelProps) => {
   const { t, i18n } = useTranslation('trending');
   const [settings, setSettings] = useState(false);
+  // Once per form: the visitor started a buy (picked Buy, or went to type an amount to buy).
+  const buyOpened = useRef(false);
+  const markBuyOpen = (buying: boolean) => {
+    if (!buying || buyOpened.current) return;
+    buyOpened.current = true;
+    track('token_buy_open');
+  };
   const [details, setDetails] = useState(false);
   const [draft, setDraft] = useState('');
   const settingsId = useId();
@@ -68,7 +76,7 @@ const TokenTradePanel = ({
           <p>{t('tradePanel.subtitle')}</p>
         </header>
         <div className="trade-modes" role="group" aria-label={t('tradePanel.direction')}>
-          <button type="button" className="trade-mode--buy" aria-pressed={isBuying} disabled={loadingTransaction} onClick={() => switchTradeView(true)}>{t('tradePanel.buy')}</button>
+          <button type="button" className="trade-mode--buy" aria-pressed={isBuying} disabled={loadingTransaction} onClick={() => { markBuyOpen(true); switchTradeView(true); }}>{t('tradePanel.buy')}</button>
           <button type="button" className="trade-mode--sell" aria-pressed={!isBuying} disabled={loadingTransaction} onClick={() => switchTradeView(false)}>{t('tradePanel.sell')}</button>
         </div>
         {errorMessage && <p className="trade-error" role="alert">{errorMessage}</p>}
@@ -81,8 +89,8 @@ const TokenTradePanel = ({
           spendableAeBalance={spendableAeBalance}
           onTokenAChange={(value) => setTokenAmount(value, true)}
           onTokenBChange={(value) => setTokenAmount(value, false)}
-          onTokenAFocus={() => setTokenAmount(tokenA, true)}
-          onTokenBFocus={() => setTokenAmount(tokenB, false)}
+          onTokenAFocus={() => { markBuyOpen(isBuying); setTokenAmount(tokenA, true); }}
+          onTokenBFocus={() => { markBuyOpen(isBuying); setTokenAmount(tokenB, false); }}
           onToggleTradeView={() => switchTradeView(!isBuying)}
           isInsufficientBalance={isInsufficientBalance}
           connected={connected}

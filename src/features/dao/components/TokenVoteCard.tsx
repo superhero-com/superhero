@@ -12,6 +12,7 @@ import { Card, CardContent } from '@/components/ui/card';
 // Custom Components
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import Spinner from '@/components/Spinner';
+import { track } from '@/lib/journey';
 import VoteSubject from './VoteSubject';
 
 interface TokenVoteCardProps {
@@ -110,6 +111,7 @@ const TokenVoteCard = ({
             size="sm"
             className="ui-secondary border-white/20 bg-white/5 text-white hover:bg-white/10"
             onClick={() => {
+              track('dao_vote_open');
               navigate(
                 `/trends/dao/${saleAddress}/vote/${voteId.toString()}/${address.toString()}`,
               );

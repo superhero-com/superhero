@@ -10,7 +10,12 @@ export default defineConfig({
   use: { baseURL: 'http://localhost:5186', screenshot: 'only-on-failure' },
   projects: [{ name: 'chromium', use: devices['Desktop Chrome'] }],
   webServer: {
-    command: 'VITE_NOSTR_RELAY_URLS=ws://127.0.0.1:18777 VITE_WEBAUTHN_RP_ID=localhost npm run dev -- --host 127.0.0.1 --port 5186 --strictPort',
+    command: 'npm run dev -- --host 127.0.0.1 --port 5186 --strictPort',
+    env: {
+      VITE_NOSTR_RELAY_URLS: 'ws://127.0.0.1:18777',
+      VITE_NEARBY_RELAY_URL: 'ws://127.0.0.1:18778',
+      VITE_WEBAUTHN_RP_ID: 'localhost',
+    },
     url: 'http://localhost:5186',
     reuseExistingServer: false,
   },

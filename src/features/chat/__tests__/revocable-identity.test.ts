@@ -53,6 +53,12 @@ describe('revocable nostr identity', () => {
     await expect(
       identity.nip04Decrypt('0'.repeat(64), 'x'),
     ).rejects.toBeInstanceOf(NostrIdentityLockedError);
+    await expect(
+      identity.nip44Encrypt('0'.repeat(64), 'x'),
+    ).rejects.toBeInstanceOf(NostrIdentityLockedError);
+    await expect(
+      identity.nip44Decrypt('0'.repeat(64), 'x'),
+    ).rejects.toBeInstanceOf(NostrIdentityLockedError);
   });
 
   it('rejects again after an idle-timeout lock, then works after re-unlock', async () => {
@@ -96,6 +102,11 @@ describe('revocable nostr identity', () => {
     await identity.nip04Decrypt(otherPubkey, ciphertext);
     expect(onActivity).toHaveBeenCalledTimes(2);
 
+    const sealed = await identity.nip44Encrypt(otherPubkey, 'hi');
+    expect(onActivity).toHaveBeenCalledTimes(3);
+    await expect(identity.nip44Decrypt(otherPubkey, sealed)).resolves.toBe('hi');
+    expect(onActivity).toHaveBeenCalledTimes(3);
+
     // A relay asks for AUTH on every new connection, so answering it is not activity.
     await identity.signEvent({
       kind: 22242,
@@ -103,7 +114,7 @@ describe('revocable nostr identity', () => {
       tags: [['relay', 'wss://relay.example'], ['challenge', 'c']],
       content: '',
     });
-    expect(onActivity).toHaveBeenCalledTimes(2);
+    expect(onActivity).toHaveBeenCalledTimes(3);
   });
 
   it('activity through the identity re-arms the session idle timer (an active chat stays unlocked)', async () => {

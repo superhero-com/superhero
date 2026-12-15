@@ -36,7 +36,9 @@ vi.mock('@/routes', () => ({
   }],
 }));
 vi.mock('@/features/notifications', () => ({
-  NotificationsProvider: mockPassThrough, NotificationBell: mockNothing,
+  NotificationsProvider: mockPassThrough,
+  NotificationBell: mockNothing,
+  useNotificationNavigation: () => {},
 }));
 vi.mock('@/features/chat/provider/chat.provider', () => ({ ChatProvider: mockPassThrough }));
 vi.mock('@/features/trending/components/Invitation/CollectInvitationLinkCard', () => ({ default: mockNothing }));

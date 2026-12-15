@@ -15,7 +15,7 @@ import './styles/genz-components.scss';
 import './styles/mobile-optimizations.scss';
 import { AppHeader } from './components/layout/app-header';
 import FeedbackButton from './components/FeedbackButton';
-import { NotificationsProvider } from './features/notifications';
+import { NotificationsProvider, useNotificationNavigation } from './features/notifications';
 import { ChatProvider } from './features/chat/provider/chat.provider';
 import {
   NO_PROFILE_EDIT_FLOW,
@@ -116,6 +116,8 @@ const App = () => {
   useJourneyPageViews(routes);
   // Keep the connected account's display name on the one it picked as preferred.
   usePreferredChainNameSync(activeAccount);
+  // A notification click routes in this tab, keeping an unlocked chat unlocked.
+  useNotificationNavigation();
   const {
     attemptReconnection,
     walletInfo,

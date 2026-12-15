@@ -1397,6 +1397,23 @@ describe('web push', () => {
     });
   });
 
+  it('enablePush subscribes only once the notifications worker runs, whatever `ready` says', async () => {
+    const { reg, subscribe } = stubPushEnv('granted');
+    // As on a chat page, where `ready` gives chat's own worker, already running.
+    const installing = Object.assign(new EventTarget(), { state: 'installing' });
+    Object.assign(reg, { active: null, installing });
+    const { client } = makeClient({ backend: makeBackend({ vapidKey: 'AQID' }) });
+    const enabling = client.enablePush();
+    await vi.waitFor(() => expect(navigator.serviceWorker.register).toHaveBeenCalled());
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    expect(subscribe).not.toHaveBeenCalled();
+
+    installing.state = 'activated';
+    installing.dispatchEvent(new Event('statechange'));
+    await expect(enabling).resolves.toBe('subscribed');
+    expect(subscribe).toHaveBeenCalledOnce();
+  });
+
   it('enablePush returns "denied" when the user blocks notifications', async () => {
     stubPushEnv('denied');
     const { client } = makeClient({ backend: makeBackend({ vapidKey: 'AQID' }) });

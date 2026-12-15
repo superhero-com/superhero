@@ -10,7 +10,9 @@ import { useChat } from '../hooks/useChat';
 import { dmMessagesAtom } from '../domains/direct-messages/dm.state';
 import { saveMessages } from '../domains/direct-messages/dm.storage';
 import { saveChatManifest } from '../domains/conversations/conversations.storage';
-import { clearChatStore, hasChatStore, setChatStore } from '../storage/chat-store';
+import {
+  chatStoreOwner, clearChatStore, hasChatStore, setChatStore, subscribeChatStore,
+} from '../storage/chat-store';
 import { createInMemoryKeyValueStore, type KeyValueStore } from '../storage/kv-store';
 import type { DirectMessage, NostrEvent, NostrFilter } from '../core/types';
 
@@ -130,11 +132,17 @@ describe('ChatProvider startup', () => {
     mocks.fetchEvents.mockRejectedValue(new Error('relay down'));
     const { rerender } = await renderChat();
     expect(state().messages).toBe(1);
+    expect(chatStoreOwner()).toBe('me');
+    const changed = vi.fn();
+    const unsubscribe = subscribeChatStore(changed);
 
     mocks.session = LOCKED;
     rerender();
     await flush();
     expect(state()).toMatchObject({ isConnected: false, messages: 0 });
+    expect(chatStoreOwner()).toBeNull();
+    expect(changed).toHaveBeenCalled();
+    unsubscribe();
 
     await flush(60_000);
     expect(mocks.clients).toBe(1);
@@ -179,7 +187,7 @@ describe('ChatProvider startup', () => {
 
     derived[1]();
     await flush();
-    expect(hasChatStore()).toBe(true);
+    expect(chatStoreOwner()).toBe('you');
     expect(mocks.clients).toBe(1);
   });
 

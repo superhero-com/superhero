@@ -5,7 +5,14 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { verifyEvent, type Event } from 'nostr-tools/pure';
 import { matchFilters, type Filter } from 'nostr-tools/filter';
 
-/** Strict, isolated NIP-01/42/29 fixture; no production keys or membership writes. */
+/** Served only to their parties: kind 4 DMs and NIP-59 gift wraps. */
+const PRIVATE_KINDS = [4, 1059];
+
+/**
+ * Strict, isolated NIP-01/42/29 fixture; no production keys or membership
+ * writes. Like the chat relay, it asks for AUTH only on a read that names a
+ * private kind or a private room, and hides private events from everyone else.
+ */
 export async function startNostrRelay(port = 0) {
   const server = new WebSocketServer({ host: '127.0.0.1', port });
   const events = new Map<string, Event>();
@@ -18,15 +25,23 @@ export async function startNostrRelay(port = 0) {
   const invalidRequests: unknown[] = [];
   let url = '';
   let authCount = 0;
+  let dropOnAuth = false;
 
   function canRead(pubkey: string | undefined, event: Event) {
     const group = event.tags.find(([tag]) => tag === 'h')?.[1];
     const room = group ? rooms.get(group) : undefined;
     if (room?.private && (!pubkey || !room.members.has(pubkey))) return false;
-    return event.kind !== 4 || (!!pubkey && (
-      event.pubkey === pubkey || event.tags.some(([tag, value]) => tag === 'p' && value === pubkey)
-    ));
+    if (!PRIVATE_KINDS.includes(event.kind)) return true;
+    return !!pubkey && (
+      (event.kind === 4 && event.pubkey === pubkey)
+      || event.tags.some(([tag, value]) => tag === 'p' && value === pubkey)
+    );
   }
+
+  const needsAuth = (filter: Filter) => (
+    !!filter.kinds?.some((kind) => PRIVATE_KINDS.includes(kind))
+    || (filter['#h'] ?? []).some((id) => rooms.get(id)?.private)
+  );
 
   server.on('connection', (socket) => {
     const state = { challenge: randomUUID(), subscriptions: new Map<string, Filter[]>() } as {
@@ -39,6 +54,11 @@ export async function startNostrRelay(port = 0) {
     socket.on('message', (raw) => {
       const [type, value, ...rest] = JSON.parse(raw.toString());
       if (type === 'AUTH') {
+        if (dropOnAuth) {
+          dropOnAuth = false;
+          socket.terminate();
+          return;
+        }
         const event = value as Event;
         const valid = verifyEvent(event) && event.kind === 22242
           && event.tags.some(([tag, v]) => tag === 'challenge' && v === state.challenge)
@@ -55,7 +75,7 @@ export async function startNostrRelay(port = 0) {
           send(['CLOSED', value, 'invalid: filters must be objects']);
           return;
         }
-        if (!state.pubkey) {
+        if (!state.pubkey && filters.some(needsAuth)) {
           challenge();
           send(['CLOSED', value, 'auth-required: authenticate before reading']);
           return;
@@ -117,6 +137,15 @@ export async function startNostrRelay(port = 0) {
     invalidRequests,
     get authCount() { return authCount; },
     get connectionCount() { return connections.size; },
+    /**
+     * Drop every client and keep listening: `graceful` sends a close frame, as a
+     * relay restart does; `abrupt` resets the socket, as a lost network does.
+     */
+    dropConnections: (mode: 'graceful' | 'abrupt') => server.clients.forEach((client) => (
+      mode === 'graceful' ? client.close(1001, 'going away') : client.terminate()
+    )),
+    /** Reset the socket that sends the next AUTH, before answering or counting it. */
+    dropOnNextAuth: () => { dropOnAuth = true; },
     close: () => new Promise<void>((resolve) => {
       server.clients.forEach((client) => client.terminate());
       server.close(() => resolve());

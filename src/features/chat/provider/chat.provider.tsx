@@ -25,6 +25,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useAccount } from '@/hooks';
 import { NostrClient } from '../nostr/nostr-client';
 import { NostrEventHandler } from '../nostr/event-handler';
+import { incomingDMsFilter, ownEventsFilter } from '../nostr/dm-filters';
 import { DirectMessageService } from '../domains/direct-messages/dm.service';
 import { ContactService } from '../domains/contacts/contacts.service';
 import { ProfileService } from '../domains/profiles/profiles.service';
@@ -280,20 +281,17 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     // Phase 1 — own events.
-    const userEvents = await client.fetchEvents([{ authors: [pubkey] }]);
+    const userEvents = await client.fetchEvents([ownEventsFilter(pubkey)]);
     userEvents.forEach((e) => eventHandler.queueEvent(e));
     setSyncReady(true);
 
     // Phase 2 — incoming DMs.
-    const incomingDMs = await client.fetchEvents([{ kinds: [4], '#p': [pubkey] }]);
+    const incomingDMs = await client.fetchEvents([incomingDMsFilter(pubkey)]);
     incomingDMs.forEach((e) => eventHandler.queueEvent(e));
     setSyncDone(true);
 
     // Live subscription.
-    const filters: NostrFilter[] = [
-      { authors: [pubkey], kinds: [0, 4] },
-      { kinds: [4], '#p': [pubkey] },
-    ];
+    const filters: NostrFilter[] = [ownEventsFilter(pubkey), incomingDMsFilter(pubkey)];
     if (contactPubkeys.length > 0) filters.push({ authors: contactPubkeys, kinds: [0] });
     client.subscribe(filters);
 
@@ -318,10 +316,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       const currentContacts = await loadContacts();
       const contactPubkeys = Object.keys(currentContacts);
-      const filters: NostrFilter[] = [
-        { authors: [pubkey] },
-        { kinds: [4], '#p': [pubkey] },
-      ];
+      const filters: NostrFilter[] = [ownEventsFilter(pubkey), incomingDMsFilter(pubkey)];
       if (contactPubkeys.length > 0) filters.push({ authors: contactPubkeys, kinds: [0] });
       const events = await client.fetchEvents(filters);
       events.forEach((e) => eventHandlerRef.current?.queueEvent(e));

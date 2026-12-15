@@ -328,6 +328,13 @@
       "more": "更多",
       "proTips": "专业提示"
     },
+    "analyticsConsent": {
+      "title": "帮助我们改进 Superhero",
+      "description": "允许使用统计吗？我们以随机 ID 记录使用了哪些页面和步骤，绝不记录你的钱包、名称或帖子。除非你允许，否则不会记录任何内容。",
+      "learnMore": "隐私政策",
+      "allow": "允许",
+      "decline": "不用了"
+    },
     "buyAeRail": {
       "buttonSubtitle": "购买或赚取 æternity",
       "title": "购买 AE",
@@ -703,7 +710,7 @@
         "pageTitle": "隐私政策 – Superhero",
         "pageDescription": "Superhero 如何处理你的数据。",
         "title": "隐私政策",
-        "lastUpdated": "本隐私政策最近一次更新于 2026 年 11 月 9 日。",
+        "lastUpdated": "本隐私政策最近一次更新于 2026 年 11 月 17 日。",
         "introHeading": "I. 引言",
         "introP1": "Superhero.com 是部署在 æternity 区块链上的开源去中心化协议。该协议以分布式方式运行，没有任何单一方控制或运营底层智能合约。用户自行决定并自担风险地直接与协议交互。",
         "introP2": "Superhero.com LVC（地址：Dr. Grass-Strasse 12, Vaduz, 9490 Liechtenstein，以下简称\"本公司\"）提供并维护本网站及相关界面（以下简称\"界面\"），以便利对协议的访问。",
@@ -718,6 +725,8 @@
         "implicationsLi1": "你在区块链上的活动是化名的，但如果可以与某个可识别的个人关联，则在 GDPR 下可能被视为个人数据。",
         "implicationsLi2": "由于我们不控制区块链，我们无法修改或删除链上数据，且我们不作为此类信息的数据控制者。",
         "implicationsLi3": "任何自愿提交的链下数据（例如支持请求）将依据 GDPR 及相关数据保护法律进行处理。",
+        "usageStatsHeading": "使用统计",
+        "usageStatsP1": "在附录所述的使用信息构成个人数据的范围内，其处理基于我们依据 GDPR 第 6(1)(f) 条享有的正当利益，即评估和改进界面的功能与易用性。所收集的信息用于生成汇总的使用统计，不会用于用户画像，也不会用于追踪个人用户。",
         "supportHeading": "与用户支持和沟通相关的个人数据",
         "supportP1": "在使用我们网站的过程中，用户可能会就网站支持、故障排查、问题咨询等与团队联系。个人数据的收集由用户发起，且由用户决定在沟通中包含何种类型的个人数据。因此，处理的法律依据是用户已同意为一个或多个特定目的处理其个人数据，具体而言为《通用数据保护条例》（条例（欧盟）2016/679）第 6(1) 条。保留期限至问题得到解答、团队提供协助、问题得到解决为止，或在其他任何情况下至撤回同意为止。如法律要求或出于预防犯罪/违规/侵权和安全目的，Superhero.com 可在额外的一段时间内保留个人信息。",
         "rightsHeading": "IV. 你的权利",
@@ -1004,6 +1013,10 @@
       "txQueue": {
         "pageTitle": "交易状态 – Superhero",
         "pageDescription": "在 Superhero 上追踪你的交易状态。"
+      },
+      "shorts": {
+        "pageTitle": "短视频 – Superhero",
+        "pageDescription": "在 Superhero 观看短视频，与创作者互动。"
       },
       "chat": {
         "pageTitle": "聊天 – Superhero",
@@ -1397,6 +1410,26 @@
       "empty": "暂无{{language}}的帖子",
       "showAll": "显示所有语言",
       "error": "无法加载{{language}}的帖子。请重试或显示所有语言的帖子。"
+    },
+    "chainNameStep": {
+      "title": "选择你的 .chain 名称",
+      "subtitle": "在 Superhero 上用名称代替冗长的钱包地址。",
+      "titleFree": "领取你的免费 .chain 名称",
+      "subtitleFree": "在 Superhero 上用名称代替冗长的钱包地址。网络费用由 Superhero 支付。",
+      "inputLabel": "名称",
+      "hint": "字母、数字和连字符，至少 13 个字符。",
+      "claimFree": "免费领取",
+      "buyFor": "以 ≈ {{amount}} AE 购买",
+      "notEnoughAe": "AE 不足。你的余额为 {{balance}} AE。",
+      "confirmInWallet": "请在钱包中确认…",
+      "confirmStep": "请在钱包中确认第 {{step}} 步，共 {{total}} 步…",
+      "waitingForNetwork": "正在等待网络…",
+      "processingTitle": "{{name}} 正在注册",
+      "doneTitle": "{{name}} 归你了",
+      "doneDesc": "它现在会显示在你的个人资料和帖子中。",
+      "continue": "继续",
+      "later": "稍后",
+      "laterHint": "你可以随时在个人资料中领取名称。"
     }
   },
   "dex": {
@@ -2864,6 +2897,18 @@
         "streakRule": "连续天数按 UTC 时间计算（当前 {{time}} UTC）。只有包含您推荐链接的帖子才计入。任何一个 UTC 日没有此类帖子，连续天数将重置为 0。",
         "streakNone": "当前没有连续记录。发布带有推荐链接的帖子即可开始。",
         "complete": "里程碑完成——已获得 {{amount}} AE"
+      }
+    },
+    "tokenEarnPrompt": {
+      "title": "在 X 上赚取 AE",
+      "body": "关联你的 X 账户并发布关于 Superhero 的帖子，即可赚取 {{amount}}\u00a0AE。你的 X 账户需要至少 100 位关注者。",
+      "bodyPerPost": "在 X 上发布带有你的推荐链接的帖子，每条帖子可赚取 10 到 30\u00a0AE，具体取决于你的关注者数量。",
+      "dismiss": "隐藏赚取 AE",
+      "cta": {
+        "start": "了解如何赚取",
+        "linkX": "关联 X",
+        "firstPost": "发帖赚取",
+        "perPost": "发帖赚取"
       }
     },
     "onboarding": {

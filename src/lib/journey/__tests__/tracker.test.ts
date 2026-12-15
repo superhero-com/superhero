@@ -256,6 +256,7 @@ describe('journey tracker', () => {
     it.each([
       ['Do Not Track', { navigator: { doNotTrack: '1' } }, {}],
       ['Global Privacy Control', { navigator: { globalPrivacyControl: true } }, {}],
+      ['an automated browser (navigator.webdriver)', { navigator: { webdriver: true } }, {}],
       ['VITE_JOURNEY_ANALYTICS=false', {}, { envFlag: 'false' }],
       ['no API configured', {}, { endpoint: null }],
       ['disabled (tests / SSR)', {}, { disabled: true }],
@@ -276,8 +277,69 @@ describe('journey tracker', () => {
       expect(isOptedOut({ doNotTrack: '1' })).toBe(true);
       expect(isOptedOut({ globalPrivacyControl: true })).toBe(true);
       expect(isOptedOut({ doNotTrack: '0' })).toBe(false);
+      expect(isOptedOut({ webdriver: true })).toBe(true);
+      expect(isOptedOut({ webdriver: false })).toBe(false);
       expect(isOptedOut({}, 'false')).toBe(true);
       expect(isOptedOut({}, 'true')).toBe(false);
+    });
+  });
+
+  describe('opt-in consent', () => {
+    it('queues and sends nothing, and creates no id, until consent is given', () => {
+      const win = makeWin();
+      let consent = false;
+      const { tracker, getAnonId } = makeTracker(win, { hasConsent: () => consent });
+      for (let i = 0; i < FLUSH_AT; i += 1) tracker.track('page_view');
+      tracker.flush();
+      win.winListeners.pagehide?.();
+      expect(tracker.pending()).toHaveLength(0);
+      expect(getAnonId).not.toHaveBeenCalled();
+      expect(win.navigator.sendBeacon).not.toHaveBeenCalled();
+      expect(win.fetch).not.toHaveBeenCalled();
+
+      consent = true;
+      tracker.track('token_view', { page: '/trends/tokens/:tokenName' });
+      tracker.flush();
+      expect(beaconPayloads(win)).toHaveLength(1);
+      expect(beaconPayloads(win)[0].e).toEqual([
+        { n: 'token_view', p: '/trends/tokens/:tokenName', t: expect.any(Number) },
+      ]);
+    });
+
+    it('drops what was queued when consent is withdrawn before the send', () => {
+      const win = makeWin();
+      let consent = true;
+      const { tracker, getAnonId } = makeTracker(win, { hasConsent: () => consent });
+      tracker.track('page_view');
+      tracker.track('token_view');
+      expect(tracker.pending()).toHaveLength(2);
+
+      consent = false;
+      win.winListeners.pagehide?.();
+      tracker.flush();
+      expect(tracker.pending()).toHaveLength(0);
+      expect(getAnonId).not.toHaveBeenCalled();
+      expect(win.navigator.sendBeacon).not.toHaveBeenCalled();
+      expect(win.fetch).not.toHaveBeenCalled();
+    });
+
+    it('treats a consent check that throws as no consent', () => {
+      const win = makeWin();
+      const { tracker } = makeTracker(win, {
+        hasConsent: () => { throw new Error('storage blocked'); },
+      });
+      expect(() => tracker.track('page_view')).not.toThrow();
+      expect(tracker.pending()).toHaveLength(0);
+    });
+
+    it('discard() empties the queue without sending', () => {
+      const win = makeWin();
+      const { tracker } = makeTracker(win, { hasConsent: () => true });
+      tracker.track('page_view');
+      tracker.discard();
+      tracker.flush();
+      expect(tracker.pending()).toHaveLength(0);
+      expect(win.navigator.sendBeacon).not.toHaveBeenCalled();
     });
   });
 

@@ -17,6 +17,7 @@ export const PAGE_HEAD_IDS = [
   'accountDetails',
   'createToken',
   'txQueue',
+  'shorts',
   'chat',
   'chatRelays',
   'chatDm',

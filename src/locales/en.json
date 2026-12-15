@@ -1,5 +1,30 @@
 {
   "common": {
+    "profileImages": {
+      "title": "Profile images",
+      "personalize": "Add a photo and cover.",
+      "changeAvatar": "Change avatar",
+      "changeCover": "Change cover",
+      "chooseAvatar": "Choose avatar",
+      "chooseCover": "Choose cover",
+      "cropAvatar": "Crop your avatar",
+      "cropCover": "Crop your cover",
+      "cropHint": "Drag to reposition and use the slider to zoom.",
+      "cropArea": "Image crop area. Use the arrow keys to reposition.",
+      "zoom": "Zoom",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "apply": "Apply",
+      "chooseAnother": "Choose another image",
+      "removeAvatar": "Remove avatar",
+      "removeCover": "Remove cover",
+      "checkPending": "Check pending change",
+      "preparing": "Preparing your image…",
+      "fileError": "Choose a JPEG, PNG or WebP image up to 10 MiB.",
+      "sizeError": "Choose an image at least 128 pixels per side and up to 24 megapixels.",
+      "openError": "This image could not be opened. Please choose another.",
+      "saveError": "Could not save the image. Please try again."
+    },
     "socialGraph": {
       "follow": "Follow",
       "following": "Following",
@@ -444,6 +469,13 @@
       "moreOptions": "More options",
       "more": "More",
       "proTips": "Pro Tips"
+    },
+    "analyticsConsent": {
+      "title": "Help us improve Superhero",
+      "description": "Allow usage statistics? We record which pages and steps are used under a random ID, never your wallet, name or posts. Nothing is recorded unless you allow it.",
+      "learnMore": "Privacy Policy",
+      "allow": "Allow",
+      "decline": "No thanks"
     },
     "buyAeRail": {
       "buttonSubtitle": "Buy or earn æternity",
@@ -1068,7 +1100,7 @@
         "pageTitle": "Privacy Policy – Superhero",
         "pageDescription": "How Superhero handles your data.",
         "title": "PRIVACY POLICY",
-        "lastUpdated": "The present Privacy Policy was last updated on 9 November 2026.",
+        "lastUpdated": "The present Privacy Policy was last updated on 17 November 2026.",
         "introHeading": "I. Introduction",
         "introP1": "Superhero.com is an open-source, decentralised protocol deployed on the æternity blockchain. The protocol operates in a distributed manner, and no single party controls or operates the underlying smart contracts. Users interact with the protocol directly, at their own discretion and risk.",
         "introP2": "Superhero.com LVC, with address Dr. Grass-Strasse 12, Vaduz, 9490 Liechtenstein (\"the Company\") provides and maintains this website and related interfaces (the \"Interface\") to facilitate access to the protocol.",
@@ -1083,6 +1115,8 @@
         "implicationsLi1": "Your activity on the blockchain is pseudonymous, but may be considered personal data under GDPR if it can be linked to an identifiable individual.",
         "implicationsLi2": "Since we do not control the blockchain, we cannot modify or erase on-chain data, and we do not act as a data controller for such information.",
         "implicationsLi3": "Any off-chain data voluntarily submitted (for example, support requests) will be processed in accordance with GDPR and relevant data protection laws.",
+        "usageStatsHeading": "Usage statistics",
+        "usageStatsP1": "To the extent that the usage information described in the Appendix constitutes personal data, its processing is based on our legitimate interests pursuant to Article 6(1)(f) GDPR, namely assessing and improving the functionality and usability of the Interface. The collected information is used to generate aggregated usage statistics and is not used for profiling or tracking individual users.",
         "supportHeading": "Personal data in relation to User support and communication",
         "supportP1": "During the use of our Website, users may decide to contact the team in relation to website support, troubleshoot problems, questions, etc. The collection of personal data is initiated by Users, and they decide what type of personal data to include in the communication. Therefore, the legal basis for processing is that the User has given consent to the processing of their personal data for one or more specific purposes, specifically Article 6(1) of the General Data Protection Regulation (Regulation (EU) 2016/679). The retention period is until the questions have been answered, assistance from the team has been provided, the problems have been solved, or in any other case, until withdrawal of consent. Superhero.com may retain personal information for an additional period of time if it is required by law or for crime/breach/infringement prevention and safety.",
         "rightsHeading": "IV. Your rights",
@@ -1250,6 +1284,10 @@
       "txQueue": {
         "pageTitle": "Transaction Status – Superhero",
         "pageDescription": "Track the status of your transaction on Superhero."
+      },
+      "shorts": {
+        "pageTitle": "Shorts – Superhero",
+        "pageDescription": "Watch short videos and connect with creators on Superhero."
       },
       "chat": {
         "pageTitle": "Chat – Superhero",
@@ -1460,6 +1498,26 @@
       "empty": "No posts in {{language}} yet",
       "showAll": "Show all languages",
       "error": "Couldn’t load posts in {{language}}. Try again or show posts in all languages."
+    },
+    "chainNameStep": {
+      "title": "Pick your .chain name",
+      "subtitle": "Your name on Superhero instead of a long wallet address.",
+      "titleFree": "Get your free .chain name",
+      "subtitleFree": "Your name on Superhero instead of a long wallet address. Superhero pays the network fee.",
+      "inputLabel": "Name",
+      "hint": "Letters, numbers and hyphens, at least 13 characters.",
+      "claimFree": "Claim for free",
+      "buyFor": "Buy for ≈ {{amount}} AE",
+      "notEnoughAe": "Not enough AE. Your balance is {{balance}} AE.",
+      "confirmInWallet": "Confirm in your wallet…",
+      "confirmStep": "Confirm step {{step}} of {{total}} in your wallet…",
+      "waitingForNetwork": "Waiting for the network…",
+      "processingTitle": "{{name}} is on its way",
+      "doneTitle": "{{name}} is yours",
+      "doneDesc": "It now shows on your profile and your posts.",
+      "continue": "Continue",
+      "later": "Later",
+      "laterHint": "You can claim a name any time from your profile."
     }
   },
   "dex": {
@@ -2134,6 +2192,20 @@
       "show_other": "Show {{count}} new posts"
     },
     "translatePost": "Translate",
+    "images": {
+      "add": "Attach images",
+      "photos": "Photos",
+      "choose": "Choose images",
+      "selected": "Selected images",
+      "preview": "Post image {{number}}",
+      "remove": "Remove image {{number}}",
+      "open": "Open image {{number}}",
+      "viewer": "Post images",
+      "viewerHint": "Use the arrow buttons or arrow keys to browse images.",
+      "previous": "Previous image",
+      "next": "Next image",
+      "limit": "Up to four images or GIFs per post."
+    },
     "copiedAddress": "Copied address",
     "profileTabs": {
       "offline": "Offline — showing last loaded",
@@ -2941,6 +3013,18 @@
         "streakRule": "Streak days follow UTC (now {{time}} UTC). Only posts with your referral link count. A UTC day with no such post resets the streak to 0.",
         "streakNone": "No active streak. Post with your referral link to start one.",
         "complete": "Milestone complete — {{amount}} AE earned"
+      }
+    },
+    "tokenEarnPrompt": {
+      "title": "Earn AE on X",
+      "body": "Link your X account and post about Superhero to earn {{amount}}\u00a0AE. Your X account needs at least 100 followers.",
+      "bodyPerPost": "Post on X with your referral link to earn 10 to 30\u00a0AE per post, based on your follower count.",
+      "dismiss": "Hide Earn AE",
+      "cta": {
+        "start": "See how to earn",
+        "linkX": "Link X",
+        "firstPost": "Post & earn",
+        "perPost": "Post & earn"
       }
     },
     "onboarding": {

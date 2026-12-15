@@ -12,6 +12,8 @@ import { clearPendingTransactions } from '@/features/pending-transactions/store'
 import { trackPublishedReply, watchPendingPosts } from '../../utils/pendingPosts';
 import ReplyToFeedItem from '../ReplyToFeedItem';
 
+const journey = vi.hoisted(() => ({ track: vi.fn() }));
+vi.mock('../../../../lib/journey', () => journey);
 vi.mock('@/hooks', () => ({ useWallet: () => ({ chainNames: {}, profileDisplayNames: {} }) }));
 vi.mock('@/hooks/useCommunityFactory', () => ({ useHashtagAllowedChars: () => undefined }));
 vi.mock('@/hooks/useChainName', () => ({ useStorePostSenderChainNames: () => {} }));
@@ -167,5 +169,25 @@ describe('ReplyToFeedItem threads', () => {
       clearPendingTransactions();
       vi.useRealTimers();
     }
+  });
+});
+
+describe('ReplyToFeedItem journey events', () => {
+  beforeEach(() => { journey.track.mockClear(); });
+
+  it('records post_open when a post is opened from its card, with nothing about the post', async () => {
+    const onOpenPost = vi.fn();
+    renderItem(<ReplyToFeedItem item={posts['1_v3']} onOpenPost={onOpenPost} />);
+    fireEvent.click(await screen.findByText('Original post text'));
+    expect(onOpenPost).toHaveBeenCalledWith('1_v3');
+    expect(journey.track.mock.calls).toEqual([['post_open']]);
+  });
+
+  it('does not count a token-created card as a post', async () => {
+    const onOpenPost = vi.fn();
+    renderItem(<ReplyToFeedItem item={{ ...posts['1_v3'], slug: undefined, id: 'token-created:WORD' }} onOpenPost={onOpenPost} />);
+    fireEvent.click(await screen.findByText('Original post text'));
+    expect(onOpenPost).toHaveBeenCalledWith('token-created:WORD');
+    expect(journey.track).not.toHaveBeenCalled();
   });
 });

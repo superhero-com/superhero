@@ -5,6 +5,7 @@ import { Check } from 'lucide-react';
 import { IconDiamond } from '../../../icons';
 import { useModal } from '../../../hooks/useModal';
 import { buildTipPostPayload } from '../utils/tips';
+import { track } from '../../../lib/journey';
 import { tipStatusAtom, makeTipKey } from '../../../atoms/tipAtoms';
 import { usePostTipSummary } from '../hooks/usePostTipSummary';
 import Spinner from '../../../components/Spinner';
@@ -41,6 +42,7 @@ const PostTipButton = ({ toAddress, postId }: { toAddress: string; postId: strin
 
   const handleTip = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
+    track('tip_open');
     const payload = buildTipPostPayload(postId);
     openModal({
       name: 'tip',

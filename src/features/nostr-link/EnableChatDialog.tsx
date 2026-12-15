@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { Loader2, MessageCircle } from 'lucide-react';
 
 import {
@@ -8,6 +9,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { isUnlockPromptMounted, subscribeUnlockPrompt } from '@/features/wallet/unlock-broker';
 import type { NostrLinkStatus } from './useNostrLinkCheck';
 
 interface EnableChatDialogProps {
@@ -22,6 +24,7 @@ interface EnableChatDialogProps {
  * status atom is `'prompt'` or `'linking'`; closing while linking is blocked.
  */
 export const EnableChatDialog = ({ status, onEnable, onDismiss }: EnableChatDialogProps) => {
+  const canUnlock = useSyncExternalStore(subscribeUnlockPrompt, isUnlockPromptMounted, () => false);
   const isVisible = status === 'prompt' || status === 'linking';
   const isLinking = status === 'linking';
 
@@ -61,7 +64,7 @@ export const EnableChatDialog = ({ status, onEnable, onDismiss }: EnableChatDial
             </div>
           ) : (
             <div className="flex w-full flex-col gap-3">
-              <Button size="lg" className="w-full rounded-full" onClick={onEnable}>
+              <Button size="lg" className="w-full rounded-full" disabled={!canUnlock} onClick={onEnable}>
                 Enable
               </Button>
               <Button

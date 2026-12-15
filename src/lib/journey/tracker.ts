@@ -9,6 +9,8 @@ import { OTHER_PAGE, sanitizePattern } from './routePattern';
  * critical path: when 20 events are waiting, on a 10 s timer handed to `requestIdleCallback`,
  * and when the tab is hidden or unloaded (`sendBeacon`). No retries: a failed send is dropped.
  * Nothing here may throw into the app or block the UI.
+ *
+ * Opt-in: with a `hasConsent` check, nothing is queued or sent until it answers true.
  */
 
 export const JOURNEY_PATH = '/api/analytics/journey/events';
@@ -23,6 +25,8 @@ export type JourneyPayload = { v: number; a: string; e: QueuedEvent[] };
 
 type NavigatorLike = {
   doNotTrack?: string | null;
+  /** True in browsers driven by automation (headless crawlers, test bots). */
+  webdriver?: boolean;
   globalPrivacyControl?: boolean;
   sendBeacon?: (url: string, data?: BodyInit | null) => boolean;
 };
@@ -37,12 +41,19 @@ export type TrackerOptions = {
   win?: (Window & typeof globalThis) | undefined;
   getAnonId?: () => string;
   now?: () => number;
+  /**
+   * The visitor's opt-in, read on every event and every send. Until it answers true nothing
+   * is queued, and a queue left over from before a "no" is dropped, not sent.
+   */
+  hasConsent?: () => boolean;
 };
 
 export type JourneyTracker = {
   track: (name: JourneyEvent, opts?: { page?: string }) => void;
   setPage: (pattern: string) => void;
   flush: (useBeacon?: boolean) => void;
+  /** Drop everything waiting to be sent. */
+  discard: () => void;
   isEnabled: () => boolean;
   /** For tests: what is waiting to be sent. */
   pending: () => readonly QueuedEvent[];
@@ -51,6 +62,8 @@ export type JourneyTracker = {
 export function isOptedOut(nav: NavigatorLike | undefined, envFlag?: string): boolean {
   if (envFlag === 'false') return true;
   if (!nav) return false;
+  // Automated browsers are not visitors: counting them would inflate one-page exits.
+  if (nav.webdriver === true) return true;
   return nav.doNotTrack === '1' || nav.globalPrivacyControl === true;
 }
 
@@ -58,6 +71,14 @@ export function createJourneyTracker(options: TrackerOptions): JourneyTracker {
   const win = options.win ?? (typeof window !== 'undefined' ? window : undefined);
   const now = options.now ?? (() => Date.now());
   const getAnonId = options.getAnonId ?? (() => getOrCreateAnonId());
+  const consented = (): boolean => {
+    if (!options.hasConsent) return true;
+    try {
+      return options.hasConsent() === true;
+    } catch {
+      return false;
+    }
+  };
 
   let queue: QueuedEvent[] = [];
   let currentPage = OTHER_PAGE;
@@ -133,6 +154,8 @@ export function createJourneyTracker(options: TrackerOptions): JourneyTracker {
     if (queue.length === 0) return;
     const batch = queue;
     queue = [];
+    // Consent withdrawn since these were queued: drop them.
+    if (!consented()) return;
     send(batch, useBeacon);
   };
 
@@ -181,7 +204,7 @@ export function createJourneyTracker(options: TrackerOptions): JourneyTracker {
 
   const track: JourneyTracker['track'] = (name, opts) => {
     try {
-      if (!isEnabled() || !isJourneyEvent(name)) return;
+      if (!isEnabled() || !isJourneyEvent(name) || !consented()) return;
       listen();
       const page = opts?.page !== undefined ? sanitizePattern(opts.page) : currentPage;
       queue.push({ n: name, p: page, t: Math.round(now()) });
@@ -201,12 +224,17 @@ export function createJourneyTracker(options: TrackerOptions): JourneyTracker {
     }
   };
 
+  const discard = () => {
+    queue = [];
+  };
+
   return {
     track,
     setPage,
     flush: (useBeacon = true) => {
       try { flush(useBeacon); } catch { /* ignore */ }
     },
+    discard,
     isEnabled,
     pending: () => queue,
   };

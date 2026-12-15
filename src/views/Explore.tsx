@@ -2,12 +2,11 @@
   react/function-component-definition,
   react/button-has-type,
   jsx-a11y/label-has-associated-control,
-  no-return-assign,
-  no-nested-ternary,
-  max-len
+  no-nested-ternary
 */
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import AppSelect, { Item as AppSelectItem } from '@/components/inputs/AppSelect';
 import DexTabs from '../components/dex/DexTabs';
 import TokenTable from '../components/explore/components/TokenListTable';
@@ -18,6 +17,7 @@ import { CONFIG } from '../config';
 
 export default function ExploreRefactored() {
   const { t } = useTranslation('explore');
+  const navigate = useNavigate();
   const [active, setActive] = useState<'Tokens' | 'Pairs' | 'Transactions'>('Tokens');
 
   // Hooks for different data types
@@ -152,7 +152,7 @@ export default function ExploreRefactored() {
                   <tr key={pair.address} style={{ borderBottom: '1px solid #1a1a23' }}>
                     <td style={{ padding: '12px 8px' }}>
                       <button
-                        onClick={() => window.location.href = `/explore/tokens/${pair.token0 || pair.token0Address}`}
+                        onClick={() => navigate(`/explore/tokens/${pair.token0 || pair.token0Address}`)}
                         style={{
                           color: 'white',
                           textDecoration: 'underline',
@@ -167,7 +167,7 @@ export default function ExploreRefactored() {
                       </button>
                       {' / '}
                       <button
-                        onClick={() => window.location.href = `/explore/tokens/${pair.token1 || pair.token1Address}`}
+                        onClick={() => navigate(`/explore/tokens/${pair.token1 || pair.token1Address}`)}
                         style={{
                           color: 'white',
                           textDecoration: 'underline',
@@ -183,7 +183,7 @@ export default function ExploreRefactored() {
                     </td>
                     <td style={{ padding: '12px 8px', fontFamily: 'monospace', fontSize: 12 }}>
                       <button
-                        onClick={() => window.location.href = `/explore/pools/${pair.address}`}
+                        onClick={() => navigate(`/explore/pools/${pair.address}`)}
                         style={{
                           color: 'white',
                           textDecoration: 'underline',
@@ -218,7 +218,7 @@ export default function ExploreRefactored() {
                     <td style={{ textAlign: 'center', padding: '12px 8px' }}>
                       <div style={{ display: 'flex', gap: 4, justifyContent: 'center' }}>
                         <button
-                          onClick={() => window.location.href = `/defi/swap?from=${pair.token0 || pair.token0Address}&to=${pair.token1 || pair.token1Address}`}
+                          onClick={() => navigate(`/defi/swap?from=${pair.token0 || pair.token0Address}&to=${pair.token1 || pair.token1Address}`)}
                           style={{
                             padding: '4px 8px',
                             borderRadius: 6,
@@ -232,7 +232,7 @@ export default function ExploreRefactored() {
                           {t('swap')}
                         </button>
                         <button
-                          onClick={() => window.location.href = `/pool/add?from=${pair.token0 || pair.token0Address}&to=${pair.token1 || pair.token1Address}`}
+                          onClick={() => navigate(`/pool/add?from=${pair.token0 || pair.token0Address}&to=${pair.token1 || pair.token1Address}`)}
                           style={{
                             padding: '4px 8px',
                             borderRadius: 6,

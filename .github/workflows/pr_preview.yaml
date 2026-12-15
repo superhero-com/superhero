@@ -17,6 +17,8 @@ jobs:
   main:
     runs-on: ubuntu-latest
     name: build
+    # Build-time VITE_* values come from the `preview` GitHub Environment.
+    environment: preview
     concurrency:
       group: build-${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
       cancel-in-progress: true
@@ -80,36 +82,30 @@ jobs:
           tags: |
             type=raw,value=${{ steps.slug.outputs.branch_slug }}
 
-      # Collect every secret whose name starts with one of PREFIXES and emit it as a
-      # KEY=VALUE build-arg line, so new matching secrets are picked up automatically
-      # without editing this workflow. PREFIXES is a space-separated list.
-      # eg. PREFIXES: "VITE_ NEXT_PUBLIC_"
-      - name: Collect prefixed secrets as build-args
-        id: vite_args
+      # Every VITE_* key in .env.example keeps its default unless the preview
+      # environment defines a secret with the same name. ALL_INPUTS
+      # holds this workflow's own defaults, used when the environment has none:
+      # the WebAuthn RP ID must be a registrable suffix of the origin serving the
+      # preview, and every preview lives under stg.service.aepps.com.
+      - name: Generate build-args from .env.example
+        id: build_env
         env:
-          SECRETS_JSON: ${{ toJSON(secrets) }}
-          PREFIXES: "VITE_"
-          # Preview-only values: a DEV_VITE_FOO secret reaches THIS build as
-          # VITE_FOO, emitted after the plain VITE_ ones so it wins on duplicate
-          # keys. dockerhub.yaml (the production image) does not strip DEV_, so
-          # preview-only flags can never leak into production — which is exactly
-          # why a plain repo-wide VITE_ secret is the wrong tool for them.
-          # NOTE: the value must also have a matching ARG in the Dockerfile, or
-          # docker drops it silently.
-          ENV_PREFIX: "DEV_"
+          ALL_INPUTS: '{"VITE_WEBAUTHN_RP_ID":"stg.service.aepps.com"}'
+          S_VITE_NETWORK: ${{ secrets.VITE_NETWORK }}
+          S_VITE_SUPERHERO_API_URL: ${{ secrets.VITE_SUPERHERO_API_URL }}
+          S_VITE_SUPERHERO_WS_URL: ${{ secrets.VITE_SUPERHERO_WS_URL }}
+          S_VITE_SHORTS_SERVICE_URL: ${{ secrets.VITE_SHORTS_SERVICE_URL }}
+          S_VITE_PROFILE_MEDIA_API_URL: ${{ secrets.VITE_PROFILE_MEDIA_API_URL }}
+          S_VITE_PROFILE_MEDIA_PUBLIC_URL: ${{ secrets.VITE_PROFILE_MEDIA_PUBLIC_URL }}
+          S_VITE_X_OAUTH_CLIENT_ID: ${{ secrets.VITE_X_OAUTH_CLIENT_ID }}
+          S_VITE_WEBAUTHN_RP_ID: ${{ secrets.VITE_WEBAUTHN_RP_ID }}
+          S_VITE_JOURNEY_ANALYTICS: ${{ secrets.VITE_JOURNEY_ANALYTICS }}
         run: |
+          delimiter="BUILD_ARGS_$(openssl rand -hex 8)"
           {
-            echo 'build_args<<__BUILD_ARGS_EOF__'
-            echo "$SECRETS_JSON" | jq -r --arg prefixes "$PREFIXES" --arg envp "$ENV_PREFIX" '
-              ($prefixes | split(" ") | map(select(length > 0))) as $p
-              | to_entries
-              | ( map(select(.key as $k | $p | any(. as $pre | $k | startswith($pre))))
-                + ( map(select(.key | startswith($envp)))
-                    | map(.key |= sub("^\($envp)"; ""))
-                    | map(select(.key as $k | $p | any(. as $pre | $k | startswith($pre)))) ) )
-              | .[] | "\(.key)=\(.value)"
-            '
-            echo '__BUILD_ARGS_EOF__'
+            echo "build_args<<$delimiter"
+            scripts/render-env.sh .env.example build Dockerfile
+            echo "$delimiter"
           } >> "$GITHUB_OUTPUT"
       - name: Build and push docker image
         uses: docker/build-push-action@v7
@@ -123,15 +119,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           secrets: |
             "GITHUB_TOKEN=${{ secrets.NPM_GITHUB_TOKEN }}"
-          # The WebAuthn RP ID must be a registrable suffix of the origin serving
-          # the preview, and every preview lives under stg.service.aepps.com. It is
-          # set here rather than as a VITE_ repo secret on purpose: the collected
-          # secrets above are shared with dockerhub.yaml, which builds the
-          # production image, so a repo-wide secret would pin production to the
-          # staging RP ID. This line comes after the collected args, so it wins.
           build-args: |
-            ${{ steps.vite_args.outputs.build_args }}
-            VITE_WEBAUTHN_RP_ID=stg.service.aepps.com
+            ${{ steps.build_env.outputs.build_args }}
 
   stg_deploy:
     runs-on: ubuntu-latest

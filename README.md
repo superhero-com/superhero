@@ -86,7 +86,50 @@ per-deploy value and credentials that don't carry between previews.
 
 `VITE_JOURNEY_ANALYTICS` — set to `false` to turn off the anonymous user
 journey analytics (`src/lib/journey`): nothing is queued or sent. When it is on,
-the journey id lives only in memory for one page load and is never stored. For the Docker images, add it as a `VITE_JOURNEY_ANALYTICS` repo secret.
+the journey id lives only in memory for one page load and is never stored. For the Docker images, set it in the GitHub Environment (see below).
+
+### CI/CD configuration (GitHub Environments)
+
+Every configurable value is listed with its default in [`.env.example`](.env.example)
+(`VITE_*` keys are Docker build args, the rest are injected into the container at deploy
+time). The workflows render it with `scripts/render-env.sh`: a key keeps its default
+unless the GitHub Environment being built/deployed has a **secret** with the same name. There
+are no name prefixes (`DEV_`, `PROD_`, `DEV_VITE_`), and only keys listed there are used.
+
+Every config value is an environment **secret**, so none is visible in the repository or the
+UI. Workflows that dump the whole `secrets` context (`toJSON(secrets)`) are held for approval in
+this public repository, so each key is passed by name instead
+(`S_<KEY>: ${{ secrets.<KEY> }}` in `dockerhub.yaml`, `pr_preview.yaml` for `VITE_*` and
+`ssh_deploy.yaml` for the rest). To add a key: add it to `.env.example`, add the line in those
+workflows, and for `VITE_*` an `ARG` to the Dockerfile; the render step fails if any is missing.
+
+| Environment | Trigger | Image tag | Network | Container / port |
+| --- | --- | --- | --- | --- |
+| `develop` | push to `develop` | `develop` | `ae_mainnet` | `develop-superhero-mainnet` / 3000 |
+| `testnet` | push to `develop` | `develop-testnet` | `ae_uat` (set by the workflow, don't override) | `develop-superhero-testnet` / 3002 (same server as develop) |
+| `staging` | push to `staging` (no branch/host yet) | `staging` | `ae_mainnet` | `staging-superhero-mainnet` / 3001 |
+| `production` | push to `main`; `v*` tags build only | `main` (tags: `v*`) | `ae_mainnet` | `production-superhero-mainnet` / 3003 |
+| `preview` | PRs, `develop` previews, manual builds of other branches | `pr-<N>` | `ae_mainnet` | ArgoCD (`gitops-apps-superhero`, `stg`) |
+
+- Deploy environments (`develop`, `testnet`, `staging`, `production`) need the secrets `DEPLOY_HOST`,
+  `DEPLOY_USERNAME` and `DEPLOY_KEY` (a dedicated ssh key per server). `DOCKERHUB_*` and
+  `NPM_GITHUB_TOKEN` are repository secrets.
+- Per environment, set only what differs from the defaults, e.g. `VITE_SUPERHERO_API_URL`,
+  `VITE_SHORTS_SERVICE_URL`, `VITE_X_OAUTH_CLIENT_ID`, `VITE_WEBAUTHN_RP_ID`. Never set `VITE_NETWORK` in
+  `testnet`. `preview` defaults `VITE_WEBAUTHN_RP_ID` to `stg.service.aepps.com`.
+- The actual hosts and values are kept by the ops team (aeternity handover repo, "Superhero frontend").
+- Repository-level `VITE_*`, `DEV_*`, `PROD_*` and `DEV_VITE_*` secrets from the old setup are also visible to
+  these jobs by name, so **delete them before the first build**, or an environment without its own value
+  inherits them.
+- `VITE_WEBAUTHN_RP_ID` must be a registrable suffix of the domain the environment is served on
+  (empty = `superhero.com`, correct for production only).
+- Manual runs of `dockerhub.yaml` take a `VERSION` image tag (rollback); testnet uses it with a `-testnet` suffix.
+
+To render the same output locally:
+
+```bash
+ALL_VARS='{"VITE_NETWORK":"ae_uat"}' scripts/render-env.sh .env.example build Dockerfile
+```
 
 ```bash
 # Example overrides at build/dev time
@@ -176,6 +219,52 @@ This app is a static site once built. You can deploy the `dist/` directory to an
 
 - Netlify configuration is included: `netlify.toml` and `public/_redirects` for SPA routing
 - Typical build settings: build command `npm run build`, publish directory `dist`
+
+### Container build
+
+The release Dockerfile builds the frontend from source, then runs the SEO server
+as the unprivileged `node` user. The runtime contains only the built site, server
+code and the dependencies in `server/package-lock.json`. It listens on port 80
+by default; set `PORT` when the deployment requires a different container port.
+
+```bash
+docker build -t superhero-web:local \
+  --build-arg VITE_NETWORK=ae_uat \
+  --build-arg VITE_WEBAUTHN_RP_ID=localhost .
+docker run --rm --read-only --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  -e PORT=8080 -p 127.0.0.1:8080:8080 superhero-web:local
+```
+
+For Shorts, pass `VITE_SUPERHERO_API_URL`,
+`VITE_SHORTS_SERVICE_URL` and the matching `VITE_NETWORK` as build
+arguments. `VITE_SUPERHERO_API_URL` and `VITE_SUPERHERO_WS_URL` select the client
+API endpoints. The SEO server uses `SUPERHERO_API_URL` at runtime and falls back
+to the image’s `VITE_SUPERHERO_API_URL`. These are
+public configuration values, so never place credentials in them. Shorts is included
+by default; the API determines availability from its configured service credentials.
+
+If a Git dependency requires authentication, provide a least-privilege token
+through BuildKit: `--secret id=GITHUB_TOKEN,env=GITHUB_TOKEN`. Existing image CI
+already supplies this secret. Do not pass it as a build argument or put it in a
+Git URL. The token is used only during dependency installation.
+
+`Dockerfile.dockerignore` restricts the release context to application inputs and
+excludes local environment files, dependencies, tests and private keys. Node is
+pinned by digest; `docker/web-build-apk.lock` fixes the native build package
+versions; both npm dependency trees have lockfiles. Keep both Express locks in
+sync when updating the server. A missing locked package must fail the build,
+not silently resolve to a newer version. When updating the Node base or Alpine
+lock, verify a clean build and retain the signed APK archives and their hashes
+with the release artifacts. The image workflow currently targets `linux/amd64`. Allow at least 2 GiB of
+RAM for the build worker. Vite defaults to a 1,152 MiB JavaScript heap; a dedicated
+CI worker can raise it with `--build-arg BUILD_NODE_OPTIONS=--max-old-space-size=2048`.
+This setting affects the build only, not the running server.
+
+For profile and post images, Docker accepts `VITE_PROFILE_MEDIA_API_URL` and
+`VITE_PROFILE_MEDIA_PUBLIC_URL` as public build arguments. The delivery URL
+defaults to `/profile-images` on the API origin. The Express and Netlify
+share previews also accept the runtime override `PROFILE_MEDIA_PUBLIC_URL`.
 
 ## Contributing
 

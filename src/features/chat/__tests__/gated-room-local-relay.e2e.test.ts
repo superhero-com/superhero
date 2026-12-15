@@ -1,11 +1,11 @@
 // @vitest-environment node
 import {
-  describe, expect, it, beforeEach, afterEach,
+  describe, expect, it, beforeEach, afterEach, vi,
 } from 'vitest';
 import { startNostrRelay } from '../../../../e2e/helpers/nostr-relay';
 import { generateKeys } from '../nostr/crypto';
 import { NostrKeySession } from '../identity/nostr-session';
-import { createRevocableNostrIdentity } from '../identity/revocable-identity';
+import { createRevocableNostrIdentity, NostrIdentityLockedError } from '../identity/revocable-identity';
 import { GatedRoomClient } from '../nostr/gated-room';
 
 const ROOM = 'ct_test_room';
@@ -14,12 +14,14 @@ describe.skipIf(!process.env.DM_LOCAL_E2E)('authenticated token-room transport',
   let relay: Awaited<ReturnType<typeof startNostrRelay>>;
   const clients: GatedRoomClient[] = [];
   const sessions: NostrKeySession[] = [];
-  function account() {
+  function account({ lockAfterSigning = false }: { lockAfterSigning?: boolean } = {}) {
     const keys = generateKeys();
     const session = new NostrKeySession();
     session.unlock(keys);
     sessions.push(session);
-    const identity = createRevocableNostrIdentity(() => session.identity());
+    const identity = createRevocableNostrIdentity(() => session.identity(), {
+      onActivity: lockAfterSigning ? () => session.lock('idle') : undefined,
+    });
     const client = new GatedRoomClient(identity, relay.url);
     clients.push(client);
     return { keys, client, session };
@@ -84,5 +86,25 @@ describe.skipIf(!process.env.DM_LOCAL_E2E)('authenticated token-room transport',
     alice.client.close();
     await expect(pending).rejects.toThrow();
     await expect(alice.client.connect()).rejects.toThrow('closed');
+  });
+
+  it('rejects a post when chat locks after signing and before AUTH', async () => {
+    const alice = account({ lockAfterSigning: true });
+    relay.rooms.set(ROOM, { private: true, members: new Set([alice.keys.publicKey]) });
+
+    await expect(alice.client.sendRoomMessage(ROOM, 'locked before AUTH'))
+      .rejects.toBeInstanceOf(NostrIdentityLockedError);
+    expect(relay.authCount).toBe(0);
+    expect(relay.events.size).toBe(0);
+  });
+
+  it('reports an AUTH signing error for a locked private-room subscription', async () => {
+    const alice = account();
+    relay.rooms.set(ROOM, { private: true, members: new Set([alice.keys.publicKey]) });
+    alice.session.lock('idle');
+
+    const onError = vi.fn();
+    await alice.client.subscribeRoom(ROOM, vi.fn(), { onError });
+    await expect.poll(() => onError.mock.lastCall?.[0]).toBeInstanceOf(NostrIdentityLockedError);
   });
 });

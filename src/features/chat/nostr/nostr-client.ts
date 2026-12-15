@@ -14,6 +14,8 @@
 import { SimplePool, type SubscribeManyParams } from 'nostr-tools/pool';
 import type { EventTemplate, VerifiedEvent } from 'nostr-tools/pure';
 import type { Filter } from 'nostr-tools/filter';
+import { normalizeURL } from 'nostr-tools/utils';
+import { Timing } from '../core/constants';
 import type {
   NostrEvent, NostrFilter, RelayDict,
 } from '../core/types';
@@ -44,6 +46,29 @@ function cleanFilters(filters: NostrFilter[]): Filter[] {
       if (f.limit) clean.limit = f.limit;
       return clean;
     });
+}
+
+/** How the pool reports a failed AUTH for a subscription. */
+const AUTH_FAILED = 'auth was required and attempted, but failed with: ';
+
+/**
+ * Whether a live subscription that closed for `reason` should be opened again.
+ * A relay's own refusal carries a NIP-01 prefix ("restricted: …"); the pool's
+ * reasons for a lost socket don't. A subscription that was `reopened` reached
+ * the relay before, so failing to connect now means the network, not a relay
+ * that was never up.
+ */
+function shouldReopen(reason: string, reopened: boolean): boolean {
+  // Retry an AUTH that timed out or lost its socket, not one the relay refused.
+  if (reason.startsWith(AUTH_FAILED)) {
+    const cause = reason.slice(AUTH_FAILED.length).replace(/^Error: /, '');
+    return cause === 'auth timed out' || cause.startsWith('relay connection ');
+  }
+  // A refusal, including an auth-required after the pool already authenticated.
+  if (/^[a-z-]+:/.test(reason)) return false;
+  // The pool closes every subscription on a socket it loses.
+  if (reason.startsWith('relay connection ')) return true;
+  return reopened;
 }
 
 let subCounter = 0;
@@ -95,7 +120,10 @@ export class NostrClient {
     this.relays = relays;
     this.subscriptions = new Map();
     this.eventHandlers = new Map();
-    this.pool = new SimplePool({ enableReconnect: true });
+    // No pool reconnect: it re-sends REQs before AUTH, which the relay refuses, and
+    // resumes them from the newest event seen, which one future-dated DM pushes past
+    // every new one. subscribe() reopens after a lost socket instead.
+    this.pool = new SimplePool();
     this.pool.onRelayConnectionSuccess = (url) => this.emit('connected', url);
     this.pool.onRelayConnectionFailure = (url) => this.emit('disconnected', url);
   }
@@ -138,6 +166,12 @@ export class NostrClient {
       .map(([url]) => url);
   }
 
+  /** Whether `url` is still a read relay, however either is spelled. */
+  private readsFrom(url: string): boolean {
+    const relay = normalizeURL(url);
+    return this.getReadRelays().some((read) => normalizeURL(read) === relay);
+  }
+
   private getWriteRelays(): string[] {
     return Object.entries(this.relays)
       .filter(([, config]) => config.write)
@@ -178,39 +212,69 @@ export class NostrClient {
     return results.flat() as NostrEvent[];
   }
 
-  /** Subscribe to live events for the given filters. Returns a subscription id. */
+  /**
+   * Subscribe to live events for the given filters. Returns a subscription id.
+   * Each relay gets its own subscription, so one relay closing it is seen on
+   * its own (the pool reports a close only once every relay has closed).
+   */
   subscribe(filters: NostrFilter[], onEvent?: (event: NostrEvent) => void): string {
     const subId = generateSubscriptionId();
-    const readRelays = this.getReadRelays();
     const valid = cleanFilters(filters);
     if (valid.length === 0) {
       return subId;
     }
 
-    // subscribeMany takes ONE filter in nostr-tools 2.x. subscribeMap groups
-    // these entries into a valid REQ with multiple filter objects per relay.
-    const abort = new AbortController();
-    const sub = this.pool.subscribeMap(readRelays.flatMap(
-      (url) => valid.map((filter) => ({ url, filter })),
-    ), {
-      abort: abort.signal,
-      onauth: this.signAuth,
-      onevent: (event: unknown) => {
-        const nostrEvent = event as NostrEvent;
-        this.emit('event', nostrEvent);
-        onEvent?.(nostrEvent);
-      },
-      oneose: () => {
-        this.emit('eose', subId);
-      },
-      onclose: (reasons) => {
-        if (!abort.signal.aborted) {
-          this.emit('error', new Error(reasons.map(({ reason }) => reason).join('; ')));
-        }
+    let closed = false;
+    const subs = new Map<string, { abort: AbortController, sub: { close(): void } }>();
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const open = (url: string, retries: number) => {
+      const openedAt = Date.now();
+      // The pool closes the subscription it re-sends after AUTH only through
+      // this signal, and each subscription replaces the signal's one handler.
+      const abort = new AbortController();
+      // subscribeMany takes ONE filter in nostr-tools 2.x. subscribeMap groups
+      // these entries into a valid REQ with multiple filter objects per relay.
+      const sub = this.pool.subscribeMap(valid.map((filter) => ({ url, filter })), {
+        abort: abort.signal,
+        onauth: this.signAuth,
+        onevent: (event: unknown) => {
+          const nostrEvent = event as NostrEvent;
+          this.emit('event', nostrEvent);
+          onEvent?.(nostrEvent);
+        },
+        oneose: () => {
+          this.emit('eose', subId);
+        },
+        onclose: ([{ reason }]) => {
+          if (closed) return;
+          if (!shouldReopen(reason, retries > 0)) {
+            this.emit('error', new Error(reason));
+            return;
+          }
+          // One that lived long starts over.
+          const retry = Date.now() - openedAt < Timing.RESUBSCRIBE_MAX_DELAY_MS ? retries : 0;
+          const timer = setTimeout(() => {
+            timers.delete(timer);
+            // Not on a relay the settings have since dropped or stopped reading.
+            if (this.readsFrom(url)) open(url, retry + 1);
+          }, Math.min(Timing.RESUBSCRIBE_DELAY_MS * 2 ** retry, Timing.RESUBSCRIBE_MAX_DELAY_MS));
+          timers.add(timer);
+        },
+      });
+      subs.set(url, { abort, sub });
+    };
+    this.getReadRelays().forEach((url) => open(url, 0));
+
+    this.subscriptions.set(subId, {
+      close: () => {
+        closed = true;
+        timers.forEach(clearTimeout);
+        subs.forEach(({ abort, sub }) => {
+          abort.abort();
+          sub.close();
+        });
       },
     });
-
-    this.subscriptions.set(subId, { close: () => { abort.abort(); sub.close(); } });
     return subId;
   }
 
@@ -242,8 +306,7 @@ export class NostrClient {
   destroy(): void {
     this.subscriptions.forEach((sub) => sub.close());
     this.subscriptions.clear();
-    // Every relay the pool opened, including ones removed from settings since;
-    // with reconnect on they would otherwise keep reconnecting.
+    // Every relay the pool opened, including ones removed from settings since.
     this.pool.destroy();
     this.eventHandlers.clear();
   }

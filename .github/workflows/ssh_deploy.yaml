@@ -1,69 +1,108 @@
-# This workflow is only for inclusion in other workflows.
+# Reusable deployment workflow — called by dockerhub.yaml.
+# Secrets are read from the GitHub Environment named by the ENVIRONMENT input
+# (develop, testnet, staging, production); no per-environment prefixes (DEV_, PROD_...).
+#
+# Required environment secrets: DEPLOY_HOST, DEPLOY_USERNAME, DEPLOY_KEY.
+# Repository secrets: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN, DOCKERHUB_REPO.
+# Run-time config: every non-VITE_ key in .env.example can be overridden by an
+# environment secret of the same name.
 name: Deploy via ssh
 on:
   workflow_call:
     inputs:
       VERSION:
-        description: "Version to deploy (dockerhub tag)"
+        description: "Docker image tag to deploy"
         required: false
         default: "main"
         type: string
-      CONTAINER_NAME:
-        description: "Container name"
-        default: "superhero"
-        required: false
+      ENVIRONMENT:
+        description: "GitHub environment to deploy to (develop, testnet, staging, production)"
+        required: true
         type: string
-    secrets:
-      DEPLOY_HOST:
-        description: "Host to deploy to"
+      CONTAINER_NAME:
+        description: "Docker container name"
         required: true
-      DEPLOY_USERNAME:
-        description: "Username to use for ssh"
-        required: true
-      DEPLOY_KEY:
-        description: "SSH key to use for ssh"
-        required: true
+        type: string
       HOST_PORT:
-        description: "Host port"
+        description: "Host port mapped to the container's port 80"
         required: true
-      DOCKERHUB_USERNAME:
-        description: "Dockerhub username"
-        required: true
-      DOCKERHUB_TOKEN:
-        description: "Dockerhub password"
-        required: true
-      DOCKERHUB_REPO:
-        description: "Dockerhub repository"
-        required: true
+        type: string
 jobs:
   deploy:
     name: Deploy via ssh
     runs-on: ubuntu-latest
+    environment: ${{ inputs.ENVIRONMENT }}
     steps:
-      - name: Run deploy script
-        uses: appleboy/ssh-action@v1
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Generate .env.superhero.${{ inputs.ENVIRONMENT }}
         env:
-          VERSION: "${{ inputs.VERSION }}"
-          SHA: "${{ github.sha }}"
-          HOST_DATA_DIR: "./${{ inputs.CONTAINER_NAME }}"
+          ENVIRONMENT: ${{ inputs.ENVIRONMENT }}
+          S_SUPERHERO_API_URL: ${{ secrets.SUPERHERO_API_URL }}
+          S_SUPERHERO_WS_URL: ${{ secrets.SUPERHERO_WS_URL }}
+          S_BACKEND_URL: ${{ secrets.BACKEND_URL }}
+          S_NODE_URL: ${{ secrets.NODE_URL }}
+          S_MIDDLEWARE_URL: ${{ secrets.MIDDLEWARE_URL }}
+          S_WALLET_URL: ${{ secrets.WALLET_URL }}
+          S_DEX_BACKEND_URL: ${{ secrets.DEX_BACKEND_URL }}
+          S_MAINNET_DEX_BACKEND_URL: ${{ secrets.MAINNET_DEX_BACKEND_URL }}
+          S_TESTNET_DEX_BACKEND_URL: ${{ secrets.TESTNET_DEX_BACKEND_URL }}
+          S_CONTRACT_V3_ADDRESS: ${{ secrets.CONTRACT_V3_ADDRESS }}
+          S_GOVERNANCE_API_URL: ${{ secrets.GOVERNANCE_API_URL }}
+          S_GOVERNANCE_CONTRACT_ADDRESS: ${{ secrets.GOVERNANCE_CONTRACT_ADDRESS }}
+          S_EXPLORER_URL: ${{ secrets.EXPLORER_URL }}
+          S_JITSI_DOMAIN: ${{ secrets.JITSI_DOMAIN }}
+          S_POPULAR_FEED_ENABLED: ${{ secrets.POPULAR_FEED_ENABLED }}
+          S_LANDING_ENABLED: ${{ secrets.LANDING_ENABLED }}
+          S_WORDBAZAAR_ENABLED: ${{ secrets.WORDBAZAAR_ENABLED }}
+          S_UNFINISHED_FEATURES: ${{ secrets.UNFINISHED_FEATURES }}
+          S_NOSTR_RELAY_URLS: ${{ secrets.NOSTR_RELAY_URLS }}
+          S_PROFILE_MEDIA_PUBLIC_URL: ${{ secrets.PROFILE_MEDIA_PUBLIC_URL }}
+        run: scripts/render-env.sh .env.example runtime > ".env.superhero.$ENVIRONMENT"
+
+      - name: Copy .env.superhero.${{ inputs.ENVIRONMENT }} to server
+        uses: appleboy/scp-action@v1.0.0
         with:
-          host: "${{ secrets.DEPLOY_HOST }}"
-          username: "${{ secrets.DEPLOY_USERNAME }}"
-          key: "${{ secrets.DEPLOY_KEY }}"
-          envs: >
-            HOST_DATA_DIR,
-            SHA
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USERNAME }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          source: ".env.superhero.${{ inputs.ENVIRONMENT }}"
+          target: "~/"
+
+      - name: Deploy container
+        uses: appleboy/ssh-action@v1.2.5
+        env:
+          VERSION: ${{ inputs.VERSION }}
+          SHA: ${{ github.sha }}
+          CONTAINER_NAME: ${{ inputs.CONTAINER_NAME }}
+          HOST_PORT: ${{ inputs.HOST_PORT }}
+          ENVIRONMENT: ${{ inputs.ENVIRONMENT }}
+          HOST_DATA_DIR: "./${{ inputs.CONTAINER_NAME }}"
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_REPO: ${{ secrets.DOCKERHUB_REPO }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USERNAME }}
+          key: ${{ secrets.DEPLOY_KEY }}
+          envs: VERSION,SHA,CONTAINER_NAME,HOST_PORT,ENVIRONMENT,HOST_DATA_DIR,DOCKERHUB_USERNAME,DOCKERHUB_TOKEN,DOCKERHUB_REPO
           script: |
-            echo $SHA > $HOST_DATA_DIR/REVISION || true
-            echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login -u "${{ secrets.DOCKERHUB_USERNAME }}" --password-stdin
-            docker pull ${{ secrets.DOCKERHUB_REPO }}:${{ inputs.VERSION }} || true
-            docker stop ${{ inputs.CONTAINER_NAME }} || true
-            docker rm ${{ inputs.CONTAINER_NAME }} || true
-            docker run -d --name ${{ inputs.CONTAINER_NAME }} \
+            set -e
+            mkdir -p "$HOST_DATA_DIR"
+            echo "$SHA" > "$HOST_DATA_DIR/REVISION"
+            chmod 600 ~/.env.superhero."$ENVIRONMENT"
+            echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+            docker pull "$DOCKERHUB_REPO:$VERSION"
+            docker stop "$CONTAINER_NAME" || true
+            docker rm   "$CONTAINER_NAME" || true
+            docker run -d \
+              --name "$CONTAINER_NAME" \
               --restart=always \
               --log-driver json-file \
               --log-opt max-size=100m \
               --log-opt max-file=30 \
-              -p ${{secrets.HOST_PORT}}:80 \
+              -p "$HOST_PORT:80" \
+              --env-file ~/.env.superhero."$ENVIRONMENT" \
               -e NODE_ENV=production \
-              ${{ secrets.DOCKERHUB_REPO }}:${{ inputs.VERSION }}
+              "$DOCKERHUB_REPO:$VERSION"

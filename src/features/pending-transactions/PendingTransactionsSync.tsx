@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { ShortsTipSync } from '@/features/shorts/shorts-tip-sync';
 import { useAtomValue } from 'jotai';
 import { useQueryClient } from '@tanstack/react-query';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
@@ -143,7 +144,7 @@ export const PendingTransactionsSync = () => {
     notifyPending(pendingTransactionPayload(own));
   }, [activeAccount, bannerStatus, dismissNotification, notifyPending]);
 
-  return null;
+  return <ShortsTipSync />;
 };
 
 export default PendingTransactionsSync;

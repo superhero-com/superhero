@@ -164,7 +164,7 @@ export function onXLinkChangeSettled(
   listener: (event: XLinkChangeSettledEvent) => void,
 ): () => void {
   return onPendingTransactionSettled(({ transaction, outcome, result }) => {
-    if (!isXKind(transaction)) return;
+    if (!isXKind(transaction) || outcome === 'failed') return;
     listener({
       address: transaction.account,
       change: toChange(transaction),

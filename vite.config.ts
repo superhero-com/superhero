@@ -75,6 +75,9 @@ export default defineConfig(({ mode }) => {
       'process.env': env,
     },
     build: {
+      // Compression estimates retain extra output buffers; the serving layer
+      // handles compression independently of this optional build report.
+      reportCompressedSize: false,
       sourcemap: false,
       chunkSizeWarningLimit: 900,
       rollupOptions: {

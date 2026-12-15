@@ -76,6 +76,11 @@ export const Timing = {
   // A failed startup retries after this, doubling up to the max.
   START_RETRY_DELAY_MS: 5000,
   START_RETRY_MAX_DELAY_MS: 60000,
+  // A live subscription whose socket closed reopens after this, doubling up to the
+  // max while the reopened ones keep closing; one that stayed open longer than the
+  // max starts over.
+  RESUBSCRIBE_DELAY_MS: 1000,
+  RESUBSCRIBE_MAX_DELAY_MS: 30000,
   RELAY_CONNECTION_TIMEOUT_MS: 5000,
   ONLINE_STATUS_TIMEOUT_MS: 5 * 60 * 1000, // 5 minutes
 } as const;

@@ -3,6 +3,7 @@ import React, {
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { Decimal } from '@/libs/decimal';
 import ReplyToFeedItem from './ReplyToFeedItem';
 import PostSkeleton from './PostSkeleton';
@@ -57,6 +58,7 @@ const TokenTopicFeed = ({
   onAutoDisableHoldersOnly,
 }: TokenTopicFeedProps) => {
   const { t } = useTranslation('social');
+  const navigate = useNavigate();
   const [autoSwitchedFromHolders, setAutoSwitchedFromHolders] = useState(false);
   // Render the feed incrementally. Each mounted post fires its own requests
   // (avatar + recursive comment-count walk), so mounting the full list up front
@@ -459,7 +461,8 @@ const TokenTopicFeed = ({
               try {
                 const cleanId = String(id || item.id).replace(/_v3$/, '');
                 const target = (item as any)?.slug || cleanId;
-                window.location.assign(`/post/${target}`);
+                // In-app navigation: a full page load would reload the app for nothing.
+                navigate(`/post/${target}`);
               } catch {
                 // no-op
               }

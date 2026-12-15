@@ -17,6 +17,7 @@ import { AppHeader } from './components/layout/app-header';
 import FeedbackButton from './components/FeedbackButton';
 import { NotificationsProvider, useNotificationNavigation } from './features/notifications';
 import { ChatProvider } from './features/chat/provider/chat.provider';
+import { NearbyProvider } from './features/proximity/NearbyProvider';
 import {
   NO_PROFILE_EDIT_FLOW,
   profileEditModalFlowAtom,
@@ -267,9 +268,12 @@ const App = () => {
             profileEditFlow.redirectToProfileOnClose ? handleProfileEditSuccess : undefined
           }
           />
-          <Suspense fallback={<div className="loading-fallback" />}>
-            <div className="app-routes-container">{useRoutes(routes as any)}</div>
-          </Suspense>
+          {/* Above the routes, so friends nearby runs on from page to page. */}
+          <NearbyProvider>
+            <Suspense fallback={<div className="loading-fallback" />}>
+              <div className="app-routes-container">{useRoutes(routes as any)}</div>
+            </Suspense>
+          </NearbyProvider>
           {/* Keep floating prompts clear of the chat composer. */}
           {!isMobile && !isChatRoute && <FeedbackButton />}
           <div className="app-install-affordances">

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
-  Lock, MessageSquarePlus, Search, Settings, ShieldCheck, UserRoundPen, X,
+  ChevronRight, Lock, MapPin, MessageSquarePlus, Search, Settings, ShieldCheck, UserRoundPen, X,
 } from 'lucide-react';
 import Spinner from '@/components/Spinner';
 import Identicon from '@/components/Identicon';
 import { Button } from '@/components/ui/button';
 import { useAccount } from '@/hooks';
+import { isNearbyConfigured } from '@/features/proximity/config';
 import { formatMessageTime, formatThresholdDigits } from '../utils/formatters';
 import { RoomStatusChip } from './RoomStatusChip';
 import { EditProfileDialog } from './EditProfileDialog';
@@ -74,6 +75,13 @@ export const ChatSidebar = ({ isInbox, onStartChat }: {
       </div>
 
       <div className="chat-sidebar-scroll">
+        {isNearbyConfigured() && (
+          <NavLink to="/chat/nearby" className="chat-nearby-link">
+            <MapPin size={16} aria-hidden />
+            Friends nearby
+            <ChevronRight size={15} className="ml-auto" aria-hidden />
+          </NavLink>
+        )}
         {isInbox && <WebChatSafetyNotice />}
         {!activeAccount && <p className="chat-list-notice">Connect an account to use chat.</p>}
         {activeAccount && !session.isUnlocked && isInbox && (

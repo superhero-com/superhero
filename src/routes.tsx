@@ -73,6 +73,8 @@ const DmThread = lazy(() => import('./features/chat/views/DmThreadView'));
 const ChatRoom = lazy(() => import('./features/chat/views/RoomView'));
 const ChatRoomInfo = lazy(() => import('./features/chat/views/RoomInfoView'));
 const ChatRelaySettings = lazy(() => import('./features/chat/views/RelaySettingsView'));
+const FriendsNearby = lazy(() => import('./features/proximity/NearbyView'));
+const FriendLevels = lazy(() => import('./features/proximity/FriendLevelsView'));
 
 // Redirect helpers for legacy /trending/* paths
 const NavigateTrendingToken = () => {
@@ -205,6 +207,8 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <PageHead page="chat"><ChatInbox /></PageHead> },
       { path: 'settings/relays', element: <PageHead page="chatRelays"><ChatRelaySettings /></PageHead> },
+      { path: 'nearby', element: <PageHead page="chatNearby"><FriendsNearby /></PageHead> },
+      { path: 'nearby/friends', element: <PageHead page="chatNearbyFriends"><FriendLevels /></PageHead> },
       { path: 'dm/:address', element: <PageHead page="chatDm"><DmThread /></PageHead> },
       { path: ':saleAddress', element: <PageHead page="chatRoom"><ChatRoom /></PageHead> },
       { path: ':saleAddress/info', element: <PageHead page="chatRoomInfo"><ChatRoomInfo /></PageHead> },

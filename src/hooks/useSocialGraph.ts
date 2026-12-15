@@ -9,6 +9,7 @@ import { CONFIG } from '../config';
 import { OpenAPI } from '../api/generated/core/OpenAPI';
 import { getCurrentSocialGraphConfig, getSocialGraphCounts, withSocialGraphTimeout } from '../api/socialGraphPolicy';
 import { useTransactionNotification, TxPayloadType, type TxPayload } from '../features/transaction-notification';
+import { nearbySocialAction } from '../features/proximity/revocations';
 import { subscribeSocialGraphQueries } from '../libs/socialGraphUpdates';
 import { pinSigner } from '../utils/pinSigner';
 import { classifySocialGraphError, type SocialGraphAction } from '../utils/socialGraph';
@@ -216,8 +217,13 @@ export function useSocialGraph(targetAddress?: string) {
           checkBalanceBeforeSigning: true,
         };
         const contract = await Contract.initialize<SocialContractMethods>(contractOptions);
+        const updateNearby = nearbySocialAction(CONFIG.NETWORK, viewer, targetAddress, action);
         notifySubmitted(payload);
         await contract[action](targetAddress as Encoded.AccountAddress);
+        await updateNearby?.().catch((nearbyError: unknown) => {
+          // eslint-disable-next-line no-console
+          console.warn('[nearby] relationship', nearbyError);
+        });
         notifyConfirmed(payload);
 
         await queryClient.cancelQueries({

@@ -21,6 +21,8 @@ export const PAGE_HEAD_IDS = [
   'articles',
   'chat',
   'chatRelays',
+  'chatNearby',
+  'chatNearbyFriends',
   'chatDm',
   'chatRoom',
   'chatRoomInfo',

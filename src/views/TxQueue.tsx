@@ -172,6 +172,7 @@ const submitMessageSignRequest = async (
   if (request.type === 'address-link-prefaens-unclaim') {
     await SuperheroApi.submitPreferredAensNameAddressLinkUnclaim({
       address: request.address,
+      value: request.value,
       nonce: request.nonce,
       signature,
     });

@@ -306,6 +306,7 @@
       "invalidHexSignature": "Wallet returned an invalid hex signature",
       "invalidWalletSignature": "Wallet did not return a valid signature",
       "signatureVerificationFailed": "Wallet signature verification failed locally",
+      "invalidLinkRequest": "This link request was not signed because it was unexpected.",
       "walletAccountMismatchX": "Connected wallet account does not match X verification address",
       "bioRequiredToLink": "Enter a bio before linking it",
       "siteRequiredToLink": "Enter a website before linking it",

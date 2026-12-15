@@ -10,7 +10,9 @@ import {
   type XAddressLinkClaimResponse,
   SuperheroApi,
 } from '@/api/backend';
-import { signAndVerifyLinkMessage } from '@/utils/signLinkMessage';
+import type { AddressLinkProvider } from '@/atoms/txQueueAtoms';
+import { signAndVerifyAddressLink, signAndVerifyLinkMessage } from '@/utils/signLinkMessage';
+import { invalidLinkRequest } from '@/utils/addressLinkMessage';
 import { normalizeName } from '@/utils/chainNames';
 import {
   normalizeAddress,
@@ -30,6 +32,15 @@ type SetProfileInput = {
   chainExpiresAt?: number | null;
 };
 
+// Match the API's normalizeSite so the signed value comes from the user's input.
+const normalizeSiteLinkValue = (value: string) => value
+  .trim()
+  .replace(/^https?:\/\//i, '')
+  .replace(/^\/\//, '')
+  .split(/[?#]/)[0]
+  .replace(/\/+$/, '')
+  .toLowerCase();
+
 export function useProfile(targetAddress?: string) {
   const {
     activeAccount,
@@ -38,6 +49,7 @@ export function useProfile(targetAddress?: string) {
     staticAeSdk,
     addStaticAccount,
     signMessage,
+    signAddressLink,
   } = useAeSdk();
   const {
     connectWallet,
@@ -188,20 +200,34 @@ export function useProfile(targetAddress?: string) {
     waitForWalletReconnect,
   ]);
 
-  const submitXAddressLink = useCallback(async (
+  const signProfileLink = useCallback(async (
+    provider: AddressLinkProvider,
     address: string,
-    claim: XAddressLinkClaimResponse,
-    signature: string,
+    value: string,
+    { nonce, verification_token: verificationToken }: AddressLinkClaimResponse,
   ) => {
-    const res = await SuperheroApi.submitXAddressLink({
-      address,
-      value: claim.value,
-      nonce: claim.nonce,
-      signature,
-      verification_token: claim.verification_token,
-    });
-    return res.txHash;
-  }, []);
+    const payload = {
+      address, value, nonce, verification_token: verificationToken,
+    };
+    // The contract checks AENS ownership using the name as the principal.
+    const principal = provider === 'prefaens' ? value : address;
+    const signature = await signAndVerifyAddressLink(address, signAddressLink, {
+      action: 'link', principal, provider, value, nonce,
+    }, { type: `address-link-${provider}-submit`, ...payload });
+    return { ...payload, signature };
+  }, [signAddressLink]);
+
+  const signAccountUnlink = useCallback(async (
+    provider: Exclude<AddressLinkProvider, 'prefaens'>,
+    address: string,
+    nonce: number,
+  ) => {
+    const payload = { address, nonce };
+    const signature = await signAndVerifyAddressLink(address, signAddressLink, {
+      action: 'unlink', principal: address, provider, nonce,
+    }, { type: `address-link-${provider}-unclaim`, ...payload });
+    return { ...payload, signature };
+  }, [signAddressLink]);
 
   const completeXAddressLink = useCallback(async (claim: XAddressLinkClaimResponse) => {
     if (!targetAddress) {
@@ -209,39 +235,15 @@ export function useProfile(targetAddress?: string) {
     }
     await addStaticAccount(targetAddress);
     await ensureWalletReadyForMessageSigning(targetAddress);
-    const signature = await signAndVerifyLinkMessage(targetAddress, signMessage, claim.message, {
-      request: {
-        type: 'address-link-x-submit',
-        address: targetAddress,
-        value: claim.value,
-        nonce: claim.nonce,
-        verification_token: claim.verification_token,
-        message: claim.message,
-      },
-    });
-    return submitXAddressLink(targetAddress, claim, signature);
+    const payload = await signProfileLink('x', targetAddress, claim.value, claim);
+    const res = await SuperheroApi.submitXAddressLink(payload);
+    return res.txHash;
   }, [
     addStaticAccount,
     ensureWalletReadyForMessageSigning,
-    signMessage,
-    submitXAddressLink,
+    signProfileLink,
     targetAddress,
   ]);
-
-  const submitBioAddressLink = useCallback(async (
-    address: string,
-    claim: AddressLinkClaimResponse,
-    signature: string,
-  ) => {
-    const res = await SuperheroApi.submitBioAddressLink({
-      address,
-      value: claim.value,
-      nonce: claim.nonce,
-      signature,
-      verification_token: claim.verification_token,
-    });
-    return res.txHash;
-  }, []);
 
   const linkBio = useCallback(async (params: {
     address?: string;
@@ -258,39 +260,16 @@ export function useProfile(targetAddress?: string) {
     await addStaticAccount(target);
     await ensureWalletReadyForMessageSigning(target);
     const claim = await SuperheroApi.claimBioAddressLink(target, value);
-    const signature = await signAndVerifyLinkMessage(target, signMessage, claim.message, {
-      request: {
-        type: 'address-link-bio-submit',
-        address: target,
-        value: claim.value,
-        nonce: claim.nonce,
-        verification_token: claim.verification_token,
-        message: claim.message,
-      },
-    });
-    return submitBioAddressLink(target, claim, signature);
+    if (claim?.value !== value) throw invalidLinkRequest();
+    const payload = await signProfileLink('bio', target, value, claim);
+    const res = await SuperheroApi.submitBioAddressLink(payload);
+    return res.txHash;
   }, [
     addStaticAccount,
     ensureWalletReadyForMessageSigning,
-    signMessage,
-    submitBioAddressLink,
+    signProfileLink,
     targetAddress,
   ]);
-
-  const submitSiteAddressLink = useCallback(async (
-    address: string,
-    claim: AddressLinkClaimResponse,
-    signature: string,
-  ) => {
-    const res = await SuperheroApi.submitSiteAddressLink({
-      address,
-      value: claim.value,
-      nonce: claim.nonce,
-      signature,
-      verification_token: claim.verification_token,
-    });
-    return res.txHash;
-  }, []);
 
   const linkSite = useCallback(async (params: {
     address?: string;
@@ -300,46 +279,24 @@ export function useProfile(targetAddress?: string) {
     if (!target) {
       throw new Error(i18n.t('common.messages.missingAddressForSiteLink'));
     }
-    const value = params.site.trim();
-    if (!value) {
+    const site = params.site.trim();
+    if (!site) {
       throw new Error(i18n.t('common.messages.siteRequiredToLink'));
     }
     await addStaticAccount(target);
     await ensureWalletReadyForMessageSigning(target);
-    const claim = await SuperheroApi.claimSiteAddressLink(target, value);
-    const signature = await signAndVerifyLinkMessage(target, signMessage, claim.message, {
-      request: {
-        type: 'address-link-site-submit',
-        address: target,
-        value: claim.value,
-        nonce: claim.nonce,
-        verification_token: claim.verification_token,
-        message: claim.message,
-      },
-    });
-    return submitSiteAddressLink(target, claim, signature);
+    const claim = await SuperheroApi.claimSiteAddressLink(target, site);
+    const value = normalizeSiteLinkValue(site);
+    if (claim?.value !== value) throw invalidLinkRequest();
+    const payload = await signProfileLink('site', target, value, claim);
+    const res = await SuperheroApi.submitSiteAddressLink(payload);
+    return res.txHash;
   }, [
     addStaticAccount,
     ensureWalletReadyForMessageSigning,
-    signMessage,
-    submitSiteAddressLink,
+    signProfileLink,
     targetAddress,
   ]);
-
-  const submitPreferredAensNameAddressLink = useCallback(async (
-    address: string,
-    claim: AddressLinkClaimResponse,
-    signature: string,
-  ) => {
-    const res = await SuperheroApi.submitPreferredAensNameAddressLink({
-      address,
-      value: claim.value,
-      nonce: claim.nonce,
-      signature,
-      verification_token: claim.verification_token,
-    });
-    return res.txHash;
-  }, []);
 
   const linkPreferredAensName = useCallback(async (params: {
     address?: string;
@@ -356,22 +313,14 @@ export function useProfile(targetAddress?: string) {
     await addStaticAccount(target);
     await ensureWalletReadyForMessageSigning(target);
     const claim = await SuperheroApi.claimPreferredAensNameAddressLink(target, value);
-    const signature = await signAndVerifyLinkMessage(target, signMessage, claim.message, {
-      request: {
-        type: 'address-link-prefaens-submit',
-        address: target,
-        value: claim.value,
-        nonce: claim.nonce,
-        verification_token: claim.verification_token,
-        message: claim.message,
-      },
-    });
-    return submitPreferredAensNameAddressLink(target, claim, signature);
+    if (claim?.value !== value) throw invalidLinkRequest();
+    const payload = await signProfileLink('prefaens', target, value, claim);
+    const res = await SuperheroApi.submitPreferredAensNameAddressLink(payload);
+    return res.txHash;
   }, [
     addStaticAccount,
     ensureWalletReadyForMessageSigning,
-    signMessage,
-    submitPreferredAensNameAddressLink,
+    signProfileLink,
     targetAddress,
   ]);
 
@@ -382,22 +331,17 @@ export function useProfile(targetAddress?: string) {
     }
     await addStaticAccount(target);
     await ensureWalletReadyForMessageSigning(target);
-    const unclaim = await SuperheroApi.unclaimPreferredAensNameAddressLink(target);
-    const signature = await signAndVerifyLinkMessage(target, signMessage, unclaim.message, {
-      request: {
-        type: 'address-link-prefaens-unclaim',
-        address: target,
-        nonce: unclaim.nonce,
-        message: unclaim.message,
-      },
-    });
+    const { value, nonce } = await SuperheroApi.unclaimPreferredAensNameAddressLink(target);
+    const payload = { address: target, value, nonce };
+    const signature = await signAndVerifyAddressLink(target, signAddressLink, {
+      action: 'unlink', principal: value, provider: 'prefaens', nonce,
+    }, { type: 'address-link-prefaens-unclaim', ...payload });
     const res = await SuperheroApi.submitPreferredAensNameAddressLinkUnclaim({
-      address: target,
-      nonce: unclaim.nonce,
+      ...payload,
       signature,
     });
     return res.txHash;
-  }, [addStaticAccount, ensureWalletReadyForMessageSigning, signMessage, targetAddress]);
+  }, [addStaticAccount, ensureWalletReadyForMessageSigning, signAddressLink, targetAddress]);
 
   const unlinkBio = useCallback(async (address?: string) => {
     const target = address || targetAddress;
@@ -407,21 +351,10 @@ export function useProfile(targetAddress?: string) {
     await addStaticAccount(target);
     await ensureWalletReadyForMessageSigning(target);
     const unclaim = await SuperheroApi.unclaimBioAddressLink(target);
-    const signature = await signAndVerifyLinkMessage(target, signMessage, unclaim.message, {
-      request: {
-        type: 'address-link-bio-unclaim',
-        address: target,
-        nonce: unclaim.nonce,
-        message: unclaim.message,
-      },
-    });
-    const res = await SuperheroApi.submitBioAddressLinkUnclaim({
-      address: target,
-      nonce: unclaim.nonce,
-      signature,
-    });
+    const payload = await signAccountUnlink('bio', target, unclaim.nonce);
+    const res = await SuperheroApi.submitBioAddressLinkUnclaim(payload);
     return res.txHash;
-  }, [addStaticAccount, ensureWalletReadyForMessageSigning, signMessage, targetAddress]);
+  }, [addStaticAccount, ensureWalletReadyForMessageSigning, signAccountUnlink, targetAddress]);
 
   const unlinkSite = useCallback(async (address?: string) => {
     const target = address || targetAddress;
@@ -431,21 +364,10 @@ export function useProfile(targetAddress?: string) {
     await addStaticAccount(target);
     await ensureWalletReadyForMessageSigning(target);
     const unclaim = await SuperheroApi.unclaimSiteAddressLink(target);
-    const signature = await signAndVerifyLinkMessage(target, signMessage, unclaim.message, {
-      request: {
-        type: 'address-link-site-unclaim',
-        address: target,
-        nonce: unclaim.nonce,
-        message: unclaim.message,
-      },
-    });
-    const res = await SuperheroApi.submitSiteAddressLinkUnclaim({
-      address: target,
-      nonce: unclaim.nonce,
-      signature,
-    });
+    const payload = await signAccountUnlink('site', target, unclaim.nonce);
+    const res = await SuperheroApi.submitSiteAddressLinkUnclaim(payload);
     return res.txHash;
-  }, [addStaticAccount, ensureWalletReadyForMessageSigning, signMessage, targetAddress]);
+  }, [addStaticAccount, ensureWalletReadyForMessageSigning, signAccountUnlink, targetAddress]);
 
   const unlinkXAccount = useCallback(async (address?: string) => {
     const target = address || targetAddress;
@@ -455,21 +377,10 @@ export function useProfile(targetAddress?: string) {
     await addStaticAccount(target);
     await ensureWalletReadyForMessageSigning(target);
     const unclaim = await SuperheroApi.unclaimXAddressLink(target);
-    const signature = await signAndVerifyLinkMessage(target, signMessage, unclaim.message, {
-      request: {
-        type: 'address-link-x-unclaim',
-        address: target,
-        nonce: unclaim.nonce,
-        message: unclaim.message,
-      },
-    });
-    const res = await SuperheroApi.submitXAddressLinkUnclaim({
-      address: target,
-      nonce: unclaim.nonce,
-      signature,
-    });
+    const payload = await signAccountUnlink('x', target, unclaim.nonce);
+    const res = await SuperheroApi.submitXAddressLinkUnclaim(payload);
     return res.txHash;
-  }, [addStaticAccount, ensureWalletReadyForMessageSigning, signMessage, targetAddress]);
+  }, [addStaticAccount, ensureWalletReadyForMessageSigning, signAccountUnlink, targetAddress]);
 
   /** Read the X-posting reward status without triggering a scan (no signature, no API cost). */
   const getXPostingRewardStatus = useCallback(async (address?: string) => {

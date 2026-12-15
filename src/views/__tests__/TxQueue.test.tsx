@@ -162,4 +162,81 @@ describe('TxQueue wallet callback page', () => {
       expect(screen.getByText('left for /')).toBeInTheDocument();
     });
   });
+
+  describe('with a stored preferred-name unlink request', () => {
+    const ADDRESS = 'ak_2A9VjfQRaqszvjfYL3zsiGXf2XZ51dqhgDq9qdPRGHrjpDNeJo';
+    const VALUE = 'bühne.chain';
+    const NONCE = 7;
+    const MESSAGE = `unlink:${VALUE}:prefaens:${NONCE}`;
+    const requestKey = `${TX_QUEUE_REQUEST_PREFIX}${ID}`;
+    const callback = `signature=${VALID_SIGNATURE}&status=completed`;
+
+    beforeEach(() => {
+      localStorage.setItem(requestKey, JSON.stringify({
+        type: 'address-link-prefaens-unclaim',
+        address: ADDRESS,
+        value: VALUE,
+        nonce: NONCE,
+        message: MESSAGE,
+      }));
+    });
+
+    it('submits the name and exact signature once, clears storage and refreshes both profile caches', async () => {
+      const submit = vi.spyOn(SuperheroApi, 'submitPreferredAensNameAddressLinkUnclaim')
+        .mockResolvedValue({ txHash: 'th_test' });
+      const { queryClient } = renderCallback(callback);
+      const accountKey = ['AccountsService.getAccount', ADDRESS];
+      const profileKey = ['SuperheroApi.getProfile', ADDRESS];
+      queryClient.setQueryData(accountKey, { links: { prefaens: VALUE } });
+      queryClient.setQueryData(profileKey, { prefered_aens_name: VALUE });
+
+      await advance(RELAY_ACK_TIMEOUT_MS * 2);
+
+      expect(verifyLinkMessageSignature)
+        .toHaveBeenCalledExactlyOnceWith(ADDRESS, MESSAGE, VALID_SIGNATURE);
+      expect(submit).toHaveBeenCalledExactlyOnceWith({
+        address: ADDRESS, value: VALUE, nonce: NONCE, signature: VALID_SIGNATURE,
+      });
+      expect(localStorage.getItem(requestKey)).toBeNull();
+      expect(storedResult()).toBeNull();
+      expect(queryClient.getQueryState(accountKey)?.isInvalidated).toBe(true);
+      expect(queryClient.getQueryState(profileKey)?.isInvalidated).toBe(true);
+      expect(screen.getByText('Preferred name unlinked successfully.')).toBeInTheDocument();
+    });
+
+    it('refuses a signature that does not verify for the requested name removal', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const submit = vi.spyOn(SuperheroApi, 'submitPreferredAensNameAddressLinkUnclaim');
+      const wrongSignature = 'cd'.repeat(64);
+      renderCallback(`signature=${wrongSignature}&status=completed`);
+
+      await advance(RELAY_ACK_TIMEOUT_MS);
+
+      expect(verifyLinkMessageSignature)
+        .toHaveBeenCalledExactlyOnceWith(ADDRESS, MESSAGE, wrongSignature);
+      expect(submit).not.toHaveBeenCalled();
+      expect(screen.getByText('Wallet signature verification failed locally')).toBeInTheDocument();
+    });
+
+    it.each(['the callback is acknowledged', 'the callback has an opener'])(
+      'leaves submission to the app tab when %s',
+      async (handoff) => {
+        const submit = vi.spyOn(SuperheroApi, 'submitPreferredAensNameAddressLinkUnclaim');
+        if (handoff === 'the callback has an opener') vi.stubGlobal('opener', {});
+        renderCallback(callback);
+        if (handoff === 'the callback is acknowledged') {
+          const appTab = new FakeBroadcastChannel(TX_QUEUE_ACK_CHANNEL);
+          appTab.postMessage({ id: ID, status: 'completed' });
+        }
+
+        await advance(RELAY_ACK_TIMEOUT_MS);
+
+        expect(verifyLinkMessageSignature).not.toHaveBeenCalled();
+        expect(submit).not.toHaveBeenCalled();
+        expect(localStorage.getItem(requestKey)).not.toBeNull();
+        expect(storedResult()).toMatchObject({ status: 'completed', signature: VALID_SIGNATURE });
+        expect(screen.getByText('left for /')).toBeInTheDocument();
+      },
+    );
+  });
 });

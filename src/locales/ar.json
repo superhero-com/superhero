@@ -227,6 +227,7 @@
       "invalidHexSignature": "أعادت المحفظة توقيعاً سداسياً عشرياً غير صالح",
       "invalidWalletSignature": "لم تُعد المحفظة توقيعاً صالحاً",
       "signatureVerificationFailed": "فشل التحقق من توقيع المحفظة محلياً",
+      "invalidLinkRequest": "لم يُوقَّع طلب الربط هذا لأنه كان غير متوقع.",
       "walletAccountMismatchX": "حساب المحفظة المتصل لا يطابق عنوان التحقق من X",
       "bioRequiredToLink": "أدخل نبذة تعريفية قبل ربطها",
       "siteRequiredToLink": "أدخل موقعاً إلكترونياً قبل ربطه",

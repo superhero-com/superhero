@@ -175,7 +175,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     const storageKey = await deriveMessageStorageKey(privateKey);
     // Locked or switched meanwhile: that key must not seal what the next session stores.
     if (startedPubkeyRef.current !== pubkey) return;
-    setChatStore(createEncryptedKeyValueStore(createIndexedDbKeyValueStore(), storageKey));
+    setChatStore(createEncryptedKeyValueStore(createIndexedDbKeyValueStore(), storageKey), pubkey);
 
     const client = new NostrClient(identity, relays);
     clientRef.current = client;

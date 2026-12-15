@@ -77,6 +77,13 @@ function relayConnectOrigins(env) {
     .filter(Boolean);
 }
 
+// The friends-nearby relay: a single URL with no built-in default (src/config.ts
+// NEARBY_RELAY_URL), so it is on the header only when the container names one.
+function nearbyRelayOrigin(env) {
+  const url = String(env.NEARBY_RELAY_URL || '').trim();
+  return isSecureRelayUrl(url) ? originOf(url) : null;
+}
+
 // Superhero's own chat relay, allowed unconditionally because it is also the built-in default
 // in src/config.ts (COMMON_CONFIG.NOSTR_RELAY_URLS). Without it here, a container started with
 // no NOSTR_RELAY_URLS would serve a client that knows the relay while the CSP forbids it — chat
@@ -97,7 +104,8 @@ function createCspPolicy(env = process.env) {
     ...RUNTIME_CONNECT_ENV_KEYS.map((k) => originOf(env[k])).filter(Boolean),
     ...CHAT_RELAY_ALLOWLIST,
     ...relayConnectOrigins(env),
-  ])).join(' ');
+    nearbyRelayOrigin(env),
+  ].filter(Boolean))).join(' ');
 
   // Jitsi's host is deploy-configurable (CONFIG.JITSI_DOMAIN / $JITSI_DOMAIN) — read the same
   // env var this server envsubst's into the page so the two stay in sync.

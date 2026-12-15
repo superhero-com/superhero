@@ -3,7 +3,7 @@ import {
   describe, expect, it, beforeEach, afterEach,
 } from 'vitest';
 import { startNostrRelay } from '../../../../e2e/helpers/nostr-relay';
-import { generateKeys } from '../nostr/crypto';
+import { encryptMessage, generateKeys } from '../nostr/crypto';
 import { NostrKeySession } from '../identity/nostr-session';
 import { createRevocableNostrIdentity } from '../identity/revocable-identity';
 import { NostrClient } from '../nostr/nostr-client';
@@ -62,6 +62,31 @@ describe.skipIf(!process.env.DM_LOCAL_E2E)('two-account authenticated DM deliver
     await bob.service.sendMessage(alice.keys.publicKey, 'hello alice');
     await expect.poll(() => alice.received).toEqual(['hello alice']);
     expect([...relay.events.values()].every((event) => !event.content.includes('hello'))).toBe(true);
+  });
+
+  it('rejects a DM publish when the session locks before relay AUTH', async () => {
+    const keys = generateKeys();
+    const recipient = generateKeys().publicKey;
+    const content = await encryptMessage(keys.privateKey, recipient, 'before lock');
+    const session = new NostrKeySession();
+    session.unlock(keys);
+    sessions.push(session);
+    const identity = createRevocableNostrIdentity(() => session.identity(), {
+      onActivity: () => session.lock('idle'),
+    });
+    // A live subscription would authenticate the connection before the publish.
+    const client = new NostrClient(identity, { [relay.url]: { read: true, write: true } });
+    clients.push(client);
+
+    await expect(client.publishEvent({
+      kind: 4,
+      tags: [['p', recipient]],
+      content,
+      created_at: Math.floor(Date.now() / 1000),
+    })).rejects.toMatchObject({
+      rejections: [{ relay: relay.url, reason: expect.stringContaining('Nostr identity is locked') }],
+    });
+    expect(relay.authCount).toBe(0);
   });
 
   it('authenticates a fresh history connection and retrieves offline messages', async () => {

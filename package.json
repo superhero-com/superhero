@@ -74,7 +74,7 @@
     "lightweight-charts": "^5.0.7",
     "lucide-react": "^1.33.0",
     "moment": "^2.31.0",
-    "nostr-tools": "^2.24.1",
+    "nostr-tools": "^2.25.4",
     "qrcode": "^1.5.3",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

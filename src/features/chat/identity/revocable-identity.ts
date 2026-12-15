@@ -36,12 +36,12 @@ export type NostrIdentitySource = () => NostrIdentityProvider | null;
 export interface RevocableNostrIdentityOptions {
   /**
    * Fired after each successful LOCALLY-INITIATED message operation — `signEvent`
-   * (posting / sending) and `nip04Encrypt` (composing an outgoing DM) — the "chat
+   * (posting / sending) and the encrypt methods (composing an outgoing DM) — the "chat
    * activity" signal the idle timeout watches. Every DM and room transport
    * signs and encrypts through this one provider, so a single hook here re-arms
    * the session idle timer on real chat use across DMs and communities alike.
    *
-   * `getPublicKey`, NIP-42 AUTH signatures and `nip04Decrypt` deliberately do
+   * `getPublicKey`, NIP-42 AUTH signatures and the decrypt methods deliberately do
    * NOT count. Relays ask for AUTH on every new connection, including reconnects
    * and the periodic refresh, and inbound decryption follows relay delivery.
    * Counting either would let a relay or a remote sender keep the key resident
@@ -81,6 +81,14 @@ export function createRevocableNostrIdentity(
     async nip04Decrypt(senderPubkey: string, ciphertext: string): Promise<string> {
       // No onActivity: inbound decryption is relay-driven, not local user action.
       return resolve().nip04Decrypt(senderPubkey, ciphertext);
+    },
+    async nip44Encrypt(recipientPubkey: string, plaintext: string): Promise<string> {
+      const ciphertext = await resolve().nip44Encrypt(recipientPubkey, plaintext);
+      onActivity?.();
+      return ciphertext;
+    },
+    async nip44Decrypt(senderPubkey: string, ciphertext: string): Promise<string> {
+      return resolve().nip44Decrypt(senderPubkey, ciphertext);
     },
   };
 }

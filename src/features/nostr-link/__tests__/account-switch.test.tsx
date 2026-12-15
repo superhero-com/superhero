@@ -9,13 +9,13 @@ import {
 
 const mocks = vi.hoisted(() => ({
   activeAccount: 'ak_first' as string | undefined,
-  signMessage: vi.fn(async () => 'deadbeef'),
+  signAddressLink: vi.fn(async () => 'deadbeef'),
   notifyError: vi.fn(),
   fetchNostrLink: vi.fn(),
 }));
 
 vi.mock('@/hooks/useAeSdk', () => ({
-  useAeSdk: () => ({ activeAccount: mocks.activeAccount, signMessage: mocks.signMessage }),
+  useAeSdk: () => ({ activeAccount: mocks.activeAccount, signAddressLink: mocks.signAddressLink }),
 }));
 
 vi.mock('@/features/transaction-notification', () => ({

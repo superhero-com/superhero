@@ -19,12 +19,21 @@ import {
   TX_QUEUE_ACK_CHANNEL,
   TX_QUEUE_REQUEST_PREFIX,
   TX_QUEUE_RESULT_PREFIX,
+  type AddressLinkSignRequest,
   type MessageSignRequest,
+  type ProfileSignRequest,
   transactionsQueueAtom,
 } from '../atoms/txQueueAtoms';
 import { walletInfoAtom } from '../atoms/walletAtoms';
 import { useModal } from '../hooks/useModal';
+import {
+  type AddressLinkIntent,
+  buildAddressLinkMessage,
+  invalidLinkRequest,
+  isAddressLinkMessage,
+} from '../utils/addressLinkMessage';
 import { CURRENT_NETWORK, IS_MOBILE } from '../utils/constants';
+import type { SignAddressLinkFn } from '../utils/signLinkMessage';
 import { safeLocalStringStorage } from '../utils/jotaiSafeLocalStorage';
 import { INetwork } from '../utils/types';
 import { createDeepLinkUrl, openDeepLink } from '../utils/url';
@@ -39,7 +48,7 @@ type TxQueueEntry = {
 };
 
 type SignMessageOptions = {
-  request?: MessageSignRequest;
+  request?: ProfileSignRequest;
 };
 
 export const AeSdkContext = createContext<{
@@ -55,6 +64,7 @@ export const AeSdkContext = createContext<{
   getCurrentGeneration: () => void,
   addStaticAccount: (account: string) => void,
   signMessage: (message: string, options?: SignMessageOptions) => Promise<string>,
+  signAddressLink: SignAddressLinkFn,
   setActiveNetwork: (network: INetwork) => void,
   setTransactionsQueue: (queue: Record<string, TxQueueEntry>) => void,
   initSdk: () => void,
@@ -210,9 +220,9 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     });
   }, [aeSdkRef]);
 
-  const signMessage = useCallback(async (
+  const signAnyMessage = useCallback(async (
     message: string,
-    options?: SignMessageOptions,
+    options?: { request?: MessageSignRequest },
   ): Promise<string> => {
     // Inline accounts live on the static sdk, not the AeSdkAepp, so the aepp
     // attempt below would fail "not connected" and deep-link out to the installed
@@ -355,6 +365,26 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       }, 500);
     });
   }, [setTransactionsQueue]);
+
+  // The contract accepts raw link and unlink signatures as consent.
+  const signMessage = useCallback(async (
+    message: string,
+    options?: SignMessageOptions,
+  ): Promise<string> => {
+    if (typeof message !== 'string' || isAddressLinkMessage(message)) {
+      throw invalidLinkRequest();
+    }
+    return signAnyMessage(message, options);
+  }, [signAnyMessage]);
+
+  const signAddressLink = useCallback(async (
+    intent: AddressLinkIntent,
+    options?: { request?: AddressLinkSignRequest },
+  ): Promise<string> => {
+    const message = buildAddressLinkMessage(intent);
+    const request = options?.request && { ...options.request, message };
+    return signAnyMessage(message, { request });
+  }, [signAnyMessage]);
 
   /**
    * Builds the existing delegated (deep-link + relay) signing account object —
@@ -666,6 +696,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     getCurrentGeneration,
     addStaticAccount,
     signMessage,
+    signAddressLink,
     setActiveNetwork,
     setTransactionsQueue,
     initSdk,
@@ -681,6 +712,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     initSdk,
     scanForAccounts,
     signMessage,
+    signAddressLink,
     setActiveAccount,
     setAccounts,
     addStaticAccount,

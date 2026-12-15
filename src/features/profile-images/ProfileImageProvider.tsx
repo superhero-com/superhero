@@ -3,7 +3,8 @@ import {
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CONFIG } from '@/config';
-import { signAndVerifyLinkMessage } from '@/utils/signLinkMessage';
+import { type AddressLinkIntent, buildAddressLinkMessage, invalidLinkRequest } from '@/utils/addressLinkMessage';
+import { signAndVerifyAddressLink } from '@/utils/signLinkMessage';
 import { TxPayloadType, useTransactionNotification } from '@/features/transaction-notification';
 import { uploadProfileImage } from './direct-upload';
 import {
@@ -92,12 +93,26 @@ export const ProfileImageProvider = ({ children }: { children: ReactNode }) => {
         }, controller.signal);
       }
       assertCurrent();
-      const claim = await imageRequest<{ id: string; message: string; nonce: number }>('/claim', { role, cid }, auth.token, controller.signal);
+      const claim = await imageRequest<{ id: string; nonce: number; message?: string }>(
+        '/claim',
+        { role, cid },
+        auth.token,
+        controller.signal,
+      );
       assertCurrent();
-      const expected = cid ? `link:${address}:${role}:${profileImageReference(cid)}:${claim.nonce}` : `unlink:${address}:${role}:${claim.nonce}`;
-      if (!Number.isSafeInteger(claim.nonce) || claim.nonce < 0 || claim.message !== expected) throw new Error('Invalid image change request.');
+      const intent: AddressLinkIntent = cid
+        ? {
+          action: 'link', principal: address!, provider: role, value: profileImageReference(cid), nonce: claim.nonce,
+        }
+        : {
+          action: 'unlink', principal: address!, provider: role, nonce: claim.nonce,
+        };
+      const messageToSign = buildAddressLinkMessage(intent);
+      if (claim.message !== undefined && claim.message !== messageToSign) {
+        throw invalidLinkRequest();
+      }
       notifications.notifySubmitted(payload); setMessage('Approve the image change in your wallet…');
-      const signature = await signAndVerifyLinkMessage(address!, wallet.signMessage, claim.message);
+      const signature = await signAndVerifyAddressLink(address!, wallet.signAddressLink, intent);
       assertCurrent();
       const entry = { id: claim.id, role };
       // Save the non-secret operation ID before sending; a lost response is recoverable.

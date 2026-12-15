@@ -298,8 +298,8 @@ export function patchAccountCacheEntry(
 }
 
 export type AddressLinkClaimResponse = {
-  message: string;
   nonce: number;
+  /** The value as the server normalized it (trimmed bio, site without scheme, …). */
   value: string;
   verification_token: string;
 };
@@ -309,8 +309,11 @@ export type AddressLinkSubmitResponse = {
 };
 
 export type AddressLinkUnclaimResponse = {
-  message: string;
   nonce: number;
+};
+
+export type PreferredAensNameAddressLinkUnclaimResponse = AddressLinkUnclaimResponse & {
+  value: string;
 };
 
 export type XAddressLinkClaimResponse = AddressLinkClaimResponse;
@@ -763,18 +766,6 @@ export const SuperheroApi = {
     if (includeOnChain != null) qp.set('includeOnChain', String(includeOnChain));
     return this.fetchJson(`/api/profile?${qp.toString()}`) as Promise<ProfileAggregate[]>;
   },
-  claimXAddressLink(address: string, accessToken: string) {
-    return this.fetchJson('/api/address-links/x/claim', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        address,
-        x_access_token: accessToken,
-      }),
-    }) as Promise<XAddressLinkClaimResponse>;
-  },
   createChainNameChallenge(address: string) {
     return this.fetchJson('/api/profile/chain-name/challenge', {
       method: 'POST',
@@ -994,10 +985,12 @@ export const SuperheroApi = {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ address }),
-    }) as Promise<AddressLinkUnclaimResponse>;
+    }) as Promise<PreferredAensNameAddressLinkUnclaimResponse>;
   },
   submitPreferredAensNameAddressLinkUnclaim(payload: {
     address: string;
+    /** The linked name: the principal of the unlink. */
+    value: string;
     nonce: number;
     signature: string;
   }) {

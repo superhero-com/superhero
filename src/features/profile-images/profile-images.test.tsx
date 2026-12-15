@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import type { ImageRole } from './api';
 import { ProfileImageProvider, useImageActions } from './ProfileImageProvider';
 import { ProfileImageButton } from './ProfileImageButton';
 
@@ -13,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   sign: vi.fn(),
   upload: vi.fn(),
   wallet: {
-    activeAccount: 'ak_alice', current: { current: 'ak_alice' }, signMessage: vi.fn(), authenticate: vi.fn(),
+    activeAccount: 'ak_alice', current: { current: 'ak_alice' }, signAddressLink: vi.fn(), authenticate: vi.fn(),
   },
   notifications: {
     notifySubmitted: vi.fn(), notifyPending: vi.fn(), notifyConfirmed: vi.fn(), notifyError: vi.fn(),
@@ -23,19 +24,21 @@ vi.mock('./api', async (original) => ({ ...await original<typeof import('./api')
 vi.mock('./direct-upload', () => ({ uploadProfileImage: mocks.upload }));
 vi.mock('./useImageSession', () => ({ useImageSession: () => mocks.wallet }));
 vi.mock('./useProfileImages', () => ({ useImageConfig: () => ({ data: { enabled: true } }) }));
-vi.mock('@/utils/signLinkMessage', () => ({ signAndVerifyLinkMessage: mocks.sign }));
+vi.mock('@/utils/signLinkMessage', () => ({ signAndVerifyAddressLink: mocks.sign }));
 vi.mock('@/features/transaction-notification', () => ({ TxPayloadType: { UpdateProfile: 'update_profile' }, useTransactionNotification: () => mocks.notifications }));
 vi.mock('@/config', () => ({ CONFIG: { NETWORK: 'ae_uat' }, API_BASE_URL: 'https://profiles.example' }));
 
 const cid = `bafy${'a'.repeat(55)}`;
 const id = '11111111-1111-4111-8111-111111111111';
-const Controls = () => {
+const invalidRequest = 'This link request was not signed because it was unexpected.';
+const Controls = ({ role }: { role?: ImageRole }) => {
   const actions = useImageActions();
   return (
     <>
       <ProfileImageButton imageRole="avatar" />
       <ProfileImageButton imageRole="cover" />
-      <button type="button" onClick={() => { actions.change('avatar', new Blob(['test'])).catch(() => {}); }}>Save</button>
+      <button type="button" onClick={() => { actions.change(role ?? 'avatar', new Blob(['test'])).catch(() => {}); }}>Save</button>
+      <button type="button" onClick={() => { actions.change(role ?? 'cover', null).catch(() => {}); }}>Remove</button>
       <button type="button" onClick={() => { actions.resume(); }}>Resume</button>
       <p data-testid="pending">{actions.pending?.id}</p>
       <p role="status">{actions.message}</p>
@@ -43,9 +46,18 @@ const Controls = () => {
     </>
   );
 };
-function mount() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return { client, ...render(<QueryClientProvider client={client}><ProfileImageProvider><Controls /></ProfileImageProvider></QueryClientProvider>) };
+function mount(role?: ImageRole) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const mounted = render(
+    <QueryClientProvider client={client}>
+      <ProfileImageProvider>
+        <Controls role={role} />
+      </ProfileImageProvider>
+    </QueryClientProvider>,
+  );
+  return { client, ...mounted };
 }
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear(); mocks.wallet.activeAccount = 'ak_alice'; mocks.wallet.current.current = 'ak_alice';
@@ -53,13 +65,57 @@ beforeEach(() => {
   mocks.sign.mockResolvedValue('signature');
   mocks.upload.mockResolvedValue(cid);
   mocks.request.mockImplementation(async (path: string) => {
-    if (path === '/claim') return { id, nonce: 4, message: `link:ak_alice:avatar:ipfs_superhero_images_${cid}:4` };
+    if (path === '/claim') return { id, nonce: 4 };
     return {
       id, role: 'avatar', cid, status: 'submitted',
     };
   });
 });
 afterEach(cleanup);
+
+describe.each(['avatar', 'cover'] as const)('%s image claims', (role) => {
+  describe.each([
+    { action: 'link', button: 'Save', uploadCid: cid },
+    { action: 'unlink', button: 'Remove', uploadCid: null },
+  ])('$action', ({ action, button, uploadCid }) => {
+    const value = `ipfs_superhero_images_${cid}`;
+    const message = uploadCid ? `link:ak_alice:${role}:${value}:4` : `unlink:ak_alice:${role}:4`;
+
+    it.each([
+      ['matching', { message }],
+      ['omitted', {}],
+    ])('signs the local intent when the server message is %s', async (_, claimMessage) => {
+      mocks.request.mockImplementation(async (path: string) => (path === '/claim'
+        ? { id, nonce: 4, ...claimMessage }
+        : {
+          id, role, cid: uploadCid, status: 'submitted',
+        }));
+      mount(role);
+      fireEvent.click(screen.getByRole('button', { name: button }));
+
+      await waitFor(() => expect(mocks.request).toHaveBeenCalledWith('/submit', { id, signature: 'signature' }, 'session', expect.any(AbortSignal)));
+      expect(mocks.request).toHaveBeenCalledWith('/claim', { role, cid: uploadCid }, 'session', expect.any(AbortSignal));
+      expect(mocks.sign).toHaveBeenCalledExactlyOnceWith('ak_alice', mocks.wallet.signAddressLink, {
+        action, principal: 'ak_alice', provider: role, nonce: 4, ...(uploadCid ? { value } : {}),
+      });
+      expect(mocks.upload).toHaveBeenCalledTimes(uploadCid ? 1 : 0);
+    });
+
+    it('rejects a conflicting server message before signing or recording the change', async () => {
+      mocks.request.mockResolvedValue({ id, nonce: 4, message: message.replace('ak_alice', 'ak_bob') });
+      mount(role);
+      fireEvent.click(screen.getByRole('button', { name: button }));
+
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(invalidRequest));
+      expect(mocks.request).toHaveBeenCalledExactlyOnceWith('/claim', { role, cid: uploadCid }, 'session', expect.any(AbortSignal));
+      expect(mocks.sign).not.toHaveBeenCalled();
+      expect(mocks.notifications.notifySubmitted).not.toHaveBeenCalled();
+      expect(mocks.notifications.notifyPending).not.toHaveBeenCalled();
+      expect(screen.getByTestId('pending')).toBeEmptyDOMElement();
+      expect(localStorage.length).toBe(0);
+    });
+  });
+});
 
 describe('recoverable profile changes', () => {
   it('leaves the current image alone when the wallet rejects the link signature', async () => {
@@ -95,7 +151,9 @@ describe('recoverable profile changes', () => {
     fireEvent.click(screen.getByText('Resume'));
     await waitFor(() => expect(screen.getByTestId('pending').textContent).toBe(''));
     expect(localStorage.length).toBe(0); expect(mocks.notifications.notifyConfirmed).toHaveBeenCalledOnce();
-    expect(mocks.sign).toHaveBeenCalledWith('ak_alice', mocks.wallet.signMessage, `link:ak_alice:avatar:ipfs_superhero_images_${cid}:4`);
+    expect(mocks.sign).toHaveBeenCalledWith('ak_alice', mocks.wallet.signAddressLink, {
+      action: 'link', principal: 'ak_alice', provider: 'avatar', value: `ipfs_superhero_images_${cid}`, nonce: 4,
+    });
   });
   it('recovers a completed cover after reload without authentication or another write', async () => {
     localStorage.setItem('profile-image-write:ae_uat:ak_alice', JSON.stringify({ id, role: 'cover' }));
@@ -180,11 +238,13 @@ describe('recoverable profile changes', () => {
     expect(localStorage.getItem('profile-image-write:ae_uat:ak_bob')).toBeNull();
     expect(!!localStorage.getItem('profile-image-write:ae_uat:ak_alice')).toBe(stage === '/submit');
   });
-  it('refuses a mismatched claim before asking the wallet to sign', async () => {
+  it('refuses a claim nonce the contract could not verify before announcing or signing the change', async () => {
     const base = mocks.request.getMockImplementation()!;
-    mocks.request.mockImplementation(async (path: string) => (path === '/claim' ? { id, nonce: 4, message: 'link:another:avatar:wrong:4' } : base(path)));
+    mocks.request.mockImplementation(async (path: string) => (path === '/claim' ? { id, nonce: -1 } : base(path)));
     mount(); fireEvent.click(screen.getByText('Save'));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Invalid image change'));
-    expect(mocks.sign).not.toHaveBeenCalled(); expect(localStorage.length).toBe(0);
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(invalidRequest));
+    expect(mocks.sign).not.toHaveBeenCalled();
+    expect(mocks.notifications.notifySubmitted).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
   });
 });

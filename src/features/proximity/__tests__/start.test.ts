@@ -10,17 +10,24 @@ import { BERLIN, FRIENDS, NOW } from '../protocol/__tests__/fixtures';
 import { ACTIVE_TICK_MS, type RunnerDeps, type TickReason } from '../runner';
 import { friendRevocations } from '../revocations';
 import type { NearbyDeps } from '../service';
-import { RETURN_AFTER_MS, startNearby } from '../start';
+import { HIDDEN_TICK_MS, RETURN_AFTER_MS, startNearby } from '../start';
 
 const mocks = vi.hoisted(() => ({
   deps: null as unknown,
   runner: null as unknown,
+  tick: (() => Promise.resolve()) as (reason: string) => Promise<void>,
+  /** When any tab of the account last read the inbox, in seconds. */
+  syncedAt: null as number | null,
 }));
 
 vi.mock('../session', () => ({
   createNearbyService: (deps: unknown) => {
     mocks.deps = deps;
-    return { disconnect: vi.fn(), close: vi.fn() };
+    return {
+      disconnect: vi.fn(),
+      close: vi.fn(),
+      snapshot: async () => ({ syncedAt: mocks.syncedAt }),
+    };
   },
 }));
 vi.mock('../runner', async (original) => ({
@@ -44,7 +51,7 @@ vi.mock('../runner', async (original) => ({
 
     tick(reason: TickReason) {
       this.ticks.push(reason);
-      return Promise.resolve();
+      return mocks.tick(reason);
     }
   },
 }));
@@ -92,6 +99,8 @@ function start({ current = (): boolean => true } = {}) {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  mocks.tick = () => Promise.resolve();
+  mocks.syncedAt = null;
   hidden = false;
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
 });
@@ -113,7 +122,7 @@ describe('startNearby', () => {
 
     setHidden(true);
     await vi.advanceTimersByTimeAsync(3 * ACTIVE_TICK_MS);
-    expect(fake.ticks).toEqual(['foreground', 'timer']);
+    expect(fake.ticks.filter((reason) => reason === 'timer')).toHaveLength(1);
   });
 
   it('hangs up while hidden, and runs a round on the return', async () => {
@@ -122,11 +131,13 @@ describe('startNearby', () => {
     expect(fake.ticks).toEqual([]);
 
     setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
     expect(fake.ticks).toEqual(['foreground']);
     setHidden(true);
     expect(service.disconnect).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(RETURN_AFTER_MS);
     setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
     expect(fake.ticks).toEqual(['foreground', 'foreground']);
   });
 
@@ -135,11 +146,13 @@ describe('startNearby', () => {
     setHidden(true);
     await vi.advanceTimersByTimeAsync(RETURN_AFTER_MS - 1000);
     setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
     expect(fake.ticks).toEqual(['foreground']);
 
     setHidden(true);
     await vi.advanceTimersByTimeAsync(1000);
     setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
     expect(fake.ticks).toEqual(['foreground', 'foreground']);
   });
 
@@ -167,6 +180,59 @@ describe('startNearby', () => {
     setHidden(false);
     await vi.advanceTimersByTimeAsync(0);
     expect(fake.ticks).toEqual(['foreground', 'foreground']);
+  });
+
+  it('while hidden, only reads the inbox every 15 minutes, and hangs up after each', async () => {
+    const { fake, service } = start();
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(HIDDEN_TICK_MS);
+    expect(fake.ticks).toEqual(['foreground', 'background']);
+    expect(service.disconnect).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(HIDDEN_TICK_MS);
+    expect(fake.ticks).toEqual(['foreground', 'background', 'background']);
+    expect(service.disconnect).toHaveBeenCalledTimes(3);
+
+    setHidden(false);
+    await vi.advanceTimersByTimeAsync(HIDDEN_TICK_MS);
+    expect(fake.ticks.filter((reason) => reason === 'background')).toHaveLength(2);
+  });
+
+  it('leaves a hidden round to another tab that read the inbox lately', async () => {
+    const { fake, service } = start();
+    setHidden(true);
+    const startedAt = Date.now();
+    const syncedBefore = (round: number, minutes: number) => Math.floor(
+      (startedAt + round * HIDDEN_TICK_MS - minutes * 60_000) / 1000,
+    );
+    mocks.syncedAt = syncedBefore(1, 1);
+    await vi.advanceTimersByTimeAsync(HIDDEN_TICK_MS);
+    expect(fake.ticks).toEqual(['foreground']);
+    expect(service.disconnect).toHaveBeenCalledOnce();
+
+    mocks.syncedAt = syncedBefore(2, 8);
+    await vi.advanceTimersByTimeAsync(HIDDEN_TICK_MS);
+    expect(fake.ticks).toEqual(['foreground', 'background']);
+  });
+
+  it('runs its own round on a return during a hidden one, once that ends', async () => {
+    let finish = () => {};
+    mocks.tick = (reason) => (reason === 'background'
+      ? new Promise((resolve) => {
+        finish = resolve;
+      })
+      : Promise.resolve());
+    const { fake, service } = start();
+    setHidden(true);
+    await vi.advanceTimersByTimeAsync(HIDDEN_TICK_MS);
+    setHidden(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.ticks).toEqual(['foreground', 'background']);
+
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.ticks).toEqual(['foreground', 'background', 'foreground']);
+    // The page is back: the round's socket stays up.
+    expect(service.disconnect).toHaveBeenCalledOnce();
   });
 
   it('takes a fix only while the page is visible and still runs for this account', () => {

@@ -7,6 +7,12 @@ import { ACTIVE_TICK_MS, NearbyRunner } from './runner';
 import type { NearbySnapshot } from './service';
 import { createNearbyService } from './session';
 
+/**
+ * How often a hidden tab reads the inbox, as often as the phone's background
+ * task runs. It takes no fix: its matches use the area from the last one.
+ */
+export const HIDDEN_TICK_MS = 15 * 60 * 1000;
+
 /** A return to the tab this soon after a round reads nothing new: rapid tab switching. */
 export const RETURN_AFTER_MS = 60 * 1000;
 
@@ -19,11 +25,12 @@ export interface NearbyStart {
 }
 
 /**
- * Runs friends nearby for one account while the page is visible: syncs the
- * inbox on a timer and on every return to the tab, takes a fix when sharing is
- * on, and shows matches as notifications. The provider loads this module only
- * for an account that uses the feature, so the engine, its crypto and the S2
- * cells stay out of everyone else's page.
+ * Runs friends nearby for one account: while the page is visible it syncs the
+ * inbox on a timer and on every return to the tab, taking a fix when sharing is
+ * on; while hidden it only reads the inbox, now and then. Matches show as
+ * notifications. The provider loads this module only for an account that uses
+ * the feature, so the engine, its crypto and the S2 cells stay out of everyone
+ * else's page.
  */
 export function startNearby({
   address, pubkey, isCurrent, onSnapshot,
@@ -60,6 +67,7 @@ export function startNearby({
     return runner.tick(reason);
   };
   let wasHidden = document.hidden;
+  let hiddenRound = Promise.resolve();
   if (!wasHidden) void visibleTick('foreground');
   const onVisibility = () => {
     if (document.hidden) {
@@ -68,7 +76,10 @@ export function startNearby({
       void service.disconnect();
     } else if (wasHidden) {
       wasHidden = false;
-      if (Date.now() - visibleTickAt >= RETURN_AFTER_MS) void visibleTick('foreground');
+      // After a hidden round still running, which would take this tick in without a fix.
+      void hiddenRound.then(() => {
+        if (Date.now() - visibleTickAt >= RETURN_AFTER_MS) void visibleTick('foreground');
+      });
     }
   };
   document.addEventListener('visibilitychange', onVisibility);
@@ -85,6 +96,16 @@ export function startNearby({
   const timer = setInterval(() => {
     if (!document.hidden) void visibleTick('timer');
   }, ACTIVE_TICK_MS);
+  const hiddenTimer = setInterval(() => {
+    if (!document.hidden) return;
+    hiddenRound = (async () => {
+      // Another tab of this account read the inbox lately, and its notices show from here too.
+      const { syncedAt } = await service.snapshot();
+      if (syncedAt !== null && Date.now() - syncedAt * 1000 < HIDDEN_TICK_MS / 2) return;
+      await runner.tick('background');
+      if (document.hidden) await service.disconnect();
+    })().catch(() => undefined);
+  }, HIDDEN_TICK_MS);
 
   return {
     service,
@@ -93,6 +114,7 @@ export function startNearby({
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('online', onOnline);
       clearInterval(timer);
+      clearInterval(hiddenTimer);
       // Both for good: a tick still running must not publish or notify for this account.
       runner.stop();
       service.close();

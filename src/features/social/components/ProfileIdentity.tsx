@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode, useEffect, useRef, useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Globe } from 'lucide-react';
@@ -9,6 +11,7 @@ interface ProfileIdentityProps {
   address: string;
   displayName: string;
   nameHref?: string;
+  nameAction?: ReactNode;
   /** Resolved .chain handle. Teal, and only shown when it differs from the name. */
   handle?: string | null;
   isVerified: boolean;
@@ -117,6 +120,7 @@ const ProfileIdentity = ({
   address,
   displayName,
   nameHref,
+  nameAction,
   handle,
   isVerified,
   verifiedUsername,
@@ -130,28 +134,38 @@ const ProfileIdentity = ({
   const showHandle = !!handle && handle.trim().toLowerCase() !== displayName.trim().toLowerCase();
   const isAddressName = displayName === address;
 
+  const withAction = (name: ReactNode) => (nameAction ? (
+    <div className="inline-grid min-w-0 max-w-full grid-cols-[minmax(0,auto)_auto] items-center align-middle">
+      {name}
+      {nameAction}
+    </div>
+  ) : name);
+  const heading = (
+    <Heading
+      title={displayName}
+      aria-label={isAddressName ? address : undefined}
+      data-testid="profile-display-name"
+      className={`flex items-center font-extrabold text-[var(--standard-font-color)] tracking-tight leading-tight ${isAddressName ? 'text-sm min-[480px]:text-base md:text-xl' : 'text-[18px] min-[480px]:text-[21px] md:text-[27px]'}`}
+    >
+      <span dir={isAddressName ? 'ltr' : undefined} className="min-w-0 [overflow-wrap:anywhere]">
+        {nameHref ? <Link to={nameHref}>{displayName}</Link> : displayName}
+      </span>
+      {isVerified && <VerifiedBadge username={verifiedUsername} />}
+    </Heading>
+  );
+
   return (
     <div className="min-w-0">
-      <Heading
-        title={displayName}
-        aria-label={isAddressName ? address : undefined}
-        data-testid="profile-display-name"
-        className={`flex items-center font-extrabold text-[var(--standard-font-color)] tracking-tight leading-tight ${isAddressName ? 'text-sm min-[480px]:text-base md:text-xl' : 'text-[18px] min-[480px]:text-[21px] md:text-[27px]'}`}
-      >
-        <span dir={isAddressName ? 'ltr' : undefined} className="min-w-0 [overflow-wrap:anywhere]">
-          {nameHref ? <Link to={nameHref}>{displayName}</Link> : displayName}
-        </span>
-        {isVerified && <VerifiedBadge username={verifiedUsername} />}
-      </Heading>
+      {showHandle ? heading : withAction(heading)}
 
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-        {showHandle && (
+        {showHandle && withAction(
           <span
             data-testid="profile-handle"
             className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-[var(--neon-teal)]"
           >
             {handle}
-          </span>
+          </span>,
         )}
         <AddressCopyChip address={address} />
       </div>

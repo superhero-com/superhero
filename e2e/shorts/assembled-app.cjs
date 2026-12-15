@@ -63,7 +63,7 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
     await page.getByRole('link', { name: 'Back to feed', exact: true }).click();
     await expect.poll(() => reads.filter(read => read.path === '/api/shorts/feed').length, { timeout: 10000 }).toBeGreaterThan(pagesBefore);
     await expect(page.locator('.sv-empty')).toHaveCount(0); await playable();
-    for (const width of [1280, 390]) {
+    for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 800 });
       // The app's global layout transition can outlive setViewportSize. Check
       // the actual available viewport, not just the absence of page overflow.
@@ -77,6 +77,17 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
       const identity = page.locator('.sv-slide:not([inert]) .sv-creator-identity');
       await expect(identity).toBeVisible();
       assert.equal(await identity.evaluate(element => element.scrollWidth > element.clientWidth + 1), false, 'full creator identity fits');
+      const [avatar, creator] = await Promise.all([
+        page.locator('.sv-slide:not([inert]) .sv-creator-avatar').boundingBox(),
+        identity.boundingBox(),
+      ]);
+      assert.ok(avatar && creator && avatar.x + avatar.width <= creator.x, 'creator stays beside avatar');
+      const address = identity.getByTestId('profile-address-chip').locator('span');
+      assert.equal(await address.evaluate(element => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        return text.getClientRects().length === 1 && element.scrollWidth <= element.clientWidth + 1;
+      }), true, 'full creator address fits on one line');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       if (process.env.SHORTS_TEST_BROWSER_OUTPUT) await page.screenshot({ path: join(process.env.SHORTS_TEST_BROWSER_OUTPUT, `shorts-app-${width}.png`) });
     }

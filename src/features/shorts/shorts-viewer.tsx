@@ -278,8 +278,9 @@ const ShortPlayer = ({
             </div>
             )}
             <div className="sv-caption">
-              <ShortsCreator address={short.creator} enabled={warm} />
-              {current && <ShortsFollow address={short.creator} />}
+              <ShortsCreator address={short.creator} enabled={warm}>
+                {current && <ShortsFollow address={short.creator} iconOnly />}
+              </ShortsCreator>
               <h2>{short.title}</h2>
               <div className="sv-caption-meta">
                 <span>

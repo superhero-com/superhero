@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
-  Check, Loader2, UserPlus, Wallet,
+  Check, Loader2, UserCheck, UserPlus, Wallet,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { relationshipKey, socialGraphScope, useSocialGraph } from '@/hooks/useSocialGraph';
 import { useWalletConnect } from '@/hooks/useWalletConnect';
 import { isWalletCancellation } from './shorts-like-feedback';
 
-export const ShortsFollow = ({ address, onWalletPending }: {
-  address: string; onWalletPending?: (pending: boolean) => void;
+export const ShortsFollow = ({ address, iconOnly = false, onWalletPending }: {
+  address: string; iconOnly?: boolean; onWalletPending?: (pending: boolean) => void;
 }) => {
   const graph = useSocialGraph(address);
   const { connectWalletForAction } = useWalletConnect();
@@ -20,10 +20,15 @@ export const ShortsFollow = ({ address, onWalletPending }: {
   const [connectionError, setConnectionError] = useState('');
   const lock = useRef(false);
   const pending = connecting || !!graph.pendingAction;
-  let Icon = graph.isFollowing ? Check : UserPlus;
+  const followingIcon = iconOnly ? UserCheck : Check;
+  let Icon = graph.isFollowing ? followingIcon : UserPlus;
   let label = t(graph.isFollowing ? 'socialGraph.following' : 'socialGraph.follow');
-  if (!graph.viewer) { Icon = Wallet; label = t('socialGraph.connectToFollow'); }
+  if (!graph.viewer) {
+    Icon = iconOnly ? UserPlus : Wallet;
+    label = t('socialGraph.connectToFollow');
+  }
   if (pending) Icon = Loader2;
+  const action = graph.isFollowing ? t('socialGraph.unfollow') : label;
   useEffect(() => {
     onWalletPending?.(pending);
     return () => onWalletPending?.(false);
@@ -52,6 +57,9 @@ export const ShortsFollow = ({ address, onWalletPending }: {
     );
   }
   if (graph.configLoading || (graph.viewer && graph.relationshipLoading)) {
+    if (iconOnly) {
+      return <Loader2 size={18} className="animate-spin mx-2" role="status" aria-label="Loading follow status" />;
+    }
     return <p className="sv-follow-note" role="status">Loading follow status…</p>;
   }
   if (!graph.config?.contract_address || (graph.viewer && !graph.isReady)) {
@@ -74,14 +82,15 @@ export const ShortsFollow = ({ address, onWalletPending }: {
     <div className="sv-follow-row">
       <button
         type="button"
-        className={`sv-follow-button ${graph.isFollowing ? 'is-following' : ''} ${!graph.viewer ? 'needs-wallet' : ''}`}
+        className={iconOnly ? 'sv-follow-icon' : `sv-follow-button ${graph.isFollowing ? 'is-following' : ''} ${!graph.viewer ? 'needs-wallet' : ''}`}
         disabled={pending}
+        aria-busy={pending}
         onClick={act}
-        aria-label={graph.isFollowing ? t('socialGraph.unfollow') : undefined}
-        title={graph.isFollowing ? t('socialGraph.unfollow') : undefined}
+        aria-label={action}
+        title={iconOnly || graph.isFollowing ? action : undefined}
       >
-        <Icon size={16} className={pending ? 'animate-spin' : undefined} />
-        {label}
+        <Icon size={iconOnly ? 18 : 16} aria-hidden="true" className={pending ? 'animate-spin' : undefined} />
+        {!iconOnly && label}
       </button>
       {(graph.error || connectionError) && <p role="alert">{graph.error?.message || connectionError}</p>}
     </div>

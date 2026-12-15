@@ -13,7 +13,12 @@ type EndCallback = (() => void) | undefined;
 const hlsCallbacks = vi.hoisted(() => new Map<string, EndCallback>());
 const qualityControls = vi.hoisted(() => ({ reset: vi.fn(), select: vi.fn() }));
 vi.mock('../shorts-creator', () => ({
-  ShortsCreator: ({ address }: { address: string }) => <div>{address}</div>,
+  ShortsCreator: ({ address, children }: React.PropsWithChildren<{ address: string }>) => (
+    <div>
+      {address}
+      {children}
+    </div>
+  ),
   HiddenCreator: ({ address }: { address: string }) => <span>{address}</span>,
   ShortsCreatorAvatar: () => null,
 }));

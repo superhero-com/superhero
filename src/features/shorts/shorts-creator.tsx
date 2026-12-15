@@ -51,6 +51,7 @@ export const ShortsCreator = ({
           <ProfileIdentity
             headingAs="h3"
             nameHref={`/users/${address}`}
+            nameAction={children}
             address={address}
             displayName={displayName}
             handle={chainName}

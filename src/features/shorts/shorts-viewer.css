@@ -52,10 +52,23 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
 .shorts-app .sv-creator-identity button:hover { background: #ffffff14; border-color: #ffffff40; }
 .shorts-app .sv-creator-identity [data-testid="profile-address-chip"] { width: 100%; gap: 4px; padding-inline: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: clamp(8px, calc((100cqi - 28px) / (var(--sv-address-length) * .62)), 9px); letter-spacing: 0; }
 .shorts-app .sv-creator-identity [data-testid="profile-address-chip"] > svg { width: 12px; height: 12px; }
+/* Size each full address to the space left beside the avatar and its own icons. */
+.sv-caption .sv-creator-identity { --sv-follow-size: 34px; }
+.shorts-app .sv-caption .sv-creator-identity [data-testid="profile-address-chip"] {
+  gap: 2px;
+  padding-inline: 3px;
+  font-size: min(9px, calc((100cqi - 24px) / (var(--sv-address-length) * .62)));
+}
+.shorts-app .sv-caption .sv-creator-identity h3[aria-label^="ak_"] {
+  font-size: min(10px, calc((100cqi - var(--sv-follow-size) - var(--sv-badge-size, 0px)) / (var(--sv-address-length) * .62)));
+}
+.sv-caption h3:has([data-testid="profile-verified-badge"]) { --sv-badge-size: 24px; }
 .sv-details .sv-creator { margin: 24px 0 0; align-items: flex-start; }
-.sv-caption .sv-follow-row { justify-content: flex-start; margin: 0 0 10px; gap: 5px; }
-.shorts-app .sv-caption .sv-follow-button { padding: 5px 14px; min-height: 34px; font-size: 12px; }
-.sv-caption .sv-follow-note { margin: 0 0 10px; }
+.sv-caption .sv-follow-row { display: contents; }
+.shorts-app .sv-caption button.sv-follow-icon { display: grid; place-items: center; width: var(--sv-follow-size); height: var(--sv-follow-size); margin-block: -5px; padding: 0; color: white; border: 0; border-radius: 50%; background: transparent; }
+.sv-follow-icon svg { filter: drop-shadow(0 1px 2px #0009); }
+.shorts-app .sv-caption button.sv-follow-icon:hover { color: var(--neon-teal); background: #ffffff14; }
+.sv-caption .sv-follow-note, .sv-caption .sv-follow-row p { grid-column: 1 / -1; margin: 4px 0 0; }
 .sv-caption .sv-follow-row p { font-size: 12px; background: #08090de6; padding: 6px; }
 .sv-creator-identity h3 a { color: inherit; text-decoration: none; }
 .sv-creator-identity h3 a:hover { text-decoration: underline; }
@@ -159,11 +172,10 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
   .sv-actions { position: absolute; z-index: 5; right: 9px; bottom: calc(44px + env(safe-area-inset-bottom)); gap: 18px; width: 50px; }
   .shorts-app button.sv-action-button { background: #1117; backdrop-filter: blur(10px); border-color: #ffffff0a; }
   .sv-action > span { color: #fff; text-shadow: 0 1px 5px black; }
-  .sv-caption { left: 16px; right: 76px; bottom: calc(48px + env(safe-area-inset-bottom)); }
+  .sv-caption { left: 12px; right: 66px; bottom: calc(48px + env(safe-area-inset-bottom)); }
   .sv-creator { align-items: flex-start; margin-bottom: 12px; gap: 8px; }
-  .sv-caption .sv-creator { flex-wrap: wrap; }
-  .sv-caption .sv-creator-identity { flex-basis: 100%; }
-  .shorts-app .sv-caption .sv-creator-identity h3:not([aria-label^="ak_"]) { font-size: 12px; }
+  .sv-caption .sv-creator { align-items: center; }
+  .shorts-app .sv-caption .sv-creator-identity h3:not([aria-label^="ak_"]) { font-size: clamp(11px, 6cqi, 12px); }
   .sv-address { font-size: 11px; }
   .shorts-app .sv-caption h2 { font-size: 16px; }
   .sv-caption-meta { font-size: 10px; gap: 10px; }
@@ -171,6 +183,10 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
   .sv-navigation, .sv-scroll-hint, .sv-fullscreen { display: none !important; }
   .sv-top-controls { top: 14px; }
   .sv-toast { bottom: calc(48px + env(safe-area-inset-bottom)); left: 12px; transform: none; width: fit-content; max-width: calc(100% - 92px); }
+}
+@media (max-width: 360px) {
+  .sv-caption .sv-creator-avatar > div { max-width: 36px; max-height: 36px; }
+  .sv-caption .sv-creator-avatar svg { width: 100%; height: 100%; }
 }
 @media (max-height: 560px) and (min-width: 601px) {
   .sv-toolbar { height: 48px; }

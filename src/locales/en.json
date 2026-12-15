@@ -209,7 +209,6 @@
       "selectChainName": "Select one of your chain names",
       "searchSuperhero": "Search Superhero",
       "solName": "Your Solana name",
-      "xAccessToken": "Paste your X OAuth access token",
       "claimChainName": "myuniquename123",
       "profileBio": "Tell the world about yourself…"
     },
@@ -228,7 +227,6 @@
       "invalidUsername": "Username must contain only letters, numbers, and underscores (2-32 chars)",
       "invalidSolName": "Sol name must be between 1 and 255 characters",
       "connectWalletToEditProfile": "Connect your wallet to edit your profile",
-      "missingXToken": "X access token is required for X verification.",
       "failedXAttestation": "Failed to link X account. Please try again.",
       "failedAddressLink": "Failed to verify the link. Please try again.",
       "bioLinkSuccess": "Bio linked successfully.",
@@ -313,7 +311,6 @@
       "siteRequiredToLink": "Enter a website before linking it",
       "preferredNameRequiredToLink": "Choose a preferred name before linking it",
       "missingAddressForXVerification": "Missing address for X verification",
-      "missingXOAuthToken": "Missing X OAuth token",
       "missingAddressForBioLink": "Missing address for bio link",
       "missingAddressForSiteLink": "Missing address for site link",
       "missingAddressForPreferredNameLink": "Missing address for preferred name link",

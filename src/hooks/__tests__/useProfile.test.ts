@@ -4,7 +4,6 @@ import {
 } from 'vitest';
 import { useProfile } from '@/hooks/useProfile';
 
-const mockClaimXAddressLink = vi.fn();
 const mockClaimBioAddressLink = vi.fn();
 const mockSubmitBioAddressLink = vi.fn();
 const mockUnclaimBioAddressLink = vi.fn();
@@ -24,7 +23,6 @@ let mockActiveAccount = 'ak_test_active';
 
 vi.mock('@/api/backend', () => ({
   SuperheroApi: {
-    claimXAddressLink: (...args: any[]) => mockClaimXAddressLink(...args),
     claimBioAddressLink: (...args: any[]) => mockClaimBioAddressLink(...args),
     submitBioAddressLink: (...args: any[]) => mockSubmitBioAddressLink(...args),
     unclaimBioAddressLink: (...args: any[]) => mockUnclaimBioAddressLink(...args),
@@ -219,16 +217,6 @@ describe('useProfile', () => {
     });
 
     expect(mockI18nT).toHaveBeenCalledWith('common.messages.missingAddressForXVerification');
-  });
-
-  it('uses translated errors for missing X OAuth tokens', async () => {
-    const { result } = renderHook(() => useProfile('ak_test_active'));
-
-    await act(async () => {
-      await expect(result.current.linkXWithAccessToken({ accessToken: '   ' })).rejects.toThrow('translated:common.messages.missingXOAuthToken');
-    });
-
-    expect(mockI18nT).toHaveBeenCalledWith('common.messages.missingXOAuthToken');
   });
 
   it('links bio via address-link claim and submit', async () => {

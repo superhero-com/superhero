@@ -228,54 +228,6 @@ export function useProfile(targetAddress?: string) {
     targetAddress,
   ]);
 
-  const linkXWithAccessToken = useCallback(async (params: {
-    address?: string;
-    accessToken: string;
-  }) => {
-    const expectedAddress = params.address || targetAddress;
-    let connectedAddress: string | undefined;
-    try {
-      connectedAddress = await waitForWalletReconnect(expectedAddress);
-    } catch {
-      if (expectedAddress) {
-        try {
-          await addStaticAccount(expectedAddress);
-          connectedAddress = expectedAddress;
-        } catch {
-          // Keep the original reconnect error path below if signer restore fails.
-        }
-      }
-    }
-    const target = params.address || targetAddress || connectedAddress;
-    if (!target) {
-      throw new Error(i18n.t('common.messages.missingAddressForXVerification'));
-    }
-    if (!params.accessToken?.trim()) {
-      throw new Error(i18n.t('common.messages.missingXOAuthToken'));
-    }
-    await addStaticAccount(target);
-    await ensureWalletReadyForMessageSigning(target);
-    const claim = await SuperheroApi.claimXAddressLink(target, params.accessToken.trim());
-    const signature = await signAndVerifyLinkMessage(target, signMessage, claim.message, {
-      request: {
-        type: 'address-link-x-submit',
-        address: target,
-        value: claim.value,
-        nonce: claim.nonce,
-        verification_token: claim.verification_token,
-        message: claim.message,
-      },
-    });
-    return submitXAddressLink(target, claim, signature);
-  }, [
-    addStaticAccount,
-    ensureWalletReadyForMessageSigning,
-    signMessage,
-    submitXAddressLink,
-    targetAddress,
-    waitForWalletReconnect,
-  ]);
-
   const submitBioAddressLink = useCallback(async (
     address: string,
     claim: AddressLinkClaimResponse,
@@ -558,7 +510,6 @@ export function useProfile(targetAddress?: string) {
     getProfile,
     getProfileOnChain,
     setProfile,
-    linkXWithAccessToken,
     completeXAddressLink,
     unlinkXAccount,
     linkBio,

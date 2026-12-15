@@ -763,18 +763,6 @@ export const SuperheroApi = {
     if (includeOnChain != null) qp.set('includeOnChain', String(includeOnChain));
     return this.fetchJson(`/api/profile?${qp.toString()}`) as Promise<ProfileAggregate[]>;
   },
-  claimXAddressLink(address: string, accessToken: string) {
-    return this.fetchJson('/api/address-links/x/claim', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        address,
-        x_access_token: accessToken,
-      }),
-    }) as Promise<XAddressLinkClaimResponse>;
-  },
   createChainNameChallenge(address: string) {
     return this.fetchJson('/api/profile/chain-name/challenge', {
       method: 'POST',

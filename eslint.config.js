@@ -159,6 +159,28 @@ export default [
     },
   },
 
+  // Friends nearby is ported from the mobile app and keeps its loops, ternaries and wire-format
+  // names: in the same shape, a fix copies over either way.
+  {
+    files: ['src/features/proximity/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', 'ForInStatement', 'LabeledStatement', 'WithStatement'],
+      'no-await-in-loop': 'off',
+      'no-continue': 'off',
+      'no-plusplus': 'off',
+      'no-nested-ternary': 'off',
+      'max-classes-per-file': 'off',
+      camelcase: ['error', { properties: 'never', ignoreDestructuring: true }],
+      'no-void': ['error', { allowAsStatement: true }],
+      'no-use-before-define': ['error', { functions: false, classes: false, variables: false }],
+      'no-loop-func': 'off',
+      // The strict type check (tsconfig.strict.json) makes every path return, exhaustive switches
+      // included.
+      'default-case': 'off',
+      'consistent-return': 'off',
+    },
+  },
+
   {
     files: ['docker/init-state.ts'],
     rules: {

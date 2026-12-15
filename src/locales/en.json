@@ -1291,6 +1291,10 @@
         "pageTitle": "Chat – Superhero",
         "pageDescription": "Chat with friends and token communities on Superhero."
       },
+      "chatNearby": {
+        "pageTitle": "Friends nearby – Superhero",
+        "pageDescription": "See which friends are nearby and choose how much of your area to share with each person."
+      },
       "chatRelays": {
         "pageTitle": "Nostr Relays – Superhero",
         "pageDescription": "Choose the Nostr relays your Superhero chat reads from and writes to."

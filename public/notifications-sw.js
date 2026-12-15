@@ -8,8 +8,9 @@
  * `pushsubscriptionchange` (keep the subscription alive). The backend sends a
  * JSON payload of the shape { title, body, data } (see the web-push channel).
  *
- * Registered on demand from the app when the user enables browser push, with an
- * explicit scope of '/' so it can receive pushes for the whole origin.
+ * Registered on demand from the app when the user enables browser push, or when
+ * friends nearby first shows a match, with an explicit scope of '/' so it can
+ * receive pushes for the whole origin.
  *
  * SCOPE SAFETY — this worker shares an origin with the inline wallet, so an
  * origin-wide scope is only acceptable because the worker CANNOT intercept

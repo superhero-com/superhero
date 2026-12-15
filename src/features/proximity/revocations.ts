@@ -1,5 +1,6 @@
 import type { SocialGraphAction } from '@/utils/socialGraph';
 
+import { isNearbyConfigured } from './config';
 import type { VerifiedFriend } from './friends';
 import { NEARBY_STORE_PREFIX, nearbyStore } from './store';
 
@@ -10,6 +11,19 @@ export function friendRevocations(network: string, viewer: string): FriendRevoca
   let account = accounts.get(key);
   if (!account) accounts.set(key, (account = new FriendRevocations(key)));
   return account;
+}
+
+/** Call before signing; run what it returns once the transaction is confirmed. */
+export function nearbySocialAction(
+  network: string,
+  viewer: string,
+  recipient: string,
+  action: SocialGraphAction,
+) {
+  if (!isNearbyConfigured() || action === 'unblock') return undefined;
+  // Captured now, so an account switch while signing still records it for the signer.
+  const revocations = friendRevocations(network, viewer);
+  return () => revocations.confirm(action, recipient);
 }
 
 // What another tab stored counts here at once: an unfollow withdraws this tab's area too, and a

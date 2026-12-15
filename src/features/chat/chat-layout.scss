@@ -91,6 +91,19 @@
 }
 .chat-sidebar-scroll { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .chat-sidebar-scroll > aside { margin: 16px 16px 0; }
+.chat-nearby-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 10px 12px 0;
+  padding: 12px;
+  border-radius: 10px;
+  color: #a7b8cc;
+  font-size: 13px;
+  font-weight: 550;
+  svg:first-child { color: var(--chat-accent); }
+  &:hover, &.active { background: rgb(88 183 247 / 9%); color: #86ceff; }
+}
 .chat-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 10px; list-style: none; }
 .chat-list-row {
   display: flex;

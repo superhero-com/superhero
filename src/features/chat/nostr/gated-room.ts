@@ -29,6 +29,7 @@ import type { Filter } from 'nostr-tools/filter';
 import { NostrKind } from '../core/constants';
 import type { NostrEvent } from '../core/types';
 import type { NostrIdentityProvider } from '../identity/nostr-identity';
+import { waitForAuthChallenge } from './auth-challenge';
 import { ensureSecureRelayUrl } from './relay-url';
 import { GatedRoomPublishError } from './gated-room-error';
 
@@ -75,20 +76,6 @@ function parseGroupMetadata(event: NostrEvent): GroupMetadata {
     isPrivate: has('private'),
     isClosed: has('closed'),
   };
-}
-
-async function waitFor(
-  predicate: () => boolean,
-  timeoutMs: number,
-): Promise<void> {
-  const start = Date.now();
-  while (!predicate()) {
-    if (Date.now() - start > timeoutMs) return;
-    // eslint-disable-next-line no-await-in-loop
-    await new Promise((r) => {
-      setTimeout(r, 50);
-    });
-  }
 }
 
 export class GatedRoomClient {
@@ -162,9 +149,9 @@ export class GatedRoomClient {
       throw new GatedRoomPublishError('auth-required: Unlock chat to access this room.');
     }
     const relay = await this.connect();
-    const challenged = (): boolean => !!(relay as unknown as { challenge?: string }).challenge;
-    await waitFor(challenged, 3000);
-    if (!challenged()) throw new GatedRoomPublishError('auth-required: No relay challenge received.');
+    if (!(await waitForAuthChallenge(relay, 3000))) {
+      throw new GatedRoomPublishError('auth-required: No relay challenge received.');
+    }
     const { identity } = this;
     await relay.auth(
       async (evt: EventTemplate): Promise<VerifiedEvent> => (

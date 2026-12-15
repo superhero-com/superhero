@@ -34,7 +34,7 @@ vi.mock('@/hooks/useAeSdk', () => ({
   }),
 }));
 vi.mock('@/hooks/useModal', () => ({ useModal: () => ({ openModal: mocks.openModal }) }));
-vi.mock('@/hooks/useWalletConnect', () => ({ useWalletConnect: () => ({ connectWallet: mocks.connect, disconnectWallet: mocks.disconnect }) }));
+vi.mock('@/hooks/useWalletConnect', () => ({ useWalletConnect: () => ({ connectWallet: mocks.connect, connectWalletForAction: mocks.connect, disconnectWallet: mocks.disconnect }) }));
 vi.mock('@/config', () => ({ API_BASE_URL: 'http://127.0.0.1:3334', CONFIG: { NETWORK: 'ae_uat' } }));
 vi.mock('@aeternity/aepp-sdk', () => ({ Contract: { initialize: async () => ({ $call: mocks.call }) } }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => mocks.navigate, useLocation: () => ({ pathname: mocks.pathname, search: mocks.search }) }));
@@ -186,6 +186,28 @@ it('rejects a substituted creator challenge before opening the wallet', async ()
 });
 
 describe('paginated feed integration', () => {
+  it('starts Recent from page one even when the newest videos have been evicted', async () => {
+    mocks.pathname = '/shorts';
+    const original = mocks.request.getMockImplementation()!;
+    mocks.request.mockImplementation(async (path: string, ...args: unknown[]) => {
+      if (path === '/config') return { ...await original(path, ...args), catalogPaging: true };
+      if (!path.startsWith('/feed?')) return original(path, ...args);
+      const start = Number(new URLSearchParams(path.split('?')[1]).get('cursor'));
+      const items = Array.from({ length: 20 }, (_, i) => ({ ...clip, id: `paged-${start + i}`, createdAt: 100 - start - i }));
+      return { items, next: start < 60 ? String(start + 20) : null };
+    });
+    const { result } = renderHook(useShorts);
+    await waitFor(() => expect(result.current.feed).toHaveLength(20));
+    await act(async () => { await result.current.loadMoreFeed(); });
+    await act(async () => { await result.current.loadMoreFeed(); });
+    await act(async () => { await result.current.loadMoreFeed(); });
+    expect(result.current.feed).toHaveLength(60);
+    expect(result.current.feed.some((item) => item.id === 'paged-0')).toBe(false);
+    act(() => result.current.personal.update({ mode: 'recent' }));
+    await waitFor(() => expect(result.current.feed[0]?.id).toBe('paged-0'));
+    expect(result.current.feed).toHaveLength(20);
+  });
+
   it('uses bounded public pages and state refresh without loading the private dashboard', async () => {
     mocks.pathname = '/shorts'; pagedFeed();
     const hook = renderHook(useShorts);
@@ -501,11 +523,31 @@ describe('Shorts wallet session and recovery', () => {
     expect(mocks.sign).not.toHaveBeenCalled();
   });
 
+  it('keeps an RPC timeout visible and allows a deliberate retry after a declined connection', async () => {
+    mocks.actor = '';
+    const { result, rerender } = await startLike(false);
+    mocks.connect.mockRejectedValueOnce(new Error('Wallet timed out'))
+      .mockRejectedValueOnce(new Error('Operation rejected by user'))
+      .mockResolvedValueOnce('ak_connected');
+    await act(async () => { await result.current.startLike(clip); });
+    expect(result.current).toMatchObject({ message: 'Wallet timed out', messageTone: 'error', likePhase: 'error' });
+    await act(async () => { await result.current.startLike(clip); });
+    expect(result.current).toMatchObject({ message: '', messageTone: 'info', likePhase: 'cancelled' });
+    expect(mocks.call).not.toHaveBeenCalled();
+    await act(async () => { await result.current.startLike(clip); });
+    mocks.actor = 'ak_connected'; rerender();
+    await waitFor(() => expect(mocks.call).toHaveBeenCalledOnce());
+    expect(mocks.connect).toHaveBeenCalledTimes(3);
+  });
+
   it('does not sign after a cancelled connection or a later unrelated connection', async () => {
     mocks.actor = '';
     const { result, rerender } = await startLike(false);
     await act(async () => { await result.current.startLike(clip); });
     expect(result.current.likePhase).toBe('cancelled');
+    expect(result.current).toMatchObject({ message: '', messageTone: 'info', walletPending: false });
+    await act(async () => { await result.current.connectForComments(); });
+    expect(result.current).toMatchObject({ message: '', messageTone: 'info', walletPending: false });
     mocks.actor = 'ak_connected'; rerender();
     await waitFor(() => expect(result.current.actor).toBe('ak_connected'));
     expect(mocks.call).not.toHaveBeenCalled();
@@ -562,6 +604,7 @@ describe('Shorts wallet session and recovery', () => {
     expect(result.current.feed[0]).toMatchObject({ likes: 9, liked: false });
     expect(result.current.like?.id).toBe(clip.id);
     expect(result.current.likePhase).toBe('cancelled');
+    expect(result.current).toMatchObject({ message: '', messageTone: 'info', walletPending: false });
     await act(async () => { await result.current.startLike(clip); });
     expect(result.current.feed[0]).toMatchObject({ likes: 10, liked: true });
   });
@@ -777,7 +820,7 @@ describe('Shorts wallet session and recovery', () => {
     expect(result.current.like).toEqual(short);
     expect(result.current.walletPending).toBe(false);
     expect(result.current.busy).toBe(false);
-    expect(result.current.message).toContain('Rejected by user');
+    expect(result.current).toMatchObject({ message: '', messageTone: 'info', likePhase: 'cancelled' });
     await act(async () => { await result.current.confirmLike(); });
     expect(mocks.call).toHaveBeenCalledTimes(2);
     expect(result.current.like).toBeUndefined();

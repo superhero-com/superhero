@@ -121,6 +121,8 @@ vi.mock('@/hooks/useAeSdk', () => ({
   }),
 }));
 
+vi.mock('../../utils/url', () => ({ openDeepLink: vi.fn() }));
+
 vi.mock('../../utils/address', () => ({
   validateHash: (...args: any[]) => walletConnectMocks.mockValidateHash(...args),
 }));
@@ -443,6 +445,72 @@ describe('useWalletConnect', () => {
     expect(result.current.walletConnected).toBe(true);
     expect(walletConnectMocks.mockConnectToWallet).toHaveBeenCalledWith({ connection: true });
     expect(walletConnectMocks.mockSetActiveAccount).not.toHaveBeenCalledWith(undefined);
+  });
+
+  it('still opens the web wallet for a first-time guest without an extension', async () => {
+    const { openDeepLink } = await import('../../utils/url');
+    const { result } = renderHook(() => useWalletConnect(), { wrapper });
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        const pending = result.current.connectWallet();
+        await vi.advanceTimersByTimeAsync(4001);
+        await pending;
+      });
+      expect(openDeepLink).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('opens one fresh extension session on a deliberate retry after declining subscription', async () => {
+    const { openDeepLink } = await import('../../utils/url');
+    const { result } = renderHook(() => useWalletConnect(), { wrapper });
+    const wallet = { info: { type: 'extension' }, getConnection: vi.fn(() => ({})) };
+    walletConnectMocks.mockSubscribeAddress.mockRejectedValueOnce(new Error('Operation rejected by user'));
+    walletConnectMocks.mockScanForAccounts.mockResolvedValue('ak_retry');
+    vi.useFakeTimers();
+    try {
+      const connect = async () => {
+        const pending = result.current.connectWallet();
+        await vi.advanceTimersByTimeAsync(0);
+        walletConnectMocks.getLatestWalletHandler()?.({ newWallet: wallet, wallets: { wallet } });
+        return pending;
+      };
+      await act(async () => { expect(await connect()).toBeNull(); });
+      expect(wallet.getConnection).toHaveBeenCalledOnce();
+      expect(walletConnectMocks.mockScanForAccounts).not.toHaveBeenCalled();
+      await act(async () => { expect(await connect()).toBe('ak_retry'); });
+      expect(wallet.getConnection).toHaveBeenCalledTimes(2);
+      expect(walletConnectMocks.mockSubscribeAddress).toHaveBeenCalledTimes(2);
+      expect(openDeepLink).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('requires an explicit web fallback after a rejected extension subscription, even from another button', async () => {
+    const { openDeepLink } = await import('../../utils/url');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { result } = renderHook(() => [useWalletConnect(), useWalletConnect()], { wrapper });
+    const wallet = { info: { type: 'extension' }, getConnection: () => ({}) };
+    walletConnectMocks.mockSubscribeAddress.mockRejectedValueOnce(new Error('Rejected by user'));
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        const pending = result.current[0].connectWalletForAction();
+        await vi.advanceTimersByTimeAsync(0);
+        walletConnectMocks.getLatestWalletHandler()?.({ newWallet: wallet, wallets: { wallet } });
+        await expect(pending).rejects.toThrow('Rejected by user');
+      });
+      const retry = async () => {
+        const pending = result.current[1].connectWallet();
+        await vi.advanceTimersByTimeAsync(4001);
+        await pending;
+      };
+      await act(retry);
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(openDeepLink).not.toHaveBeenCalled();
+      confirm.mockReturnValue(true);
+      await act(retry);
+      expect(openDeepLink).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); confirm.mockRestore(); }
   });
 
   it('explicit connect with no persisted session still tears down on a cancelled prompt', async () => {

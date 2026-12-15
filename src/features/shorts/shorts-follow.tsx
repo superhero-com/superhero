@@ -7,12 +7,13 @@ import {
 import { useTranslation } from 'react-i18next';
 import { relationshipKey, socialGraphScope, useSocialGraph } from '@/hooks/useSocialGraph';
 import { useWalletConnect } from '@/hooks/useWalletConnect';
+import { isWalletCancellation } from './shorts-like-feedback';
 
 export const ShortsFollow = ({ address, onWalletPending }: {
-  address: string; onWalletPending: (pending: boolean) => void;
+  address: string; onWalletPending?: (pending: boolean) => void;
 }) => {
   const graph = useSocialGraph(address);
-  const { connectWallet } = useWalletConnect();
+  const { connectWalletForAction } = useWalletConnect();
   const { t } = useTranslation('common');
   const client = useQueryClient();
   const [connecting, setConnecting] = useState(false);
@@ -23,7 +24,10 @@ export const ShortsFollow = ({ address, onWalletPending }: {
   let label = t(graph.isFollowing ? 'socialGraph.following' : 'socialGraph.follow');
   if (!graph.viewer) { Icon = Wallet; label = t('socialGraph.connectToFollow'); }
   if (pending) Icon = Loader2;
-  useEffect(() => { onWalletPending(pending); return () => onWalletPending(false); }, [pending, onWalletPending]);
+  useEffect(() => {
+    onWalletPending?.(pending);
+    return () => onWalletPending?.(false);
+  }, [pending, onWalletPending]);
   const act = async () => {
     if (lock.current) return;
     lock.current = true;
@@ -31,11 +35,12 @@ export const ShortsFollow = ({ address, onWalletPending }: {
     try {
       if (!graph.viewer) {
         setConnecting(true);
-        const connected = await connectWallet();
-        if (!connected) setConnectionError('Wallet connection was not completed. Try again.');
+        await connectWalletForAction();
       } else if (graph.isFollowing) await graph.unfollow();
       else await graph.follow();
-    } catch { setConnectionError('Could not connect your wallet. Try again.'); } finally { lock.current = false; setConnecting(false); }
+    } catch (error) {
+      if (!isWalletCancellation(error)) setConnectionError('Could not connect your wallet. Try again.');
+    } finally { lock.current = false; setConnecting(false); }
   };
   if (graph.isSelf) return null;
   if (graph.hasBlocked || graph.blockedByThem) {

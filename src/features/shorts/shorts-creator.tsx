@@ -10,6 +10,11 @@ import {
   getLinkedPreferredAensName, getLinkedXUsername, isXLinked, type AccountAggregate,
 } from '@/api/backend';
 
+export const HiddenCreator = ({ address }: { address: string }) => {
+  const { chainName } = useChainName(address);
+  return <Link className="sh-address" to={`/users/${address}`}>{chainName || address}</Link>;
+};
+
 export const ShortsCreatorAvatar = ({ address, size = 44 }: { address: string; size?: number }) => (
   <Link className="sv-creator-avatar" to={`/users/${address}`} aria-label={`View creator ${address}`}>
     <AddressAvatar address={address} size={size} borderRadius="14px" />
@@ -45,6 +50,7 @@ export const ShortsCreator = ({
         ) : (
           <ProfileIdentity
             headingAs="h3"
+            nameHref={`/users/${address}`}
             address={address}
             displayName={displayName}
             handle={chainName}

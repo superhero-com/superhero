@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { Globe } from 'lucide-react';
 import AddressCopyChip from './AddressCopyChip';
 
@@ -7,6 +8,7 @@ interface ProfileIdentityProps {
   headingAs?: 'h1' | 'h3';
   address: string;
   displayName: string;
+  nameHref?: string;
   /** Resolved .chain handle. Teal, and only shown when it differs from the name. */
   handle?: string | null;
   isVerified: boolean;
@@ -114,6 +116,7 @@ const ProfileIdentity = ({
   headingAs: Heading = 'h1',
   address,
   displayName,
+  nameHref,
   handle,
   isVerified,
   verifiedUsername,
@@ -136,7 +139,7 @@ const ProfileIdentity = ({
         className={`flex items-center font-extrabold text-[var(--standard-font-color)] tracking-tight leading-tight ${isAddressName ? 'text-sm min-[480px]:text-base md:text-xl' : 'text-[18px] min-[480px]:text-[21px] md:text-[27px]'}`}
       >
         <span dir={isAddressName ? 'ltr' : undefined} className="min-w-0 [overflow-wrap:anywhere]">
-          {displayName}
+          {nameHref ? <Link to={nameHref}>{displayName}</Link> : displayName}
         </span>
         {isVerified && <VerifiedBadge username={verifiedUsername} />}
       </Heading>

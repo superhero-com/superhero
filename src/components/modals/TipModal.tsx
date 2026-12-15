@@ -12,8 +12,8 @@ import { waitForTip } from '@/features/social/utils/tipExecution';
 import {
   pendingShortTips, shortTipPayload, shortTipSummary, trackShortTip, type ShortTipTarget,
 } from '@/features/shorts/shorts-tips';
+import { parseTipAmount } from '@/features/social/utils/tipAmount';
 import { useAccount, useAeSdk } from '../../hooks';
-import { toAettos, fromAettos } from '../../libs/dex';
 import { Decimal } from '../../libs/decimal';
 import AeButton from '../AeButton';
 import { IconDiamond } from '../../icons';
@@ -37,7 +37,7 @@ const TipModal = ({
 }) => {
   const { t } = useTranslation();
   const { sdk, activeAccount, activeNetwork } = useAeSdk();
-  const { balance } = useAccount();
+  const { balanceAettos } = useAccount();
   const { chainName } = useChainName(toAddress);
   const [, setTipStatus] = useAtom(tipStatusAtom);
   const queryClient = useQueryClient();
@@ -45,13 +45,8 @@ const TipModal = ({
     notifySubmitted, notifyPending, notifyConfirmed, notifyError,
   } = useTransactionNotification();
 
-  const aeBalanceAe = useMemo(() => {
-    try {
-      return Decimal.from(fromAettos(String(balance || 0), 18));
-    } catch {
-      return Decimal.from(0);
-    }
-  }, [balance]);
+  const available = balanceAettos && /^\d+$/.test(balanceAettos)
+    ? BigInt(balanceAettos) : undefined;
 
   const [amount, setAmount] = useState('');
   const [sending, setSending] = useState(false);
@@ -76,18 +71,10 @@ const TipModal = ({
     };
   }, []);
 
-  const insufficient = useMemo(() => {
-    if (!amount || !activeAccount) return false;
-    const v = Number(amount);
-    if (!Number.isFinite(v) || v <= 0) return true;
-    try {
-      return Decimal.from(amount).gt(aeBalanceAe);
-    } catch {
-      return true;
-    }
-  }, [amount, aeBalanceAe, activeAccount]);
-
-  const disabled = !activeAccount || !amount || Number(amount) <= 0 || insufficient || sending
+  const { value, error: formatError } = parseTipAmount(amount);
+  const insufficient = activeAccount && value && available !== undefined && value > available;
+  const amountError = formatError || (insufficient ? 'insufficientBalance' : '');
+  const disabled = !activeAccount || !value || available === undefined || !!amountError || sending
     || (!!short && activeAccount === toAddress);
 
   const handleQuick = (val: string) => setAmount(val);
@@ -108,12 +95,11 @@ const TipModal = ({
   // removed Max button per request
 
   async function handleSend() {
-    if (disabled) return;
+    if (disabled || !value) return;
     setSending(true);
     setError(null);
     setTxHash(null);
     // Close the tipping modal before opening the wallet confirmation to avoid stacked modals
-    const value = toAettos(amount, 18);
     // Derive postId from payload when in TIP_POST mode so external button can reflect state
     const postIdForKey = (payload && payload.startsWith('TIP_POST:')) ? payload.split(':')[1] : '';
     const tipKey = postIdForKey ? makeTipKey(toAddress, postIdForKey) : '';
@@ -184,7 +170,7 @@ const TipModal = ({
             ? Number(currentCacheData.totalTips)
             : 0;
           const baseTotalNum = Number.isFinite(baseTotal) ? baseTotal : 0;
-          const delta = Number(amount);
+          const delta = Number(Decimal.fromBigNumberString(value.toString()).toString());
           const deltaNum = Number.isFinite(delta) ? delta : 0;
 
           // Calculate expectedTotal based on the base value (before optimistic update)
@@ -315,7 +301,7 @@ const TipModal = ({
         <div className="flex items-center justify-between text-xs text-white/70 mb-2">
           <span>{t('common.labels.balance')}</span>
           <span>
-            {activeAccount ? aeBalanceAe.prettify() : '—'}
+            {activeAccount && available !== undefined ? Decimal.fromBigNumberString(available.toString()).prettify() : '—'}
             {' '}
             AE
           </span>
@@ -329,6 +315,9 @@ const TipModal = ({
                 id={amountInputId}
                 type="text"
                 inputMode="decimal"
+                maxLength={100}
+                aria-invalid={!!amountError}
+                aria-describedby={amountError ? `${amountInputId}-error` : undefined}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.0"
@@ -338,22 +327,25 @@ const TipModal = ({
           </label>
 
           <div className="flex flex-wrap items-center gap-2">
-            {['1', '10', '100', '500'].map((value) => (
+            {['1', '10', '100', '500'].map((preset) => (
               <button
-                key={value}
+                key={preset}
                 type="button"
-                aria-pressed={amount === value}
-                onClick={() => handleQuick(value)}
+                aria-pressed={amount === preset}
+                onClick={() => handleQuick(preset)}
                 className="px-3 py-1.5 rounded-lg border border-white/10 bg-white/[0.06] text-white/90 text-xs hover:bg-white/[0.1] aria-pressed:border-[#4ecdc4] aria-pressed:bg-[#4ecdc4]/15 transition-colors"
               >
-                {value}
+                {preset}
                 {' AE'}
               </button>
             ))}
           </div>
 
-          {insufficient && (
-            <div className="text-xs text-red-400">{t('common.modals.tip.insufficientBalance')}</div>
+          {amountError && (
+            <div id={`${amountInputId}-error`} role="alert" className="text-xs text-red-400">{t(`common.modals.tip.${amountError}`)}</div>
+          )}
+          {value && !amountError && amount.includes(',') && (
+            <span className="text-xs text-white/80">{`${Decimal.fromBigNumberString(value.toString()).toString()} AE`}</span>
           )}
         </div>
       </div>

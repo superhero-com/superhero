@@ -25,11 +25,11 @@ describe('Automatic Like feedback', () => {
     view.unmount();
   });
 
-  it.each(['cancelled', 'error'] as const)('announces %s with red feedback, then closes automatically', (phase) => {
+  it.each(['cancelled', 'error'] as const)('announces %s with red feedback only for errors, then closes automatically', (phase) => {
     const onClose = vi.fn();
     const { container } = render(<ShortsLikeDialog title="Short" phase={phase} onClose={onClose} />);
     expect(screen.getByRole('status')).toHaveTextContent(phase === 'cancelled' ? 'Like cancelled' : 'Like couldn’t be sent');
-    expect(container.querySelector(`.is-${phase} .sh-support-cancel-mark`)).not.toBeNull();
+    expect(!!container.querySelector(`.is-${phase} .sh-support-cancel-mark`)).toBe(phase === 'error');
     act(() => vi.advanceTimersByTime(1799));
     expect(onClose).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(1));

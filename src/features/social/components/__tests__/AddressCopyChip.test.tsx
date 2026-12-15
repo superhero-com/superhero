@@ -27,5 +27,14 @@ describe('AddressCopyChip', () => {
     render(<AddressCopyChip address={ADDR} />);
     fireEvent.click(screen.getByTestId('profile-address-chip'));
     await waitFor(() => expect(copyToClipboard).toHaveBeenCalledWith(ADDR));
+    expect(await screen.findByRole('status')).toHaveTextContent(/addressCopied|Address copied/);
+  });
+
+  it('announces a denied clipboard request and keeps the full address', async () => {
+    copyToClipboard.mockRejectedValueOnce(new Error('Denied'));
+    render(<AddressCopyChip address={ADDR} />);
+    fireEvent.click(screen.getByTestId('profile-address-chip'));
+    expect(await screen.findByRole('status')).toHaveTextContent(/addressCopyFailed|copy the address/i);
+    expect(screen.getByTestId('profile-address-chip')).toHaveTextContent(ADDR);
   });
 });

@@ -42,7 +42,7 @@ exports.assembledFollowing = async ({ page, origin, creator, outsider, id, expec
     await expect.poll(() => relationships.some(item => item.from === outsider.address && item.to === creator.address && item.a_follows_b === false)).toBe(true);
     await page.locator('.sv-discover').click();
     const dialog = page.getByRole('dialog', { name: 'Discover Shorts' });
-    await dialog.getByRole('button', { name: 'following', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Following', exact: true }).click();
     await dialog.getByRole('button', { name: 'Close topics' }).click();
     await empty();
     await social.edge(outsider.address, creator.address, 'follow', true);

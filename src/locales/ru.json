@@ -211,6 +211,19 @@
     }
   },
   "common": {
+    "addressCopied": "Адрес скопирован",
+    "addressCopyFailed": "Не удалось скопировать адрес.",
+    "graphCheckUnavailable": "Не удалось проверить операцию. Повторите попытку перед подписанием.",
+    "extensionUnavailable": "Расширение кошелька недоступно. Повторите попытку или выберите веб-кошелёк.",
+    "useWebWallet": "Использовать веб-кошелёк",
+    "modals": {
+      "tip": {
+        "insufficientBalance": "Недостаточно средств.",
+        "invalidAmount": "Введите число без пробелов.",
+        "zeroAmount": "Введите сумму больше нуля.",
+        "precision": "Не более 18 знаков после запятой."
+      }
+    },
     "trendminer": {
       "latestTransactions": {
         "title": "Последние сделки",

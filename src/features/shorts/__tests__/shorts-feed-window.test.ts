@@ -29,6 +29,22 @@ const fixture = () => {
 };
 
 describe('bounded Shorts feed window', () => {
+  it('retains playback counts through loading and older in-flight reads, then reconciles', async () => {
+    const f = fixture();
+    await f.feed.refresh();
+    f.feed.updatePlayback('clip-0', { views: 10, engagement: { score: 0.2 } });
+    const loading = f.feed.refresh();
+    expect(f.snapshot.items[0].views).toBe(10);
+    f.feed.updatePlayback('clip-0', { views: 11, engagement: { score: 0.4 } });
+    await loading;
+    expect(f.snapshot.items[0]).toMatchObject({
+      views: 11, engagement: { score: 0.4 }, likes: 999,
+    });
+    f.state.mockResolvedValueOnce({ items: [{ ...clip(0), views: 9 }] });
+    await f.feed.refresh();
+    expect(f.snapshot.items[0].views).toBe(9);
+  });
+
   it('discovers the first published Short when an empty public feed refreshes', async () => {
     const f = fixture();
     f.page.mockResolvedValueOnce({ items: [], next: null });

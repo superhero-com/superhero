@@ -100,6 +100,9 @@ export function classifySocialGraphError(
   if (/transaction cancel(?:led|ed)|(?:rejected|denied) by user|user (?:rejected|denied)/i.test(message)) {
     return { kind: 'cancelled' };
   }
+  if (error instanceof ApiError && error.status === 503) {
+    return { kind: 'surface', code: null, messageKey: 'graphCheckUnavailable' };
+  }
   const code = extractSocialGraphCode(error);
 
   if (code && SILENT_RECONCILE_CODES.has(code)) {

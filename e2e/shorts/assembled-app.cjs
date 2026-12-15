@@ -33,10 +33,10 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
       await dialog.getByRole('button', { name, exact: true }).click();
       await dialog.getByRole('button', { name: 'Close topics' }).click();
     }
-    await mode('following');
+    await mode('Following');
     await expect(page.locator('.sv-empty').getByRole('button', { name: 'Connect wallet' })).toBeVisible();
     assert.ok(!reads.some(read => read.path === '/api/shorts/feed/following'), 'guest does not request another account’s Following');
-    await mode('recent'); await playable();
+    await mode('Recent'); await playable();
     await page.getByRole('button', { name: 'Pause video', exact: true }).click();
     await page.evaluate(() => { window.__refreshedShortsVideo = document.querySelector('.sv-slide:not([inert]) video'); });
     const before = reads.filter(read => read.path === '/api/shorts/feed/state').length;
@@ -55,7 +55,7 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
     await page.evaluate(() => { window.__oldShortsVideo = document.querySelector('.sv-slide:not([inert]) video'); });
     await page.getByRole('button', { name: 'Creator studio', exact: true }).click();
     await expect(page).toHaveURL(origin + '/shorts/studio');
-    await expect(page.getByText('Connect using the wallet button in the Studio navigation to see your account.')).toBeVisible();
+    await expect(page.locator('.ss-welcome').getByRole('button', { name: 'Connect wallet' })).toBeVisible();
     assert.equal(await page.evaluate(() => window.__oldShortsVideo.paused && !window.__oldShortsVideo.hasAttribute('src')), true);
     await page.getByRole('link', { name: 'Back to Shorts', exact: true }).click(); await playable();
     await page.goto(origin + '/shorts?short=' + id); await playable();

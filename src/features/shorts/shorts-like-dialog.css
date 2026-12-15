@@ -5,11 +5,11 @@
 .sh-support-art img { position: relative; width: 220px; height: 220px; object-fit: contain; margin-top: -18px; animation: sh-support-float 2.8s ease-in-out infinite; }
 .sh-support-halo { position: absolute; width: 150px; height: 150px; border-radius: 50%; background: #1161fe40; filter: blur(30px); animation: sh-support-glow 2.8s ease-in-out infinite; }
 .sh-support-orbit { position: absolute; width: 164px; height: 164px; border: 1px solid #6c9dff24; border-top-color: #9dccff; border-radius: 50%; animation: sh-support-orbit 2.2s linear infinite; }
-.sh-support.is-cancelled, .sh-support.is-error { background: radial-gradient(ellipse at 50% 10%, #4b1f35 0, #19151f 60%); border-color: #e96c8360; animation: sh-support-dismiss 1.8s ease both; }
-.sh-support.is-cancelled .sh-support-art img, .sh-support.is-error .sh-support-art img { filter: hue-rotate(125deg) saturate(.8); animation: sh-support-shake .6s ease both; }
-.sh-support.is-cancelled .sh-support-halo, .sh-support.is-error .sh-support-halo { background: #f34d6d50; animation: none; }
+.sh-support.is-error { background: radial-gradient(ellipse at 50% 10%, #4b1f35 0, #19151f 60%); border-color: #e96c8360; animation: sh-support-dismiss 1.8s ease both; }
+.sh-support.is-error .sh-support-art img { filter: hue-rotate(125deg) saturate(.8); animation: sh-support-shake .6s ease both; }
+.sh-support.is-error .sh-support-halo { background: #f34d6d50; animation: none; }
 .sh-support.is-cancelled .sh-support-orbit, .sh-support.is-error .sh-support-orbit { display: none; }
-.sh-support.is-cancelled .sh-eyebrow, .sh-support.is-error .sh-eyebrow { color: #ffa1ae; }
+.sh-support.is-error .sh-eyebrow { color: #ffa1ae; }
 .sh-support-cancel-mark { position: absolute; bottom: 0; right: calc(50% - 78px); display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #4f2131; color: #ff9caf; border: 1px solid #f68a9b70; animation: sh-support-arrive .3s ease-out both; }
 .sh-support .sh-eyebrow, .sh-support-fees .sh-eyebrow { display: block; font-size: 10px; letter-spacing: 2.5px; color: #8db7ff; }
 .sh-support h2 { margin: 12px 0 14px; font-size: 34px; line-height: 1.12; letter-spacing: -1.1px; }

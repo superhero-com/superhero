@@ -50,7 +50,7 @@ vi.mock('@/libs/WebSocketClient', () => ({
     subscribeForSocialGraphUpdates: mocks.updates, subscribeForConnection: mocks.connection,
   },
 }));
-vi.mock('@/hooks/useWalletConnect', () => ({ useWalletConnect: () => ({ connectWallet: mocks.connect }) }));
+vi.mock('@/hooks/useWalletConnect', () => ({ useWalletConnect: () => ({ connectWalletForAction: mocks.connect }) }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => ({
@@ -170,6 +170,17 @@ describe('Shorts contract follows', () => {
     expect(pending).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByRole('button', { name: 'Unfollow' }));
     await waitFor(() => expect(mocks.unfollow).toHaveBeenCalledOnce());
+  });
+  it('leaves a declined connection retryable without a red error or an automatic Follow', async () => {
+    mocks.graph.viewer = '';
+    mocks.connect.mockRejectedValueOnce(new Error('Rejected by user'));
+    const client = new QueryClient();
+    render(<ShortsFollow address="ak_one" />, { wrapper: wrapperFor(client) });
+    const button = screen.getByRole('button', { name: 'Connect wallet to follow' });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(mocks.follow).not.toHaveBeenCalled();
   });
   it('connects without automatically following, hides self-follow and offers retry on failure', async () => {
     mocks.graph.viewer = ''; mocks.connect.mockResolvedValue('ak_viewer');

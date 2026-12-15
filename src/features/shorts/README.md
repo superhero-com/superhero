@@ -86,7 +86,7 @@ Details marks the title, main topic and publishing-rights confirmation with a re
 
 **Publish** starts resumable transfer, media preparation, IPFS verification and operator-funded registration. The review step and preview stay in place beneath a progress overlay. Successful publication offers Watch & share and Studio. Failures preserve the draft and resume the same upload/publication on retry. Publishing an existing private draft uses the same API operation. No creator payment or transaction signature is requested.
 
-The picker displays the server-advertised upload limit. Studio disables uploads when the API does not advertise adaptive original-file support. Original-file capability is bounded by the active contract and never exceeds 100,000,000 decimal bytes. Whole-file SHA-256 is computed through 1 MiB slices without materializing the entire file. New original-format uploads require a matching server confirmation before transfer.
+The picker displays the server-advertised upload limit. Studio disables uploads when the API does not advertise adaptive original-file support. Original-file capability is bounded by the active contract and never exceeds 300,000,000 decimal bytes (300 MB). Whole-file SHA-256 is computed through 1 MiB slices without materializing the entire file. New original-format uploads require a matching server confirmation before transfer.
 
 Local video preview is optional when the browser cannot decode a supported MP4 or MOV file. The picker still checks extension and size, and rejects an invalid duration when the browser can read it. Preparation validates the unchanged original on the server before publication.
 

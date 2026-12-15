@@ -19,7 +19,7 @@ import { studioContentQuery, useShortsStudioRead } from './use-shorts-studio-rea
 import { useShortsSocial } from './use-shorts-social';
 import { useShortsWalletTransactions, WalletActionPending } from './use-shorts-wallet-transactions';
 import type { WalletMethod } from './shorts-wallet-journal';
-import { likeFailurePhase, type LikePhase } from './shorts-like-feedback';
+import { isWalletCancellation, likeFailurePhase, type LikePhase } from './shorts-like-feedback';
 import type { PublishedComment } from './shorts-comment-page';
 import { request, SHORTS_API, ShortsApiError } from './api';
 import { hashUploadFile, uploadDirectPart, uploadHash } from './shorts-direct-upload';
@@ -40,7 +40,7 @@ import type {
 
 export function useShorts() {
   const { activeAccount, sdk, signMessage } = useAeSdk();
-  const { connectWallet } = useWalletConnect();
+  const { connectWallet, connectWalletForAction } = useWalletConnect();
   const { openModal } = useModal();
   const actor = activeAccount || '';
   const currentAddress = useRef(actor);
@@ -99,7 +99,7 @@ export function useShorts() {
   const [sharedResult, setSharedResult] = useState<{ id: string; video?: Short }>();
   const sharedVideo = sharedResult?.id === sharedId ? sharedResult.video : undefined;
   const social = useShortsSocial(sharedVideo ? [sharedVideo, ...feed.filter((item) => item.id !== sharedVideo.id)] : feed, actor, followingMode && tab === 'feed' && !sharedId);
-  const feedSource = JSON.stringify([followingMode, followingMode ? social.contract : '']);
+  const feedSource = JSON.stringify([personal.preferences.mode, followingMode ? social.contract : '']);
   const followingRevision = followingMode ? social.revision : 0;
   const currentFeedSource = useRef(feedSource);
   currentFeedSource.current = feedSource;
@@ -397,6 +397,7 @@ export function useShorts() {
         return request<PlaybackResult>(`/${id}/playback`, { ...payload, proof }, undefined, { keepalive: true, timeout: 10000 });
       },
       (id, counters) => {
+        feedPager.current?.window.updatePlayback(id, counters);
         const update = (item: Short) => (item.id === id ? { ...item, views: counters.views, engagement: counters.engagement } : item);
         setFeed((items) => items.map(update));
         setSharedResult((current) => (current?.video?.id === id ? { ...current, video: update(current.video) } : current));
@@ -447,7 +448,13 @@ export function useShorts() {
     } catch (e) {
       if (currentAddress.current !== actor) return false;
       if (e instanceof ShortsApiError && e.status === 401) { setLogin(undefined); setDashboard(undefined); setReview([]); }
-      setMessageTone(e instanceof WalletActionPending || e instanceof PublicationReviewPending ? 'info' : 'error');
+      const pendingAction = e instanceof WalletActionPending || e instanceof PublicationReviewPending;
+      if (!pendingAction && !(e instanceof ShortsApiError) && isWalletCancellation(e)) {
+        setMessageTone('info');
+        setMessage('');
+        return false;
+      }
+      setMessageTone(pendingAction ? 'info' : 'error');
       if (e instanceof PublicationReviewPending) setPerformanceRevision((value) => value + 1);
       const detail = e instanceof Error ? e.message : 'Please try again.';
       setMessage(transactionNotification && e instanceof WalletActionPending ? '' : detail);
@@ -548,7 +555,7 @@ export function useShorts() {
     setLike(selected); setLikePhase('connecting');
     setWalletPending(true);
     try {
-      const connected = await connectWallet();
+      const connected = await connectWalletForAction();
       if (likeAfterConnect.current !== intent) return;
       if (!connected) {
         throw new Error('Wallet connection cancelled.');
@@ -797,7 +804,9 @@ export function useShorts() {
     publishedComment,
     connectForComments: () => perform(async () => {
       setWalletPending(true);
-      try { await connectWallet(); } finally { setWalletPending(false); }
+      try {
+        if (!await connectWalletForAction()) throw new Error('Wallet connection cancelled.');
+      } finally { setWalletPending(false); }
     }, 'Wallet connected.', { backgroundRefresh: true }),
     addComment: (text: string) => perform(async () => {
       if (!commentShort || !actor) throw new Error('Connect your wallet to comment.');

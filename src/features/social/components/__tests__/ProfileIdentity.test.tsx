@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { render, screen } from '@testing-library/react';
 import {
   describe, expect, it, vi,
@@ -24,6 +25,15 @@ function renderIdentity(overrides: Partial<Parameters<typeof ProfileIdentity>[0]
 }
 
 describe('ProfileIdentity', () => {
+  it('links the Shorts heading without squeezing the separate full address', () => {
+    render(
+      <MemoryRouter>
+        <ProfileIdentity address={ADDR} displayName="Ariadne" ownProfile={false} isVerified={false} nameHref={`/users/${ADDR}`} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Ariadne' })).toHaveAttribute('href', `/users/${ADDR}`);
+    expect(screen.getByTestId('profile-address-chip')).toHaveTextContent(ADDR);
+  });
   it('paints the display name in the standard text colour, not neon teal (D1)', () => {
     renderIdentity();
     const name = screen.getByTestId('profile-display-name');

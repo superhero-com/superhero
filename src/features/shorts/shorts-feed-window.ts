@@ -4,6 +4,7 @@ import { ShortsApiError } from './api';
 export interface FeedPage { items: Short[]; next: string | null; revision?: string }
 export interface FeedSnapshot {
   items: Short[]; next: string | null; ready: boolean; loading: boolean; error: string;
+  restartVersion: number;
 }
 interface FeedIO {
   revisioned?: boolean;
@@ -33,6 +34,10 @@ export class ShortsFeedWindow {
 
   private pending?: Promise<void>;
 
+  private restartVersion = 0;
+
+  private playbackDuringRead = new Map<string, Pick<Short, 'views' | 'engagement'>>();
+
   private controller = new AbortController();
 
   constructor(private io: FeedIO) {}
@@ -42,7 +47,12 @@ export class ShortsFeedWindow {
   private emit(loading: boolean) {
     if (!this.stopped) {
       this.io.changed({
-        items: this.items, next: this.next, ready: this.ready, loading, error: this.error,
+        items: this.items,
+        next: this.next,
+        ready: this.ready,
+        loading,
+        error: this.error,
+        restartVersion: this.restartVersion,
       });
     }
   }
@@ -61,7 +71,14 @@ export class ShortsFeedWindow {
     this.emit(true);
     this.pending = Promise.resolve().then(work).catch(() => {
       if (!this.stopped) this.error = 'Shorts couldn’t be updated. Please try again.';
-    }).finally(() => { this.pending = undefined; this.emit(false); });
+    }).finally(() => {
+      // A playback acknowledgement can arrive after a state read started.
+      // Keep it through this response only, then trust the next authoritative read.
+      this.pending = undefined;
+      this.playbackDuringRead.forEach((counts, id) => this.updatePlayback(id, counts));
+      this.playbackDuringRead.clear();
+      this.emit(false);
+    });
     return this.pending;
   }
 
@@ -145,6 +162,12 @@ export class ShortsFeedWindow {
     return this.run(() => this.readPage(this.next!));
   }
 
+  updatePlayback(id: string, { views, engagement }: Pick<Short, 'views' | 'engagement'>) {
+    if (this.stopped || !this.items.some((item) => item.id === id)) return;
+    this.items = this.items.map((item) => (item.id === id ? { ...item, views, engagement } : item));
+    if (this.pending) this.playbackDuringRead.set(id, { views, engagement });
+  }
+
   focus(id: string) {
     if (id !== this.active) { this.active = id; this.automaticPages = 0; }
   }
@@ -152,8 +175,11 @@ export class ShortsFeedWindow {
   restart() {
     if (this.pending) return this.pending;
     this.automaticPages = 0;
-    this.active = '';
-    return this.run(() => this.readPage(undefined, true));
+    return this.run(async () => {
+      await this.readPage(undefined, true);
+      this.active = '';
+      this.restartVersion += 1;
+    });
   }
 
   stop() { this.controller.abort(); }

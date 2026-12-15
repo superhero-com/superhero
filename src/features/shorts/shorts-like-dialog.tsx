@@ -40,7 +40,7 @@ export const ShortsLikeDialog = ({ title, phase, onClose }: Props) => {
           <div className="sh-support-halo" />
           <div className="sh-support-orbit" />
           <img src={supportHeart} width="1280" height="1280" alt="" draggable="false" />
-          {failed && <span className="sh-support-cancel-mark"><HeartCrack size={30} /></span>}
+          {phase === 'error' && <span className="sh-support-cancel-mark"><HeartCrack size={30} /></span>}
         </div>
         <span className="sh-eyebrow">{failed ? 'MAYBE NEXT TIME' : 'MAKE THEIR DAY'}</span>
         <div role="status" aria-live="polite" aria-atomic="true">

@@ -1,8 +1,11 @@
 export type LikePhase = 'connecting' | 'signing' | 'cancelled' | 'error';
 
-export function likeFailurePhase(error: unknown): 'cancelled' | 'error' {
+export function isWalletCancellation(error: unknown): boolean {
   const value = error as { name?: string; message?: string } | null;
   return value?.name === 'RpcRejectedByUserError'
-    || /cancelled|canceled|rejected by user|user rejected|user denied/i.test(value?.message || '')
-    ? 'cancelled' : 'error';
+    || /^(?:(?:wallet connection|transaction|request) )?cancell?ed\.?$|rejected by (?:the )?user|user (?:rejected|denied|cancelled|canceled)/i.test(value?.message || '');
+}
+
+export function likeFailurePhase(error: unknown): 'cancelled' | 'error' {
+  return isWalletCancellation(error) ? 'cancelled' : 'error';
 }

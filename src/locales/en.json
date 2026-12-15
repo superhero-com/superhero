@@ -1,5 +1,10 @@
 {
   "common": {
+    "addressCopied": "Address copied",
+    "addressCopyFailed": "Could not copy the address.",
+    "graphCheckUnavailable": "Could not check this action. Try again before signing.",
+    "extensionUnavailable": "Your wallet extension is unavailable. Retry or choose the web wallet.",
+    "useWebWallet": "Use web wallet",
     "profileImages": {
       "title": "Profile images",
       "personalize": "Add a photo and cover.",
@@ -548,6 +553,9 @@
         "allow": "Allow"
       },
       "tip": {
+        "invalidAmount": "Enter a decimal amount without spaces.",
+        "zeroAmount": "Enter an amount greater than zero.",
+        "precision": "Use at most 18 decimal places.",
         "failedToSend": "Failed to send tip.",
         "tipSentSuccessfully": "Tip sent successfully.",
         "viewOnExplorer": "View on explorer",

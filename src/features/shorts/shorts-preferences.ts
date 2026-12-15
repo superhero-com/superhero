@@ -30,6 +30,30 @@ export function rankShorts(feed: Short[], prefs: Preferences, topic = 'All', fol
   }
   return prefs.mode === 'recent' ? eligible.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : diverse;
 }
+/** Keep the watched prefix and next swipe stable. The ranked list owns
+ * eligibility and metadata, including removals and fresh engagement counts. */
+export function positionShorts(
+  ranked: Short[],
+  previous: string[],
+  active: string,
+  mode?: FeedMode,
+) {
+  const current = previous.indexOf(active);
+  const fresh = new Map(ranked.map((item) => [item.id, item]));
+  const anchor = current < 0 ? active : previous.slice(current).find((id) => fresh.has(id))
+    || previous.slice(0, current).reverse().find((id) => fresh.has(id));
+  // Undo in Recent restores the original timestamp order, keeping the same player.
+  if (mode === 'recent') return { feed: ranked, index: Math.max(0, ranked.findIndex((item) => item.id === anchor)) };
+  const through = anchor ? previous.indexOf(anchor) : -1;
+  const prefix = through < 0 ? [] : previous.slice(0, through + 2).flatMap((id) => {
+    const item = fresh.get(id);
+    fresh.delete(id);
+    return item ? [item] : [];
+  });
+  const feed = [...prefix, ...fresh.values()];
+  return { feed, index: Math.max(0, feed.findIndex((item) => item.id === anchor)) };
+}
+
 export function useShortsPreferences() {
   const [preferences, set] = useState<Preferences>(() => {
     try {

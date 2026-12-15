@@ -10,7 +10,7 @@ import { useChat } from '../hooks/useChat';
 import { dmMessagesAtom } from '../domains/direct-messages/dm.state';
 import { saveMessages } from '../domains/direct-messages/dm.storage';
 import { saveChatManifest } from '../domains/conversations/conversations.storage';
-import { clearChatStore, setChatStore } from '../storage/chat-store';
+import { clearChatStore, hasChatStore, setChatStore } from '../storage/chat-store';
 import { createInMemoryKeyValueStore, type KeyValueStore } from '../storage/kv-store';
 import type { DirectMessage, NostrEvent, NostrFilter } from '../core/types';
 
@@ -22,22 +22,24 @@ const UNLOCKED = { pubkey: 'me', identity, isUnlocked: true };
 const LOCKED = { pubkey: null, identity: null, isUnlocked: false };
 
 const mocks = vi.hoisted(() => ({
+  account: 'ak_me',
   session: null as unknown,
   store: null as unknown,
   fetchEvents: vi.fn(),
   subscribe: vi.fn(),
   noop: () => {},
   clients: 0,
+  deriveKey: async () => ({}),
 }));
 
-vi.mock('@/hooks', () => ({ useAccount: () => ({ activeAccount: 'ak_me' }) }));
+vi.mock('@/hooks', () => ({ useAccount: () => ({ activeAccount: mocks.account }) }));
 vi.mock('../hooks/useRoomSession', () => ({ useRoomSession: () => mocks.session }));
 vi.mock('../hooks/useChatServiceWorker', () => ({ useChatServiceWorker: () => {} }));
 vi.mock('../session/room-session', () => ({
   roomKeySession: { keys: { privateKey: 'key' } },
   lockRoomSession: vi.fn(),
 }));
-vi.mock('../storage/message-storage-key', () => ({ deriveMessageStorageKey: async () => ({}) }));
+vi.mock('../storage/message-storage-key', () => ({ deriveMessageStorageKey: () => mocks.deriveKey() }));
 vi.mock('../storage/encrypted-kv-store', () => ({ createEncryptedKeyValueStore: (inner: unknown) => inner }));
 vi.mock('../storage/kv-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../storage/kv-store')>()),
@@ -94,8 +96,10 @@ const renderChat = async () => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  mocks.account = 'ak_me';
   mocks.session = UNLOCKED;
   mocks.clients = 0;
+  mocks.deriveKey = async () => ({});
   mocks.fetchEvents.mockReset();
   mocks.subscribe.mockReset();
   const store = createInMemoryKeyValueStore();
@@ -133,6 +137,49 @@ describe('ChatProvider startup', () => {
     expect(state()).toMatchObject({ isConnected: false, messages: 0 });
 
     await flush(60_000);
+    expect(mocks.clients).toBe(1);
+  });
+
+  it('binds no store and starts no client when chat locks while the start derives its key', async () => {
+    let derived = () => {};
+    mocks.deriveKey = () => new Promise((resolve) => {
+      derived = () => resolve({});
+    });
+    const { rerender } = await renderChat();
+    mocks.session = LOCKED;
+    rerender();
+    await flush();
+
+    derived();
+    await flush();
+    expect(hasChatStore()).toBe(false);
+    expect(mocks.clients).toBe(0);
+  });
+
+  it('binds only the next account\'s store when the account switches while the start derives its key', async () => {
+    mocks.fetchEvents.mockResolvedValue([]);
+    const derived: Array<() => void> = [];
+    mocks.deriveKey = () => new Promise((resolve) => {
+      derived.push(() => resolve({}));
+    });
+    const { rerender } = await renderChat();
+    mocks.account = 'ak_you';
+    mocks.session = LOCKED;
+    rerender();
+    await flush();
+    mocks.session = { ...UNLOCKED, pubkey: 'you' };
+    rerender();
+    await flush();
+    expect(derived).toHaveLength(2);
+
+    derived[0]();
+    await flush();
+    expect(hasChatStore()).toBe(false);
+    expect(mocks.clients).toBe(0);
+
+    derived[1]();
+    await flush();
+    expect(hasChatStore()).toBe(true);
     expect(mocks.clients).toBe(1);
   });
 

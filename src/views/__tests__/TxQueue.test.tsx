@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
+import {
+  act, fireEvent, render, screen,
+} from '@testing-library/react';
 import { createStore, Provider as JotaiProvider } from 'jotai';
 import {
-  MemoryRouter, Route, Routes, useLocation,
+  Link, MemoryRouter, Route, Routes, useLocation,
 } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
@@ -44,13 +46,14 @@ const WhereItWent = () => {
   return <p>{`left for ${pathname}${search}`}</p>;
 };
 
-const renderCallback = (search: string) => {
+const renderCallback = (search: string, nextSearch?: string) => {
   const store = createStore();
   const queryClient = new QueryClient();
   render(
     <JotaiProvider store={store}>
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={[`/tx-queue/${ID}?${search}`]}>
+          {nextSearch && <Link to={`/tx-queue/${ID}?${nextSearch}`}>Reopen callback</Link>}
           <Routes>
             <Route path="/tx-queue/:id" element={<TxQueue />} />
             <Route path="*" element={<WhereItWent />} />
@@ -160,6 +163,37 @@ describe('TxQueue wallet callback page', () => {
 
       expect(updateProfile).not.toHaveBeenCalled();
       expect(screen.getByText('left for /')).toBeInTheDocument();
+    });
+
+    it('does not submit a cancelled callback even when it carries a signature', async () => {
+      const updateProfile = vi.spyOn(SuperheroApi, 'updateProfile').mockResolvedValue(undefined as never);
+      renderCallback(`signature=${VALID_SIGNATURE}&status=cancelled`);
+
+      await advance(RELAY_ACK_TIMEOUT_MS);
+
+      expect(verifyLinkMessageSignature).not.toHaveBeenCalled();
+      expect(updateProfile).not.toHaveBeenCalled();
+      expect(screen.getByText('left for /')).toBeInTheDocument();
+    });
+
+    it('does not submit again if the callback URL changes while submission is pending', async () => {
+      let finishSubmission!: (value?: unknown) => void;
+      const pending = new Promise((resolve) => {
+        finishSubmission = resolve;
+      });
+      const updateProfile = vi.spyOn(SuperheroApi, 'updateProfile').mockReturnValue(pending as never);
+      const callback = `signature=${VALID_SIGNATURE}&status=completed`;
+      renderCallback(callback, `${callback}&returnUrl=%2Fusers`);
+
+      await advance(RELAY_ACK_TIMEOUT_MS);
+      expect(updateProfile).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByRole('link', { name: 'Reopen callback' }));
+      await advance(RELAY_ACK_TIMEOUT_MS);
+
+      expect(updateProfile).toHaveBeenCalledTimes(1);
+      await act(async () => finishSubmission());
+      expect(localStorage.getItem(`${TX_QUEUE_REQUEST_PREFIX}${ID}`)).toBeNull();
+      expect(storedResult()).toBeNull();
     });
   });
 

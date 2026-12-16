@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { render, screen } from '@testing-library/react';
 import {
   describe, expect, it, vi,
@@ -24,6 +25,26 @@ function renderIdentity(overrides: Partial<Parameters<typeof ProfileIdentity>[0]
 }
 
 describe('ProfileIdentity', () => {
+  it.each([
+    ['ariadne.chain', 'profile-display-name'],
+    ['Ariadne', 'profile-handle'],
+  ])('places the action after the chain name for %s and keeps the address separate', (displayName, nameId) => {
+    renderIdentity({ displayName, isVerified: true, nameAction: <button type="button">Follow</button> });
+    const action = screen.getByRole('button', { name: 'Follow' });
+    expect(screen.getByTestId(nameId).nextElementSibling).toBe(action);
+    expect(action.closest('a, h1, h3')).toBeNull();
+    expect(screen.getByTestId('profile-address-chip')).toHaveTextContent(ADDR);
+  });
+
+  it('links the Shorts heading without squeezing the separate full address', () => {
+    render(
+      <MemoryRouter>
+        <ProfileIdentity address={ADDR} displayName="Ariadne" ownProfile={false} isVerified={false} nameHref={`/users/${ADDR}`} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Ariadne' })).toHaveAttribute('href', `/users/${ADDR}`);
+    expect(screen.getByTestId('profile-address-chip')).toHaveTextContent(ADDR);
+  });
   it('paints the display name in the standard text colour, not neon teal (D1)', () => {
     renderIdentity();
     const name = screen.getByTestId('profile-display-name');

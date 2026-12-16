@@ -54,6 +54,10 @@ describe('classifySocialGraphError — bucket A, reconcile silently', () => {
 });
 
 describe('classifySocialGraphError — bucket B, surface actionable copy', () => {
+  it('reports an unavailable precheck separately from low balance', () => {
+    expect(classifySocialGraphError(apiError(503, 'Service Unavailable'))).toMatchObject({ messageKey: 'graphCheckUnavailable' });
+    expect(classifySocialGraphError(apiError(409, 'LOW_BALANCE'))).toMatchObject({ messageKey: 'socialGraph.errors.lowBalance' });
+  });
   it('BLOCKED is neutral with no reason', () => {
     const info = classifySocialGraphError(apiError(403, 'BLOCKED'));
     expect(info).toMatchObject({ kind: 'surface', messageKey: 'socialGraph.errors.blocked' });

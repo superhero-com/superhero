@@ -1,5 +1,10 @@
 {
   "common": {
+    "addressCopied": "تم نسخ العنوان",
+    "addressCopyFailed": "تعذّر نسخ العنوان.",
+    "graphCheckUnavailable": "تعذّر التحقق من الإجراء. أعد المحاولة قبل التوقيع.",
+    "extensionUnavailable": "إضافة المحفظة غير متاحة. أعد المحاولة أو اختر محفظة الويب.",
+    "useWebWallet": "استخدام محفظة الويب",
     "buttons": {
       "connectWallet": "ربط المحفظة",
       "connecting": "جارٍ الربط…",
@@ -1135,6 +1140,9 @@
         "and": "و"
       },
       "tip": {
+        "invalidAmount": "أدخل مبلغًا عشريًا بدون مسافات.",
+        "zeroAmount": "أدخل مبلغًا أكبر من صفر.",
+        "precision": "استخدم 18 منزلة عشرية كحد أقصى.",
         "failedToSend": "فشل إرسال الإكرامية.",
         "tipSentSuccessfully": "تم إرسال الإكرامية بنجاح.",
         "viewOnExplorer": "العرض على المستكشف",

@@ -98,6 +98,7 @@ export const getMobileFooterNavigationItems = (
 ): NavigationItem[] => [
   HOME_ITEM,
   ...(TRENDING_ENABLED ? [EXPLORE_ITEM] : []),
+  ...SHORTS_ITEMS,
   ...(pwaMode ? [CHAT_ITEM] : []),
   {
     id: 'account',
@@ -111,7 +112,6 @@ export const getMobileFooterNavigationItems = (
  * Items shown inside the mobile "More" dropdown.
  */
 export const getMobileMoreNavigationItems = (): NavigationItem[] => [
-  ...SHORTS_ITEMS,
   DEFI_ITEM,
   ...(TRENDING_ENABLED ? [DAO_ITEM] : []),
   GET_AE_ITEM,

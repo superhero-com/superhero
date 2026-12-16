@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { defaultPreferences, rankShorts, useShortsPreferences } from '../shorts-preferences';
+import {
+  defaultPreferences, positionShorts, rankShorts, useShortsPreferences,
+} from '../shorts-preferences';
 import type { Short } from '../types';
 
 const make = (id: string, creator: string, topic = 'Art', createdAt = 100) => ({
   id, creator, topic, createdAt, status: 'active', language: 'en', likes: 0,
 } as Short);
 describe('local Shorts discovery', () => {
+  it('restores chronology on Undo in Recent without restarting the active video', () => {
+    const ranked = [make('new', 'a', 'Art', 3), make('current', 'a', 'Art', 2), make('old', 'b', 'Art', 1)];
+    const restored = positionShorts(ranked, ['current', 'old'], 'current', 'recent');
+    expect(restored.feed).toEqual(ranked);
+    expect(restored.index).toBe(1);
+    expect(positionShorts(ranked.slice(1), ['new', 'current', 'old'], 'new', 'recent').index).toBe(0);
+  });
   it('drops the legacy measurement flag without discarding saved discovery preferences', () => {
     localStorage.setItem('superhero.shorts.preferences.v1', JSON.stringify({ measured: false, topics: ['Art'], saved: ['clip'] }));
     const { result } = renderHook(useShortsPreferences);

@@ -54,7 +54,11 @@ export const ShortsPlaybackSettings = ({
               Quality
             </Menu.Item>
             <Menu.Label className="sv-settings-heading">Resolution for this video</Menu.Label>
-            <Menu.RadioGroup value={selection || ''} aria-label="Video resolution">
+            <Menu.RadioGroup value={selection || quality} aria-label="Video resolution">
+              <Menu.RadioItem value="auto" className="sv-settings-option" onSelect={() => onQuality('auto')}>
+                <span>Auto</span>
+                <Menu.ItemIndicator><Check size={17} aria-hidden="true" /></Menu.ItemIndicator>
+              </Menu.RadioItem>
               {[...choices].sort((a, b) => b.size - a.size).map((choice) => (
                 <Menu.RadioItem key={choice.key} value={choice.key} className="sv-settings-option" onSelect={() => onResolution(choice.key)}>
                   <span>{choice.label}</span>

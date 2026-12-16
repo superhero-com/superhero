@@ -2,7 +2,9 @@ import { activeAccountAtom } from '@/atoms/accountAtoms';
 import Spinner from '@/components/Spinner';
 import { Decimal } from '@/libs/decimal';
 import { useAtomValue } from 'jotai';
-import React, { useEffect, useRef, useState } from 'react';
+import React, {
+  useEffect, useLayoutEffect, useRef, useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useInRouterContext, useNavigate } from 'react-router-dom';
@@ -585,6 +587,20 @@ export const TransactionNotificationBanner = () => {
       setVisible(false);
     }
   }, [isActive]);
+
+  useLayoutEffect(() => {
+    const banner = bannerRef.current;
+    if (!isActive || !banner) return undefined;
+    const { style } = document.documentElement;
+    const measure = () => style.setProperty('--transaction-banner-height', `${banner.offsetHeight}px`);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    observer?.observe(banner);
+    return () => {
+      observer?.disconnect();
+      style.removeProperty('--transaction-banner-height');
+    };
+  }, [isActive, notificationHost]);
 
   if (!isActive && !visible) return null;
 

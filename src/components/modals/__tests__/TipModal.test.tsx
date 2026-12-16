@@ -14,7 +14,7 @@ const mockWaitForTip = vi.fn();
 const mockShortSummary = vi.fn();
 const mockTrackShortTip = vi.fn();
 const mockNodeInfo = vi.fn();
-const mockToAettos = vi.fn();
+let mockBalance = '100000000000000000000';
 let mockActiveAccount: string | undefined = 'ak_sender';
 vi.mock('../../../features/shorts/shorts-tips', () => ({
   shortTipPayload: (target: any) => `TIP_SHORT:${target.network}:${target.contract}:${target.id}`,
@@ -53,16 +53,11 @@ vi.mock('../../../hooks', () => ({
     activeAccount: mockActiveAccount,
     activeNetwork: { explorerUrl: 'https://explorer.example', networkId: CONFIG.NETWORK },
   }),
-  useAccount: () => ({ balance: '100000000000000000000' }),
+  useAccount: () => ({ balanceAettos: mockBalance }),
 }));
 
 vi.mock('../../../hooks/useChainName', () => ({
   useChainName: () => ({ chainName: 'alice.chain' }),
-}));
-
-vi.mock('../../../libs/dex', () => ({
-  toAettos: (...args: any[]) => mockToAettos(...args),
-  fromAettos: () => '100',
 }));
 
 vi.mock('@tanstack/react-query', async () => {
@@ -93,7 +88,7 @@ describe('TipModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockActiveAccount = 'ak_sender';
-    mockToAettos.mockReturnValue(3000000000000000000n);
+    mockBalance = '100000000000000000000';
 
     tipState = {};
     mockSetTipStatus.mockImplementation((updater: any) => {
@@ -123,7 +118,7 @@ describe('TipModal', () => {
     expect(mockSpend).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
     await waitFor(() => expect(mockSpend).toHaveBeenCalledOnce());
-    expect(mockToAettos).toHaveBeenCalledWith(amount, 18);
+    expect(mockSpend.mock.calls[0][0]).toBe(String(BigInt(amount) * 10n ** 18n));
   });
 
   it('allows a custom decimal amount and blocks a preset above the wallet balance', async () => {
@@ -135,7 +130,7 @@ describe('TipModal', () => {
     expect(screen.getByRole('button', { name: '500 AE' })).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
     await waitFor(() => expect(mockSpend).toHaveBeenCalledOnce());
-    expect(mockToAettos).toHaveBeenCalledWith('0.25', 18);
+    expect(mockSpend.mock.calls[0][0]).toBe('250000000000000000');
   });
 
   it('keeps the chosen amount through wallet connection without sending automatically', async () => {
@@ -160,6 +155,32 @@ describe('TipModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(props.onClose).toHaveBeenCalledOnce();
     expect(mockSpend).not.toHaveBeenCalled();
+  });
+
+  it.each(['-5', 'abc', '0', '1E0', '1e0', ' 1 ', '0x10', '1,2.3', '0.0000000000000000001', '1.0000000000000000001'])('blocks invalid %s before signing', (amount) => {
+    mockBalance = '0';
+    render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Amount (AE)'), { target: { value: amount } });
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Insufficient balance');
+    expect(screen.getByRole('button', { name: 'Send tip' })).toBeDisabled();
+    expect(mockSpend).not.toHaveBeenCalled();
+  });
+
+  it.each([['1,5', '1500000000000000000'], ['1.5', '1500000000000000000'], ['0.000000000000000001', '1']])('spends the exact amount for %s', async (amount, expected) => {
+    mockBalance = expected;
+    render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Amount (AE)'), { target: { value: amount } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
+    await waitFor(() => expect(mockSpend).toHaveBeenCalledOnce());
+    expect(mockSpend.mock.calls[0][0]).toBe(expected);
+  });
+
+  it('rejects a tip one aetto above the exact balance', () => {
+    mockBalance = '999999999999999999';
+    render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Amount (AE)'), { target: { value: '1' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Insufficient balance');
+    expect(screen.getByRole('button', { name: 'Send tip' })).toBeDisabled();
   });
 
   it('marks post tips as successful and optimistically bumps the cached total', async () => {

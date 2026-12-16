@@ -1,5 +1,5 @@
 import HeaderWalletButton from '@/components/layout/app-header/HeaderWalletButton';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import {
   Link, Navigate, NavLink, useSearchParams,
 } from 'react-router-dom';
@@ -312,8 +312,9 @@ const ReviewQueue = ({ s }: { s: State }) => {
 export const ShortsStudio = ({ s }: { s: State }) => {
   const page = s.section;
   const [params] = useSearchParams();
-  const layout = useRef<HTMLDivElement>(null);
-  useEffect(() => { layout.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' }); }, [page, s.videoId]);
+  useLayoutEffect(() => {
+    if (window.scrollY || window.scrollX) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [page, s.videoId]);
   const accessError = s.configError || (s.actor && !s.authenticated ? s.releaseError : '');
   const signInLabel = s.creatorConnectionError ? 'Try again' : 'Open Studio';
   const loading = page !== 'upload' && !accessError && (s.restoringCreatorSession || (s.authenticated && !s.dashboard && !s.dashboardError));
@@ -324,7 +325,7 @@ export const ShortsStudio = ({ s }: { s: State }) => {
   };
   if (page === 'video') titles.video = { analytics: 'Short analytics' }[params.get('panel') || ''] || 'Short details';
   return (
-    <div ref={layout} className={`ss-layout ss-page-${page}`}>
+    <div className={`ss-layout ss-page-${page}`}>
       <aside className="ss-sidebar">
         <Link to="/shorts/studio" className="ss-brand">
           <img src="/logo.png" alt="" />
@@ -395,7 +396,7 @@ export const ShortsStudio = ({ s }: { s: State }) => {
                 {s.creatorConnectionError && <small role="alert">{s.creatorConnectionError}</small>}
                 <button type="button" className="primary" disabled={s.busy} onClick={s.signIn}>{s.walletPending ? 'Waiting for wallet…' : signInLabel}</button>
               </>
-            ) : <p>Connect using the wallet button in the Studio navigation to see your account.</p>}
+            ) : <button type="button" className="primary" disabled={s.busy} onClick={s.signIn}>Connect wallet</button>}
           </div>
         ) : null}
         {s.authenticated && s.dashboardError && !accessError && page !== 'upload' && <DataError message={s.dashboardError} retry={s.refreshNow} />}

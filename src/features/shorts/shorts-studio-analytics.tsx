@@ -134,13 +134,14 @@ const Retention = ({ p }: { p: Performance }) => (
   </section>
 );
 const Sources = ({ p }: { p: Performance }) => {
-  const maximum = Math.max(1, ...p.sources.map((row) => (row.suppressed ? 0 : row.views || 0)));
+  const sources = p.sources.filter((row) => row.source !== 'saved' || (row.suppressed === false && (row.views || 0) > 0));
+  const maximum = Math.max(1, ...sources.map((row) => (row.suppressed ? 0 : row.views || 0)));
   return (
     <section className="ss-panel">
       <h2>How viewers find you</h2>
       <p>Measured views · Selected period</p>
       <div className="ss-source-bars">
-        {p.sources.map((row) => (
+        {sources.map((row) => (
           <div key={row.source}>
             <span>{row.source.replace(/-/g, ' ')}</span>
             {row.suppressed ? <small>Not enough data</small> : (
@@ -152,7 +153,7 @@ const Sources = ({ p }: { p: Performance }) => {
           </div>
         ))}
       </div>
-      {!p.sources.length && <p className="ss-card-empty">Traffic sources appear as viewers discover your Shorts.</p>}
+      {!sources.length && <p className="ss-card-empty">Traffic sources appear as viewers discover your Shorts.</p>}
       <small>Each source needs at least 5 distinct browsers to protect viewer privacy.</small>
     </section>
   );

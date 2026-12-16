@@ -16,13 +16,17 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(origin + '/shorts');
-    await expect(page.locator('.sv-toolbar')).toBeVisible({ timeout: 45000 });
+    const toolbar = page.locator('.sv-toolbar');
+    const timeline = page.locator('.sv-slide:not([inert]) .sv-timeline');
+    await expect(toolbar).toBeAttached({ timeout: 45000 });
     assert.equal(await page.evaluate(async () => (await import('/src/config.ts')).CONFIG.NETWORK), 'ae_uat');
     const video = page.locator('.sv-slide:not([inert]) video');
     const playable = async () => expect.poll(() => video.evaluateAll(elements => {
       const v = elements[0]; return !!v && !v.paused && v.readyState >= 2 && v.videoWidth > 0 && v.currentTime > 0;
     }), { timeout: 20000 }).toBe(true);
     await playable();
+    await expect(toolbar).toBeHidden();
+    await expect(timeline).toBeHidden();
     await expect(page.locator('.sv-slide:not([inert]) .sv-creator-identity')).toHaveCount(1);
     assert.ok(reads.some(read => read.path === '/api/shorts/feed' && read.status === 200));
     await expect.poll(() => sockets.some(frame => frame.startsWith('40/shorts,')), { timeout: 10000 }).toBe(true);
@@ -33,10 +37,13 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
       await dialog.getByRole('button', { name, exact: true }).click();
       await dialog.getByRole('button', { name: 'Close topics' }).click();
     }
-    await mode('following');
+    await page.getByRole('button', { name: 'Pause video', exact: true }).click();
+    await expect(toolbar).toBeVisible();
+    await expect(timeline).toBeVisible();
+    await mode('Following');
     await expect(page.locator('.sv-empty').getByRole('button', { name: 'Connect wallet' })).toBeVisible();
     assert.ok(!reads.some(read => read.path === '/api/shorts/feed/following'), 'guest does not request another account’s Following');
-    await mode('recent'); await playable();
+    await mode('Recent'); await playable();
     await page.getByRole('button', { name: 'Pause video', exact: true }).click();
     await page.evaluate(() => { window.__refreshedShortsVideo = document.querySelector('.sv-slide:not([inert]) video'); });
     const before = reads.filter(read => read.path === '/api/shorts/feed/state').length;
@@ -53,17 +60,19 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
     // event refresh never pulls the viewer back to the start of the catalog.
     await page.getByRole('button', { name: 'Refresh Shorts feed' }).click(); await playable();
     await page.evaluate(() => { window.__oldShortsVideo = document.querySelector('.sv-slide:not([inert]) video'); });
+    await page.getByRole('button', { name: 'Pause video', exact: true }).click();
     await page.getByRole('button', { name: 'Creator studio', exact: true }).click();
     await expect(page).toHaveURL(origin + '/shorts/studio');
-    await expect(page.getByText('Connect using the wallet button in the Studio navigation to see your account.')).toBeVisible();
+    await expect(page.locator('.ss-welcome').getByRole('button', { name: 'Connect wallet' })).toBeVisible();
     assert.equal(await page.evaluate(() => window.__oldShortsVideo.paused && !window.__oldShortsVideo.hasAttribute('src')), true);
     await page.getByRole('link', { name: 'Back to Shorts', exact: true }).click(); await playable();
     await page.goto(origin + '/shorts?short=' + id); await playable();
     const pagesBefore = reads.filter(read => read.path === '/api/shorts/feed').length;
+    await page.getByRole('button', { name: 'Pause video', exact: true }).click();
     await page.getByRole('link', { name: 'Back to feed', exact: true }).click();
     await expect.poll(() => reads.filter(read => read.path === '/api/shorts/feed').length, { timeout: 10000 }).toBeGreaterThan(pagesBefore);
     await expect(page.locator('.sv-empty')).toHaveCount(0); await playable();
-    for (const width of [1280, 390]) {
+    for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 800 });
       // The app's global layout transition can outlive setViewportSize. Check
       // the actual available viewport, not just the absence of page overflow.
@@ -77,6 +86,17 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
       const identity = page.locator('.sv-slide:not([inert]) .sv-creator-identity');
       await expect(identity).toBeVisible();
       assert.equal(await identity.evaluate(element => element.scrollWidth > element.clientWidth + 1), false, 'full creator identity fits');
+      const [avatar, creator] = await Promise.all([
+        page.locator('.sv-slide:not([inert]) .sv-creator-avatar').boundingBox(),
+        identity.boundingBox(),
+      ]);
+      assert.ok(avatar && creator && avatar.x + avatar.width <= creator.x, 'creator stays beside avatar');
+      const address = identity.getByTestId('profile-address-chip').locator('span');
+      assert.equal(await address.evaluate(element => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        return text.getClientRects().length === 1 && element.scrollWidth <= element.clientWidth + 1;
+      }), true, 'full creator address fits on one line');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       if (process.env.SHORTS_TEST_BROWSER_OUTPUT) await page.screenshot({ path: join(process.env.SHORTS_TEST_BROWSER_OUTPUT, `shorts-app-${width}.png`) });
     }

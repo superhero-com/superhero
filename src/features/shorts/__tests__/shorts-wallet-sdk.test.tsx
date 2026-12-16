@@ -534,6 +534,8 @@ it('preserves wallet rejection without sponsorship or a pending record', async (
   try {
     await act(async () => { await expect(hook.result.current.run(wallet.sdk, 'like', 'owned-sdk-fixture', '0', f.config, f.contract, vi.fn())).rejects.toBeInstanceOf(RpcRejectedByUserError); });
     expect(saved()).toBeUndefined(); expect(f.state.submitted).toHaveLength(0);
+    await waitFor(() => expect(hook.result.current.action).toBeUndefined());
+    expect(hook.result.current.error).toBeUndefined();
   } finally { wallet.sdk.disconnectWallet(); }
 });
 it('keeps the exact signed Like after a lost sponsor response and retries without a second signature', async () => {

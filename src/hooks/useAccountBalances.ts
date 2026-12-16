@@ -26,7 +26,10 @@ export const useAccountBalances = (
   const [_balance, setBalance] = useAtom(balanceAtom);
   const [_aex9Balances, setAex9Balances] = useAtom(aex9BalancesAtom);
 
-  const balance = useMemo(() => _balance[selectedAccount] || 0, [_balance, selectedAccount]);
+  const cached = _balance[selectedAccount];
+  // Legacy numeric entries may have lost aettos. Wait for the SDK refresh in that case.
+  const balanceAettos = typeof cached === 'string' || Number.isSafeInteger(cached) ? String(cached) : undefined;
+  const balance = Number(cached || 0);
   const decimalBalance = useMemo(() => Decimal.from((toAe(balance ?? 0))), [balance]);
 
   const aex9Balances = useMemo(
@@ -52,9 +55,8 @@ export const useAccountBalances = (
     const account = selectedAccountRef.current;
     if (!account || !sdkRef.current) return;
     const accountBalance = await sdkRef.current.getBalance(account as any);
-    // Convert balance to number if it's a string
-    const balanceNum = typeof accountBalance === 'string' ? Number(accountBalance) : accountBalance;
-    setBalance((prev) => (prev[account] === balanceNum ? prev : { ...prev, [account]: balanceNum }));
+    const exact = String(accountBalance);
+    setBalance((prev) => (prev[account] === exact ? prev : { ...prev, [account]: exact }));
   }, [setBalance]);
 
   const loadAex9DataFromMdw = useCallback(async (url: string, items: any[] = []): Promise<any[]> => {
@@ -169,6 +171,7 @@ export const useAccountBalances = (
     selectedAccount,
     chainNames,
     balance,
+    balanceAettos,
     decimalBalance,
     aex9Balances,
     loadAccountData,

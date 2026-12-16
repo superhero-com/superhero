@@ -8,8 +8,9 @@
  * `pushsubscriptionchange` (keep the subscription alive). The backend sends a
  * JSON payload of the shape { title, body, data } (see the web-push channel).
  *
- * Registered on demand from the app when the user enables browser push, with an
- * explicit scope of '/' so it can receive pushes for the whole origin.
+ * Registered on demand from the app when the user enables browser push, or when
+ * friends nearby first shows a match, with an explicit scope of '/' so it can
+ * receive pushes for the whole origin.
  *
  * SCOPE SAFETY — this worker shares an origin with the inline wallet, so an
  * origin-wide scope is only acceptable because the worker CANNOT intercept
@@ -154,6 +155,38 @@ function resolveTargetPath(data) {
   }
 }
 
+/** How long an open tab has to say it routed a click itself. */
+const NAVIGATE_ANSWER_MS = 1000;
+
+/**
+ * Ask an open tab to route to `path` in place, and resolve whether it did. In
+ * place, the app keeps what only its memory holds, such as the unlocked chat
+ * key, where navigate() would load the page afresh; navigate() also rejects for
+ * a tab that another worker controls, as chat's does every /chat page. A tab
+ * still on a build without the listener never answers.
+ */
+function askToNavigate(client, path) {
+  if (typeof MessageChannel !== 'function' || typeof client.postMessage !== 'function') {
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    let timer;
+    const done = (routed) => {
+      clearTimeout(timer);
+      channel.port1.close();
+      resolve(routed);
+    };
+    timer = setTimeout(() => done(false), NAVIGATE_ANSWER_MS);
+    channel.port1.onmessage = () => done(true);
+    try {
+      client.postMessage({ type: 'superhero:navigate', path }, [channel.port2]);
+    } catch {
+      done(false);
+    }
+  });
+}
+
 /**
  * Focus an open tab and take it to `path`, opening a new window if that cannot
  * be done. Every step is fallible, and a step that fails must not silently drop
@@ -174,6 +207,7 @@ async function openTarget(path) {
       await client.focus();
     } catch { /* not focusable — still try to land on the right page */ }
     if (onTarget || path === '/') return;
+    if (await askToNavigate(client, path)) return;
     // navigate() is missing in some browsers and REJECTS for any client this
     // worker does not control — i.e. every tab that was already open before the
     // worker activated. Falling through to openWindow is what makes the

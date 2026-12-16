@@ -15,8 +15,9 @@ import './styles/genz-components.scss';
 import './styles/mobile-optimizations.scss';
 import { AppHeader } from './components/layout/app-header';
 import FeedbackButton from './components/FeedbackButton';
-import { NotificationsProvider } from './features/notifications';
+import { NotificationsProvider, useNotificationNavigation } from './features/notifications';
 import { ChatProvider } from './features/chat/provider/chat.provider';
+import { NearbyProvider } from './features/proximity/NearbyProvider';
 import {
   profileEditModalFlowAtom,
   profileEditModalOpenAtom,
@@ -115,6 +116,8 @@ const App = () => {
   useJourneyPageViews(routes);
   // Keep the connected account's display name on the one it picked as preferred.
   usePreferredChainNameSync(activeAccount);
+  // A notification click routes in this tab, keeping an unlocked chat unlocked.
+  useNotificationNavigation();
   const {
     attemptReconnection,
     walletInfo,
@@ -265,9 +268,12 @@ const App = () => {
             profileEditFlow.redirectToProfileOnClose ? handleProfileEditSuccess : undefined
           }
           />
-          <Suspense fallback={<div className="loading-fallback" />}>
-            <div className="app-routes-container">{useRoutes(routes as any)}</div>
-          </Suspense>
+          {/* Above the routes, so friends nearby runs on from page to page. */}
+          <NearbyProvider>
+            <Suspense fallback={<div className="loading-fallback" />}>
+              <div className="app-routes-container">{useRoutes(routes as any)}</div>
+            </Suspense>
+          </NearbyProvider>
           {/* Keep floating prompts clear of the chat composer. */}
           {!isMobile && !isChatRoute && <FeedbackButton />}
           <div className="app-install-affordances">

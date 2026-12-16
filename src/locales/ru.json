@@ -445,6 +445,10 @@
         "pageTitle": "Чат – Superhero",
         "pageDescription": "Общайтесь с друзьями и сообществами токенов в Superhero."
       },
+      "chatNearby": {
+        "pageTitle": "Друзья поблизости – Superhero",
+        "pageDescription": "Узнайте, кто из друзей рядом, и выберите, с какой точностью сообщать каждому своё местоположение."
+      },
       "chatRelays": {
         "pageTitle": "Релеи Nostr – Superhero",
         "pageDescription": "Выберите релеи Nostr, с которых ваш чат Superhero читает и на которые пишет."

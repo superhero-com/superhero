@@ -220,6 +220,71 @@ async function checkResponsiveMessenger(page: Page, scene: string) {
 test.beforeAll(async () => { relay = await startNostrRelay(18777); });
 test.afterAll(async () => { await relay?.close(); });
 
+test('Friends nearby shares no finer than chosen, anonymously, and keeps Off after unlock', async ({ page, context }) => {
+  const inbox = await startNostrRelay(18778, { privateInbox: true });
+  try {
+    await prepare(page);
+    // No friends: all that goes out are this account's own copies, which it can open.
+    await page.route('**/api/social-graph/mutual?*', (route) => route.fulfill({
+      json: { items: [], next_cursor: null },
+    }));
+    await context.setGeolocation({ latitude: 52.5219, longitude: 13.4132, accuracy: 10 });
+    await context.grantPermissions(['geolocation'], { origin: 'http://localhost:5186' });
+    const { pubkey } = await onboard(page);
+    // Opened in the page, so the chat key never leaves its session.
+    const opened = () => page.evaluate(async (wraps) => {
+      const sessionPath = '/src/features/chat/session/room-session.ts';
+      const messagesPath = '/src/features/proximity/protocol/messages.ts';
+      const { roomKeySession } = await import(sessionPath);
+      const { openMessage } = await import(messagesPath);
+      const nowSec = Math.floor(Date.now() / 1000);
+      return Promise.all(wraps.map((wrap) => openMessage(wrap, roomKeySession.identity(), nowSec)));
+    }, [...inbox.events.values()]);
+    const last = async (type: 'card' | 'settings') => (await opened())
+      .map(({ value }) => value)
+      .filter((message) => message?.type === type)
+      .at(-1)?.[type];
+    const lastCard = () => last('card');
+
+    await page.getByRole('link', { name: 'Friends nearby' }).click();
+    await expect(page).toHaveURL(/\/chat\/nearby$/);
+    const sharing = page.getByRole('switch', { name: 'Share my area with friends' });
+    const refresh = page.getByRole('button', { name: 'Refresh' });
+    await expect(sharing).toBeEnabled();
+    await expect(sharing).toHaveAttribute('aria-checked', 'false');
+    await expect(refresh).toBeEnabled();
+    // Opening the page read the inbox, logged in, and published nothing.
+    expect(inbox.authCount).toBeGreaterThan(0);
+    expect(inbox.events.size).toBe(0);
+
+    await sharing.click();
+    await expect.poll(lastCard).toMatchObject({ level: 'country', country: 'DE' });
+    expect(await lastCard()).not.toHaveProperty('city');
+    await page.getByRole('radio', { name: /^City/ }).click();
+    await expect.poll(lastCard).toMatchObject({ level: 'city', country: 'DE', city: '47a84c' });
+    expect(await lastCard()).not.toHaveProperty('neighborhood');
+    // The relay takes wraps only from a socket that never logged in, each from a one-off key.
+    expect([...inbox.events.values()].map((wrap) => wrap.pubkey)).not.toContain(pubkey);
+    // Each one names this account alone, and opens.
+    const recipients = [...inbox.events.values()].map(({ tags }) => tags.filter(([name]) => name === 'p'));
+    expect(recipients).toEqual(recipients.map(() => [['p', pubkey]]));
+    expect((await opened()).filter(({ ok }) => !ok)).toEqual([]);
+
+    await sharing.click();
+    await expect.poll(async () => (await last('settings'))?.enabled).toBe(false);
+    await expect(page.getByText('Saving…')).toBeHidden();
+    const published = inbox.events.size;
+    await page.reload();
+    await unlock(page);
+    await expect(sharing).toBeEnabled();
+    await expect(refresh).toBeEnabled();
+    await expect(sharing).toHaveAttribute('aria-checked', 'false');
+    expect(inbox.events.size).toBe(published);
+  } finally {
+    await inbox.close();
+  }
+});
+
 test('two wallets exchange DMs and private-room messages; history, revocation and config failures', async ({ browser }) => {
   const contextA = await browser.newContext({ baseURL: 'http://localhost:5186', viewport: { width: 1440, height: 1000 } });
   const contextB = await browser.newContext({ baseURL: 'http://localhost:5186', viewport: { width: 390, height: 844 } });

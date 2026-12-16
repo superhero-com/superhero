@@ -13,7 +13,14 @@ const PRIVATE_KINDS = [4, 1059];
  * writes. Like the chat relay, it asks for AUTH only on a read that names a
  * private kind or a private room, and hides private events from everyone else.
  */
-export async function startNostrRelay(port = 0) {
+export async function startNostrRelay(port = 0, {
+  /**
+   * As the nearby relay's private inbox: it challenges every connection, serves
+   * a gift wrap only to its recipient, and takes wraps only from a socket that
+   * never logged in, so it can't tell who sent them.
+   */
+  privateInbox = false,
+} = {}) {
   const server = new WebSocketServer({ host: '127.0.0.1', port });
   const events = new Map<string, Event>();
   const rooms = new Map<string, { private: boolean; members: Set<string> }>();
@@ -51,6 +58,7 @@ export async function startNostrRelay(port = 0) {
     const send = (message: unknown[]) => socket.send(JSON.stringify(message));
     // Challenge on demand exercises the NIP-42 CLOSED -> AUTH -> REQ path.
     const challenge = () => send(['AUTH', state.challenge]);
+    if (privateInbox) challenge();
     socket.on('message', (raw) => {
       const [type, value, ...rest] = JSON.parse(raw.toString());
       if (type === 'AUTH') {
@@ -100,7 +108,11 @@ export async function startNostrRelay(port = 0) {
           send(['OK', event.id, false, 'invalid: bad signature']);
           return;
         }
-        if (!state.pubkey) {
+        if (privateInbox && (state.pubkey || event.kind !== 1059)) {
+          send(['OK', event.id, false, 'restricted: anonymous gift wraps only']);
+          return;
+        }
+        if (!privateInbox && !state.pubkey) {
           challenge();
           send(['OK', event.id, false, 'auth-required: authenticate before posting']);
           return;

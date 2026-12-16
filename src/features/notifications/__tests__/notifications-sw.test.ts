@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
-  beforeEach, describe, expect, it, vi,
+  afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import { getNotificationLink } from '../notificationNavigation';
 import type { FeedItem } from '../notification-feed-client';
@@ -51,16 +51,22 @@ function loadSw() {
   return { handlers, swSelf };
 }
 
-/** A fake WindowClient. `navigate` is opt-in, mirroring browsers that lack it. */
+/**
+ * A fake WindowClient. `navigate` is opt-in, mirroring browsers that lack it;
+ * `routes` is a tab whose app answers the worker's request to route a click.
+ */
 function windowClient(over: {
   url?: string;
   navigate?: ((url: string) => Promise<unknown>) | null;
   focus?: () => Promise<unknown>;
+  routes?: boolean;
 } = {}) {
   const client: any = {
     url: over.url ?? `${ORIGIN}/`,
     focus: over.focus ? vi.fn(over.focus) : vi.fn(async () => undefined),
-    postMessage: vi.fn(),
+    postMessage: vi.fn((message: unknown, transfer?: MessagePort[]) => {
+      if (over.routes) transfer?.[0].postMessage(true);
+    }),
   };
   if (over.navigate !== null) {
     client.navigate = vi.fn(over.navigate ?? (async () => undefined));
@@ -79,7 +85,10 @@ async function click(
     notification: { close, data },
     waitUntil: (p: Promise<unknown>) => waits.push(p),
   });
-  await Promise.all(waits);
+  const handled = Promise.all(waits);
+  // Past the wait for a tab to answer that it routed the click itself.
+  if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(1000);
+  await handled;
   return { close };
 }
 
@@ -112,7 +121,63 @@ describe('notifications service worker — notificationclick', () => {
   let sw: ReturnType<typeof loadSw>;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     sw = loadSw();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('lets an open tab route the click itself, so it keeps what its memory holds', async () => {
+    // Real timers: the answer comes over a real MessageChannel.
+    vi.useRealTimers();
+    const client = windowClient({ url: `${ORIGIN}/chat`, routes: true });
+    sw.swSelf.clients.matchAll.mockResolvedValue([client]);
+
+    await click(sw, { url: '/chat/nearby' });
+
+    expect(client.focus).toHaveBeenCalled();
+    expect(client.postMessage).toHaveBeenCalledWith(
+      { type: 'superhero:navigate', path: '/chat/nearby' },
+      [expect.anything()],
+    );
+    expect(client.navigate).not.toHaveBeenCalled();
+    expect(sw.swSelf.clients.openWindow).not.toHaveBeenCalled();
+  });
+
+  it('navigates as before once a tab leaves the request unanswered, e.g. on an older build', async () => {
+    const client = windowClient();
+    sw.swSelf.clients.matchAll.mockResolvedValue([client]);
+
+    const waits: Promise<unknown>[] = [];
+    sw.handlers.notificationclick({
+      notification: { close: vi.fn(), data: { url: '/chat/nearby' } },
+      waitUntil: (p: Promise<unknown>) => waits.push(p),
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(client.navigate).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await Promise.all(waits);
+
+    expect(client.postMessage).toHaveBeenCalledOnce();
+    expect(client.navigate).toHaveBeenCalledWith('/chat/nearby');
+    expect(sw.swSelf.clients.openWindow).not.toHaveBeenCalled();
+  });
+
+  it('opens a window when the tab neither answers nor can be navigated', async () => {
+    const client = windowClient({
+      url: `${ORIGIN}/chat`,
+      navigate: async () => {
+        throw new TypeError('controlled by another worker');
+      },
+    });
+    sw.swSelf.clients.matchAll.mockResolvedValue([client]);
+
+    await click(sw, { url: '/chat/nearby' });
+
+    expect(client.navigate).toHaveBeenCalledWith('/chat/nearby');
+    expect(sw.swSelf.clients.openWindow).toHaveBeenCalledWith('/chat/nearby');
   });
 
   it('falls back to openWindow when the client cannot navigate', async () => {

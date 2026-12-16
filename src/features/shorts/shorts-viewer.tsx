@@ -60,8 +60,10 @@ const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.flo
 
 const ShortPlayer = ({
   short, active, current, warm, quality, onQuality, muted, onMute, onLike, onComments,
+  barsHidden, onBarsHiddenChange,
   onDetails, onShare, busy, onPlayback, measurementSession, pricing, tipping, onConnect,
 }: {
+  barsHidden: boolean; onBarsHiddenChange: (hidden: boolean) => void;
   quality: ShortsQuality; onQuality: (mode: ShortsQuality) => void;
   short: Short; active: boolean; current: boolean; warm: boolean; muted: boolean; busy: boolean;
   onComments?: () => void;
@@ -155,6 +157,8 @@ const ShortPlayer = ({
     const element = video.current;
     if (element?.textTracks[0]) element.textTracks[0].mode = captions ? 'showing' : 'hidden';
   }, [captions, covered]);
+  // A pause survives a dialog, but should not stall autoplay when swiping back.
+  useEffect(() => { if (!current) manuallyPaused.current = false; }, [current]);
   useEffect(() => {
     const element = video.current;
     if (!element) return undefined;
@@ -172,8 +176,9 @@ const ShortPlayer = ({
     } else {
       manuallyPaused.current = true;
       element.pause(); setPaused(true);
+      onBarsHiddenChange(false);
     }
-  }, [hasFailed, covered]);
+  }, [hasFailed, covered, onBarsHiddenChange]);
   useEffect(() => {
     if (!active || covered) return undefined;
     const keydown = (event: KeyboardEvent) => {
@@ -227,7 +232,11 @@ const ShortPlayer = ({
               onEmptied={() => { setHasFrame(false); setWaiting(false); }}
               onLoadedData={() => setHasFrame(true)}
               onCanPlay={() => { setHasFrame(true); setWaiting(false); }}
-              onPlaying={() => { progress.current.resetPosition(video.current?.currentTime || 0); setHasFrame(true); setWaiting(false); setFailed(false); }}
+              onPlaying={(event) => {
+                progress.current.resetPosition(event.currentTarget.currentTime);
+                setHasFrame(true); setWaiting(false); setFailed(false);
+                if (active && !event.currentTarget.paused && !manuallyPaused.current) onBarsHiddenChange(true);
+              }}
               onError={() => { if (warm) { setFailed(true); setWaiting(false); } }}
               onTimeUpdate={updateTime}
               onLoadedMetadata={() => {
@@ -298,7 +307,7 @@ const ShortPlayer = ({
                 {short.sponsored && <span>Sponsored</span>}
               </div>
             </div>
-            <div className="sv-timeline">
+            <div className="sv-timeline" inert={barsHidden}>
               <label className="sv-sr-only" htmlFor={`seek-${short.id}`}>
                 Seek
                 {short.title}
@@ -356,6 +365,8 @@ export const ShortsViewer = ({
   const networkLabel = freeLikeNetworkLabel(pricing);
   const scroller = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState('');
+  // A slide change, buffering or a dialog can pause media without a user pause.
+  const [barsHidden, setBarsHidden] = useState(false);
   const [muted, setMuted] = useState(true);
   const [localQuality, setLocalQuality] = useState<ShortsQuality>('auto');
   const quality = personal?.preferences.quality || localQuality;
@@ -463,7 +474,7 @@ export const ShortsViewer = ({
   };
   return (
     <div className="sv-viewer">
-      <header className="sv-toolbar">
+      <header className="sv-toolbar" inert={barsHidden && feed.length > 0 && !unavailable}>
         <div className="sv-toolbar-title">
           <Link to="/" aria-label="Back to Superhero" className="sv-back"><ArrowLeft size={21} /></Link>
           <Clapperboard size={23} />
@@ -513,6 +524,8 @@ export const ShortsViewer = ({
                   pricing={pricing}
                   short={short}
                   current={i === index}
+                  barsHidden={barsHidden}
+                  onBarsHiddenChange={setBarsHidden}
                   active={i === index && !suspended && !details && !filters && !reporting && visible}
                   warm={visible && (i === index || (quality !== 'data-saver' && i === nextWarm))}
                   quality={quality}

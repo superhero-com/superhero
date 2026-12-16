@@ -127,6 +127,65 @@ const mount = (props = makeProps()) => {
   return { ...view, region, videos: [...view.container.querySelectorAll('video')] };
 };
 describe('Shorts playback lifecycle', () => {
+  it('hides both bars through slide changes and buffering until the viewer pauses', () => {
+    const { container, videos, region } = mount();
+    const toolbar = container.querySelector('.sv-toolbar');
+    const timelines = [...container.querySelectorAll('.sv-timeline')];
+    expect(timelines).toHaveLength(2);
+    const checkBars = (hidden: boolean) => {
+      [toolbar, ...timelines].forEach((bar) => {
+        expect(bar?.hasAttribute('inert')).toBe(hidden);
+      });
+    };
+    checkBars(false);
+    fireEvent.playing(videos[0]);
+    checkBars(true);
+    fireEvent.waiting(videos[0]);
+    fireEvent.scroll(region, { target: { scrollTop: 700 } });
+    fireEvent.pause(videos[0]);
+    checkBars(true);
+    fireEvent.playing(videos[1]);
+    checkBars(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Video two' }));
+    checkBars(false);
+    fireEvent.playing(videos[0]);
+    fireEvent.playing(videos[1]);
+    checkBars(false);
+    fireEvent.keyDown(region, { key: 'k' });
+    fireEvent.playing(videos[1]);
+    checkBars(true);
+    fireEvent.keyDown(region, { key: ' ' });
+    checkBars(false);
+    fireEvent.scroll(region, { target: { scrollTop: 0 } });
+    fireEvent.playing(videos[0]);
+    fireEvent.scroll(region, { target: { scrollTop: 700 } });
+    expect(videos[1].paused).toBe(false);
+    checkBars(true);
+  });
+  it('keeps navigation available when the first video cannot start', () => {
+    const { container, videos } = mount();
+    fireEvent.error(videos[0]);
+    expect(container.querySelector('.sv-toolbar')).not.toHaveAttribute('inert');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
+  it('ignores automatic pauses while keeping navigation available on an empty feed', () => {
+    const props = makeProps();
+    const { container, videos, rerender } = mount(props);
+    const toolbar = container.querySelector('.sv-toolbar');
+    fireEvent.playing(videos[0]);
+    rerender(<MemoryRouter><ShortsViewer {...props} suspended /></MemoryRouter>);
+    expect(videos[0].paused).toBe(true);
+    expect(toolbar).toHaveAttribute('inert');
+    rerender(<MemoryRouter><ShortsViewer {...props} /></MemoryRouter>);
+    expect(toolbar).toHaveAttribute('inert');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pause video' })[0]);
+    expect(toolbar).not.toHaveAttribute('inert');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Play video' })[0]);
+    fireEvent.playing(videos[0]);
+    expect(toolbar).toHaveAttribute('inert');
+    rerender(<MemoryRouter><ShortsViewer {...props} feed={[]} /></MemoryRouter>);
+    expect(toolbar).not.toHaveAttribute('inert');
+  });
   it('reserves the player layout only while the feed is loading', () => {
     const props = { ...makeProps(), feed: [], ready: false };
     const view = render(<MemoryRouter><ShortsViewer {...props} /></MemoryRouter>);

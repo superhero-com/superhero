@@ -8,8 +8,26 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
   transition: none !important;
 }
 .shorts-app.shorts-watching { position: fixed; inset: 0 0 0 16rem; z-index: 100; min-height: 0; background: #08090d; }
-.sv-viewer { height: 100%; display: flex; flex-direction: column; color: #fff; }
-.sv-toolbar { height: 68px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 30px; border-bottom: 1px solid #ffffff08; }
+.sv-viewer { --sv-toolbar-height: 68px; height: 100%; display: flex; flex-direction: column; color: #fff; }
+/* Keep the scroll snap interval constant when the two bars fade. */
+.sv-toolbar {
+  position: relative; z-index: 8; flex-shrink: 0; height: var(--sv-toolbar-height);
+  margin-bottom: calc(-1 * var(--sv-toolbar-height));
+  display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 30px;
+  background: linear-gradient(#08090de6, #08090d99);
+}
+.sv-toolbar, .sv-timeline {
+  transition: opacity .2s ease, transform .2s ease, visibility 0s;
+}
+.sv-toolbar[inert], .sv-timeline[inert] {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition-delay: 0s, 0s, .2s;
+}
+.sv-toolbar[inert] { transform: translateY(-10px); }
+.sv-timeline[inert] { transform: translateY(8px); }
+.sv-toolbar:not([inert]) + .sv-stage .sv-frame:not(:fullscreen) :is(.sv-top-controls, .sv-skeleton-controls) {
+  transform: translateY(var(--sv-toolbar-height));
+}
 .sv-toolbar-title { display: flex; gap: 10px; align-items: center; }
 .sv-toolbar-title > svg { color: #4d7dff; }
 .shorts-app .sv-toolbar h1 { font-size: 21px; font-weight: 730; letter-spacing: -.6px; margin: 0; }
@@ -32,7 +50,7 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
 .sv-frame::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg,#0005 0%,transparent 18%,transparent 58%,#0006 80%,#000c 100%); pointer-events: none; z-index: 1; }
 .shorts-app button.sv-play-surface { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; padding: 0; background: transparent; z-index: 2; opacity: 1; cursor: pointer; }
 .shorts-app button.sv-play-surface:focus-visible { outline-offset: -4px; }
-.sv-top-controls { position: absolute; left: 14px; right: 14px; top: 14px; z-index: 7; display: flex; align-items: center; justify-content: space-between; }
+.sv-top-controls { position: absolute; left: 14px; right: 14px; top: 14px; z-index: 7; display: flex; align-items: center; justify-content: space-between; transition: transform .2s ease; }
 .sv-control-group { display: flex; gap: 4px; }
 .shorts-app button.sv-round { width: 40px; height: 40px; border: none; border-radius: 50%; background: #1115; display: inline-flex; align-items: center; justify-content: center; padding: 0; color: #fff; backdrop-filter: blur(8px); }
 .shorts-app button.sv-round:hover { background: #111b; }
@@ -155,7 +173,9 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
   .app-container:has(.shorts-watching) .mobile-app-header, .app-container:has(.shorts-watching) .mobile-app-footer { display: none; }
   .shorts-app.shorts-watching { left: 0; }
   .sv-back { display: inline-flex; }
-  .sv-toolbar { padding: max(env(safe-area-inset-top), 0px) 18px 0; height: calc(58px + env(safe-area-inset-top)); gap: 12px; }
+  .sv-viewer { --sv-toolbar-height: calc(58px + env(safe-area-inset-top)); }
+  .sv-toolbar { padding: env(safe-area-inset-top) 18px 0; gap: 12px; }
+  .sv-toolbar[inert] + .sv-stage .sv-top-controls { transform: translateY(env(safe-area-inset-top)); }
 }
 @media (max-width: 600px) {
   .sv-toolbar { padding-left: 12px; padding-right: 12px; gap: 6px; }
@@ -189,7 +209,7 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
   .sv-caption .sv-creator-avatar svg { width: 100%; height: 100%; }
 }
 @media (max-height: 560px) and (min-width: 601px) {
-  .sv-toolbar { height: 48px; }
+  .sv-viewer { --sv-toolbar-height: calc(48px + env(safe-area-inset-top)); }
   .sv-actions { gap: 8px; }
   .sv-action > span { display: none; }
   .sv-frame { width: min(56vw, 440px); aspect-ratio: auto; }
@@ -232,10 +252,9 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
 .sv-settings-divider { height: 1px; margin: 5px 6px; background: #ffffff16; }
 .shorts-app .sv-settings-current { margin: 4px 12px 8px; font-size: 11px; line-height: 1.5; color: #a9b2c2; }
 @media (hover: hover) and (pointer: fine) {
-  .sv-top-controls, .sv-timeline > span { opacity: 0; transition: opacity .18s ease; }
+  .sv-top-controls { opacity: 0; transition: opacity .18s ease, transform .2s ease; }
   .sv-frame:hover .sv-top-controls, .sv-frame:focus-within .sv-top-controls,
-  .sv-frame:has(.sv-play-indicator) .sv-top-controls,
-  .sv-frame:hover .sv-timeline > span, .sv-frame:focus-within .sv-timeline > span { opacity: 1; }
+  .sv-frame:has(.sv-play-indicator) .sv-top-controls { opacity: 1; }
 }
 @media (max-height: 700px) and (max-width: 600px) {
   .sv-actions { gap: 12px; }

@@ -16,13 +16,17 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
   try {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(origin + '/shorts');
-    await expect(page.locator('.sv-toolbar')).toBeVisible({ timeout: 45000 });
+    const toolbar = page.locator('.sv-toolbar');
+    const timeline = page.locator('.sv-slide:not([inert]) .sv-timeline');
+    await expect(toolbar).toBeAttached({ timeout: 45000 });
     assert.equal(await page.evaluate(async () => (await import('/src/config.ts')).CONFIG.NETWORK), 'ae_uat');
     const video = page.locator('.sv-slide:not([inert]) video');
     const playable = async () => expect.poll(() => video.evaluateAll(elements => {
       const v = elements[0]; return !!v && !v.paused && v.readyState >= 2 && v.videoWidth > 0 && v.currentTime > 0;
     }), { timeout: 20000 }).toBe(true);
     await playable();
+    await expect(toolbar).toBeHidden();
+    await expect(timeline).toBeHidden();
     await expect(page.locator('.sv-slide:not([inert]) .sv-creator-identity')).toHaveCount(1);
     assert.ok(reads.some(read => read.path === '/api/shorts/feed' && read.status === 200));
     await expect.poll(() => sockets.some(frame => frame.startsWith('40/shorts,')), { timeout: 10000 }).toBe(true);
@@ -33,6 +37,9 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
       await dialog.getByRole('button', { name, exact: true }).click();
       await dialog.getByRole('button', { name: 'Close topics' }).click();
     }
+    await page.getByRole('button', { name: 'Pause video', exact: true }).click();
+    await expect(toolbar).toBeVisible();
+    await expect(timeline).toBeVisible();
     await mode('Following');
     await expect(page.locator('.sv-empty').getByRole('button', { name: 'Connect wallet' })).toBeVisible();
     assert.ok(!reads.some(read => read.path === '/api/shorts/feed/following'), 'guest does not request another account’s Following');
@@ -53,6 +60,7 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
     // event refresh never pulls the viewer back to the start of the catalog.
     await page.getByRole('button', { name: 'Refresh Shorts feed' }).click(); await playable();
     await page.evaluate(() => { window.__oldShortsVideo = document.querySelector('.sv-slide:not([inert]) video'); });
+    await page.getByRole('button', { name: 'Pause video', exact: true }).click();
     await page.getByRole('button', { name: 'Creator studio', exact: true }).click();
     await expect(page).toHaveURL(origin + '/shorts/studio');
     await expect(page.locator('.ss-welcome').getByRole('button', { name: 'Connect wallet' })).toBeVisible();
@@ -60,6 +68,7 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
     await page.getByRole('link', { name: 'Back to Shorts', exact: true }).click(); await playable();
     await page.goto(origin + '/shorts?short=' + id); await playable();
     const pagesBefore = reads.filter(read => read.path === '/api/shorts/feed').length;
+    await page.getByRole('button', { name: 'Pause video', exact: true }).click();
     await page.getByRole('link', { name: 'Back to feed', exact: true }).click();
     await expect.poll(() => reads.filter(read => read.path === '/api/shorts/feed').length, { timeout: 10000 }).toBeGreaterThan(pagesBefore);
     await expect(page.locator('.sv-empty')).toHaveCount(0); await playable();

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   fireEvent, render, screen, waitFor,
 } from '@testing-library/react';
+import { initAffiliationTokenGatingTokenSale } from 'bctsl-sdk';
 import { Provider as JotaiProvider, createStore } from 'jotai';
 import {
   beforeEach, describe, expect, it, vi,
@@ -25,7 +26,7 @@ const sdkBoundary = vi.hoisted(() => ({ chain: undefined as FakeTokenSaleChain |
 
 vi.mock('bctsl-sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('bctsl-sdk')>()),
-  initAffiliationTokenGatingTokenSale: async (sdk: FakeTokenSaleChain['sdk']) => sdkBoundary.chain!.saleFor(sdk),
+  initAffiliationTokenGatingTokenSale: vi.fn(async (sdk: FakeTokenSaleChain['sdk']) => sdkBoundary.chain!.saleFor(sdk)),
 }));
 // Finding and connecting a wallet is its own feature; the card only asks whether it is underway.
 vi.mock('@/hooks/useWalletConnect', () => ({ useWalletConnect: () => ({ connectingWallet: false }) }));
@@ -137,6 +138,8 @@ describe('trading a token from its trade card', () => {
     expect(chain.tokens).toBe(aettos(tokens));
     expect(spent <= aettos(10)).toBe(true);
     expect(spent >= aettos(9.9999)).toBe(true);
+    // Signed with the sale the card quoted from, not one opened for the trade.
+    expect(initAffiliationTokenGatingTokenSale).toHaveBeenCalledOnce();
   });
 
   it('charges what it quoted for a number of tokens', async () => {

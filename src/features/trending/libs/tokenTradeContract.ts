@@ -1,13 +1,7 @@
-import {
-  AeSdkBase, Contract, ContractMethodsBase, Encoded,
-} from '@aeternity/aepp-sdk';
+import { AeSdkBase, Encoded } from '@aeternity/aepp-sdk';
 import { BondingCurveTokenSale, initAffiliationTokenGatingTokenSale, toTokenDecimals } from 'bctsl-sdk';
 import { TokenDto } from '@/api/generated/models/TokenDto';
 import { fetchJson } from '../../../utils/common';
-
-// Contract instances cache
-let tokenSaleInstance: BondingCurveTokenSale | undefined;
-let bondingCurveInstance: Contract<ContractMethodsBase> | undefined;
 
 /**
  * Setup contract instance for token trading
@@ -15,27 +9,12 @@ let bondingCurveInstance: Contract<ContractMethodsBase> | undefined;
 export async function setupContractInstance(
   sdk: AeSdkBase,
   token: TokenDto,
-): Promise<{
-  tokenSaleInstance: BondingCurveTokenSale;
-  bondingCurveInstance: Contract<ContractMethodsBase>;
-}> {
+): Promise<BondingCurveTokenSale> {
   if (!token.sale_address) {
     throw new Error('Token sale address not found');
   }
 
-  // Initialize token sale contract
-  tokenSaleInstance = await initAffiliationTokenGatingTokenSale(
-    sdk,
-    token.sale_address as Encoded.ContractAddress,
-  );
-
-  // Get bonding curve contract instance
-  bondingCurveInstance = (await tokenSaleInstance.bondingCurveContract()).instance;
-
-  return {
-    tokenSaleInstance,
-    bondingCurveInstance,
-  };
+  return initAffiliationTokenGatingTokenSale(sdk, token.sale_address as Encoded.ContractAddress);
 }
 
 /**
@@ -86,14 +65,4 @@ export async function getTokenSymbolName(
     console.error('Error fetching token symbol:', error);
     return 'BCL';
   }
-}
-
-/**
- * Get current contract instances
- */
-export function getContractInstances() {
-  return {
-    tokenSaleInstance,
-    bondingCurveInstance,
-  };
 }

@@ -29,11 +29,62 @@
  * Exposing this to real users remains a separate gated decision: device matrix,
  * independent review, CSP enforced.
  */
-import { type Encoded } from '@aeternity/aepp-sdk';
+import {
+  getBalance, getExecutionCost, InvalidTxError, Tag, unpackTx, type Encoded, type Node,
+} from '@aeternity/aepp-sdk';
 import type { UnlockProvider } from './inline-signer';
 import type { VaultStore } from './vault-store';
 
-interface SignOptions { networkId?: string; innerTx?: boolean; [k: string]: unknown }
+interface SignOptions {
+  networkId?: string;
+  innerTx?: boolean;
+  onNode?: Node;
+  checkBalanceBeforeSigning?: boolean;
+  [k: string]: unknown;
+}
+
+const BALANCE_CHECK_TIMEOUT_MS = 2_000;
+
+async function readBalance(onNode: Node, address: Encoded.AccountAddress) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    // Let the wait expire without aborting a request the SDK may share.
+    return await Promise.race([
+      getBalance(address, { onNode }).then(BigInt),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), BALANCE_CHECK_TIMEOUT_MS);
+      }),
+    ]);
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function refuseUnaffordable(
+  tx: Encoded.Transaction,
+  address: Encoded.AccountAddress,
+  options?: SignOptions,
+) {
+  if (!options?.checkBalanceBeforeSigning || !options.onNode || options.innerTx === true) return;
+
+  let cost: bigint;
+  try {
+    const call = unpackTx(tx);
+    if (call.tag !== Tag.ContractCallTx || call.callerId !== address) return;
+    cost = getExecutionCost(tx);
+  } catch {
+    return;
+  }
+
+  const balance = await readBalance(options.onNode, address);
+  if (balance === undefined || balance >= cost) return;
+
+  const message = `Account balance ${balance} is not enough to execute the transaction that costs ${cost}`;
+  const shortfall = { key: 'InsufficientBalance', message, checkedKeys: ['amount', 'fee', 'gasLimit', 'gasPrice'] };
+  throw new InvalidTxError(`Transaction verification errors: ${message}`, [shortfall], tx);
+}
 
 export interface InlineSdkAccountOpts {
   /** the active account's public address (cleartext manifest data). */
@@ -76,6 +127,7 @@ const notSupported = (method: string): never => {
 };
 
 export function createInlineSdkAccount(opts: InlineSdkAccountOpts): InlineSdkAccount {
+  const address = opts.address as Encoded.AccountAddress;
   // Load the encrypted vault fresh and build the (stateless) signer per call.
   // The record is only ciphertext; UV + unseal + derive + sign + drop all happen
   // inside InlineWalletSigner, once per signature.
@@ -100,8 +152,9 @@ export function createInlineSdkAccount(opts: InlineSdkAccountOpts): InlineSdkAcc
   }
 
   return {
-    address: opts.address as Encoded.AccountAddress,
+    address,
     async signTransaction(tx, options) {
+      await refuseUnaffordable(tx, address, options);
       return (await signerNow()).signTransaction(tx, options);
     },
     async signMessage(message) {

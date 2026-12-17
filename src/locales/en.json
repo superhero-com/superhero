@@ -58,6 +58,8 @@
         "maxBlocked": "You've blocked the maximum of {{max}} accounts. Unblock someone to block more.",
         "cooldown": "You're following accounts too quickly. Try again in a moment.",
         "generic": "Something went wrong. Please try again.",
+        "insufficientFunds": "Network fee up to {{cost}} AE. Balance {{balance}} AE. Add AE to continue.",
+        "insufficientFundsUnknown": "Add AE to cover the network fee.",
         "frozen": "This contract is frozen for migration. Please wait for the service to switch contracts.",
         "importing": "This contract is still importing its social graph. Please try again later.",
         "lowBalance": "Your balance is below the current minimum required to follow.",

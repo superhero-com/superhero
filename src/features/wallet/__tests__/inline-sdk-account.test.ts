@@ -1,6 +1,9 @@
 // @vitest-environment node
 import {
-  describe, expect, it, vi,
+  buildTx, decode, encode, Encoding, getExecutionCost, InvalidTxError, Tag, type Node,
+} from '@aeternity/aepp-sdk';
+import {
+  beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import { createInlineSdkAccount } from '../inline-sdk-account';
 import { createInMemoryVaultStore } from '../vault-store';
@@ -138,5 +141,94 @@ describe('createInlineSdkAccount (SDK adapter)', () => {
     await expect(acc.sign()).rejects.toThrow(/not supported/i);
     await expect(acc.signTypedData()).rejects.toThrow(/not supported/i);
     await expect(acc.signDelegation()).rejects.toThrow(/not supported/i);
+  });
+});
+
+describe('createInlineSdkAccount — a transaction the account cannot pay for', () => {
+  const call = buildTx({
+    tag: Tag.ContractCallTx,
+    callerId: GOLDEN0,
+    contractId: encode(decode(GOLDEN0), Encoding.ContractAddress),
+    abiVersion: 3,
+    gasLimit: 5_000,
+    nonce: 1,
+    callData: encode(new Uint8Array([0]), Encoding.ContractBytearray),
+  });
+  const cost = getExecutionCost(call);
+  const getAccountByPubkey = vi.fn<Node['getAccountByPubkey']>();
+  const onNode = { getAccountByPubkey } as unknown as Node;
+  const options = { onNode, networkId: 'ae_uat', checkBalanceBeforeSigning: true };
+
+  beforeEach(() => { getAccountByPubkey.mockReset(); });
+
+  async function inlineAccount() {
+    const unlock = vi.fn(passphraseUnlock('pw'));
+    const account = createInlineSdkAccount({
+      address: GOLDEN0, index: 0, store: await seededStore(), unlock,
+    });
+    return { account, unlock };
+  }
+
+  it('refuses with the SDK error before the unlock prompt opens', async () => {
+    getAccountByPubkey.mockResolvedValue({ id: GOLDEN0, balance: cost - 1n, nonce: 0 });
+    const { account, unlock } = await inlineAccount();
+
+    const signing = account.signTransaction(call, options);
+
+    await expect(signing).rejects.toBeInstanceOf(InvalidTxError);
+    await expect(signing).rejects.toMatchObject({
+      validation: [expect.objectContaining({
+        key: 'InsufficientBalance',
+        message: `Account balance ${cost - 1n} is not enough to execute the transaction that costs ${cost}`,
+      })],
+      transaction: call,
+    });
+    expect(getAccountByPubkey).toHaveBeenCalledWith(GOLDEN0);
+    expect(getAccountByPubkey).toHaveBeenCalledOnce();
+    expect(unlock).not.toHaveBeenCalled();
+  });
+
+  it('opens the prompt when the caller can cover the cost', async () => {
+    getAccountByPubkey.mockResolvedValue({ id: GOLDEN0, balance: cost, nonce: 0 });
+    const { account, unlock } = await inlineAccount();
+
+    await expect(account.signTransaction(call, options)).resolves.toMatch(/^tx_/);
+    expect(unlock).toHaveBeenCalledOnce();
+  });
+
+  it('opens the prompt if the balance read fails', async () => {
+    getAccountByPubkey.mockRejectedValue(new Error('Node unavailable'));
+    const { account, unlock } = await inlineAccount();
+
+    await expect(account.signTransaction(call, options)).resolves.toMatch(/^tx_/);
+    expect(unlock).toHaveBeenCalledOnce();
+  });
+
+  it('opens the prompt after two seconds if the node never responds', async () => {
+    getAccountByPubkey.mockImplementation(() => new Promise(() => {}));
+    const { account, unlock } = await inlineAccount();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const signing = account.signTransaction(call, options);
+      expect(unlock).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2_000);
+      await expect(signing).resolves.toMatch(/^tx_/);
+      expect(unlock).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['an ordinary SDK call', { checkBalanceBeforeSigning: undefined }],
+    ['a sponsored inner transaction', { innerTx: true }],
+    ['a direct call with no node', { onNode: undefined }],
+  ])('signs %s without checking the signer balance', async (_, overrides) => {
+    const { account, unlock } = await inlineAccount();
+
+    const signing = account.signTransaction(call, { ...options, ...overrides });
+    await expect(signing).resolves.toMatch(/^tx_/);
+    expect(unlock).toHaveBeenCalledOnce();
+    expect(getAccountByPubkey).not.toHaveBeenCalled();
   });
 });

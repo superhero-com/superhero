@@ -5,6 +5,12 @@
     "graphCheckUnavailable": "无法检查此操作。请在签名前重试。",
     "extensionUnavailable": "钱包扩展暂时不可用。请重试或选择网页钱包。",
     "useWebWallet": "使用网页钱包",
+    "socialGraph": {
+      "errors": {
+        "insufficientFunds": "网络费用最高为 {{cost}} AE。余额为 {{balance}} AE。请充值 AE 后继续。",
+        "insufficientFundsUnknown": "请充值 AE 以支付网络费用。"
+      }
+    },
     "buttons": {
       "connectWallet": "连接钱包",
       "connecting": "连接中…",

@@ -5,7 +5,7 @@ type FakeAeSdk = {
   getBalance: (address: string) => Promise<string>;
   _accounts: { current: Record<string, object> };
 };
-type FakeSale = Record<string, (...args: any[]) => Promise<unknown>>;
+type FakeSale = Record<string, unknown>;
 
 /**
  * One account trading one token sale on an in-memory chain, behind the parts of
@@ -92,8 +92,7 @@ export function createFakeTokenSaleChain({
     return `th_${entrypoint}${txCount}`;
   }
 
-  const saleContract: FakeSale = {
-    bondingCurveContract: async () => ({ instance: {} }),
+  const saleContract = {
     tokenContractInstance: async () => ({
       balance: async (address: string) => ({
         decodedResult: address === account ? chain.tokens : 0n,
@@ -156,7 +155,7 @@ export function createFakeTokenSaleChain({
           'Account should be an address (ak-prefixed string), or instance of AccountBase, got undefined instead',
         );
       }
-      return saleContract;
+      return { ...saleContract, aeSdk: sdk, address: sale };
     },
   });
 }

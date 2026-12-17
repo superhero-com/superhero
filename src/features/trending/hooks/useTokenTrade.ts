@@ -4,6 +4,7 @@ import { CONFIG } from '@/config';
 import { TxPayloadType, useTransactionNotification, type TxPayload } from '@/features/transaction-notification';
 import { track } from '@/lib/journey';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { BondingCurveTokenSale } from 'bctsl-sdk';
 import BigNumber from 'bignumber.js';
 import { useAtom } from 'jotai';
 import { useCallback, useEffect, useRef } from 'react';
@@ -21,7 +22,6 @@ import {
 import { PROTOCOL_DAO_AFFILIATION_FEE, PROTOCOL_DAO_TOKEN_AE_RATIO } from '../../../utils/constants';
 import {
   fetchUserTokenBalance,
-  getContractInstances,
   getTokenSymbolName,
   setupContractInstance,
 } from '../libs/tokenTradeContract';
@@ -32,6 +32,10 @@ import { trackTokenTrade } from '../utils/pendingTrades';
 interface UseTokenTradeProps {
   token: TokenDto;
 }
+
+const balanceKey = (saleAddress: string, account: string) => [
+  'tokenTrade', 'userBalance', saleAddress, account,
+];
 
 export function useTokenTrade({ token }: UseTokenTradeProps) {
   const {
@@ -131,8 +135,8 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
   }, [token]);
 
   // Setup contract instance when token or SDK changes
-  const { data: contractInstances } = useQuery({
-    queryKey: ['tokenTrade', 'contractSetup', token.sale_address, !!sdk, activeAccount],
+  const { data: cachedSale } = useQuery({
+    queryKey: ['tokenTrade', 'contractSetup', token.sale_address, sdk === aeSdk, activeAccount],
     queryFn: async () => {
       if (!token.sale_address) return null;
       const currentSdk = sdk || staticAeSdk;
@@ -149,22 +153,17 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
-  const getTokenSaleInstance = useCallback(
-    () => getContractInstances().tokenSaleInstance || contractInstances?.tokenSaleInstance,
-    [contractInstances?.tokenSaleInstance],
-  );
-
   // Fetch user balance when account or contract changes
   const { data: fetchedUserBalance } = useQuery({
-    queryKey: ['tokenTrade', 'userBalance', token.sale_address, activeAccount],
+    queryKey: balanceKey(token.sale_address, activeAccount),
     queryFn: async () => {
-      if (!contractInstances?.tokenSaleInstance || !activeAccount || !token) {
+      if (!cachedSale || !activeAccount || !token) {
         return '0';
       }
 
       try {
         return await fetchUserTokenBalance(
-          contractInstances.tokenSaleInstance,
+          cachedSale,
           token,
           activeAccount,
         );
@@ -173,7 +172,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
         return '0';
       }
     },
-    enabled: !!contractInstances?.tokenSaleInstance && !!activeAccount,
+    enabled: !!cachedSale && !!activeAccount,
     staleTime: 30 * 1000, // 30 seconds
   });
 
@@ -190,7 +189,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     if (
       !s.tokenAFocused
       || !tokenRef.current.sale_address
-      || !contractInstances?.tokenSaleInstance
+      || !cachedSale
     ) {
       return;
     }
@@ -206,7 +205,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     s.updateTokenB(calculatedTokenB);
     // storeRef is stable — use the individual reactive values as deps instead
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.tokenA, store.isBuying, store.tokenAFocused, calculateTokenCost, contractInstances?.tokenSaleInstance]);
+  }, [store.tokenA, store.isBuying, store.tokenAFocused, calculateTokenCost, cachedSale]);
 
   // Watch tokenB changes and calculate tokenA automatically
   useEffect(() => {
@@ -214,7 +213,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     if (
       s.tokenAFocused
       || !tokenRef.current.sale_address
-      || !contractInstances?.tokenSaleInstance
+      || !cachedSale
     ) {
       return;
     }
@@ -230,7 +229,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     s.updateTokenA(calculatedTokenA);
     // storeRef is stable — use the individual reactive values as deps instead
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.tokenB, store.isBuying, store.tokenAFocused, calculateTokenCost, contractInstances?.tokenSaleInstance]);
+  }, [store.tokenB, store.isBuying, store.tokenAFocused, calculateTokenCost, cachedSale]);
 
   const resetFormState = useCallback(() => {
     store.resetFormData(true);
@@ -270,35 +269,40 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
   }, [store.isBuying, store.tokenA, store.tokenB]);
 
   // Handle transaction completion
-  const onTransactionComplete = useCallback(async () => {
+  const onTransactionComplete = useCallback(async (
+    saleInstance: BondingCurveTokenSale,
+    tradedToken: TokenDto,
+  ) => {
     queryClient.invalidateQueries({
-      queryKey: ['TokensService.findByAddress', token.sale_address],
+      queryKey: ['TokensService.findByAddress', saleInstance.address],
     });
     queryClient.invalidateQueries({
-      queryKey: ['MiddlewareService.getTxsByScope', token.sale_address],
+      queryKey: ['MiddlewareService.getTxsByScope', saleInstance.address],
     });
     // The user's holdings changed — refresh "Owned Trends" immediately
     // instead of waiting for the background poll.
     queryClient.invalidateQueries({ queryKey: OWNED_TOKENS_QUERY_KEY });
 
     // Refetch user balance
-    const saleInstance = getTokenSaleInstance();
-    if (saleInstance && activeAccount) {
+    if (activeAccount) {
       const balance = await fetchUserTokenBalance(
         saleInstance,
-        token,
+        tradedToken,
         activeAccount,
       );
-      store.updateUserBalance(balance);
+      queryClient.setQueryData(balanceKey(saleInstance.address, activeAccount), balance);
       return balance;
     }
     return '0';
-  }, [queryClient, getTokenSaleInstance, activeAccount, token, store]);
+  }, [queryClient, activeAccount]);
 
   // The backend indexes a trade a while after it is mined: follow it until
   // then, so the token and the holdings refetch once they have it.
-  const trackTrade = useCallback((txHash: unknown, side: 'buy' | 'sell') => {
-    const saleAddress = tokenRef.current.sale_address;
+  const trackTrade = useCallback((
+    txHash: unknown,
+    side: 'buy' | 'sell',
+    saleAddress: string,
+  ) => {
     if (typeof txHash !== 'string' || !txHash || !activeAccount || !saleAddress) return;
     trackTokenTrade({
       account: activeAccount, txHash, saleAddress, side,
@@ -306,41 +310,38 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
   }, [activeAccount]);
 
   // Buy tokens: call saleInstance.buy, parse decodedEvents, and update success state directly.
-  const buy = useCallback(async () => {
+  const buy = useCallback(async (
+    saleInstance: BondingCurveTokenSale,
+    tradedToken: TokenDto,
+  ) => {
     errorMessage.current = undefined;
-    const saleInstance = getTokenSaleInstance();
-    if (!saleInstance) {
-      errorMessage.current = 'Contract not initialized';
-      return;
-    }
-
     if (!store.tokenB || +store.tokenB === 0) {
       errorMessage.current = 'Amount not set';
       return;
     }
 
-    const symbol = tokenRef.current.symbol || tokenRef.current.name || '';
+    const symbol = tradedToken.symbol || tradedToken.name || '';
     const buyPayload: TxPayload = {
       type: TxPayloadType.BuyToken,
-      tokenName: tokenRef.current.name || '',
+      tokenName: tradedToken.name || '',
       tokenSymbol: symbol,
       coinAmount: String(store.tokenA || 0),
       estimatedTokens: String(store.tokenB),
-      saleAddress: tokenRef.current.sale_address,
+      saleAddress: tradedToken.sale_address,
     };
 
     store.updateLoadingTransaction(true);
     notifySubmitted(buyPayload);
     try {
       const result = await saleInstance.buy(store.tokenB, undefined, store.slippage) as any;
-      trackTrade(result?.hash, 'buy');
+      trackTrade(result?.hash, 'buy', saleInstance.address);
       const events: any[] = result?.decodedEvents || [];
       const buyEvent = events.find((e: any) => e.name === 'Buy');
       const tokenMintEvent = events.find(
-        (e: any) => e.name === 'Mint' && e.contract?.address === tokenRef.current.address,
+        (e: any) => e.name === 'Mint' && e.contract?.address === tradedToken.address,
       );
       const protocolMintEvent = events.find(
-        (e: any) => e.name === 'Mint' && e.contract?.address !== tokenRef.current.address,
+        (e: any) => e.name === 'Mint' && e.contract?.address !== tradedToken.address,
       );
 
       const sourceAmount = Decimal.from(toAe(buyEvent?.args[0] || '0'));
@@ -352,7 +353,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
         ? await getTokenSymbolName(protocolMintEvent.contract.address, CONFIG.MIDDLEWARE_URL)
         : undefined;
 
-      const balance = await onTransactionComplete();
+      const balance = await onTransactionComplete(saleInstance, tradedToken);
       store.updateSuccessTxData({
         isBuying: true,
         symbol,
@@ -370,25 +371,22 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     }
     store.updateLoadingTransaction(false);
   }, [
-    getTokenSaleInstance, onTransactionComplete, store, trackTrade,
+    onTransactionComplete, store, trackTrade,
     notifySubmitted, notifyConfirmed, notifyError,
   ]);
 
   // Sell tokens
-  const sell = useCallback(async () => {
+  const sell = useCallback(async (
+    saleInstance: BondingCurveTokenSale,
+    tradedToken: TokenDto,
+  ) => {
     errorMessage.current = undefined;
-    const saleInstance = getTokenSaleInstance();
-    if (!saleInstance) {
-      errorMessage.current = 'Contract not initialized';
-      return;
-    }
-
     if (!store.tokenA || +store.tokenA === 0) {
       errorMessage.current = 'Amount not set';
       return;
     }
 
-    const symbol = tokenRef.current.symbol || tokenRef.current.name || '';
+    const symbol = tradedToken.symbol || tradedToken.name || '';
 
     store.updateLoadingTransaction(true);
     try {
@@ -396,7 +394,7 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
 
       notifySubmitted({
         type: TxPayloadType.ApproveAllowance,
-        tokenName: tokenRef.current.name || '',
+        tokenName: tradedToken.name || '',
         tokenSymbol: symbol,
         amount: String(store.tokenA),
         stepNumber: 1,
@@ -411,11 +409,11 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
 
       const sellPayload: TxPayload = {
         type: TxPayloadType.SellToken,
-        tokenName: tokenRef.current.name || '',
+        tokenName: tradedToken.name || '',
         tokenSymbol: symbol,
         tokenAmount: String(store.tokenA),
         estimatedCoin: String(store.tokenB || 0),
-        saleAddress: tokenRef.current.sale_address,
+        saleAddress: tradedToken.sale_address,
       };
       notifySubmitted(sellPayload);
 
@@ -423,9 +421,9 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
         countTokenDecimals,
         store.slippage,
       ) as any;
-      trackTrade(sellResult?.hash, 'sell');
+      trackTrade(sellResult?.hash, 'sell', saleInstance.address);
 
-      const userBalanceValue = await onTransactionComplete();
+      const userBalanceValue = await onTransactionComplete(saleInstance, tradedToken);
       store.updateSuccessTxData({
         isBuying: false,
         destAmount: Decimal.from(
@@ -434,20 +432,18 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
         sourceAmount: Decimal.from(
           toAe(sellResult.decodedEvents.find((data: any) => data.name === 'Sell').args[0]),
         ),
-        symbol: token.symbol || '',
+        symbol: tradedToken.symbol || '',
         userBalance: Decimal.from(userBalanceValue),
       });
       notifyConfirmed(sellPayload);
       track('token_sell_done');
-
-      await onTransactionComplete();
     } catch (error: any) {
       errorMessage.current = error?.message;
       notifyError(error?.message || 'Sell transaction failed');
     }
     store.updateLoadingTransaction(false);
   }, [
-    getTokenSaleInstance, store, token.symbol, onTransactionComplete, trackTrade,
+    store, onTransactionComplete, trackTrade,
     notifySubmitted, notifyConfirmed, notifyError,
   ]);
 
@@ -476,31 +472,24 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
       tokenRef.current = tokenToTrade;
       store.updateToken(tokenToTrade);
 
-      // Rebind contract calls to the signer SDK selected above.
-      // This prevents undefined signer state right after page refresh.
-      await setupContractInstance(signingSdk, tokenToTrade);
-
-      // Fire-and-forget: buy/sell run with the same SDK we used for setup.
-      if (store.isBuying) {
-        buy().finally(() => {
-          setTransactionType(null);
-          store.updateLoadingTransaction(false);
-          store.resetFormData();
-        });
-      } else {
-        sell().finally(() => {
-          setTransactionType(null);
-          store.updateLoadingTransaction(false);
-          store.resetFormData();
-        });
-      }
+      // BCTSL caches the token contract and metadata on each sale.
+      const sale = cachedSale?.aeSdk === signingSdk
+        && cachedSale.address === tokenToTrade.sale_address
+        ? cachedSale
+        : await setupContractInstance(signingSdk, tokenToTrade);
+      const submit = store.isBuying ? buy : sell;
+      await submit(sale, tokenToTrade);
     } catch (error: any) {
       errorMessage.current = error.message;
+    } finally {
       store.updateLoadingTransaction(false);
       setTransactionType(null);
       store.resetFormData();
     }
-  }, [aeSdk, staticAeSdk, activeAccount, getConnectedWalletAddress, store, buy, sell, setTransactionType]);
+  }, [
+    aeSdk, staticAeSdk, activeAccount, getConnectedWalletAddress,
+    cachedSale, store, buy, sell, setTransactionType,
+  ]);
 
   return {
     // State
@@ -525,9 +514,6 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     spendableAeBalance: store.spendableAeBalance,
     isInsufficientBalance: store.isInsufficientBalance,
 
-    // Contract instances
-    contractInstances,
-
     // Actions
     resetFormState,
     switchTradeView,
@@ -535,7 +521,5 @@ export function useTokenTrade({ token }: UseTokenTradeProps) {
     setTokenAmount,
     setSlippage: store.updateSlippage,
     placeTokenTradeOrder,
-    buy,
-    sell,
   };
 }

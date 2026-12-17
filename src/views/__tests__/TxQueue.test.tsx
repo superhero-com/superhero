@@ -84,7 +84,8 @@ describe('TxQueue wallet callback page', () => {
   ])('records %s for the app tab', (_label, search, expected) => {
     const { store } = renderCallback(search);
 
-    expect(storedResult()).toMatchObject(expected);
+    // The app tab sweeps answers by this once no request could still be waiting for them.
+    expect(storedResult()).toMatchObject({ ...expected, storedAt: Date.now() });
     expect(store.get(transactionsQueueAtom)[ID]).toMatchObject(expected);
   });
 

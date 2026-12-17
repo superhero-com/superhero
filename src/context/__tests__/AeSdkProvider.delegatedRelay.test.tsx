@@ -36,6 +36,12 @@ vi.mock('@/libs/WebSocketClient', () => ({
 
 vi.mock('@/features/wallet/components/WalletSignPrompt', () => ({ default: () => null }));
 
+const device = vi.hoisted(() => ({ mobile: false }));
+vi.mock('@/utils/constants', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/utils/constants')>(),
+  get IS_MOBILE() { return device.mobile; },
+}));
+
 const INLINE_ADDRESS = 'ak_inline';
 const inlineSignMessage = vi.fn(async () => new Uint8Array([0xab, 0xcd]));
 
@@ -115,7 +121,10 @@ const renderAppTab = (store = createStore()) => {
 };
 
 type DelegatedAccount = {
-  signTransaction: (tx: Encoded.Transaction) => Promise<string>;
+  signTransaction: (
+    tx: Encoded.Transaction,
+    options?: { signal?: AbortSignal },
+  ) => Promise<string>;
   signMessage: (message: string) => Promise<string>;
 };
 
@@ -259,6 +268,30 @@ describe('AeSdkProvider signing', () => {
       expect(store.get(transactionsQueueAtom)).toEqual({});
     });
 
+    it.each([false, true])('withdraws the request when its caller gives up (wallet opened: %s)', async (opened) => {
+      const store = renderAppTab();
+      const account = await connectDeepLinkWallet();
+      const caller = new AbortController();
+      let signing!: Outcome<string>;
+      act(() => {
+        signing = watch(account.signTransaction(UNSIGNED_TX, { signal: caller.signal }));
+      });
+      const [request] = Object.values(store.get(transactionsQueueAtom));
+      const successUrl = new URL(request.signUrl).searchParams.get('x-success')!;
+      if (opened) fireEvent.click(screen.getByRole('button', { name: 'Confirm in Wallet' }));
+
+      act(() => caller.abort(new Error('Trade cancelled')));
+      await advance(0);
+      expect(signing).toEqual({ status: 'rejected', reason: 'Trade cancelled' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(store.get(transactionsQueueAtom)).toEqual({});
+      expect(popup.close).toHaveBeenCalledTimes(opened ? 1 : 0);
+
+      renderWalletCallback(successUrl.replace('{transaction}', SIGNED_TX));
+      await advance(POLL_MS);
+      expect(signing).toEqual({ status: 'rejected', reason: 'Trade cancelled' });
+    });
+
     it('gives up and closes the wallet popup after five minutes without an answer', async () => {
       const { signing } = await startSigning();
 
@@ -269,6 +302,51 @@ describe('AeSdkProvider signing', () => {
       await advance(1);
       expect(signing).toEqual({ status: 'rejected', reason: 'Transaction polling timeout' });
       expect(popup.close).toHaveBeenCalled();
+    });
+
+    it('withdraws an unanswered prompt after five minutes', async () => {
+      const { store, signing } = await startSigning();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+      await advance(SIGNING_TIMEOUT_MS);
+      expect(signing).toEqual({ status: 'rejected', reason: 'Transaction polling timeout' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(store.get(transactionsQueueAtom)).toEqual({});
+    });
+
+    it('opens no web wallet in the app’s place once a mobile request is withdrawn', async () => {
+      device.mobile = true;
+      try {
+        renderAppTab();
+        const account = await connectDeepLinkWallet();
+        const caller = new AbortController();
+        let signing!: Outcome<string>;
+        act(() => {
+          signing = watch(account.signTransaction(UNSIGNED_TX, { signal: caller.signal }));
+        });
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm in Wallet' }));
+        expect(String(vi.mocked(window.open).mock.calls[0][0])).toMatch(/^superhero:\/\/sign-transaction/);
+
+        act(() => caller.abort(new Error('Trade cancelled')));
+        await advance(SIGNING_TIMEOUT_MS);
+        expect(signing).toEqual({ status: 'rejected', reason: 'Trade cancelled' });
+        expect(window.open).toHaveBeenCalledOnce();
+      } finally {
+        device.mobile = false;
+      }
+    });
+
+    it('drops wallet answers that waited longer than any tab polls for them', () => {
+      const answer = (age: number) => JSON.stringify({
+        status: 'completed', transaction: SIGNED_TX, storedAt: Date.now() - age,
+      });
+      localStorage.setItem(`${TX_QUEUE_RESULT_PREFIX}abandoned`, answer(SIGNING_TIMEOUT_MS + 1));
+      localStorage.setItem(`${TX_QUEUE_RESULT_PREFIX}awaited`, answer(SIGNING_TIMEOUT_MS - 1));
+
+      renderAppTab();
+      expect(localStorage.getItem(`${TX_QUEUE_RESULT_PREFIX}abandoned`)).toBeNull();
+      expect(localStorage.getItem(`${TX_QUEUE_RESULT_PREFIX}awaited`)).not.toBeNull();
+      localStorage.removeItem(`${TX_QUEUE_RESULT_PREFIX}awaited`);
     });
   });
 

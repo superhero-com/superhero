@@ -70,6 +70,7 @@ export type SigningContext =
 export type UnlockProvider = (
   record: VaultRecord,
   context?: SigningContext,
+  signal?: AbortSignal,
 ) => Promise<{ factorId: string; kek: CryptoKey }>;
 
 export interface InlineWalletSignerOpts {
@@ -85,7 +86,13 @@ export interface InlineWalletSignerOpts {
   networkId?: string;
 }
 
-interface SignOptions { networkId?: string; innerTx?: boolean; [k: string]: unknown }
+interface SignOptions {
+  networkId?: string;
+  innerTx?: boolean;
+  /** Withdraws the confirmation prompt if the caller gives up before the user answers. */
+  signal?: AbortSignal;
+  [k: string]: unknown;
+}
 
 export class InlineWalletSigner {
   readonly address: Encoded.AccountAddress;
@@ -114,10 +121,11 @@ export class InlineWalletSigner {
   async #withSigningAccount<T>(
     context: SigningContext,
     use: (account: ReturnType<typeof deriveSigner>) => Promise<T>,
+    signal?: AbortSignal,
   ): Promise<T> {
     // ← USER VERIFICATION, every call, bound to THIS payload (the confirm UI in
     //   the provider sees `context` and must show it before returning a KEK).
-    const { factorId, kek } = await this.#unlock(this.#record, context);
+    const { factorId, kek } = await this.#unlock(this.#record, context, signal);
     let mnemonic: string | undefined;
     let account: ReturnType<typeof deriveSigner> | undefined;
     try {
@@ -134,6 +142,8 @@ export class InlineWalletSigner {
           'inline wallet: derived key does not match the expected account address — refusing to sign',
         );
       }
+      // The caller can give up while the vault decrypts, after the prompt has closed.
+      signal?.throwIfAborted();
       // Not React's `use()` — this is the caller's callback parameter (see the signature
       // above); eslint-plugin-react-hooks 7 matches the bare identifier.
       // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -153,6 +163,7 @@ export class InlineWalletSigner {
         kind: 'transaction', payload: tx, networkId, ...(options?.innerTx === true ? { innerTx: true } : {}),
       },
       (account) => account.signTransaction(tx, { ...options, networkId }),
+      options?.signal,
     );
   }
 

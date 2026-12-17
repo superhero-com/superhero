@@ -216,6 +216,12 @@
     "graphCheckUnavailable": "Не удалось проверить операцию. Повторите попытку перед подписанием.",
     "extensionUnavailable": "Расширение кошелька недоступно. Повторите попытку или выберите веб-кошелёк.",
     "useWebWallet": "Использовать веб-кошелёк",
+    "socialGraph": {
+      "errors": {
+        "insufficientFunds": "Комиссия сети до {{cost}} AE. Баланс {{balance}} AE. Пополните баланс AE, чтобы продолжить.",
+        "insufficientFundsUnknown": "Пополните баланс AE, чтобы оплатить комиссию сети."
+      }
+    },
     "modals": {
       "tip": {
         "insufficientBalance": "Недостаточно средств.",

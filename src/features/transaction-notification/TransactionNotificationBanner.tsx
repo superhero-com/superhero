@@ -432,14 +432,16 @@ const NotificationIcon = ({
   );
 };
 
-const NotificationError = ({ message, action = false }: { message: string; action?: boolean }) => {
+const NotificationError = ({
+  message, action = false, wrapMessage = false,
+}: { message: string; action?: boolean; wrapMessage?: boolean }) => {
   const { t } = useTranslation();
   return (
     <div className={`${cardBase} bg-red-950/90`}>
       <NotificationIcon variant="error" />
       <div className="flex-1 min-w-0 space-y-0.5">
         <p className="text-red-400 font-bold text-sm leading-[18px] m-0">{action ? t('common.messages.actionFailed', { defaultValue: 'Action failed' }) : t('common.messages.transactionFailed')}</p>
-        <p className="text-gray-400 text-[13px] leading-[17px] m-0 truncate">{message}</p>
+        <p className={`text-gray-400 text-[13px] leading-[17px] m-0 ${wrapMessage ? '[overflow-wrap:anywhere]' : 'truncate'}`}>{message}</p>
       </div>
       <div className="w-7 h-7 rounded-full bg-red-400/15 flex items-center justify-center flex-shrink-0">
         <span className="text-red-400 text-sm font-bold">✕</span>
@@ -607,7 +609,14 @@ export const TransactionNotificationBanner = () => {
   const content = (() => {
     switch (notificationState.status) {
       case 'error':
-        return <NotificationError message={notificationState.message} action={notificationState.payload?.type === TxPayloadType.ShortsAction && !notificationState.payload.wallet} />;
+        return (
+          <NotificationError
+            message={notificationState.message}
+            action={notificationState.payload?.type === TxPayloadType.ShortsAction
+              && !notificationState.payload.wallet}
+            wrapMessage={notificationState.payload?.type === TxPayloadType.SocialGraph}
+          />
+        );
       case 'submitted':
         return <NotificationWaiting payload={notificationState.payload} kind="submitted" />;
       case 'pending':

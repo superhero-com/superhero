@@ -5,6 +5,12 @@
     "graphCheckUnavailable": "تعذّر التحقق من الإجراء. أعد المحاولة قبل التوقيع.",
     "extensionUnavailable": "إضافة المحفظة غير متاحة. أعد المحاولة أو اختر محفظة الويب.",
     "useWebWallet": "استخدام محفظة الويب",
+    "socialGraph": {
+      "errors": {
+        "insufficientFunds": "رسوم الشبكة تصل إلى \u2066{{cost}} AE\u2069. الرصيد \u2066{{balance}} AE\u2069. أضف AE للمتابعة.",
+        "insufficientFundsUnknown": "أضف AE لتغطية رسوم الشبكة."
+      }
+    },
     "buttons": {
       "connectWallet": "ربط المحفظة",
       "connecting": "جارٍ الربط…",

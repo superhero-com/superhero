@@ -6,30 +6,19 @@ import { createCommunity } from '../createCommunity';
 
 const {
   mockInitializeContractTyped,
-  mockDenominationTokenDecimals,
   mockEstimateInitialBuyPriceAetto,
-  mockToTokenDecimals,
 } = vi.hoisted(() => ({
   mockInitializeContractTyped: vi.fn(),
-  mockDenominationTokenDecimals: vi.fn(),
   mockEstimateInitialBuyPriceAetto: vi.fn(),
-  mockToTokenDecimals: vi.fn(),
 }));
 
 vi.mock('@/libs/initializeContractTyped', () => ({
   initializeContractTyped: (...args: any[]) => mockInitializeContractTyped(...args),
 }));
 
-// Do not use vi.importActual('bctsl-sdk'): the package's ESM entry uses directory imports
-// that Node/Vitest does not resolve (ERR_UNSUPPORTED_DIR_IMPORT).
-vi.mock('bctsl-sdk', () => ({
-  denominationTokenDecimals: (...args: any[]) => mockDenominationTokenDecimals(...args),
-  estimateInitialBuyPriceAetto: (...args: any[]) => mockEstimateInitialBuyPriceAetto(...args),
-  toTokenDecimals: (...args: any[]) => mockToTokenDecimals(...args),
-}));
-
-vi.mock('bctsl-contracts/generated/CommunityFactory.aci.json', () => ({
-  default: {},
+vi.mock('bctsl-sdk', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('bctsl-sdk')>()),
+  estimateInitialBuyPriceAetto: mockEstimateInitialBuyPriceAetto,
 }));
 
 describe('createCommunity', () => {
@@ -47,12 +36,9 @@ describe('createCommunity', () => {
     };
 
     mockInitializeContractTyped.mockResolvedValue(mockContract);
-    mockDenominationTokenDecimals.mockReturnValue(18n);
   });
 
   it('skips price estimation when no initial buy is requested', async () => {
-    mockToTokenDecimals.mockReturnValue('0');
-
     await expect(createCommunity(
       aeSdk,
       'words',
@@ -61,7 +47,7 @@ describe('createCommunity', () => {
         metaInfo: new Map([['website', 'https://example.com']]),
         initialBuyCount: 0,
       },
-      'AE' as any,
+      undefined,
       'ct_factory' as any,
     )).resolves.toBe('th_created');
 
@@ -80,7 +66,6 @@ describe('createCommunity', () => {
   });
 
   it('estimates the initial buy amount and forwards it to the factory contract', async () => {
-    mockToTokenDecimals.mockReturnValue('5000000000000000000');
     mockEstimateInitialBuyPriceAetto.mockResolvedValue('123456789');
 
     await createCommunity(
@@ -91,7 +76,7 @@ describe('createCommunity', () => {
         metaInfo: new Map([['twitter', '@trend']]),
         initialBuyCount: 5,
       },
-      'AE' as any,
+      undefined,
       'ct_factory' as any,
     );
 
@@ -99,7 +84,7 @@ describe('createCommunity', () => {
       aeSdk,
       5,
       'ct_curve',
-      'AE',
+      undefined,
       0.05,
     );
 

@@ -10,7 +10,7 @@ import {
 } from '@/lib/journey/consent';
 import AnalyticsConsentBanner from '../AnalyticsConsentBanner';
 
-const TITLE = 'Help us improve Superhero';
+const TITLE = 'Opt in to earn more rewards';
 
 const renderBanner = (path = '/', canAsk = () => true) => render(
   <MemoryRouter initialEntries={[path]}>

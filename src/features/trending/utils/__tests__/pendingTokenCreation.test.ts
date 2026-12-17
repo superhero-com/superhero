@@ -2,7 +2,6 @@ import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import {
-  PENDING_TRANSACTIONS_STORAGE_KEY,
   PENDING_TRANSACTION_POLL_MS,
   PENDING_TRANSACTION_TIMEOUT_MS,
   clearPendingTransactions,
@@ -47,19 +46,21 @@ describe('a token creation on its way', () => {
     vi.useRealTimers();
   });
 
-  it('is kept for the token page, whatever case the URL uses, and across a reload', () => {
+  it('is kept for the token page, whatever case the URL uses, and across a reload', async () => {
     const tracked = trackTokenCreation('ak_owner', 'th_create', 'SUPERHERO');
 
     expect(pendingTokenCreation('superhero')).toEqual(tracked);
     expect(pendingTokenCreation('OTHER')).toBeNull();
-    expect(JSON.parse(window.localStorage.getItem(PENDING_TRANSACTIONS_STORAGE_KEY)!)).toEqual([{
+    vi.resetModules();
+    const { findPendingTransaction } = await import('@/features/pending-transactions/store');
+    expect(findPendingTransaction({ kind: 'create_token' })).toEqual({
       kind: 'create_token',
       account: 'ak_owner',
       txHash: 'th_create',
       startedAt: tracked.startedAt,
       step: 'sent',
       meta: { tokenName: 'SUPERHERO' },
-    }]);
+    });
   });
 
   it('is confirmed once mined, and done once the backend has its sale contract', async () => {

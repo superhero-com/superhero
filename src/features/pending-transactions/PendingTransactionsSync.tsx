@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { ShortsTipSync } from '@/features/shorts/shorts-tip-sync';
 import { useAtomValue } from 'jotai';
 import { useQueryClient } from '@tanstack/react-query';
@@ -15,7 +15,10 @@ import { refreshAfterTradeSettled } from '@/features/trending/utils/pendingTrade
 import {
   findPendingTransaction,
   onPendingTransactionSettled,
+  pendingTransactionsVersion,
   resumePendingTransactions,
+  subscribePendingTransactions,
+  synchronizePendingTransactions,
 } from './store';
 import {
   ANNOUNCED_KINDS,
@@ -23,6 +26,7 @@ import {
   isAnnouncedKind,
   isTrackedBanner,
   pendingTransactionPayload,
+  transactionForPayload,
 } from './payload';
 
 /**
@@ -51,6 +55,7 @@ export const PendingTransactionsSync = () => {
   bannerRef.current = notificationState;
   const accountRef = useRef(activeAccount);
   accountRef.current = activeAccount;
+  const announced = useRef<ReturnType<typeof findPendingTransaction>>(null);
 
   useEffect(() => {
     const stopPosts = watchPendingPosts(queryClient);
@@ -60,8 +65,6 @@ export const PendingTransactionsSync = () => {
       stopTips();
     };
   }, [queryClient]);
-
-  useEffect(() => { resumePendingTransactions(); }, []);
 
   useEffect(() => onPendingTransactionSettled(({ transaction, outcome }) => {
     switch (transaction.kind) {
@@ -88,6 +91,7 @@ export const PendingTransactionsSync = () => {
     if (!isAnnouncedKind(transaction.kind)) return;
     const banner = bannerRef.current;
     const bannerShowsIt = bannerShowsTransaction(banner, transaction);
+    if (bannerShowsIt) announced.current = null;
     if (outcome === 'timed_out') {
       // Nothing true to announce; stop claiming it is on its way.
       if (bannerShowsIt) dismissNotification();
@@ -107,6 +111,12 @@ export const PendingTransactionsSync = () => {
     }
   }), [dismissNotification, notifyConfirmed, queryClient, refreshXLinkState]);
 
+  useEffect(() => {
+    const stop = synchronizePendingTransactions();
+    resumePendingTransactions();
+    return stop;
+  }, []);
+
   // On a switch to another wallet (or none), a banner left by the previous
   // one, still waiting or just announcing it is done, is not this wallet's:
   // clear it. Then, once per visit to a wallet, show its own newest wait if
@@ -115,11 +125,19 @@ export const PendingTransactionsSync = () => {
   // is shown when it lets go. Not again once dismissed.
   const switchedTo = useRef<string | null | undefined>(undefined);
   const restoredFor = useRef<string | null | undefined>(undefined);
+  const version = useSyncExternalStore(subscribePendingTransactions, pendingTransactionsVersion);
   const bannerStatus = notificationState.status;
   useEffect(() => {
     const account = activeAccount || null;
     const own = account ? findPendingTransaction({ account, kind: ANNOUNCED_KINDS }) : null;
     let banner = bannerRef.current;
+    const showing = banner.status === 'pending' ? transactionForPayload(banner.payload) : null;
+    if (!showing && announced.current && bannerShowsTransaction(banner, announced.current)) {
+      dismissNotification();
+      banner = { status: 'idle' };
+      restoredFor.current = undefined;
+    }
+    announced.current = showing;
     if (switchedTo.current !== account) {
       // The first wallet seen is not a switch away from anything.
       const switched = switchedTo.current !== undefined;
@@ -141,8 +159,9 @@ export const PendingTransactionsSync = () => {
     // Held by another transaction: wait for it to let go.
     if (banner.status !== 'idle') return;
     restoredFor.current = account;
+    announced.current = own;
     notifyPending(pendingTransactionPayload(own));
-  }, [activeAccount, bannerStatus, dismissNotification, notifyPending]);
+  }, [activeAccount, bannerStatus, dismissNotification, notifyPending, version]);
 
   return <ShortsTipSync />;
 };

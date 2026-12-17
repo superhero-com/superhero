@@ -414,6 +414,27 @@ describe('PendingTransactionsSync', () => {
     expect(pendingXLinkChange(OWNER)).toBeNull();
   });
 
+  it('clears the banner when another tab ends the wait it shows', async () => {
+    const startedAt = Date.now() - 30_000;
+    leftPending(OWNER, {
+      kind: 'unlink', txHash: 'th_unlink', username: 'untracenetwork', startedAt,
+    });
+    mockNotificationState = { status: 'pending', payload: { type: 'unlink_x', startedAt }, txHash: '' };
+    renderSync();
+
+    vi.resetModules();
+    const otherTab = await import('../store');
+    const before = Object.keys(localStorage);
+    otherTab.retirePendingXChanges(OWNER);
+    act(() => {
+      Object.keys(localStorage).filter((key) => !before.includes(key)).forEach((key) => {
+        window.dispatchEvent(new StorageEvent('storage', { key }));
+      });
+    });
+
+    expect(mockDismiss).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps an X change pending across the update to the shared store', () => {
     const startedAt = Date.now() - 60_000;
     leftPending(OWNER, {
@@ -421,15 +442,15 @@ describe('PendingTransactionsSync', () => {
     });
     renderSync();
 
-    expect(window.localStorage.getItem(X_LINK_CHANGES_STORAGE_KEY)).toBeNull();
-    expect(JSON.parse(window.localStorage.getItem(PENDING_TRANSACTIONS_STORAGE_KEY)!)).toEqual([{
+    expect(window.localStorage.getItem(X_LINK_CHANGES_STORAGE_KEY)).toContain('th_unlink');
+    expect(findPendingTransaction({ account: OWNER, kind: 'unlink_x' })).toEqual({
       kind: 'unlink_x',
       account: OWNER,
       txHash: 'th_unlink',
       startedAt,
       step: 'sent',
       meta: { username: 'untracenetwork' },
-    }]);
+    });
   });
 
   describe('a token creation', () => {

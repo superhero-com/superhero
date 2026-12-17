@@ -10,9 +10,8 @@ import {
 import ProfileXCallback from '@/views/ProfileXCallback';
 import {
   X_LINK_CHANGE_POLL_MS, X_LINK_CHANGE_TIMEOUT_MS,
-  clearConfirmedXLinks, pendingXLinkChange,
+  clearConfirmedXLinks, pendingXLinkChange, trackXLinkChange,
 } from '@/utils/confirmedXLink';
-import { PENDING_TRANSACTIONS_STORAGE_KEY } from '@/features/pending-transactions/store';
 
 const mockFetch = vi.fn();
 const mockGetAndClearXOAuthPKCE = vi.fn();
@@ -272,8 +271,10 @@ describe('ProfileXCallback', () => {
       expect(mockNotifyPending).toHaveBeenCalledWith({ type: 'link_x', startedAt: change!.startedAt });
       expect(mockNotifyConfirmed).not.toHaveBeenCalled();
       // Kept for a reload of any page, not just this one.
-      const stored = JSON.parse(window.localStorage.getItem(PENDING_TRANSACTIONS_STORAGE_KEY) || '[]');
-      expect(stored).toEqual([expect.objectContaining({ kind: 'link_x', account: 'ak_test_1', txHash: 'th_x' })]);
+      vi.resetModules();
+      const { findPendingTransaction } = await import('@/features/pending-transactions/store');
+      const stored = findPendingTransaction({ account: 'ak_test_1', kind: 'link_x' });
+      expect(stored).toMatchObject({ kind: 'link_x', account: 'ak_test_1', txHash: 'th_x' });
       // Reaching the profile doesn't require waiting here.
       expect(screen.getByRole('button', { name: /go to profile/i })).toBeInTheDocument();
     });
@@ -314,6 +315,11 @@ describe('ProfileXCallback', () => {
 
     it('falls back to linked when the backend returns no hash to poll', async () => {
       mockCompleteXAddressLink.mockResolvedValue(undefined);
+      // An earlier unlink still waiting: the link replaces it.
+      trackXLinkChange('ak_test_1', { kind: 'unlink', txHash: 'th_unlink' }, {
+        readLinkedUsername: async () => 'superherocom',
+      });
+      expect(pendingXLinkChange('ak_test_1')).not.toBeNull();
       renderCallback(CALLBACK_ROUTE);
       fireEvent.click(await screen.findByRole('button', { name: /sign in wallet to link/i }));
 

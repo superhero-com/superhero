@@ -13,7 +13,6 @@ import {
   pendingXLinkChange,
   resolveXLink,
 } from '@/utils/confirmedXLink';
-import { PENDING_TRANSACTIONS_STORAGE_KEY } from '@/features/pending-transactions/store';
 import { XLinkedAccountRow } from '../XLinkedAccountRow';
 import { Dialog, DialogContent, DialogTitle } from '../../ui/dialog';
 
@@ -151,10 +150,12 @@ describe('XLinkedAccountRow', () => {
     setup();
     await unlink();
 
-    const stored = JSON.parse(window.localStorage.getItem(PENDING_TRANSACTIONS_STORAGE_KEY) || '[]');
-    expect(stored).toEqual([expect.objectContaining({
+    vi.resetModules();
+    const { findPendingTransaction } = await import('@/features/pending-transactions/store');
+    const stored = findPendingTransaction({ account: ADDRESS, kind: 'unlink_x' });
+    expect(stored).toMatchObject({
       kind: 'unlink_x', account: ADDRESS, txHash: 'th_unlink', meta: { username: 'untracenetwork' },
-    })]);
+    });
   });
 
   it('stays on its way while the backend still lists the handle, then settles when it drops it', async () => {

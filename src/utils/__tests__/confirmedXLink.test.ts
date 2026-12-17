@@ -1,7 +1,6 @@
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
-import { PENDING_TRANSACTIONS_STORAGE_KEY } from '@/features/pending-transactions/store';
 import {
   CONFIRMED_X_LINK_TTL_MS,
   X_LINK_CHANGES_STORAGE_KEY,
@@ -230,7 +229,6 @@ describe('confirmed X link changes', () => {
       rememberConfirmedXLink(ADDRESS, null);
 
       expect(pendingXLinkChange(ADDRESS)).toBeNull();
-      expect(window.localStorage.getItem(PENDING_TRANSACTIONS_STORAGE_KEY)).toBeNull();
     });
 
     it('tells subscribers when it starts and when it settles', async () => {
@@ -277,7 +275,7 @@ describe('confirmed X link changes', () => {
       await tick(0);
       expect(readLinkedUsername).toHaveBeenCalledWith(ADDRESS);
       expect(next.pendingXLinkChange(ADDRESS)).toBeNull();
-      expect(window.localStorage.getItem(PENDING_TRANSACTIONS_STORAGE_KEY)).toBeNull();
+      expect((await reload()).pendingXLinkChange(ADDRESS)).toBeNull();
     });
 
     it('does not start a second poll for a change already being watched', async () => {
@@ -305,9 +303,7 @@ describe('confirmed X link changes', () => {
       expect(next.pendingXLinkChange(ADDRESS)).toEqual({
         kind: 'unlink', txHash: 'th_before', username: 'untracenetwork', startedAt, step: 'sent',
       });
-      // Moved over once, not read again.
-      expect(window.localStorage.getItem(X_LINK_CHANGES_STORAGE_KEY)).toBeNull();
-      expect(window.localStorage.getItem(PENDING_TRANSACTIONS_STORAGE_KEY)).toContain('th_before');
+      expect(window.localStorage.getItem(X_LINK_CHANGES_STORAGE_KEY)).toContain('th_before');
     });
 
     it('drops a change older than the give-up point instead of resuming it', async () => {

@@ -19,6 +19,7 @@ import {
 import { usePendingXLinkChange } from '@/hooks/useXLinkChanges';
 import { XLinkChangePending } from '@/components/XLinkChangePending';
 import { xLinkChangePayload } from '@/features/pending-transactions/payload';
+import { retirePendingXChanges } from '@/features/pending-transactions/store';
 import { track } from '@/lib/journey';
 
 const LINK_X_PAYLOAD = { type: TxPayloadType.LinkX } as const;
@@ -182,6 +183,7 @@ const ProfileXCallback = () => {
     } else {
       // Nothing to poll. Keep the previous behaviour rather than a spinner
       // that could never resolve.
+      retirePendingXChanges(linkedAddress);
       notifyConfirmed(LINK_X_PAYLOAD);
       refreshLinkedAccount(linkedAddress);
       setStatus('done');

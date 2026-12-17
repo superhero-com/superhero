@@ -29,3 +29,4 @@
 .trade-amount>label,.trade-amount__meta,.trade-summary>div,.trade-summary bdi,.trade-details>div,.trade-details-toggle,.trade-note{font-size:12px}.trade-amount>label span{font-size:12px}
 @media(hover:hover){.trade-modes button.trade-mode--buy[aria-pressed=true]:hover{background:var(--trade-buy);color:var(--trade-buy-text);filter:brightness(1.06)}.trade-modes button.trade-mode--sell[aria-pressed=true]:hover{background:var(--trade-sell);color:var(--trade-sell-text);filter:brightness(1.06)}}
 @container trade (max-width:350px){.trade-heading h2{font-size:15px}.trade-summary>div,.trade-summary bdi,.trade-note{font-size:12px}}
+.trade-summary .trade-limit{min-width:0;overflow-wrap:anywhere;text-align:end}

@@ -434,12 +434,12 @@ const CreateTokenView = () => {
         throw new Error('SDK not available');
       }
 
-      let initialBuyCount: number = 0;
+      let initialBuyCount: number | string = 0;
       if (inputMode === 'AE') {
         const ae = Number(aeAmount || 0);
         if (ae > 0) {
           const tokensBn = calculateBuyTokensFromAE(new BigNumber(0), ae);
-          initialBuyCount = Number(tokensBn.toString());
+          initialBuyCount = tokensBn.toFixed();
         }
       } else {
         initialBuyCount = Number(initialBuyVolume || 0);

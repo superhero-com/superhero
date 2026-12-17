@@ -1,24 +1,14 @@
-import {
-  averageTokenPriceAtom,
-  desiredSlippageAtom,
-  estimatedNextTokenPriceImpactDifferenceFormattedPercentageAtom,
-  isAllowSellingAtom,
-  isBuyingAtom,
-  priceImpactDiffAtom,
-  tokenAAtom,
-  tokenBAtom,
-  tokenTradeTokenAtom,
-} from '@/atoms/tokenTradeAtoms';
 import { createTokenDetailsAtom, transactionTypeAtom } from '@/atoms/transactionConfirmAtom';
 import FractionFormatter from '@/features/shared/components/FractionFormatter';
 import LivePriceFormatter from '@/features/shared/components/LivePriceFormatter';
-import { ImpactBadge } from '@/features/trending/components/ImpactBadge';
+import { formatTradeUnits } from '@/features/trending/libs/exactTokenTradeQuote';
+import type { TradeConfirmation } from '@/features/trending/libs/submittedTokenOrder';
 import { TransactionConfirmDetailRow } from '@/features/trending/components/TransactionConfirmDetailRow';
 import { Decimal } from '@/libs/decimal';
 import { formatFractionalPrice } from '@/utils/common';
-import { COIN_SYMBOL, PROTOCOL_DAO_AFFILIATION_FEE, PROTOCOL_DAO_TOKEN_AE_RATIO } from '@/utils/constants';
+import { COIN_SYMBOL } from '@/utils/constants';
 import { useAtomValue } from 'jotai';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { IconWallet } from '../../icons';
 import AeButton from '../AeButton';
 
@@ -32,147 +22,68 @@ const TradeTransactionConfirm = ({
   onConfirm,
   onCancel,
   onClose,
-}: TransactionConfirmModalProps) => {
+  tradeConfirmation,
+}: TransactionConfirmModalProps & { tradeConfirmation: TradeConfirmation }) => {
   const { t } = useTranslation();
-  const tokenA = useAtomValue(tokenAAtom);
-  const tokenB = useAtomValue(tokenBAtom);
-  const token = useAtomValue(tokenTradeTokenAtom);
-  const isBuying = useAtomValue(isBuyingAtom);
-  const isAllowSelling = useAtomValue(isAllowSellingAtom);
-  const desiredSlippage = useAtomValue(desiredSlippageAtom);
-  const averageTokenPrice = useAtomValue(averageTokenPriceAtom);
-  const priceImpactDiff = useAtomValue(priceImpactDiffAtom);
-  const priceImpactPercent = useAtomValue(
-    estimatedNextTokenPriceImpactDifferenceFormattedPercentageAtom,
-  );
-
-  const protocolTokenReward = (() => {
-    const aeValue = isBuying ? tokenA || 0 : tokenB || 0;
-    return Math.round(
-      (1 - PROTOCOL_DAO_AFFILIATION_FEE) * PROTOCOL_DAO_TOKEN_AE_RATIO * aeValue * 100,
-    ) / 100;
-  })();
-
-  const handleConfirm = () => {
-    onConfirm();
-    onClose();
-  };
-
-  const handleCancel = () => {
-    onCancel();
-    onClose();
-  };
-
-  const tokenAFormatted = formatFractionalPrice(Decimal.from(tokenA ?? 0));
-  const tokenBFormatted = formatFractionalPrice(Decimal.from(tokenB ?? 0));
-  const tokenLabel = token?.symbol || token?.name ? `#${token.symbol || token.name}` : '';
+  const { order, step } = tradeConfirmation;
+  const token = order.symbol ? `#${order.symbol}` : order.tokenAddress;
+  const tokens = `${formatTradeUnits(order.tokenAmount, order.decimals)} ${token}`;
+  const aeLimit = `${formatTradeUnits(order.aeLimit)} ${COIN_SYMBOL}`;
+  let title = t('common.modals.transactionConfirm.confirmSell');
+  if (step === 'approval') title = t('common.transactionNotification.approveTokenSpending');
+  if (step === 'buy') title = t('common.modals.transactionConfirm.confirmBuy');
 
   return (
     <div className="w-full max-w-md mx-auto space-y-4">
-      {/* Title */}
-      <h2 className="text-lg font-semibold text-white">
-        {isBuying ? t('common.modals.transactionConfirm.confirmBuy') : t('common.modals.transactionConfirm.confirmSell')}
-      </h2>
-
-      {/* Token swap boxes */}
-      <div className="relative flex flex-col gap-1">
-        <div className="flex items-center justify-between px-3 py-3 border border-white/10 rounded-md bg-white/[0.03]">
-          <span className="text-xl text-white">
-            <FractionFormatter fractionalPrice={tokenAFormatted} />
-          </span>
-          <span className="text-sm font-bold uppercase text-white/80 truncate max-w-[120px]">
-            {isBuying ? COIN_SYMBOL : tokenLabel}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between px-3 py-3 border border-white/10 rounded-md bg-white/[0.03]">
-          <span className="text-xl text-white">
-            <FractionFormatter fractionalPrice={tokenBFormatted} />
-          </span>
-          <span className="text-sm font-bold uppercase text-white/80 truncate max-w-[120px]">
-            {isBuying ? tokenLabel : COIN_SYMBOL}
-          </span>
-        </div>
-
-        {/* Arrow indicator */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center border border-white/10 rounded bg-gray-900 text-white/60 text-xs">
-          ↓
-        </div>
-      </div>
-
-      {/* Estimated output */}
-      <p className="text-sm text-white/80">
-        {t('common.modals.transactionConfirm.estimatedOutput', {
-          amount: tokenBFormatted.number,
-          symbol: isBuying ? tokenLabel : COIN_SYMBOL,
-        })}
-      </p>
-
-      {/* Order details */}
-      <div>
-        <h3 className="text-sm font-semibold text-white mb-1">{t('common.modals.transactionConfirm.orderDetails')}</h3>
-        <div className="space-y-0 divide-y divide-white/5">
-          {!averageTokenPrice.isZero && !averageTokenPrice.infinite && (
-            <TransactionConfirmDetailRow label={t('common.modals.transactionConfirm.avgTokenPrice')}>
-              <LivePriceFormatter aePrice={averageTokenPrice} watchPrice={false} />
+      <h2 className="text-lg font-semibold text-white">{title}</h2>
+      <div className="divide-y divide-white/5">
+        {step === 'approval' ? (
+          <p className="py-3 text-sm text-white/80">
+            <Trans
+              t={t}
+              i18nKey={tradeConfirmation.allowance > order.tokenAmount
+                ? 'common.modals.transactionConfirm.lowerSaleLimit'
+                : 'common.modals.transactionConfirm.allowSaleToSpend'}
+              values={{
+                from: `${formatTradeUnits(tradeConfirmation.allowance, order.decimals)} ${token}`,
+                to: tokens,
+              }}
+              components={{ amount: <bdi className="break-all text-white" /> }}
+            />
+          </p>
+        ) : (
+          <>
+            <TransactionConfirmDetailRow label={t(step === 'buy'
+              ? 'common.modals.transactionConfirm.youReceive'
+              : 'common.modals.transactionConfirm.youSpend')}
+            >
+              <bdi className="break-all">{tokens}</bdi>
             </TransactionConfirmDetailRow>
-          )}
-
-          <TransactionConfirmDetailRow label={t('dex.allowedSlippage')}>
-            {`${Number(desiredSlippage ?? 0).toFixed(2)}%`}
-          </TransactionConfirmDetailRow>
-
-          <TransactionConfirmDetailRow label={t('dex.priceImpact')}>
-            <div className={`flex items-center gap-1 ${isBuying ? 'text-green-500' : 'text-red-500'}`}>
-              <span className="flex items-center">
-                {!priceImpactDiff.isZero && (isBuying ? '+' : '-')}
-                <FractionFormatter fractionalPrice={formatFractionalPrice(priceImpactDiff)} />
-                &nbsp;
-                {COIN_SYMBOL}
-              </span>
-              <ImpactBadge
-                isPositive={isBuying}
-                isZero={priceImpactDiff.isZero}
-                percentage={priceImpactPercent}
-              />
-            </div>
-          </TransactionConfirmDetailRow>
-
-          {isBuying && (
-            <TransactionConfirmDetailRow label={t('dex.protocolTokenReward')}>
-              {`~${Decimal.from(protocolTokenReward).prettify()}`}
+            <TransactionConfirmDetailRow label={t(step === 'buy'
+              ? 'common.modals.transactionConfirm.maximumSpend'
+              : 'common.modals.transactionConfirm.minimumReturn')}
+            >
+              <bdi className="break-all">{aeLimit}</bdi>
             </TransactionConfirmDetailRow>
-          )}
-        </div>
-      </div>
-
-      {/* Action buttons */}
-      <div className="flex flex-col gap-2 pt-2">
-        {!isBuying && (
-          <AeButton
-            variant="primary"
-            onClick={handleConfirm}
-            size="md"
-            fullWidth
-            disabled={!isAllowSelling}
-            style={{ background: '#1161FE' }}
-          >
-            {`${t('common.modals.transactionConfirm.allowUseOfToken')}${!isAllowSelling ? ' ✓' : ''}`}
-          </AeButton>
+            <TransactionConfirmDetailRow label={t('dex.allowedSlippage')}>
+              {`${order.slippage}%`}
+            </TransactionConfirmDetailRow>
+          </>
         )}
+      </div>
+      <div className="flex flex-col gap-2 pt-2">
         <AeButton
           variant="primary"
-          onClick={handleConfirm}
+          onClick={() => { onConfirm(); onClose(); }}
           size="md"
           fullWidth
-          disabled={!isBuying && isAllowSelling}
           style={{ background: '#1161FE' }}
         >
-          {t('dex.placeOrder')}
+          {t(step === 'approval' ? 'common.modals.transactionConfirm.allowUseOfToken' : 'dex.placeOrder')}
         </AeButton>
         <AeButton
           variant="secondary"
-          onClick={handleCancel}
+          onClick={() => { onCancel(); onClose(); }}
           size="md"
           fullWidth
         >
@@ -352,11 +263,13 @@ const CreateTokenTransactionConfirm = ({
   );
 };
 
-const TransactionConfirmModal = (props: TransactionConfirmModalProps) => {
+const TransactionConfirmModal = ({
+  tradeConfirmation, ...props
+}: TransactionConfirmModalProps & { tradeConfirmation?: TradeConfirmation }) => {
   const transactionType = useAtomValue(transactionTypeAtom);
 
-  if (transactionType === 'trade') {
-    return <TradeTransactionConfirm {...props} />;
+  if (tradeConfirmation) {
+    return <TradeTransactionConfirm {...props} tradeConfirmation={tradeConfirmation} />;
   }
   if (transactionType === 'create-token') {
     return <CreateTokenTransactionConfirm {...props} />;

@@ -1,4 +1,5 @@
 import WebSocketClient from '@/libs/WebSocketClient';
+import type { TradeConfirmation } from '@/features/trending/libs/submittedTokenOrder';
 import { createInlineSdkAccount } from '@/features/wallet/inline-sdk-account';
 import { indexForAddress } from '@/features/wallet/manifest-store';
 import { requestUnlock } from '@/features/wallet/unlock-broker';
@@ -425,7 +426,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     address,
     signTransaction(
       tx: Encoded.Transaction,
-      options?: { innerTx?: boolean; signal?: AbortSignal },
+      options?: { innerTx?: boolean; tradeConfirmation?: TradeConfirmation; signal?: AbortSignal },
     ): Promise<Encoded.Transaction> {
       const signal = options?.signal;
       if (signal?.aborted) return Promise.reject(signal.reason);
@@ -529,6 +530,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
           name: 'transaction-confirm',
           props: {
             transaction: tx,
+            tradeConfirmation: options?.tradeConfirmation,
             onConfirm: () => {
               /**
                * By setting a name and width/height,
@@ -625,15 +627,16 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   } as any), [activeNetwork.networkId, setTransactionsQueue, openModal, closeModal, signMessage]);
 
   const addStaticAccount = useCallback(async (address: string) => {
-    // should wait till staticAeSdk is initialized
-    await new Promise((resolve) => {
-      const interval = setInterval(() => {
-        if (staticAeSdkRef.current) {
-          clearInterval(interval);
-          resolve(true);
-        }
-      }, 100);
-    });
+    if (!staticAeSdkRef.current) {
+      await new Promise<void>((resolve) => {
+        const interval = setInterval(() => {
+          if (staticAeSdkRef.current) {
+            clearInterval(interval);
+            resolve();
+          }
+        }, 100);
+      });
+    }
 
     setActiveAccount(address);
     staticAeSdkRef.current.addAccount(

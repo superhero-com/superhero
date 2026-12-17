@@ -1,324 +1,132 @@
-import React from 'react';
+import type { ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createStore, Provider } from 'jotai';
 import {
-  beforeEach, describe, expect, it, vi, type Mock,
+  beforeEach, describe, expect, it, vi,
 } from 'vitest';
-
-import { Decimal } from '@/libs/decimal';
-import { TransactionNotificationProvider } from '@/features/transaction-notification/transaction-notification.context';
+import type { TokenDto } from '@/api/generated/models/TokenDto';
+import { activeAccountAtom } from '@/atoms/accountAtoms';
+import { balanceAtom } from '@/atoms/walletAtoms';
+import { TransactionNotificationProvider } from '@/features/transaction-notification';
+import type { executeSubmittedTrade } from '../../libs/executeTokenTrade';
 import { useTokenTrade } from '../useTokenTrade';
 
-const mockUseTokenTradeStore = vi.fn();
-const mockSetupContractInstance = vi.fn();
-const mockFetchUserTokenBalance = vi.fn();
-const mockGetTokenSymbolName = vi.fn();
-const mockTrackTokenTrade = vi.fn();
-const walletSdk = { _accounts: { current: { ak_wallet: {} } } };
-const staticSdk = { id: 'static-sdk' };
-let aeSdkContext: {
-  sdk: object; aeSdk: object; staticAeSdk: object; activeAccount: string;
+const ACCOUNT = 'ak_wallet';
+const token = {
+  address: 'ct_token',
+  sale_address: 'ct_sale',
+  name: 'Moon',
+  symbol: 'MOON',
+  total_supply: '1.49601664536604485348360192e+26',
+  decimals: 18,
+} as unknown as TokenDto;
+const mocks = vi.hoisted(() => ({
+  setupContract: vi.fn(),
+  setupSigning: vi.fn(),
+  fetchBalance: vi.fn(),
+  fetchSupply: vi.fn(),
+  execute: vi.fn<typeof executeSubmittedTrade>(),
+}));
+
+const walletSdk = {
+  address: ACCOUNT,
+  _accounts: { current: { [ACCOUNT]: {} } as Record<string, object> },
+  api: {},
+  getBalance: async () => '100000000000000000000',
 };
+const staticSdk = { ...walletSdk, _accounts: { current: {} } };
+let context: { sdk: typeof walletSdk; aeSdk: typeof walletSdk; staticAeSdk: typeof walletSdk; activeAccount: string };
 
-vi.mock('../../utils/pendingTrades', () => ({
-  trackTokenTrade: (...args: any[]) => mockTrackTokenTrade(...args),
-}));
-
+vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => context }));
 vi.mock('../../libs/tokenTradeContract', () => ({
-  setupContractInstance: (...args: any[]) => mockSetupContractInstance(...args),
-  fetchUserTokenBalance: (...args: any[]) => mockFetchUserTokenBalance(...args),
-  getTokenSymbolName: (...args: any[]) => mockGetTokenSymbolName(...args),
+  setupContractInstance: mocks.setupContract,
+  setupSigningSale: mocks.setupSigning,
+  fetchUserTokenBalance: mocks.fetchBalance,
+  fetchTokenSupply: mocks.fetchSupply,
 }));
-
-vi.mock('../useTokenTradeStore', () => ({
-  useTokenTradeStore: () => mockUseTokenTradeStore(),
-}));
-
-vi.mock('../../../../hooks/useAeSdk', () => ({
-  useAeSdk: () => aeSdkContext,
-}));
-
-vi.mock('../../../../config', async (importOriginal) => {
-  const mod = await importOriginal<typeof import('../../../../config')>();
-  return {
-    ...mod,
-    CONFIG: {
-      ...mod.CONFIG,
-      MIDDLEWARE_URL: 'https://middleware.example',
-    },
-  };
-});
-
-function createStore(overrides: Record<string, unknown> = {}) {
-  return {
-    token: undefined,
-    userBalance: '0',
-    loadingAePrice: false,
-    loadingTransaction: false,
-    desiredSlippage: 0,
-    isBuying: true,
-    isAllowSelling: false,
-    successTxData: undefined,
-    tokenA: undefined,
-    tokenB: undefined,
-    tokenAFocused: false,
-    nextPrice: Decimal.ZERO,
-    slippage: 0.5,
-    averageTokenPrice: Decimal.ZERO,
-    priceImpactDiff: Decimal.ZERO,
-    priceImpactPercent: Decimal.ZERO,
-    estimatedNextTokenPriceImpactDifferenceFormattedPercentage: '0%',
-    spendableAeBalance: Decimal.ZERO,
-    isInsufficientBalance: false,
-    switchTradeView: vi.fn(),
-    resetFormData: vi.fn(),
-    updateToken: vi.fn(),
-    updateUserBalance: vi.fn(),
-    updateTokenA: vi.fn(),
-    updateTokenB: vi.fn(),
-    updateTokenAFocused: vi.fn(),
-    updateNextPrice: vi.fn(),
-    updateSuccessTxData: vi.fn(),
-    updateLoadingTransaction: vi.fn(),
-    updateIsAllowSelling: vi.fn(),
-    updateSlippage: vi.fn(),
-    setDesiredSlippage: vi.fn(),
-    ...overrides,
-  };
-}
+vi.mock('../../libs/executeTokenTrade', () => ({ executeSubmittedTrade: mocks.execute }));
 
 describe('useTokenTrade', () => {
-  const token = {
-    address: 'ct_token',
-    sale_address: 'ct_sale',
-    symbol: 'MOON',
-    total_supply: '1000',
-    decimals: 18,
-  } as any;
-
-  type Sale = {
-    aeSdk: object;
-    address: string;
-    buy: Mock;
-    createSellAllowance: Mock;
-    sellWithExistingAllowance: Mock;
-  };
-  let sales: Sale[];
+  let client: QueryClient;
   let store: ReturnType<typeof createStore>;
-  let queryClient: QueryClient;
-
-  /** The sale bctsl-sdk hands out, bound like the real one to its SDK and address. */
-  function saleFor(sdk: object, saleAddress: string = token.sale_address) {
-    let sale = sales.find((s) => s.aeSdk === sdk && s.address === saleAddress);
-    if (!sale) {
-      sale = {
-        aeSdk: sdk,
-        address: saleAddress,
-        buy: vi.fn().mockResolvedValue({ decodedEvents: [] }),
-        createSellAllowance: vi.fn(),
-        sellWithExistingAllowance: vi.fn(),
-      };
-      sales.push(sale);
-    }
-    return sale;
-  }
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-
-    queryClient = new QueryClient({
-      defaultOptions: {
-        queries: { retry: false },
-      },
-    });
-
-    sales = [];
-    aeSdkContext = {
-      sdk: walletSdk, aeSdk: walletSdk, staticAeSdk: staticSdk, activeAccount: 'ak_wallet',
-    };
-    store = createStore();
-    mockUseTokenTradeStore.mockReturnValue(store);
-    mockSetupContractInstance.mockImplementation(
-      async (sdk: object, saleToken: typeof token) => saleFor(sdk, saleToken.sale_address),
-    );
-    mockFetchUserTokenBalance.mockResolvedValue('42');
-    mockGetTokenSymbolName.mockResolvedValue('PROTO');
-  });
-
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={queryClient}>
-      <TransactionNotificationProvider>{children}</TransactionNotificationProvider>
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>
+      <Provider store={store}>
+        <TransactionNotificationProvider>{children}</TransactionNotificationProvider>
+      </Provider>
     </QueryClientProvider>
   );
 
-  /** Renders the hook and waits until it has loaded the sale bound to `sdk`. */
-  async function renderWithSaleFor(sdk: object) {
-    const hook = renderHook(() => useTokenTrade({ token }), { wrapper });
-    await waitFor(() => expect(mockFetchUserTokenBalance).toHaveBeenCalledWith(saleFor(sdk), token, 'ak_wallet'));
-    mockFetchUserTokenBalance.mockClear();
-    return hook;
-  }
-
-  it('records successful buy transactions with derived amounts and refreshed balances', async () => {
-    store = createStore({
-      isBuying: true,
-      tokenB: 25,
-      slippage: 1,
-    });
-    mockUseTokenTradeStore.mockReturnValue(store);
-
-    const sale = saleFor(walletSdk);
-    sale.buy.mockResolvedValue({
-      hash: 'th_buy',
-      decodedEvents: [
-        { name: 'Buy', args: ['3000000000000000000'] },
-        { name: 'Mint', args: ['ignored', '1000000000000000000'], contract: { address: 'ct_protocol' } },
-        { name: 'Mint', args: ['ignored', '25000000000000000000'], contract: { address: 'ct_token' } },
-      ],
-    });
-
-    const { result } = await renderWithSaleFor(walletSdk);
-
-    await act(async () => {
-      await result.current.placeTokenTradeOrder(token);
-    });
-
-    expect(mockSetupContractInstance).toHaveBeenCalledOnce();
-    expect(sale.buy).toHaveBeenCalledWith(25, undefined, 1);
-    expect(mockFetchUserTokenBalance).toHaveBeenCalledWith(sale, token, 'ak_wallet');
-
-    const successArg = store.updateSuccessTxData.mock.calls[0][0];
-    expect(successArg.isBuying).toBe(true);
-    expect(successArg.symbol).toBe('MOON');
-    expect(successArg.protocolSymbol).toBe('PROTO');
-    expect(successArg.destAmount.toString()).toBe('25');
-    expect(successArg.sourceAmount.toString()).toBe('3');
-    expect(successArg.protocolReward.toString()).toBe('1');
-    expect(successArg.userBalance.toString()).toBe('42');
-    // Followed until the backend has it, so the token and holdings refetch then.
-    expect(mockTrackTokenTrade).toHaveBeenCalledWith({
-      account: 'ak_wallet', txHash: 'th_buy', saleAddress: token.sale_address, side: 'buy',
-    });
+  beforeEach(() => {
+    vi.resetAllMocks();
+    localStorage.clear();
+    store = createStore();
+    store.set(activeAccountAtom, ACCOUNT);
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    context = {
+      sdk: walletSdk, aeSdk: walletSdk, staticAeSdk: staticSdk, activeAccount: ACCOUNT,
+    };
+    mocks.setupContract.mockImplementation(async (sdk, market) => ({ sdk, address: market.sale_address }));
+    mocks.setupSigning.mockImplementation(async (sdk, address, cached) => (
+      cached?.sdk === sdk && cached.address === address ? cached : { sdk, address }
+    ));
+    mocks.fetchBalance.mockImplementation(async () => '42');
+    mocks.fetchSupply.mockImplementation(async () => '149601664536604485348360192');
+    mocks.execute.mockResolvedValue(undefined);
   });
 
   it.each([
-    [
-      'a deep-link account signs with the sale loaded for it',
-      { sdk: staticSdk, aeSdk: { _accounts: { current: {} } } }, token, staticSdk, 1,
-    ],
-    [
-      'a wallet the app does not see as connected yet gets its own sale',
-      { sdk: staticSdk }, token, walletSdk, 2,
-    ],
-    [
-      'another token gets its own sale',
-      {}, { ...token, sale_address: 'ct_other_sale' }, walletSdk, 2,
-    ],
-  ] as const)('%s', async (_, sdks, tradedToken, signer, setups) => {
-    aeSdkContext = { ...aeSdkContext, ...sdks };
-    mockUseTokenTradeStore.mockReturnValue(createStore({ tokenB: 25 }));
+    ['a connected wallet', walletSdk, walletSdk, walletSdk],
+    ['a deep-link account', staticSdk, staticSdk, staticSdk],
+    ['a wallet SDK connected before the app state updates', staticSdk, walletSdk, walletSdk],
+  ] as const)('uses the selected signer for %s', async (_, readSdk, aeSdk, signingSdk) => {
+    context = { ...context, sdk: readSdk, aeSdk };
+    const { result } = renderHook(() => useTokenTrade({ token }), { wrapper });
+    act(() => result.current.setTokenAmount('25', false));
+    await waitFor(() => expect(result.current.canSubmit).toBe(true));
 
-    const { result } = await renderWithSaleFor(aeSdkContext.sdk);
+    await act(async () => { await result.current.placeTokenTradeOrder(); });
 
-    await act(async () => {
-      await result.current.placeTokenTradeOrder(tradedToken);
+    expect(mocks.setupContract).toHaveBeenCalledExactlyOnceWith(readSdk, token, ACCOUNT);
+    expect(mocks.setupSigning).toHaveBeenCalledExactlyOnceWith(signingSdk, token.sale_address, {
+      sdk: readSdk, address: token.sale_address,
     });
-
-    expect(saleFor(signer, tradedToken.sale_address).buy).toHaveBeenCalledOnce();
-    expect(mockSetupContractInstance).toHaveBeenCalledTimes(setups);
+    expect(mocks.execute).toHaveBeenCalledWith(
+      { sdk: signingSdk, address: token.sale_address },
+      expect.objectContaining({ account: ACCOUNT, saleAddress: token.sale_address, tokenAmount: 25000000000000000000n }),
+      expect.any(Function),
+      expect.any(Function),
+      expect.any(Function),
+      expect.any(AbortSignal),
+    );
   });
 
-  it('builds the sale for the wallet as soon as the app sees it connect, before any trade', async () => {
-    aeSdkContext = { ...aeSdkContext, sdk: staticSdk };
-    const { rerender } = await renderWithSaleFor(staticSdk);
+  it('loads the wallet SDK sale when the connection becomes active', async () => {
+    context = { ...context, sdk: staticSdk };
+    const { rerender } = renderHook(() => useTokenTrade({ token }), { wrapper });
+    await waitFor(() => expect(mocks.setupContract).toHaveBeenCalledWith(staticSdk, token, ACCOUNT));
 
-    aeSdkContext = { ...aeSdkContext, sdk: walletSdk };
+    context = { ...context, sdk: walletSdk };
     rerender();
 
-    await waitFor(() => {
-      expect(mockSetupContractInstance).toHaveBeenLastCalledWith(walletSdk, token);
-    });
+    await waitFor(() => expect(mocks.setupContract).toHaveBeenLastCalledWith(walletSdk, token, ACCOUNT));
   });
 
-  it('keeps the visible balance when another sale settles after navigation', async () => {
-    const next = { ...token, address: 'ct_next_token', sale_address: 'ct_next_sale' };
-    mockUseTokenTradeStore.mockReturnValue({ ...store, tokenB: 25 });
-    mockFetchUserTokenBalance.mockResolvedValueOnce('0').mockResolvedValueOnce('7')
-      .mockResolvedValueOnce('25');
-    let confirm!: () => void;
-    const sale = saleFor(walletSdk);
-    sale.buy.mockImplementationOnce(() => new Promise((resolve) => {
-      confirm = () => resolve({ hash: 'th_first', decodedEvents: [] });
-    }));
-    const { result, rerender } = renderHook(
-      (current) => useTokenTrade({ token: current }),
-      { initialProps: token, wrapper },
-    );
-    await waitFor(() => expect(store.updateUserBalance).toHaveBeenCalledWith('0'));
+  it('reads the AE balance again when the wallet balance changes', async () => {
+    const getBalance = vi.fn(async () => '0');
+    const sdk = { ...walletSdk, getBalance };
+    context = { ...context, sdk, aeSdk: sdk };
+    const { result } = renderHook(() => useTokenTrade({ token }), { wrapper });
+    act(() => result.current.setTokenAmount('25', false));
+    await waitFor(() => expect(result.current.isInsufficientBalance).toBe(true));
+    expect(result.current.canSubmit).toBe(false);
+    expect(getBalance).toHaveBeenCalledOnce();
 
-    let order!: Promise<void>;
-    act(() => { order = result.current.placeTokenTradeOrder(token); });
-    await waitFor(() => expect(sale.buy).toHaveBeenCalledOnce());
-    rerender(next);
-    await waitFor(() => expect(store.updateUserBalance).toHaveBeenLastCalledWith('7'));
+    getBalance.mockResolvedValue('100000000000000000000');
+    act(() => store.set(balanceAtom, { [ACCOUNT]: '100000000000000000000' }));
 
-    await act(async () => {
-      confirm();
-      await order;
-    });
-    expect(store.updateUserBalance).toHaveBeenLastCalledWith('7');
-    expect(queryClient.getQueryData([
-      'tokenTrade', 'userBalance', token.sale_address, 'ak_wallet',
-    ])).toBe('25');
-    expect(mockTrackTokenTrade).toHaveBeenCalledWith(expect.objectContaining({
-      saleAddress: token.sale_address,
-    }));
-  });
-
-  it('creates allowance before selling and stores the resulting sell summary', async () => {
-    store = createStore({
-      isBuying: false,
-      tokenA: 12,
-      slippage: 0.75,
-    });
-    mockUseTokenTradeStore.mockReturnValue(store);
-
-    const sale = saleFor(walletSdk);
-    sale.createSellAllowance.mockResolvedValue('12000000000000000000');
-    sale.sellWithExistingAllowance.mockResolvedValue({
-      hash: 'th_sell',
-      decodedEvents: [
-        { name: 'Sell', args: ['7000000000000000000'] },
-        { name: 'Burn', args: ['ignored', '12000000000000000000'] },
-      ],
-    });
-
-    const { result } = await renderWithSaleFor(walletSdk);
-
-    await act(async () => {
-      await result.current.placeTokenTradeOrder(token);
-    });
-
-    expect(mockSetupContractInstance).toHaveBeenCalledOnce();
-    expect(mockFetchUserTokenBalance).toHaveBeenCalledOnce();
-    expect(sale.createSellAllowance).toHaveBeenCalledWith('12');
-    expect(sale.sellWithExistingAllowance).toHaveBeenCalledWith(
-      '12000000000000000000',
-      0.75,
-    );
-    expect(store.updateIsAllowSelling).toHaveBeenNthCalledWith(1, true);
-    expect(store.updateIsAllowSelling).toHaveBeenNthCalledWith(2, false);
-
-    const successArg = store.updateSuccessTxData.mock.calls[0][0];
-    expect(successArg.isBuying).toBe(false);
-    expect(successArg.symbol).toBe('MOON');
-    expect(successArg.destAmount.toString()).toBe('12');
-    expect(successArg.sourceAmount.toString()).toBe('7');
-    expect(successArg.userBalance.toString()).toBe('42');
-    // Only the sell itself, not the allowance before it.
-    expect(mockTrackTokenTrade).toHaveBeenCalledTimes(1);
-    expect(mockTrackTokenTrade).toHaveBeenCalledWith({
-      account: 'ak_wallet', txHash: 'th_sell', saleAddress: token.sale_address, side: 'sell',
-    });
+    await waitFor(() => expect(result.current.canSubmit).toBe(true));
+    expect(getBalance).toHaveBeenCalledTimes(2);
   });
 });

@@ -29,9 +29,23 @@ export const TxPayloadType = {
 export type TxPayload =
   | { type: typeof TxPayloadType.Tip; id: string; account: string }
   | { type: typeof TxPayloadType.ShortsAction; id: string; pendingTitle: string; pendingMessage: string; confirmedTitle: string; wallet: boolean }
-  | { type: typeof TxPayloadType.BuyToken; tokenName: string; tokenSymbol: string; coinAmount: string; estimatedTokens: string; saleAddress?: string }
-  | { type: typeof TxPayloadType.SellToken; tokenName: string; tokenSymbol: string; tokenAmount: string; estimatedCoin: string; saleAddress?: string }
-  | { type: typeof TxPayloadType.ApproveAllowance; tokenName: string; tokenSymbol: string; amount: string; stepNumber: number; totalSteps: number }
+  | {
+    type: typeof TxPayloadType.BuyToken | typeof TxPayloadType.SellToken;
+    tokenName: string;
+    tokenSymbol: string;
+    saleAddress: string;
+    settled?: { ae: string; tokens: string };
+  }
+  | {
+    type: typeof TxPayloadType.ApproveAllowance;
+    tokenName: string;
+    tokenSymbol: string;
+    amount: string;
+    stepNumber: number;
+    totalSteps: number;
+    showApprovedAmount?: boolean;
+    sellCancelled?: boolean;
+  }
   // `startedAt`: when the creation was broadcast, for the pending card; the
   // token is live once the backend has it, which can take minutes.
   | { type: typeof TxPayloadType.CreateToken; tokenName: string; startedAt?: number }
@@ -72,16 +86,33 @@ export type PendingTxOptions = {
   onConfirmed?: () => void;
 };
 
+export type NotificationOperation = Readonly<{
+  id: string;
+  networkId: string;
+  account: string;
+  saleAddress: string;
+  step: string;
+  hash?: string;
+}>;
+
+function sameOperation(current: NotificationOperation | undefined, next: NotificationOperation) {
+  return current?.id === next.id && current.networkId === next.networkId
+    && current.account === next.account && current.saleAddress === next.saleAddress;
+}
+
 type TransactionNotificationContextValue = {
   notificationState: NotificationState;
   notificationHost: HTMLElement | null;
   setNotificationHost: Dispatch<SetStateAction<HTMLElement | null>>;
-  notifySubmitted: (payload: TxPayload) => void;
-  notifyPending: (payload: TxPayload) => void;
+  beginNotificationOperation: (operation: NotificationOperation, payload: TxPayload) => void;
+  notifySubmitted: (payload: TxPayload, operation?: NotificationOperation) => void;
+  notifyPending: (payload: TxPayload, operation?: NotificationOperation) => void;
   notifyPendingTx: (payload: TxPayload, txHash: string, options?: PendingTxOptions) => void;
-  notifyConfirmed: (payload: TxPayload) => void;
-  notifyError: (message: string, payload?: TxPayload) => void;
+  notifyConfirmed: (payload: TxPayload, operation?: NotificationOperation) => void;
+  notifyError: (message: string, payload?: TxPayload, operation?: NotificationOperation) => void;
   dismissNotification: () => void;
+  dismissNotificationOperation: (operation: NotificationOperation) => void;
+  dismissInactiveNotificationOperation: (networkId: string, account?: string) => void;
 };
 
 const TransactionNotificationContext = createContext<
@@ -103,74 +134,99 @@ export const TransactionNotificationProvider: React.FC<{
   // preventing a stale in-flight fetch from overwriting newer notification state.
   const pollGeneration = useRef(0);
 
-  const clearDismissTimer = () => {
+  const owner = useRef<NotificationOperation | undefined>(undefined);
+  const ownerVisible = useRef(false);
+
+  const clearDismissTimer = useCallback(() => {
     if (dismissTimer.current) {
       clearTimeout(dismissTimer.current);
       dismissTimer.current = null;
     }
-  };
+  }, []);
 
-  const clearPollInterval = () => {
+  const clearPollInterval = useCallback(() => {
     pollGeneration.current += 1;
     if (pollInterval.current) {
       clearInterval(pollInterval.current);
       pollInterval.current = null;
     }
-  };
+  }, []);
 
-  useEffect(() => () => { clearPollInterval(); clearDismissTimer(); }, []);
+  useEffect(() => () => { clearPollInterval(); clearDismissTimer(); }, [clearDismissTimer, clearPollInterval]);
+
+  const showNotification = useCallback((state: NotificationState, operation?: NotificationOperation) => {
+    clearDismissTimer();
+    clearPollInterval();
+    owner.current = operation;
+    ownerVisible.current = Boolean(operation);
+    setNotificationState(state);
+  }, [clearDismissTimer, clearPollInterval]);
 
   const dismissNotification = useCallback(() => {
-    clearDismissTimer();
-    clearPollInterval();
-    setNotificationState({ status: 'idle' });
+    showNotification({ status: 'idle' });
+  }, [showNotification]);
+
+  const matchesNotification = useCallback((operation: NotificationOperation) => {
+    const { current } = owner;
+    return ownerVisible.current && current && sameOperation(current, operation)
+      && current.step === operation.step && current.hash === operation.hash;
   }, []);
 
-  const scheduleAutoDismiss = (payload: TxPayload, ms: number) => {
+  const dismissNotificationOperation = useCallback((operation: NotificationOperation) => {
+    if (matchesNotification(operation)) dismissNotification();
+  }, [dismissNotification, matchesNotification]);
+
+  const dismissInactiveNotificationOperation = useCallback((networkId: string, account?: string) => {
+    const { current } = owner;
+    if (current && (current.networkId !== networkId || current.account !== account)) {
+      dismissNotification();
+    }
+  }, [dismissNotification]);
+
+  const scheduleAutoDismiss = useCallback((ms: number) => {
     clearDismissTimer();
     dismissTimer.current = setTimeout(() => {
+      // A sell can advance from its approved step after the banner times out.
+      ownerVisible.current = false;
       setNotificationState({ status: 'idle' });
     }, ms);
-  };
+  }, [clearDismissTimer]);
 
-  const notifySubmitted = useCallback((payload: TxPayload) => {
-    clearDismissTimer();
-    clearPollInterval();
-    setNotificationState({ status: 'submitted', payload });
-  }, []);
+  const beginNotificationOperation = useCallback((operation: NotificationOperation, payload: TxPayload) => {
+    showNotification({ status: 'submitted', payload }, operation);
+  }, [showNotification]);
 
-  const notifyPending = useCallback((payload: TxPayload) => {
-    clearDismissTimer();
-    clearPollInterval();
-    setNotificationState({ status: 'pending', payload, txHash: '' });
-  }, []);
+  const notifySubmitted = useCallback((payload: TxPayload, operation?: NotificationOperation) => {
+    if (operation && !sameOperation(owner.current, operation)) return;
+    showNotification({ status: 'submitted', payload }, operation);
+  }, [showNotification]);
 
-  const notifyConfirmed = useCallback((payload: TxPayload) => {
-    clearDismissTimer();
-    clearPollInterval();
-    setNotificationState({ status: 'confirmed', payload });
-    scheduleAutoDismiss(payload, AUTO_DISMISS_MS);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const notifyPending = useCallback((payload: TxPayload, operation?: NotificationOperation) => {
+    const { current } = owner;
+    if (operation && (!ownerVisible.current || !current || !sameOperation(current, operation)
+      || current.step !== operation.step || (current.hash && current.hash !== operation.hash))) return;
+    showNotification({ status: 'pending', payload, txHash: operation?.hash ?? '' }, operation);
+  }, [showNotification]);
+
+  const notifyConfirmed = useCallback((payload: TxPayload, operation?: NotificationOperation) => {
+    if (operation && !matchesNotification(operation)) return;
+    showNotification({ status: 'confirmed', payload }, operation);
+    scheduleAutoDismiss(AUTO_DISMISS_MS);
+  }, [matchesNotification, scheduleAutoDismiss, showNotification]);
 
   const notifyPendingTx = useCallback(
     (payload: TxPayload, txHash: string, options?: PendingTxOptions) => {
-      clearDismissTimer();
-      clearPollInterval();
+      showNotification({ status: 'pending', payload, txHash });
       // Capture the generation after clearing so this poll cycle has a unique token.
       const gen = pollGeneration.current;
-      setNotificationState({ status: 'pending', payload, txHash });
 
       const tryConfirm = async () => {
         const mined = await isTransactionMined(txHash);
         // Discard the result if a newer notification superseded this poll cycle.
         if (gen !== pollGeneration.current) return;
         if (mined) {
-          clearPollInterval();
-          setNotificationState({ status: 'confirmed', payload });
-          scheduleAutoDismiss(payload, AUTO_DISMISS_MS);
-          // After clearPollInterval, so a slow callback can't overlap a re-poll,
-          // and isolated so a throwing callback can't strand the banner.
+          notifyConfirmed(payload);
+          // A throwing callback must not strand the banner.
           try {
             options?.onConfirmed?.();
           } catch (err) {
@@ -183,39 +239,41 @@ export const TransactionNotificationProvider: React.FC<{
       tryConfirm();
       pollInterval.current = setInterval(tryConfirm, POLL_INTERVAL_MS);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [notifyConfirmed, showNotification],
   );
 
-  const notifyError = useCallback((message: string, payload?: TxPayload) => {
-    clearDismissTimer();
-    clearPollInterval();
-    setNotificationState({ status: 'error', message, ...(payload ? { payload } : {}) });
-    dismissTimer.current = setTimeout(() => {
-      setNotificationState({ status: 'idle' });
-    }, ERROR_DISMISS_MS);
-  }, []);
+  const notifyError = useCallback((message: string, payload?: TxPayload, operation?: NotificationOperation) => {
+    if (operation && !matchesNotification(operation)) return;
+    showNotification({ status: 'error', message, ...(payload ? { payload } : {}) }, operation);
+    scheduleAutoDismiss(ERROR_DISMISS_MS);
+  }, [matchesNotification, scheduleAutoDismiss, showNotification]);
 
   const contextValue = useMemo(() => ({
     notificationState,
     notificationHost,
     setNotificationHost,
+    beginNotificationOperation,
     notifySubmitted,
     notifyPending,
     notifyPendingTx,
     notifyConfirmed,
     notifyError,
     dismissNotification,
+    dismissNotificationOperation,
+    dismissInactiveNotificationOperation,
   }), [
     notificationState,
     notificationHost,
     setNotificationHost,
+    beginNotificationOperation,
     notifySubmitted,
     notifyPending,
     notifyPendingTx,
     notifyConfirmed,
     notifyError,
     dismissNotification,
+    dismissNotificationOperation,
+    dismissInactiveNotificationOperation,
   ]);
 
   return (

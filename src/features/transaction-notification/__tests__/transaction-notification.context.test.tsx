@@ -18,6 +18,16 @@ vi.mock('@/utils/apiRead', () => ({
 const LINK_X = { type: TxPayloadType.LinkX } as const;
 const POST = { type: TxPayloadType.CreatePost, content: 'gm' } as const;
 
+const TRADE = {
+  type: TxPayloadType.BuyToken, tokenName: 'Moon', tokenSymbol: 'MOON', saleAddress: 'ct_sale',
+} as const;
+const SWAP = {
+  type: TxPayloadType.SwapToken, tokenInSymbol: 'AE', tokenOutSymbol: 'MOON', amountIn: '1', amountOut: '2',
+} as const;
+const tradeOperation = {
+  id: 'trade', networkId: 'ae_mainnet', account: 'ak_wallet', saleAddress: 'ct_sale', step: 'buy',
+};
+
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <TransactionNotificationProvider>{children}</TransactionNotificationProvider>
 );
@@ -71,6 +81,55 @@ describe('notifyPendingTx onConfirmed', () => {
 
     expect(onConfirmed).not.toHaveBeenCalled();
     expect(result.current.notificationState).toEqual({ status: 'submitted', payload: POST });
+  });
+
+  it('keeps polling a newer swap when a trade recovers', async () => {
+    const { result } = renderHook(() => useTransactionNotification(), { wrapper });
+    const trade = { ...tradeOperation, hash: 'th_trade' };
+    mockIsTransactionMined.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const onConfirmed = vi.fn();
+
+    act(() => {
+      result.current.beginNotificationOperation(tradeOperation, TRADE);
+      result.current.notifyPending(TRADE, trade);
+      result.current.notifyPendingTx(SWAP, 'th_swap', { onConfirmed });
+      result.current.notifyConfirmed(TRADE, trade);
+      result.current.notifyError('Trade expired', TRADE, trade);
+      result.current.dismissNotificationOperation(trade);
+    });
+    await flush();
+    expect(result.current.notificationState).toEqual({ status: 'pending', payload: SWAP, txHash: 'th_swap' });
+
+    await act(async () => { vi.advanceTimersByTime(5_000); });
+    expect(result.current.notificationState).toEqual({ status: 'confirmed', payload: SWAP });
+    expect(onConfirmed).toHaveBeenCalledOnce();
+  });
+
+  it('only completes the current trade step and hash', () => {
+    const { result } = renderHook(() => useTransactionNotification(), { wrapper });
+    const trade = { ...tradeOperation, hash: 'th_trade' };
+    act(() => {
+      result.current.beginNotificationOperation(tradeOperation, TRADE);
+      result.current.notifyPending(TRADE, trade);
+      result.current.notifyConfirmed(TRADE, { ...trade, step: 'approval' });
+      result.current.dismissNotificationOperation({ ...trade, hash: 'th_different' });
+    });
+    expect(result.current.notificationState.status).toBe('pending');
+
+    act(() => result.current.notifyConfirmed(TRADE, trade));
+    expect(result.current.notificationState.status).toBe('confirmed');
+  });
+
+  it('hides an operation and drops its result when the active wallet changes', () => {
+    const { result } = renderHook(() => useTransactionNotification(), { wrapper });
+    const trade = { ...tradeOperation, hash: 'th_trade' };
+    act(() => {
+      result.current.beginNotificationOperation(tradeOperation, TRADE);
+      result.current.notifyPending(TRADE, trade);
+      result.current.dismissInactiveNotificationOperation(trade.networkId, 'ak_other');
+      result.current.notifyConfirmed(TRADE, trade);
+    });
+    expect(result.current.notificationState.status).toBe('idle');
   });
 
   it('still shows confirmed when the callback throws', async () => {

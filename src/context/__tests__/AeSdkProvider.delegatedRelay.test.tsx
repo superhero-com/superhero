@@ -5,7 +5,7 @@ import {
   act, fireEvent, render, renderHook, screen,
 } from '@testing-library/react';
 import { createStore, Provider as JotaiProvider } from 'jotai';
-import { useContext } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
@@ -18,6 +18,8 @@ import {
 import ModalProvider from '@/components/ModalProvider';
 import TransactionConfirmModal from '@/components/modals/TransactionConfirmModal';
 import { AeSdkContext, AeSdkProvider } from '@/context/AeSdkProvider';
+import type { TradeConfirmation } from '@/features/trending/libs/submittedTokenOrder';
+import { useAeSdk } from '@/hooks/useAeSdk';
 import { useProfile } from '@/hooks/useProfile';
 import type { AddressLinkIntent } from '@/utils/addressLinkMessage';
 import { CURRENT_NETWORK } from '@/utils/constants';
@@ -58,11 +60,14 @@ vi.mock('@aeternity/aepp-sdk', async (importOriginal) => {
   class OfflineSdk {
     accounts: Record<string, unknown> = {};
 
+    selectedAddress?: string;
+
     // eslint-disable-next-line class-methods-use-this
     getCurrentGeneration = () => new Promise(() => {});
 
-    addAccount(account: { address: string }) {
+    addAccount(account: { address: string }, { select = false } = {}) {
       this.accounts[account.address] = account;
+      if (select) this.selectedAddress = account.address;
     }
 
     addresses() {
@@ -123,7 +128,7 @@ const renderAppTab = (store = createStore()) => {
 type DelegatedAccount = {
   signTransaction: (
     tx: Encoded.Transaction,
-    options?: { signal?: AbortSignal },
+    options?: { tradeConfirmation?: TradeConfirmation; signal?: AbortSignal },
   ) => Promise<string>;
   signMessage: (message: string) => Promise<string>;
 };
@@ -176,6 +181,19 @@ describe('AeSdkProvider signing', () => {
     vi.spyOn(window, 'close').mockImplementation(() => {});
   });
 
+  it('keeps the selected static signer when another SDK consumer mounts', async () => {
+    const store = renderAppTab();
+    const signer = await connectDeepLinkWallet();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <JotaiProvider store={store}>
+        <AeSdkContext.Provider value={appSdk}>{children}</AeSdkContext.Provider>
+      </JotaiProvider>
+    );
+    renderHook(useAeSdk, { wrapper });
+    await advance(100);
+    expect(appSdk.staticAeSdk.accounts[ADDRESS]).toBe(signer);
+  });
+
   describe('signTransaction', () => {
     const startSigning = async () => {
       const store = renderAppTab();
@@ -224,6 +242,44 @@ describe('AeSdkProvider signing', () => {
       expect(signing).toEqual({ status: 'rejected', reason: 'Transaction cancelled' });
       expect(acks).toEqual([{ id: requestIdOf(cancelUrl), status: 'cancelled' }]);
       expect(store.get(transactionsQueueAtom)).toEqual({});
+    });
+
+    it('forwards the trade commitment with its own signing request', async () => {
+      renderAppTab();
+      const account = await connectDeepLinkWallet();
+      let signing!: Outcome<string>;
+      act(() => {
+        signing = watch(account.signTransaction(UNSIGNED_TX, {
+          tradeConfirmation: {
+            step: 'buy',
+            order: {
+              networkId: CURRENT_NETWORK.networkId,
+              account: ADDRESS,
+              saleAddress: 'ct_sale',
+              tokenAddress: 'ct_token',
+              tokenName: 'Token',
+              symbol: 'TOKEN',
+              decimals: 18,
+              side: 'buy',
+              inputSide: 'pay',
+              input: '0.999999999999999999',
+              slippage: 0,
+              aeLimit: 999999999999999999n,
+              quotedAe: 999999999999999999n,
+              expectedAe: 999000000000000000n,
+              currentPrice: 0n,
+              nextPrice: 0n,
+              tokenAmount: 100000000000000000000n,
+            },
+          },
+        }));
+      });
+
+      expect(screen.getByText('0.999999999999999999 AE')).toBeInTheDocument();
+      expect(screen.getByText('100 #TOKEN')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await advance(0);
+      expect(signing).toMatchObject({ status: 'rejected', reason: 'Transaction cancelled' });
     });
 
     it('treats a completed callback that carries no signed transaction as a cancellation', async () => {

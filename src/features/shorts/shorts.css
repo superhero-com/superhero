@@ -649,3 +649,4 @@
 .sh-sidebar > button span { font-size: 18px; width: auto; }
 .sh-main { max-width: 1200px; margin: 0 auto; }
 @media (max-width: 780px) { .sh-sidebar { padding: 12px 14px; } }
+[dir=rtl] .shorts-app :is(.lucide-arrow-left, .lucide-arrow-right, .lucide-arrow-up-right, .lucide-chevron-right) { transform: scaleX(-1); }

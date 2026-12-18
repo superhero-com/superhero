@@ -42,6 +42,8 @@ const LIBRARY_NOISE = new Set([
   'https://aomedia.org',
   // Azure SDK token scope, not an HTTP destination.
   'https://disk.azure.com',
+  // Docs link in the error thrown by the bundler's `require` stand-in.
+  'https://rolldown.rs',
 ]);
 
 // Legacy image identities are rewritten to the configured delivery origin before loading.

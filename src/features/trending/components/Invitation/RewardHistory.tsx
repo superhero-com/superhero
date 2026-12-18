@@ -1,4 +1,5 @@
 import { useState, type ComponentType } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
   CheckCircle2, Clock, ExternalLink, Gift, Loader2, Send, ShieldCheck, Users,
@@ -40,8 +41,6 @@ const STATUS_STYLES: Record<string, StatusStyle> = {
   verified: { Icon: ShieldCheck, className: 'bg-emerald-500/15 text-emerald-300' },
 };
 
-type TFunc = (key: string, options?: Record<string, unknown>) => string;
-
 const formatDate = (value: string | null, language: string, utc = false) => {
   if (!value) return null;
   const date = new Date(value);
@@ -71,7 +70,7 @@ const describeItem = (
   item: XRewardHistoryItem,
   occurredAt: string | null,
   language: string,
-  t: TFunc,
+  t: TFunction<'trending'>,
 ) => {
   // A post reward is dated by the post that earned it, which is the date the
   // user will recognise; `post_day` is a UTC calendar day.
@@ -93,7 +92,7 @@ type HistoryRowProps = {
   item: XRewardHistoryItem;
   address: string;
   language: string;
-  t: TFunc;
+  t: TFunction<'trending'>;
 };
 
 const HistoryRow = ({

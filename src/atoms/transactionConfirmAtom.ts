@@ -1,7 +1,7 @@
 import { atom } from 'jotai';
 import { Decimal } from '@/libs/decimal';
 
-type TransactionType = 'trade' | 'create-token' | null;
+type TransactionType = 'create-token' | null;
 
 export const transactionTypeAtom = atom<TransactionType>(null as TransactionType);
 

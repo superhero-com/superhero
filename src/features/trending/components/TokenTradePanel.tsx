@@ -1,6 +1,4 @@
-import {
-  useEffect, useId, useRef, useState,
-} from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowUpRight, Check, ChevronDown, Settings2, Wallet,
@@ -42,19 +40,13 @@ const TokenTradePanel = ({
   const detailsId = useId();
   const settingsButton = useRef<HTMLButtonElement>(null);
   const {
-    tokenA, tokenB, isBuying, isAllowSelling, loadingTransaction, errorMessage,
+    tokenA, tokenB, tokenAInput, tokenBInput, isBuying, signingStep, awaitingApproval, aeLimit,
+    loadingTransaction, pendingTransaction, canSubmit, errorMessage,
     isInsufficientBalance, averageTokenPrice, priceImpactDiff, protocolTokenReward,
     userBalance, spendableAeBalance, estimatedNextTokenPriceImpactDifferenceFormattedPercentage,
     slippage, switchTradeView, setTokenAmount, setSlippage, placeTokenTradeOrder,
   } = trade;
-  // A sell is two signatures: allowance, then sell. Until the allowance step has
-  // started (the contract is still being set up) the sale is on step 1, not 2.
-  const [allowanceStarted, setAllowanceStarted] = useState(false);
-  useEffect(() => {
-    if (!loadingTransaction) setAllowanceStarted(false);
-    else if (isAllowSelling) setAllowanceStarted(true);
-  }, [loadingTransaction, isAllowSelling]);
-  const sellStep = isAllowSelling || !allowanceStarted ? '1/2' : '2/2';
+  const sellStep = signingStep === 'sell' ? '2/2' : '1/2';
   const symbol = `#${token.symbol || token.name}`;
   const hasAmount = Number.isFinite(tokenA) && tokenA > 0 && Number.isFinite(tokenB) && tokenB > 0;
   const parsedSlippage = Number(draft);
@@ -65,9 +57,10 @@ const TokenTradePanel = ({
   if (!hasAmount) action = t('tradePanel.enter');
   if (isInsufficientBalance) action = t('tradePanel.insufficient');
   if (!connected) action = t(connecting ? 'tradePanel.connecting' : 'tradePanel.connect');
-  if (loadingTransaction) action = t('tradePanel.confirm');
-  const disabled = connecting || loadingTransaction
-    || (connected && (isInsufficientBalance || !hasAmount));
+  if (loadingTransaction) {
+    action = t(awaitingApproval ? 'tradePanel.awaitingApproval' : 'tradePanel.confirm');
+  } else if (pendingTransaction && connected) action = t('tradePanel.pendingTransaction');
+  const disabled = connecting || loadingTransaction || (connected && !canSubmit);
   return (
     <div className="token-trade" dir={i18n.dir()}>
       <section className="trade-card" aria-label={t('tradePanel.title', { symbol })}>
@@ -82,15 +75,15 @@ const TokenTradePanel = ({
         {errorMessage && <p className="trade-error" role="alert">{errorMessage}</p>}
         <TradeTokenInput
           token={token}
-          tokenA={tokenA}
-          tokenB={tokenB}
+          tokenA={tokenAInput}
+          tokenB={tokenBInput}
           isBuying={isBuying}
           userBalance={userBalance || '0'}
           spendableAeBalance={spendableAeBalance}
           onTokenAChange={(value) => setTokenAmount(value, true)}
           onTokenBChange={(value) => setTokenAmount(value, false)}
-          onTokenAFocus={() => { markBuyOpen(isBuying); setTokenAmount(tokenA, true); }}
-          onTokenBFocus={() => { markBuyOpen(isBuying); setTokenAmount(tokenB, false); }}
+          onTokenAFocus={() => markBuyOpen(isBuying)}
+          onTokenBFocus={() => markBuyOpen(isBuying)}
           onToggleTradeView={() => switchTradeView(!isBuying)}
           isInsufficientBalance={isInsufficientBalance}
           connected={connected}
@@ -109,6 +102,14 @@ const TokenTradePanel = ({
                 </>
               ) : '—'}
             </bdi>
+          </div>
+          <div>
+            <span>
+              {t(isBuying
+                ? 'modals.transactionConfirm.maximumSpend'
+                : 'modals.transactionConfirm.minimumReturn', { ns: 'common' })}
+            </span>
+            <bdi className="trade-limit">{hasAmount && aeLimit ? `${aeLimit} AE` : '—'}</bdi>
           </div>
           <div>
             <span>{t('tradePanel.slippage')}</span>
@@ -196,7 +197,7 @@ const TokenTradePanel = ({
           type="button"
           className={`trade-submit ${isBuying ? 'is-buy' : 'is-sell'}`}
           disabled={disabled}
-          onClick={() => { if (connected) placeTokenTradeOrder(token); else onConnect(); }}
+          onClick={() => { if (connected) placeTokenTradeOrder(); else onConnect(); }}
         >
           {(loadingTransaction || connecting) && <Spinner className="w-4 h-4" />}
           {!loadingTransaction && !connecting && !connected && <Wallet aria-hidden="true" />}

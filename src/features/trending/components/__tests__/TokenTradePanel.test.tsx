@@ -29,14 +29,18 @@ beforeEach(() => {
   trade = {
     tokenA: 10,
     tokenB: 100,
+    tokenAInput: '10',
+    tokenBInput: '100',
+    canSubmit: true,
+    pendingTransaction: false,
     isBuying: true,
-    isAllowSelling: false,
+    signingStep: undefined,
     loadingTransaction: false,
     errorMessage: undefined,
     isInsufficientBalance: false,
     averageTokenPrice: Decimal.from(0.1),
     priceImpactDiff: Decimal.from(0.01),
-    protocolTokenReward: 0.5,
+    protocolTokenReward: '0.5',
     userBalance: '42',
     spendableAeBalance: Decimal.from('98.999'),
     estimatedNextTokenPriceImpactDifferenceFormattedPercentage: '0.12',
@@ -59,20 +63,24 @@ describe('Token trade panel', () => {
     expect(screen.queryByRole('button', { name: 'Max' })).not.toBeInTheDocument();
     view.rerender(panel());
     fireEvent.click(screen.getByRole('button', { name: 'Buy #TEST' }));
-    expect(trade.placeTokenTradeOrder).toHaveBeenCalledWith(token);
-    trade = { ...trade, tokenB: undefined };
+    expect(trade.placeTokenTradeOrder).toHaveBeenCalledOnce();
+    trade = {
+      ...trade, tokenB: undefined, tokenBInput: undefined, canSubmit: false,
+    };
     view.rerender(panel());
     expect(screen.getByRole('button', { name: 'Enter an amount' })).toBeDisabled();
-    trade = { ...trade, tokenB: 100, isInsufficientBalance: true };
+    trade = {
+      ...trade, tokenB: 100, tokenBInput: '100', isInsufficientBalance: true,
+    };
     view.rerender(panel());
     expect(screen.getByRole('button', { name: 'Insufficient available balance' })).toBeDisabled();
   });
   it('passes edits to the correct quote side, uses reserved Max, and formats selected fiat', () => {
     render(panel());
     fireEvent.click(screen.getByRole('button', { name: 'Max' }));
-    expect(trade.setTokenAmount).toHaveBeenLastCalledWith(98.999, true);
+    expect(trade.setTokenAmount).toHaveBeenLastCalledWith('98.999', true);
     fireEvent.change(screen.getByRole('textbox', { name: 'You receive Estimated' }), { target: { value: '200' } });
-    expect(trade.setTokenAmount).toHaveBeenLastCalledWith(200, false);
+    expect(trade.setTokenAmount).toHaveBeenLastCalledWith('200', false);
     expect(screen.getByText(/€.*EUR/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Switch buy and sell' }));
     expect(trade.switchTradeView).toHaveBeenCalledWith(false);
@@ -96,16 +104,16 @@ describe('Token trade panel', () => {
   it('locks amounts and direction while signing and distinguishes the two sell steps', () => {
     // Setting up the contract, before the allowance prompt: still step 1.
     trade = {
-      ...trade, isBuying: false, isAllowSelling: false, loadingTransaction: true,
+      ...trade, isBuying: false, signingStep: undefined, loadingTransaction: true,
     };
     const view = render(panel());
     expect(screen.getByRole('button', { name: /Confirm in your wallet.*1\/2/ })).toBeDisabled();
-    trade = { ...trade, isAllowSelling: true };
+    trade = { ...trade, signingStep: 'approval' };
     view.rerender(panel());
     expect(screen.getByRole('textbox', { name: 'You pay' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Buy' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Confirm in your wallet.*1\/2/ })).toBeDisabled();
-    trade = { ...trade, isAllowSelling: false };
+    trade = { ...trade, signingStep: 'sell' };
     view.rerender(panel());
     expect(screen.getByRole('button', { name: /Confirm in your wallet.*2\/2/ })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Trade details' }));
@@ -113,7 +121,7 @@ describe('Token trade panel', () => {
   });
   it('keeps editable decimal buffers and clears them when reset externally', () => {
     const Amount = ({ reset = false }: { reset?: boolean }) => {
-      const [value, setValue] = useState<number | undefined>(undefined);
+      const [value, setValue] = useState<string | undefined>(undefined);
       return <TokenTradeAmount value={reset ? undefined : value} onChange={setValue} onFocus={() => {}} symbol="TEST" ae pay balance="1" connected disabled={false} />;
     };
     const view = render(<Amount />);
@@ -125,11 +133,16 @@ describe('Token trade panel', () => {
     expect(input).toHaveValue('0.50');
     fireEvent.change(input, { target: { value: '1.2.3' } });
     expect(input).toHaveValue('0.50');
+    fireEvent.change(input, { target: { value: '9'.repeat(10_000) } });
+    expect(input).toHaveValue('0.50');
     // Replacing the amount with a lone "." keeps it, ready for the digits.
     fireEvent.change(input, { target: { value: '.' } });
     expect(input).toHaveValue('.');
     fireEvent.change(input, { target: { value: '.5' } });
     expect(input).toHaveValue('.5');
+    fireEvent.change(input, { target: { value: '0.999999999999999999' } });
+    fireEvent.blur(input);
+    expect(input).toHaveValue('0.999999999999999999');
     view.rerender(<Amount reset />);
     expect(input).toHaveValue('');
   });

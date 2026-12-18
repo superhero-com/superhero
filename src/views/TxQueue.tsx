@@ -289,6 +289,7 @@ const TxQueue = () => {
           ...(signature ? { signature } : {}),
           ...(isCompleted ? { status: 'completed' } : {}),
           ...(status === 'completed' && !signedTx && !signature ? { status: 'cancelled' } : {}),
+          storedAt: Date.now(),
         }),
       );
 

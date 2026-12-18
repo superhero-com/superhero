@@ -14,7 +14,7 @@ import CreateTokenView from '../CreateTokenView';
 const DEPLOYER = 'ak_2X6puZgdPKcfjSVdUGs2bvsvkbsCLN8XbKQwSVtqLUBc3518bi';
 
 /** AE or tokens as aettos. */
-const aettos = (amount: number) => BigInt(new BigNumber(amount).shiftedBy(18).toFixed(0));
+const aettos = (amount: number | string) => BigInt(new BigNumber(amount).shiftedBy(18).toFixed(0));
 
 // The rules below are copied from what the factory endpoint actually serves.
 const COLLECTIONS = {

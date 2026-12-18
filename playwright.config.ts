@@ -30,7 +30,8 @@ export default defineConfig({
     // localhost, and every passkey ceremony against this server would fail with
     // a SecurityError before reaching any product logic. Pin it to the origin
     // these tests actually run on.
-    command: 'VITE_WEBAUTHN_RP_ID=localhost npm run dev',
+    command: 'npm run dev',
+    env: { VITE_WEBAUTHN_RP_ID: 'localhost' },
     port: 5173,
     reuseExistingServer: !process.env.CI,
   },

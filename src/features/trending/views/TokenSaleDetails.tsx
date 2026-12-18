@@ -59,7 +59,8 @@ import TokenTradeCard from '../components/TokenTradeCard';
 import TokenEarnAePrompt from '../components/TokenEarnAePrompt';
 import { useLiveTokenData } from '../hooks/useLiveTokenData';
 import { usePendingTokenCreation, useTokenJustCreated } from '../utils/pendingTokenCreation';
-import { useTokenTradeStore } from '../hooks/useTokenTradeStore';
+import { useTokenTradeDraft } from '../hooks/useTokenTradeDraft';
+import { formatTradeUnits, parseTradeUnits } from '../libs/exactTokenTradeQuote';
 import { track } from '../../../lib/journey';
 import { tokenTabEvent } from './tokenPageEvents';
 
@@ -124,12 +125,6 @@ const TokenSaleDetails = () => {
   const [showComposer, setShowComposer] = useState(false);
   const tradePrefillAppliedRef = useRef(false);
   const tabAutoScrollInitRef = useRef(false);
-  const {
-    switchTradeView,
-    updateTokenA,
-    updateTokenB,
-    updateTokenAFocused,
-  } = useTokenTradeStore();
 
   // A tab the visitor picked (not one switched to by the page itself).
   const openTab = (tab: TabType) => {
@@ -245,12 +240,8 @@ const TokenSaleDetails = () => {
     enabled: !!tokenName,
   });
 
-  const { tokenData } = useLiveTokenData({ token: _token });
-
-  const token = useMemo(() => ({
-    ..._token,
-    ...(tokenData || {}),
-  }), [tokenData, _token]);
+  const { tokenData } = useLiveTokenData({ token: _token, lookup: tokenName });
+  const token = useMemo(() => ({ ...tokenData }), [tokenData]);
 
   // Where the creation is. The pending-transactions store watches the chain
   // and the backend for it (and refetches this token everywhere once live).
@@ -302,6 +293,7 @@ const TokenSaleDetails = () => {
     setShowTradePanels(true);
   };
 
+  const { switchTradeView, prefillBuy } = useTokenTradeDraft(token.sale_address, token.address);
   const openTradeFor = (buy: boolean) => {
     if (buy) track('token_buy_open');
     switchTradeView(buy);
@@ -312,23 +304,20 @@ const TokenSaleDetails = () => {
   const isTokenPending = isTokenNewlyCreated && !token?.sale_address;
 
   useEffect(() => {
-    if (tradePrefillAppliedRef.current) return;
+    if (tradePrefillAppliedRef.current || !token.sale_address || !showTradePanels) return;
     const params = new URLSearchParams(location.search);
     const tradeType = params.get('trade');
-    const amountRaw = params.get('amount');
+    const amountRaw = params.get('amount')?.trim();
     if (tradeType !== 'buy' || !amountRaw) return;
-    const amount = Number(amountRaw);
-    if (!Number.isFinite(amount) || amount <= 0) return;
-    if (!showTradePanels) return;
-    switchTradeView(true);
-    updateTokenA(undefined);
-    updateTokenB(amount);
-    updateTokenAFocused(false);
+    const decimals = Number(token.decimals ?? 18);
+    const units = parseTradeUnits(amountRaw, decimals);
+    if (!units) return;
+    prefillBuy(/e/i.test(amountRaw) ? formatTradeUnits(units, decimals) : amountRaw);
     tradePrefillAppliedRef.current = true;
     if (isMobile) {
       setTradeActionSheet(true);
     }
-  }, [location.search, isMobile, switchTradeView, updateTokenA, updateTokenB, updateTokenAFocused, showTradePanels]);
+  }, [location.search, isMobile, prefillBuy, showTradePanels, token.sale_address, token.decimals]);
 
   // Share URL
   const shareUrl = useMemo(() => window.location.href, []);

@@ -126,9 +126,15 @@ const WalletSignPrompt = () => {
   const queueRef = useRef<UnlockRequest[]>([]);
   useEffect(() => { queueRef.current = queue; }, [queue]);
 
+  const dequeue = useCallback((request: UnlockRequest) => {
+    setQueue((prev) => prev.filter((queued) => queued !== request));
+  }, []);
+
   useEffect(() => subscribeUnlockRequests((request) => {
     setQueue((prev) => [...prev, request]);
-  }), []);
+    // The broker has already rejected a withdrawn request; this only takes it off screen.
+    request.signal?.addEventListener('abort', () => dequeue(request), { once: true });
+  }), [dequeue]);
 
   // Fail closed on unmount: anything still pending is rejected rather than left
   // hanging, so the SDK surfaces an error instead of wedging mid-signature.
@@ -146,35 +152,36 @@ const WalletSignPrompt = () => {
     setMode(active && hasFactor(active.record, 'passphrase') ? 'passphrase' : 'recovery');
   }, [active]);
 
-  const dequeue = useCallback(() => {
-    setSecret('');
-    setQueue((prev) => prev.slice(1));
-  }, []);
-
   // Takes a factory, not a provider: `recoveryUnlockProvider` parses the code as
   // it is constructed, and a throw there would escape this try and leave the user
   // with a dead button and no message.
   const runUnlock = useCallback(async (makeProvider: () => UnlockProvider) => {
-    if (!active) return;
+    const request = active;
+    if (!request) return;
     setError('');
     setBusy(true);
     try {
-      const result = await makeProvider()(active.record, active.context);
-      active.resolve(result);
-      dequeue();
+      const result = await makeProvider()(request.record, request.context);
+      // A withdrawn request is settled already, and the form on screen belongs to the next one.
+      if (request.signal?.aborted) return;
+      request.resolve(result);
+      setSecret('');
+      dequeue(request);
     } catch (e) {
       // Stay on the prompt so the user can retry a mistyped passphrase or a
-      // dismissed biometric prompt; the request is NOT settled here.
-      setError((e as Error).message || 'Could not verify — try again.');
+      // dismissed biometric prompt; the request is NOT settled here. A withdrawn
+      // request is off screen already, and its error must not land on the next one.
+      if (!request.signal?.aborted) setError((e as Error).message || 'Could not verify — try again.');
     } finally {
-      setBusy(false);
+      if (!request.signal?.aborted) setBusy(false);
     }
   }, [active, dequeue]);
 
   const cancel = useCallback(() => {
     if (!active) return;
     active.reject(new Error(UNLOCK_CANCELLED));
-    dequeue();
+    setSecret('');
+    dequeue(active);
   }, [active, dequeue]);
 
   if (!active) return null;

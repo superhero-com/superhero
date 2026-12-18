@@ -270,35 +270,41 @@ function getPendingMeta(payload: TxPayload, t: TFunction): { title: string; subt
 function getConfirmedMeta(payload: TxPayload, t: TFunction): {
   title: string;
   line: { leftLabel: string; leftColor: string; rightLabel?: string; rightColor?: string } | null;
+  note?: string;
 } {
   switch (payload.type) {
     case TxPayloadType.BuyToken:
       return {
         title: t('common.transactionNotification.transactionConfirmed'),
-        line: {
-          leftLabel: `-${fmt(payload.coinAmount)} AE`,
+        line: payload.settled ? {
+          leftLabel: `-${fmt(payload.settled.ae)} AE`,
           leftColor: '#f87171',
-          rightLabel: `+${fmt(payload.estimatedTokens)} ${payload.tokenSymbol}`,
+          rightLabel: `+${fmt(payload.settled.tokens)} ${payload.tokenSymbol}`,
           rightColor: '#4ade80',
-        },
+        } : null,
       };
     case TxPayloadType.SellToken:
       return {
         title: t('common.transactionNotification.transactionConfirmed'),
-        line: {
-          leftLabel: `-${fmt(payload.tokenAmount)} ${payload.tokenSymbol}`,
+        line: payload.settled ? {
+          leftLabel: `-${fmt(payload.settled.tokens)} ${payload.tokenSymbol}`,
           leftColor: '#f87171',
-          rightLabel: `+${fmt(payload.estimatedCoin)} AE`,
+          rightLabel: `+${fmt(payload.settled.ae)} AE`,
           rightColor: '#4ade80',
-        },
+        } : null,
       };
     case TxPayloadType.ApproveAllowance:
       return {
         title: t('common.transactionNotification.allowanceApproved'),
         line: {
-          leftLabel: t('common.transactionNotification.tokenApproved', { token: payload.tokenSymbol }),
+          leftLabel: t('common.transactionNotification.tokenApproved', {
+            token: payload.showApprovedAmount ? `${fmt(payload.amount)} ${payload.tokenSymbol}` : payload.tokenSymbol,
+          }),
           leftColor: '#4ade80',
         },
+        note: payload.sellCancelled ? t('common.transactionNotification.sellCancelledAllowanceKept', {
+          token: payload.tokenSymbol,
+        }) : undefined,
       };
     case TxPayloadType.SwapToken:
       return {
@@ -559,6 +565,7 @@ const NotificationConfirmed = ({
             )}
           </p>
         )}
+        {meta.note && <p className="text-gray-400 text-[13px] leading-[17px] m-0">{meta.note}</p>}
       </div>
       {portfolioHref ? (
         <PortfolioButton href={portfolioHref} label={t('common.buttons.viewPortfolio')} />

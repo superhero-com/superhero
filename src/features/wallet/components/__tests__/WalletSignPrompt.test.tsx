@@ -121,9 +121,9 @@ type Context = Parameters<typeof requestUnlock>[1];
  * Publish an unlock request. Wrapped in `act` because the broker delivers it to
  * the mounted host synchronously, which updates React state.
  */
-const request = (record: never, context?: Context) => {
+const request = (record: never, context?: Context, signal?: AbortSignal) => {
   let pending!: ReturnType<typeof requestUnlock>;
-  act(() => { pending = requestUnlock(record, context); });
+  act(() => { pending = requestUnlock(record, context, signal); });
   return pending;
 };
 
@@ -338,6 +338,40 @@ describe('WalletSignPrompt — per-signature unlock + WYSIWYS confirm', () => {
     await screen.findByText('tx_thesecondone');
     fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
     await expect(second).rejects.toThrow(/cancelled/i);
+  });
+
+  it('drops requests their caller withdraws and ignores a key that arrives afterwards', async () => {
+    render(<WalletSignPrompt />);
+    const shown = new AbortController();
+    const queued = new AbortController();
+    let verify!: (result: { factorId: string; kek: CryptoKey }) => void;
+    passphraseProvider.mockReturnValueOnce(new Promise((resolve) => { verify = resolve; }));
+    const outcome = (pending: ReturnType<typeof request>) => pending.then(
+      () => 'released a key',
+      (error: Error) => error.message,
+    );
+    const first = outcome(request(recordWith('passphrase'), SPEND_CONTEXT, shown.signal));
+    const second = outcome(request(recordWith('passphrase'), {
+      ...SPEND_CONTEXT, payload: 'tx_thesecondone',
+    }, queued.signal));
+    expect(screen.getByText(/1 more request waiting/i)).toBeInTheDocument();
+
+    act(() => queued.abort());
+    expect(await second).toBe(UNLOCK_CANCELLED);
+    expect(screen.queryByText(/more request waiting/i)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/passphrase/i), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: /approve & sign/i }));
+    act(() => shown.abort());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const next = outcome(request(recordWith('passphrase'), SPEND_CONTEXT));
+    fireEvent.change(screen.getByLabelText(/passphrase/i), { target: { value: 'typed for the next one' } });
+    await act(async () => verify({ factorId: 'f0', kek: KEK }));
+    expect(await first).toBe(UNLOCK_CANCELLED);
+    expect(screen.getByLabelText(/passphrase/i)).toHaveValue('typed for the next one');
+    expect(screen.getByRole('button', { name: /approve & sign/i })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await next).toBe(UNLOCK_CANCELLED);
   });
 
   it('FAILS CLOSED on unmount — a pending signature is rejected, not left hanging', async () => {

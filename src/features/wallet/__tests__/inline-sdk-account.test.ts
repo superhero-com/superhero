@@ -114,6 +114,7 @@ describe('createInlineSdkAccount (SDK adapter)', () => {
     expect(unlock).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ kind: 'message', payload: 'hello world' }),
+      undefined,
     );
   });
 
@@ -130,6 +131,7 @@ describe('createInlineSdkAccount (SDK adapter)', () => {
     expect(unlock).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ kind: 'transaction', payload: 'tx_unsignedplaceholder', networkId: 'ae_test' }),
+      undefined,
     );
   });
 

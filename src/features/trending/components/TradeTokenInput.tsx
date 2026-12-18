@@ -7,13 +7,13 @@ import TokenTradeAmount from './TokenTradeAmount';
 
 interface TradeTokenInputProps {
   token?: TokenDto;
-  tokenA?: number;
-  tokenB?: number;
+  tokenA?: string;
+  tokenB?: string;
   isBuying: boolean;
   userBalance: string;
   spendableAeBalance: Decimal;
-  onTokenAChange: (value: number | undefined) => void;
-  onTokenBChange: (value: number | undefined) => void;
+  onTokenAChange: (value: string | undefined) => void;
+  onTokenBChange: (value: string | undefined) => void;
   onTokenAFocus: () => void;
   onTokenBFocus: () => void;
   onToggleTradeView: () => void;

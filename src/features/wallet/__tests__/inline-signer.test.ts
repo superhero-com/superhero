@@ -115,6 +115,44 @@ describe('InlineWalletSigner (P4 core)', () => {
     expect(unlock).toHaveBeenCalledWith(
       record,
       expect.objectContaining({ kind: 'message', payload: 'confirm me' }),
+      undefined,
     );
+  });
+
+  it('lets the caller withdraw the confirmation it is waiting on', async () => {
+    const record = await createVault(MNEMONIC, await passphraseEnrollment('pw'), 1);
+    const unlock = vi.fn(passphraseUnlock('pw'));
+    const signer = createInlineWalletSigner({
+      address: GOLDEN0, index: 0, record, unlock,
+    });
+    const tx = buildTx({
+      tag: Tag.SpendTx, senderId: GOLDEN0, recipientId: GOLDEN0, amount: 0, nonce: 1,
+    });
+    const { signal } = new AbortController();
+    await signer.signTransaction(tx, { networkId: 'ae_uat', signal });
+    expect(unlock.mock.calls[0][2]).toBe(signal);
+  });
+
+  it('signs nothing once the caller gives up while the vault decrypts', async () => {
+    const record = await createVault(MNEMONIC, await passphraseEnrollment('pw'), 1);
+    const signer = createInlineWalletSigner({
+      address: GOLDEN0, index: 0, record, unlock: passphraseUnlock('pw'),
+    });
+    const tx = buildTx({
+      tag: Tag.SpendTx, senderId: GOLDEN0, recipientId: GOLDEN0, amount: 0, nonce: 1,
+    });
+    const caller = new AbortController();
+    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+    const decrypting = vi.spyOn(crypto.subtle, 'decrypt').mockImplementation((...args) => {
+      caller.abort(new Error('Trade cancelled'));
+      return decrypt(...args);
+    });
+    try {
+      await expect(signer.signTransaction(tx, { networkId: 'ae_uat', signal: caller.signal }))
+        .rejects.toThrow('Trade cancelled');
+      expect(decrypting).toHaveBeenCalled();
+    } finally {
+      decrypting.mockRestore();
+    }
   });
 });

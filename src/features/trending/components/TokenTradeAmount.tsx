@@ -1,13 +1,12 @@
-import {
-  useEffect, useId, useRef, useState,
-} from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import aeMark from '@/svg/aeternity-mark.svg';
 import { Decimal } from '@/libs/decimal';
+import { MAX_TRADE_INPUT_LENGTH } from '../libs/exactTokenTradeQuote';
 
 interface TokenTradeAmountProps {
-  value?: number;
-  onChange: (value: number | undefined) => void;
+  value?: string;
+  onChange: (value: string | undefined) => void;
   onFocus: () => void;
   symbol: string;
   ae: boolean;
@@ -19,31 +18,17 @@ interface TokenTradeAmountProps {
   fiat?: string;
 }
 
-// The amount a typed buffer stands for; "" and a lone "." are no amount yet.
-const parseAmount = (text: string) => (text === '' || text === '.' ? undefined : Number(text));
-
 const TokenTradeAmount = ({
   value, onChange, onFocus, symbol, ae, pay = false, balance, connected, disabled,
   insufficient = false, fiat,
 }: TokenTradeAmountProps) => {
   const { t } = useTranslation('trending');
   const id = useId();
-  const focused = useRef(false);
-  const [buffer, setBuffer] = useState(value == null ? '' : Decimal.from(value).toStringWithoutPrecision());
-  useEffect(() => {
-    setBuffer((current) => {
-      // Keep intermediate decimals ("0.", a lone ".") and trailing zeroes while editing this side.
-      if (focused.current && current !== '' && parseAmount(current) === value) return current;
-      return value == null ? '' : Decimal.from(value).toStringWithoutPrecision();
-    });
-  }, [value]);
   const update = (raw: string) => {
+    if (raw.length > MAX_TRADE_INPUT_LENGTH) return;
     const next = raw.replace(/,/g, '.');
-    if (!/^\d*(?:\.\d{0,21})?$/.test(next)) return;
-    const parsed = parseAmount(next);
-    if (parsed !== undefined && !Number.isFinite(parsed)) return;
-    setBuffer(next);
-    onChange(parsed);
+    if (!/^\d*(?:\.\d*)?$/.test(next)) return;
+    onChange(next || undefined);
   };
   const asset = ae ? 'AE' : `#${symbol}`;
   return (
@@ -66,12 +51,11 @@ const TokenTradeAmount = ({
           dir="ltr"
           placeholder="0.00"
           autoComplete="off"
-          value={buffer}
+          value={value ?? ''}
           disabled={disabled}
           aria-invalid={insufficient || undefined}
           onChange={(event) => update(event.target.value)}
-          onFocus={() => { focused.current = true; onFocus(); }}
-          onBlur={() => { focused.current = false; }}
+          onFocus={onFocus}
         />
         <span className={`trade-asset${ae ? ' is-ae' : ''}`}>
           {ae && (

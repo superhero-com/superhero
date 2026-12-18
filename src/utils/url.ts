@@ -14,6 +14,7 @@ export function createDeepLinkUrl({ type, callbackUrl, ...params }: Record<strin
   return url.toString();
 }
 
+/** `signal` withdraws the request: on mobile it stops the web wallet opening in the app's place. */
 export const openDeepLink = ({
   type,
   target = '_self',
@@ -24,7 +25,7 @@ export const openDeepLink = ({
   successUrl?: string;
   cancelUrl?: string;
   [key: string]: string;
-}): Window | null => {
+}, signal?: AbortSignal): Window | null => {
   // Build the deep link URL (superhero://)
   const deepLink = new URL(`superhero://${type}`);
   // Build the fallback web URL
@@ -47,6 +48,7 @@ export const openDeepLink = ({
 
   // If the app opens, the page loses focus — cancel the fallback
   window.addEventListener('blur', () => clearTimeout(fallbackTimeout), { once: true });
+  signal?.addEventListener('abort', () => clearTimeout(fallbackTimeout), { once: true });
 
   // Try to open the deep link
   // deep link should always open in the same window.

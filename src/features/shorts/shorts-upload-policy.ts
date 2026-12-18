@@ -1,5 +1,6 @@
 import type { Config } from './types';
 import type { UploadSession } from './shorts-upload-session';
+import { ShortsError, type ShortsText } from './shorts-text';
 
 export const ORIGINAL_UPLOAD_MAX_BYTES = 300000000;
 export const UPLOAD_PART_BYTES = 1048576;
@@ -59,9 +60,10 @@ export function readSavedUpload(key: string): SavedUpload | undefined {
 export function uploadSelectionLimit(current: number, saved?: SavedUpload) {
   return Math.max(current, saved?.source && sourceValid(saved.source) ? saved.source.bytes : 0);
 }
-export function uploadSizeLabel(bytes: number) {
-  if (bytes % UPLOAD_PART_BYTES === 0) return `${bytes / UPLOAD_PART_BYTES} MiB`;
-  return bytes < 1000000 ? `${bytes} bytes` : `${Number((bytes / 1000000).toFixed(2))} MB`;
+export function uploadSizeText(bytes: number): ShortsText {
+  if (bytes % UPLOAD_PART_BYTES === 0) return { key: 'units.mebibytes', values: { value: bytes / UPLOAD_PART_BYTES } };
+  if (bytes < 1000000) return { key: 'units.bytes', values: { value: bytes } };
+  return { key: 'units.megabytes', values: { value: bytes / 1000000 } };
 }
 
 export function validateUploadSession(session: UploadSession, identity: { bytes: number; sha256: string }, id?: string) {
@@ -71,10 +73,10 @@ export function validateUploadSession(session: UploadSession, identity: { bytes:
     || session.transport !== 'direct-s3-v1'
     || typeof session.complete !== 'boolean' || !['uploading', 'queued', 'processing', 'ready', 'failed'].includes(session.status)
     || !Array.isArray(session.parts) || session.parts.length > count || new Set(session.parts).size !== session.parts.length
-    || session.parts.some((part) => !Number.isInteger(part) || part < 0 || part >= count)) throw new Error('Invalid upload session. Please reload and try again.');
+    || session.parts.some((part) => !Number.isInteger(part) || part < 0 || part >= count)) throw new ShortsError('errors.invalidUploadSession');
   if (!session.source || !sourceValid(session.source)
     || session.source.bytes !== identity.bytes || session.source.sha256 !== identity.sha256) {
-    throw new Error('The server did not confirm the selected original file.');
+    throw new ShortsError('errors.originalNotConfirmed');
   }
-  if (!session.complete && session.status === 'uploading' && session.expires <= Date.now()) throw new Error('This upload has expired. Please start again.');
+  if (!session.complete && session.status === 'uploading' && session.expires <= Date.now()) throw new ShortsError('errors.uploadExpired');
 }

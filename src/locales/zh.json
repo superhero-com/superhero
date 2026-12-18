@@ -1,5 +1,16 @@
 {
   "common": {
+    "shorts": {
+      "tipNetwork": "请将钱包连接到短视频所在的网络",
+      "tipOwn": "你不能打赏自己的短视频",
+      "tipQueueFull": "请等待之前的打赏完成索引",
+      "tipCreatorChanged": "短视频创作者已更改。请在打赏前重新加载视频。",
+      "tipMissingHash": "钱包未返回交易哈希。请先检查钱包，再重新打赏。",
+      "tipFailed": "打赏交易失败",
+      "tipUnconfirmed": "打赏仍在等待确认。再次发送前请查看其交易。",
+      "invalidUploadPermission": "上传权限无效。请重试。",
+      "fileChanged": "所选视频已变化。请选择原始文件以继续。"
+    },
     "addressCopied": "地址已复制",
     "addressCopyFailed": "无法复制地址。",
     "graphCheckUnavailable": "无法检查此操作。请在签名前重试。",
@@ -8,7 +19,26 @@
     "socialGraph": {
       "errors": {
         "insufficientFunds": "网络费用最高为 {{cost}} AE。余额为 {{balance}} AE。请充值 AE 后继续。",
-        "insufficientFundsUnknown": "请充值 AE 以支付网络费用。"
+        "insufficientFundsUnknown": "请充值 AE 以支付网络费用。",
+        "blocked": "你无法关注此账户。",
+        "blockedBySelf": "你已屏蔽此账户。取消屏蔽后才能关注。",
+        "maxFollowing": "你已达到 {{max}} 个关注的上限。取消关注部分账户后才能继续关注。",
+        "maxBlocked": "你已达到 {{max}} 个屏蔽的上限。取消屏蔽部分账户后才能继续屏蔽。",
+        "cooldown": "你关注账户的速度太快。请稍后重试。",
+        "generic": "出错了。请重试。",
+        "frozen": "此合约因迁移而冻结。请等待服务切换合约。",
+        "importing": "此合约仍在导入关注关系。请稍后重试。",
+        "lowBalance": "你的余额低于当前关注所需的最低额度。",
+        "contractChanged": "关注合约已更改。请查看刷新后的个人资料并重试。",
+        "wrongNetwork": "你的钱包网络与关注合约不符。"
+      },
+      "follow": "关注",
+      "following": "已关注",
+      "unfollow": "取消关注",
+      "connectToFollow": "连接钱包以关注",
+      "transaction": {
+        "pending": "正在更新关注…",
+        "confirmed": "关注已更新"
       }
     },
     "buttons": {
@@ -85,6 +115,7 @@
       "copy": "复制"
     },
     "titles": {
+      "copyAddress": "复制地址",
       "editProfile": "编辑个人资料",
       "swapTokensOnDex": "在 DEX 上兑换代币",
       "wrapOrUnwrapAe": "封装或解封 AE",
@@ -1337,7 +1368,8 @@
       "getAe": "获取 AE",
       "superheroId": "Superhero ID",
       "chat": "聊天",
-      "account": "账户"
+      "account": "账户",
+      "shorts": "短视频"
     },
     "transactionNotification": {
       "fieldBio": "简介",

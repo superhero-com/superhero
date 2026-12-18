@@ -35,7 +35,7 @@
 .ss-layout .ss-card-empty{padding:24px 0;color:var(--muted);font-size:12px}
 .ss-source-bars{display:grid;gap:14px;margin:20px 0}
 .ss-source-bars>div{display:grid;grid-template-columns:minmax(100px,1fr) minmax(60px,1fr) auto;align-items:center;gap:16px;font-size:12px}
-.ss-source-bars>div>span{text-transform:capitalize}
+.ss-source-bars>div>span:first-letter{text-transform:uppercase}
 .ss-source-bars>div>small{grid-column:2/-1;text-align:right;font-size:11px}
 .ss-source-bars meter{width:100%;height:8px;accent-color:#79a8ff}
 .ss-source-bars b{min-width:20px;text-align:right;font-weight:500}

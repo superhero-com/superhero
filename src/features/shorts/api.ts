@@ -1,9 +1,15 @@
 import { API_BASE_URL } from '@/config';
+import { apiErrorText, showText, type ShortsText } from './shorts-text';
 
 export const SHORTS_API = API_BASE_URL.replace(/\/$/, '');
 export class ShortsApiError extends Error {
-  constructor(message: string, public status: number, public retryAfter?: string | null) {
-    super(message);
+  constructor(
+    message: string | undefined,
+    public status: number,
+    public retryAfter?: string | null,
+    readonly text: ShortsText = apiErrorText(status, message),
+  ) {
+    super(message || showText(text));
     this.name = 'ShortsApiError';
   }
 }
@@ -25,8 +31,7 @@ export async function request<T>(path: string, body?: unknown, token?: string, o
   if (!response.ok) {
     // A proxy can throttle a request before it reaches the JSON API.
     const error = await response.json().catch(() => null);
-    const message = error?.message || `Request failed (${response.status})`;
-    throw new ShortsApiError(message, response.status, response.headers?.get('Retry-After'));
+    throw new ShortsApiError(error?.message && String(error.message), response.status, response.headers?.get('Retry-After'));
   }
   return response.json() as Promise<T>;
 }

@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { changeLanguage } from '@/i18n';
 import { ShortsViewer } from '../shorts-viewer';
 import type { Short } from '../types';
 import { defaultPreferences } from '../shorts-preferences';
@@ -293,6 +294,15 @@ describe('Shorts playback lifecycle', () => {
       videos[0].currentTime = position; fireEvent.timeUpdate(videos[0]);
     });
     expect(props.onPlayback).toHaveBeenCalledWith('one', 2, 'measured-token');
+  });
+  it('words a rounded view count to match the number it shows', async () => {
+    const { container } = mount({ ...makeProps(), feed: [{ ...clips[0], views: 1234 }] });
+    try {
+      await act(async () => { await changeLanguage('ru'); });
+      expect(container.querySelector('article')).toHaveTextContent('1,2 тыс. просмотров');
+    } finally {
+      await act(async () => { await changeLanguage('en'); });
+    }
   });
   it('measures the playing video automatically and flushes a partial heartbeat on pause', () => {
     const props = makeProps();

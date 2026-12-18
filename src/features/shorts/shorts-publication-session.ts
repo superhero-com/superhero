@@ -1,9 +1,10 @@
 import type { Short } from './types';
 import { retryableUploadRead } from './shorts-upload-session';
+import { ShortsError } from './shorts-text';
 
-export class PublicationReviewPending extends Error {
+export class PublicationReviewPending extends ShortsError {
   constructor() {
-    super('Your Short is queued. It will publish automatically after approval. You can leave this page.');
+    super('errors.publicationQueued');
     this.name = 'PublicationReviewPending';
   }
 }
@@ -33,7 +34,7 @@ export async function publishAndWait(id: string, options: {
   const check = () => { options.signal.throwIfAborted(); options.assertCurrent(); };
   const validate = (video: Short) => {
     check();
-    if (video.id !== id) throw new Error('Publication did not match your Short. Refresh Studio to continue.');
+    if (video.id !== id) throw new ShortsError('errors.publicationMismatch');
     return video;
   };
   check();
@@ -54,8 +55,8 @@ export async function publishAndWait(id: string, options: {
     const progress = publicationProgress(video);
     if (progress === 'registered' || progress === 'published') return video;
     if (progress === 'reviewing') throw new PublicationReviewPending();
-    if (progress === 'failed') throw new Error('Your Short could not be published. Its draft is saved in Studio.');
-    if (Date.now() >= deadline) throw new Error('Your Short is saved and publication is still pending. Return to it in Studio to check progress.');
+    if (progress === 'failed') throw new ShortsError('errors.publicationFailed');
+    if (Date.now() >= deadline) throw new ShortsError('errors.publicationPending');
     options.onWaiting();
     check();
     // eslint-disable-next-line no-await-in-loop

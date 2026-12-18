@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CONFIG } from '@/config';
 import { useTransactionNotification, TxPayloadType, type TxPayload } from '@/features/transaction-notification';
 import { waitForTip } from '@/features/social/utils/tipExecution';
+import { errorText, ShortsError, showText } from '@/features/shorts/shorts-text';
 import {
   pendingShortTips, shortTipPayload, shortTipSummary, trackShortTip, type ShortTipTarget,
 } from '@/features/shorts/shorts-tips';
@@ -113,11 +114,11 @@ const TipModal = ({
       const memo = short ? shortTipPayload(short) : payload ?? 'TIP_PROFILE';
       if (short) {
         if (short.network !== CONFIG.NETWORK || activeNetwork.networkId !== short.network
-          || (await sdk.getNodeInfo()).nodeNetworkId !== short.network) throw new Error('Connect your wallet to the Shorts network');
-        if (activeAccount === toAddress) throw new Error('You cannot tip your own Short');
-        if (pendingShortTips(short).length >= 20) throw new Error('Wait for your earlier tips to finish indexing');
+          || (await sdk.getNodeInfo()).nodeNetworkId !== short.network) throw new Error(t('common.shorts.tipNetwork'));
+        if (activeAccount === toAddress) throw new Error(t('common.shorts.tipOwn'));
+        if (pendingShortTips(short).length >= 20) throw new Error(t('common.shorts.tipQueueFull'));
         const summary = await shortTipSummary(short);
-        if (summary.creator !== toAddress) throw new Error('Short creator changed. Reload the video before tipping.');
+        if (summary.creator !== toAddress) throw new Error(t('common.shorts.tipCreatorChanged'));
       }
       const res: any = await sdk.spend?.(
         value.toString() as any,
@@ -129,7 +130,9 @@ const TipModal = ({
         },
       );
       const hash = res?.hash || res?.transactionHash || res?.tx?.hash || null;
-      if (!hash) throw new Error('The wallet did not return a tip transaction hash');
+      if (!hash) {
+        throw short ? new ShortsError('common:shorts.tipMissingHash') : new Error('The wallet did not return a tip transaction hash');
+      }
       const receipt = {
         txHash: hash,
         account: activeAccount!,
@@ -218,8 +221,11 @@ const TipModal = ({
         timeoutRefs.current.add(successResetTimeoutId);
       }
     } catch (e: any) {
-      notifyError(e?.message || t('common.modals.tip.failedToSend'), notification);
-      setError(e?.message || t('common.modals.tip.failedToSend'));
+      const message = short
+        ? showText(errorText(e, 'common:shorts.tipFailed'))
+        : e?.message || t('common.modals.tip.failedToSend');
+      notifyError(message, notification);
+      setError(message);
       if (tipKey) {
         setTipStatus((s) => ({ ...s, [tipKey]: { status: 'error', updatedAt: Date.now() } }));
         const errorResetTimeoutId = setTimeout(() => {

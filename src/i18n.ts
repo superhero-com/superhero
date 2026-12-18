@@ -85,20 +85,66 @@ i18n.use(initReactI18next).init({
   defaultNS: 'translation',
   ns: ['translation', ...Object.keys(en)],
   interpolation: { escapeValue: false },
+  react: { bindI18nStore: 'added' },
 });
 
 applyDocumentLanguage(initialLanguage);
 i18n.on('languageChanged', applyDocumentLanguage);
 
+// Copy that only one lazy route shows, so the entry bundle doesn't carry it.
+const ROUTE_COPY = {
+  shorts: {
+    en: () => import('./features/shorts/locales/en.json'),
+    zh: () => import('./features/shorts/locales/zh.json'),
+    ar: () => import('./features/shorts/locales/ar.json'),
+    ru: () => import('./features/shorts/locales/ru.json'),
+  },
+};
+type RouteNamespace = keyof typeof ROUTE_COPY;
+const openedRoutes = new Set<RouteNamespace>();
+const activeRoutes = new Set<RouteNamespace>();
+
+async function loadCopy(namespace: RouteNamespace, language: LanguageCode) {
+  if (i18n.hasResourceBundle(language, namespace)) return;
+  const { default: copy } = await ROUTE_COPY[namespace][language]();
+  if (!i18n.hasResourceBundle(language, namespace)) i18n.addResourceBundle(language, namespace, copy);
+}
+
+export async function loadRouteCopy(namespace: RouteNamespace) {
+  openedRoutes.add(namespace);
+  const language = toSupportedLanguage(i18n.language);
+  await Promise.all([
+    loadCopy(namespace, 'en'),
+    language === 'en' ? undefined : loadCopy(namespace, language).catch(() => undefined),
+  ]);
+}
+
+export function activateRouteCopy(namespace: RouteNamespace) {
+  activeRoutes.add(namespace);
+  return () => { activeRoutes.delete(namespace); };
+}
+
+let requestedLanguage: LanguageCode;
+
 /** Change the active language and persist the choice. */
 export function changeLanguage(code: LanguageCode): Promise<unknown> {
   const language = toSupportedLanguage(code);
+  requestedLanguage = language;
   try {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   } catch {
     // Persisting is best-effort; ignore storage failures.
   }
-  return i18n.changeLanguage(language);
+  const pending = [...openedRoutes].flatMap((namespace) => {
+    if (i18n.hasResourceBundle(language, namespace)) return [];
+    const copy = loadCopy(namespace, language);
+    if (activeRoutes.has(namespace)) return [copy];
+    copy.catch(() => undefined);
+    return [];
+  });
+  if (!pending.length) return i18n.changeLanguage(language);
+  return Promise.allSettled(pending)
+    .then(() => (requestedLanguage === language ? i18n.changeLanguage(language) : undefined));
 }
 
 export default i18n;

@@ -1,10 +1,11 @@
 import {
-  useState, useEffect, useCallback, useMemo,
+  useState, useEffect, useCallback, useMemo, useRef,
 } from 'react';
-import { Encoded } from '@aeternity/aepp-sdk';
+import type { AeSdkBase, Encoded } from '@aeternity/aepp-sdk';
 import { useQueryClient } from '@tanstack/react-query';
-import { initDAOVote, Vote, VoteState } from 'bctsl-sdk';
+import { initDAOVote, initFallBack, VoteState } from 'bctsl-sdk';
 import { useAeSdk, useAccount } from '@/hooks';
+import { pinSigner } from '@/utils/pinSigner';
 import { useDao } from './useDao';
 import { useEarlierDaoVotes } from './useDaoVotes';
 import { VOTE_NOT_LISTED } from '../utils/daoErrors';
@@ -23,7 +24,6 @@ export interface UseDaoVoteProps {
 export function useDaoVote({
   tokenSaleAddress, voteAddress, voteId, originalDao,
 }: UseDaoVoteProps) {
-  const [vote, setVote] = useState<Vote>();
   const [voteState, setVoteState] = useState<VoteState>();
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [actionError, setActionError] = useState<unknown>();
@@ -79,25 +79,24 @@ export function useDaoVote({
     [voteState, currentBlockHeight, fromEarlierDao, status, position, activeAccount],
   );
 
+  // Loading and action refreshes can overlap; the newest one started wins.
+  const latestRead = useRef(0);
   const refreshVoteState = useCallback(async () => {
-    if (!vote) return;
-    setVoteState(await vote.state());
-  }, [vote]);
-
-  const init = useCallback(async () => {
     if (!sdk) return;
-
-    const newVote = await initDAOVote(sdk, voteAddress, voteId);
-    setVote(newVote);
-    setVoteState(await newVote.state());
+    latestRead.current += 1;
+    const read = latestRead.current;
+    const state = await (await initDAOVote(sdk, voteAddress, voteId)).state();
+    if (read === latestRead.current) setVoteState(state);
   }, [sdk, voteAddress, voteId]);
 
-  // A failed or cancelled signature is kept in `actionError` for the page to show.
-  const applyAction = useCallback(async (action: () => unknown | Promise<unknown>) => {
+  // Runs an action as the account that clicked, whatever the wallet switches to meanwhile. A
+  // failed or cancelled signature is kept in `actionError` for the page to show.
+  const applyAction = useCallback(async (action: (signer: AeSdkBase) => Promise<unknown>) => {
+    if (!sdk || !activeAccount) return;
     setActionLoading(true);
     setActionError(undefined);
     try {
-      await action();
+      await action(pinSigner(sdk, activeAccount));
     } catch (error) {
       setActionError(error);
     } finally {
@@ -109,55 +108,50 @@ export function useDaoVote({
         setActionLoading(false);
       }
     }
-  }, [refreshVoteState, dao, queryClient]);
+  }, [sdk, activeAccount, refreshVoteState, dao, queryClient]);
 
-  const revokeVote = useCallback(async () => {
-    if (!vote) return;
-    await applyAction(() => vote.revokeVote());
-  }, [vote, applyAction]);
+  const revokeVote = useCallback(() => applyAction(async (signer) => {
+    await (await initDAOVote(signer, voteAddress, voteId)).revokeVote();
+  }), [voteAddress, voteId, applyAction]);
 
-  const withdraw = useCallback(async () => {
-    if (!vote) return;
-    await applyAction(() => vote.withdraw());
-  }, [vote, applyAction]);
+  const withdraw = useCallback(() => applyAction(async (signer) => {
+    await (await initDAOVote(signer, voteAddress, voteId)).withdraw();
+  }), [voteAddress, voteId, applyAction]);
 
   // The vote address comes from the link. Voting grants that contract an allowance and applying
-  // runs the DAO's vote `voteId`, so both need it to be that vote. Read fresh: the state this page
-  // loaded can predate a vote created moments ago. Revoke and withdraw grant nothing, and stay
-  // open so tokens can come back from the votes of a DAO that was replaced.
-  const ensureListed = useCallback(async () => {
-    const address = (await dao.dao?.state())?.votes.get(voteId)?.[1];
-    if (address !== voteAddress) throw new Error(VOTE_NOT_LISTED);
-  }, [dao.dao, voteId, voteAddress]);
+  // runs the DAO's vote `voteId`, so both need it to be that vote, and one of the sale's token.
+  // Read fresh: the sale can have moved to another DAO since this page loaded, and the loaded state
+  // can predate a vote created moments ago. Revoke and withdraw grant nothing, and stay open so
+  // tokens can come back from the votes of a DAO that was replaced.
+  const findInSale = useCallback(async (signer: AeSdkBase) => {
+    const sale = await initFallBack(signer, tokenSaleAddress);
+    const [currentDao, token] = await Promise.all([sale.checkAndGetDAO(), sale.tokenContractInstance()]);
+    const inDao = (await currentDao.state()).votes.get(voteId)?.[1] === voteAddress;
+    if (!inDao || voteState?.token !== token.$options.address) throw new Error(VOTE_NOT_LISTED);
+    return { currentDao, token };
+  }, [voteState?.token, tokenSaleAddress, voteId, voteAddress]);
 
-  const applyVote = useCallback(async () => {
-    await applyAction(async () => {
-      await ensureListed();
-      await dao.applyVoteSubject(voteId);
-    });
-  }, [dao, voteId, applyAction, ensureListed]);
+  const applyVote = useCallback(() => applyAction(async (signer) => {
+    const { currentDao } = await findInSale(signer);
+    await currentDao.applyVoteSubject(voteId);
+  }), [voteId, applyAction, findInSale]);
 
   // Votes with the account's whole token balance, which the vote contract then holds.
-  const voteOption = useCallback(async (option: boolean) => {
-    if (!vote || !dao.userTokenBalance || !dao.tokenInstanceRef) {
-      return;
-    }
+  const voteOption = useCallback((option: boolean) => applyAction(async (signer) => {
+    const { token } = await findInSale(signer);
+    const { decodedResult: stake } = await token.balance(signer.address);
+    // Nothing to vote with any more; the refresh that follows makes the page say so.
+    if (!stake) return;
+    await (await initDAOVote(signer, voteAddress, voteId)).vote(option, stake, token);
+  }), [voteAddress, voteId, applyAction, findInSale]);
 
-    await applyAction(async () => {
-      await ensureListed();
-      await vote.vote(option, dao.userTokenBalance!, dao.tokenInstanceRef!);
-    });
-  }, [vote, dao.userTokenBalance, dao.tokenInstanceRef, applyAction, ensureListed]);
-
-  // Initialize when tokenSaleAddress changes
   useEffect(() => {
     setLoadError(false);
     // A wrong or missing vote address would otherwise leave the page loading forever.
-    init().catch(() => setLoadError(true));
-  }, [tokenSaleAddress, init]);
+    refreshVoteState().catch(() => setLoadError(true));
+  }, [refreshVoteState]);
 
   return {
-    vote,
     voteState,
     actionLoading,
     actionError,

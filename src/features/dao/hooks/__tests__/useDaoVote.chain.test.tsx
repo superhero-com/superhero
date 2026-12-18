@@ -7,7 +7,11 @@ import {
 import { useDaoVote } from '../useDaoVote';
 
 const AK = 'ak_46WPtSJH9Mc1rNbRaWo6k2v6Bm8dc1FuCFxS2n6gFo7M27Ucu';
-const SDK = { address: AK };
+const SDK = {
+  address: AK,
+  _resolveAccount: () => ({ address: AK }),
+  getContext: () => ({}),
+};
 
 // A fake chain: who owns the sale, and the vote the first DAO held.
 let owner: string;

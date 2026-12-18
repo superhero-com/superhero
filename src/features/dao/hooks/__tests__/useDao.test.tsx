@@ -2,17 +2,23 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { getDefaultStore } from 'jotai';
+import { activeAccountAtom } from '@/atoms/accountAtoms';
 import { useDao } from '../useDao';
 
 type FakeSdk = { name: string };
 
 // The SDK the app currently hands out: the read-only one, then the wallet one once it connects.
 let currentSdk: FakeSdk;
+let balances: Record<string, Promise<bigint>>;
 // Per SDK: how many next builds fail, and an optional gate that holds its build back.
 let failures: Record<string, number>;
 let gates: Record<string, Promise<void>>;
-let calls: string[];
-let builds: string[];
+// Per DAO: holds its state read back until it resolves.
+let stateReads: Record<string, Promise<void>>;
+// Which SDK each lookup of the sale's DAO went through.
+let lookups: string[];
+let owner: string;
 
 vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => ({ sdk: currentSdk }) }));
 
@@ -28,19 +34,19 @@ vi.mock('bctsl-sdk', async (importOriginal) => ({
       tokenContractInstance: async () => ({
         total_supply: async () => ({ decodedResult: 1000n }),
         meta_info: async () => ({ decodedResult: { symbol: 'WC', decimals: 18n } }),
-        balance: async () => ({ decodedResult: 5n }),
+        balance: async (account: string) => ({ decodedResult: await balances[account] }),
       }),
       checkAndGetDAO: async () => {
-        builds.push(sdk.name);
+        lookups.push(sdk.name);
+        const address = owner;
         return {
+          address,
           sdkName: sdk.name,
-          state: async () => ({ vote_timeout: 960n, votes: new Map() }),
-          balanceAettos: async () => '0',
-          addVote: async () => {
-            calls.push(`addVote:${sdk.name}`);
-            return { voteId: 1n, address: 'ct_new' };
+          state: async () => {
+            await stateReads[address];
+            return { vote_timeout: 960n, votes: new Map(), token_sale: address };
           },
-          applyVoteSubject: async () => { calls.push(`apply:${sdk.name}`); },
+          balanceAettos: async () => '0',
         };
       },
     };
@@ -48,7 +54,6 @@ vi.mock('bctsl-sdk', async (importOriginal) => ({
 }));
 
 const SALE = 'ct_sale' as any;
-const METADATA = { subject: { VotePayout: ['ak_x'] }, description: 'Why', link: '' } as any;
 const READ_ONLY = { name: 'read-only' };
 const WALLET = { name: 'wallet' };
 
@@ -59,12 +64,15 @@ beforeEach(() => {
   currentSdk = READ_ONLY;
   failures = {};
   gates = {};
-  calls = [];
-  builds = [];
+  stateReads = {};
+  owner = 'ct_first';
+  lookups = [];
+  balances = {};
+  getDefaultStore().set(activeAccountAtom, undefined);
 });
 
 describe('useDao', () => {
-  it('rebuilds the contracts when the wallet replaces the read-only SDK, so votes are signed', async () => {
+  it('rebuilds the contracts when the wallet replaces the read-only SDK', async () => {
     const { result, rerender } = renderDao();
     await waitFor(() => expect(daoSdk(result)).toBe('read-only'));
 
@@ -72,11 +80,6 @@ describe('useDao', () => {
     rerender();
 
     await waitFor(() => expect(daoSdk(result)).toBe('wallet'));
-    await act(async () => {
-      await result.current.addVote(METADATA);
-      await result.current.applyVoteSubject(1n);
-    });
-    expect(calls).toEqual(['addVote:wallet', 'apply:wallet']);
   });
 
   it('tries the wallet rebuild again after it failed once', async () => {
@@ -103,12 +106,10 @@ describe('useDao', () => {
     await waitFor(() => expect(daoSdk(result)).toBe('wallet'));
 
     release();
-    await waitFor(() => expect(builds).toEqual(['wallet', 'read-only']));
+    await waitFor(() => expect(lookups).toContain('read-only'));
     await act(async () => {});
 
     expect(daoSdk(result)).toBe('wallet');
-    await act(async () => { await result.current.addVote(METADATA); });
-    expect(calls).toEqual(['addVote:wallet']);
   });
 
   it('keeps the wallet contracts when the wallet drops and reconnects during a read-only build', async () => {
@@ -123,11 +124,10 @@ describe('useDao', () => {
     currentSdk = WALLET;
     rerender();
     release();
-    await waitFor(() => expect(builds).toEqual(['wallet', 'read-only']));
+    await waitFor(() => expect(lookups).toContain('read-only'));
     await act(async () => {});
 
-    await act(async () => { await result.current.addVote(METADATA); });
-    expect(calls).toEqual(['addVote:wallet']);
+    expect(daoSdk(result)).toBe('wallet');
   });
 
   it('is not loaded while the wallet build still runs, even if the older build failed', async () => {
@@ -150,12 +150,52 @@ describe('useDao', () => {
     expect(daoSdk(result)).toBe('wallet');
   });
 
-  it('rejects creating a vote while the DAO is not loaded, instead of doing nothing', async () => {
-    failures['read-only'] = 1;
+  it('follows the sale to its new DAO, without the old state meanwhile', async () => {
     const { result } = renderDao();
-    await waitFor(() => expect(result.current.loaded).toBe(true));
+    await waitFor(() => expect(result.current.state).toMatchObject({ token_sale: 'ct_first' }));
 
-    await expect(result.current.addVote(METADATA)).rejects.toThrow('DAO contracts are not loaded');
-    expect(calls).toEqual([]);
+    let answerOld!: () => void;
+    let answerNew!: () => void;
+    stateReads = {
+      ct_first: new Promise((resolve) => { answerOld = resolve; }),
+      ct_second: new Promise((resolve) => { answerNew = resolve; }),
+    };
+    act(() => { result.current.updateState(); });
+    owner = 'ct_second';
+    act(() => { result.current.init(); });
+    await waitFor(() => expect(result.current.state).toBeUndefined());
+    expect(result.current.loaded).toBe(false);
+
+    await act(async () => answerOld());
+    expect(result.current.state).toBeUndefined();
+
+    await act(async () => answerNew());
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.state).toMatchObject({ token_sale: 'ct_second' });
+  });
+
+  it('never shows one account the token balance of another, however late it is read', async () => {
+    let finishFirst!: (amount: bigint) => void;
+    let finishSecond!: (amount: bigint) => void;
+    balances = {
+      ak_first: new Promise((resolve) => { finishFirst = resolve; }),
+      ak_second: new Promise((resolve) => { finishSecond = resolve; }),
+    };
+    const switchTo = (account: string) => act(async () => { getDefaultStore().set(activeAccountAtom, account); });
+    await switchTo('ak_first');
+    const { result } = renderDao();
+    await waitFor(() => expect(result.current.loaded).toBe(false));
+    await act(async () => {});
+
+    await switchTo('ak_second');
+    await act(async () => finishSecond(7n));
+    expect(result.current.userTokenBalance).toBe(7n);
+
+    await act(async () => finishFirst(5n));
+    expect(result.current.userTokenBalance).toBe(7n);
+
+    balances.ak_third = new Promise(() => {});
+    await switchTo('ak_third');
+    expect(result.current.userTokenBalance).toBeUndefined();
   });
 });

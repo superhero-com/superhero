@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
 import {
-  afterEach, expect, it, vi,
+  afterEach, beforeAll, expect, it, vi,
 } from 'vitest';
+import { changeLanguage } from '@/i18n';
 import { hashUploadFile } from '../shorts-direct-upload';
 import {
   readSavedUpload, uploadCapability, uploadSelectionLimit, validateUploadSession, UPLOAD_PART_BYTES,
@@ -10,6 +11,8 @@ import {
 import type { Config } from '../types';
 import type { UploadSession } from '../shorts-upload-session';
 
+// Without a DOM the language comes from the system locale.
+beforeAll(() => changeLanguage('en'));
 afterEach(() => vi.unstubAllGlobals());
 const source = {
   bytes: 100000000, sha256: 'a'.repeat(64), maxBytes: 100000000, format: 'original-file-v1' as const,

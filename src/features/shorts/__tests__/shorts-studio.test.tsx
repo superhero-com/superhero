@@ -1,10 +1,11 @@
 import {
-  fireEvent, render, screen, within,
+  act, fireEvent, render, screen, within,
 } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import {
   describe, expect, it, vi,
 } from 'vitest';
+import { changeLanguage } from '@/i18n';
 import { ShortsStudio } from '../shorts-studio';
 import type { Performance, Short } from '../types';
 
@@ -88,9 +89,26 @@ const state = (section: string, extra: Partial<State> = {}): State => ({
   clearMessage: vi.fn(),
   ...extra,
 } as unknown as State);
+const Search = () => <output>{useLocation().search}</output>;
 const studio = (s: State, query = '') => render(<MemoryRouter initialEntries={[`/shorts/studio/${s.section === 'overview' ? '' : s.section}${query}`]}><ShortsStudio s={s} /></MemoryRouter>);
 
 describe('Creator Studio workflows', () => {
+  it('finds a topic by its translated name and by its title', async () => {
+    const library = [{ ...short(1), topic: 'Music' }, short(2), { ...short(3), title: 'Моя музыка' }];
+    const found = () => ['Short 1', 'Short 2', 'Моя музыка'].filter((title) => screen.queryByText(title));
+    studio(state('content', {
+      config: { topics: ['All', 'Art', 'Music'] } as State['config'],
+      dashboard: { ...state('content').dashboard!, shorts: library },
+    }), `?q=${encodeURIComponent('музык')}`);
+    expect(found()).toEqual(['Моя музыка']);
+    try {
+      await act(async () => { await changeLanguage('ru'); });
+      expect(found()).toEqual(['Short 1', 'Моя музыка']);
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Music' } });
+      expect(found()).toEqual(['Short 1']);
+    } finally { await act(async () => { await changeLanguage('en'); }); }
+  });
+
   it('focuses on audience metrics without exposing legacy reward balances', () => {
     studio(state('overview', {
       dashboard: { ...state('overview').dashboard!, account: { ...state('overview').dashboard!.account, rewardAccounts: [{ contract: 'ct_earlier', available: '0.16' }] } },
@@ -198,7 +216,7 @@ describe('Creator Studio workflows', () => {
     studio(state('analytics', {
       performance: { ...performance, sources: [{ source: 'saved', views, suppressed }] },
     }));
-    expect(!!screen.queryByText('saved')).toBe(visible);
+    expect(!!screen.queryByText('Saved')).toBe(visible);
   });
   it('keeps missing measurements and legacy earnings out of the chart', () => {
     studio(state('analytics', {
@@ -278,6 +296,25 @@ describe('Paged creator library', () => {
     expect(within(rows[1]).getByText('Short 3')).toBeVisible();
     expect(screen.getByText('Showing 2 of 121 Shorts')).toBeVisible();
     expect(screen.getByRole('option', { name: 'Most views' })).not.toBeDisabled();
+  });
+  it('returns a search to its first page when the language changes, but keeps an unfiltered page', async () => {
+    const location = async (query: string) => {
+      const view = render(
+        <MemoryRouter initialEntries={[`/shorts/studio/content${query}`]}>
+          <ShortsStudio s={state('content', { config, studioContent: read })} />
+          <Search />
+        </MemoryRouter>,
+      );
+      try {
+        await act(async () => { await changeLanguage('ru'); });
+        return screen.getByText(/^\?/).textContent;
+      } finally {
+        view.unmount();
+        await changeLanguage('en');
+      }
+    };
+    expect(await location('?q=art&status=draft&cursor=old-page')).toBe('?q=art&status=draft');
+    expect(await location('?cursor=old-page')).toBe('?cursor=old-page');
   });
   it('shows placeholders or a recoverable error without claiming the library is empty', () => {
     const props = state('content', { config, studioContent: { ...read, data: undefined, loading: true } });

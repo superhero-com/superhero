@@ -3,6 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { request, ShortsApiError } from './api';
 import { retryAfterMs, waitForRetry } from './request-retry';
 import { ORIGINAL_UPLOAD_MAX_BYTES, UPLOAD_PART_BYTES } from './shorts-upload-policy';
+import { ShortsError } from './shorts-text';
 
 export async function hashUploadFile(file: Blob, assertCurrent: () => unknown) {
   if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > ORIGINAL_UPLOAD_MAX_BYTES) throw new Error('Invalid video size.');
@@ -14,7 +15,7 @@ export async function hashUploadFile(file: Blob, assertCurrent: () => unknown) {
       // eslint-disable-next-line no-await-in-loop -- Keep only one source chunk in memory.
       const chunk = new Uint8Array(await file.slice(offset, end).arrayBuffer());
       assertCurrent();
-      if (chunk.byteLength !== end - offset) throw new Error('The original file changed while reading it.');
+      if (chunk.byteLength !== end - offset) throw new ShortsError('errors.fileChangedReading');
       hash.update(chunk);
     }
     return bytesToHex(hash.digest());
@@ -47,10 +48,10 @@ export async function encryptUploadPart(part: Blob, encryption: UploadEncryption
   if (encryption.bytes !== part.size || part.size < 1 || part.size > 1024 * 1024
     || !/^[a-f0-9]{64}$/.test(encryption.key) || !/^[a-f0-9]{24}$/.test(encryption.iv)
     || !/^[a-f0-9]{64}$/.test(encryption.sha256) || encryption.aad.length > 2048) {
-    throw new Error('Invalid upload permission. Please try again.');
+    throw new ShortsError('common:shorts.invalidUploadPermission');
   }
   const plain = await part.arrayBuffer();
-  if (await uploadHash(plain) !== encryption.sha256) throw new Error('The selected video changed. Choose the original file to resume.');
+  if (await uploadHash(plain) !== encryption.sha256) throw new ShortsError('common:shorts.fileChanged');
   const key = await crypto.subtle.importKey('raw', hex(encryption.key), 'AES-GCM', false, ['encrypt']);
   const encrypted = new Uint8Array(await crypto.subtle.encrypt({
     name: 'AES-GCM',
@@ -117,7 +118,7 @@ export async function uploadDirectPart(
     const url = new URL(permission.url);
     if ((url.protocol !== 'https:' && !(import.meta.env.DEV && url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname)))
       || url.username || url.password || permission.method !== 'PUT' || permission.expiresAt <= Date.now()) {
-      throw new Error('Storage upload permission is unavailable. Please try again.');
+      throw new ShortsError('errors.uploadPermissionUnavailable');
     }
     options.token();
     // Never send Studio credentials to storage or follow a redirect.
@@ -133,7 +134,7 @@ export async function uploadDirectPart(
     // Only the API's HEAD validation can accept a retry after a lost response.
     if (!response.ok && response.status !== 412) {
       await response.body?.cancel();
-      throw new ShortsApiError('Video upload interrupted. Please try again.', response.status, response.headers.get('Retry-After'));
+      throw new ShortsApiError(undefined, response.status, response.headers.get('Retry-After'), { key: 'errors.uploadInterrupted' });
     }
     await response.body?.cancel();
   }, options);

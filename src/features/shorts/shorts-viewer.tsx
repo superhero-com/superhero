@@ -3,6 +3,7 @@ import {
   useCallback, useEffect, useLayoutEffect, useRef, useState,
 } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Captions, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clapperboard,
   Flag, Info, Maximize2, Pause, Play, Plus, Share2, SlidersHorizontal,
@@ -27,6 +28,7 @@ import type { useShortsSocial } from './use-shorts-social';
 import { positionShorts, type useShortsPreferences } from './shorts-preferences';
 import type { Short } from './types';
 import { freeLikeNetworkLabel, type ShortsPricing } from './shorts-pricing';
+import { formatCompact, formatNumber, topicLabel } from './shorts-format';
 
 type Props = {
   feed: Short[];
@@ -73,6 +75,7 @@ const ShortPlayer = ({
   pricing?: ShortsPricing;
   tipping?: Props['tipping']; onConnect?: Props['onConnect'];
 }) => {
+  const { t } = useTranslation('shorts');
   const video = useRef<HTMLVideoElement>(null);
   const [paused, setPaused] = useState(true);
   const [position, setPosition] = useState(0);
@@ -246,26 +249,26 @@ const ShortPlayer = ({
               onSeeking={() => { progress.current.resetPosition(video.current?.currentTime || 0); }}
               onSeeked={() => { progress.current.resetPosition(video.current?.currentTime || 0); }}
             >
-              <track kind="captions" src={short.captions ? shortsMediaUrl(short.id, 'captions.vtt') : undefined} srcLang={short.language || 'en'} label="Creator captions" />
+              <track kind="captions" src={short.captions ? shortsMediaUrl(short.id, 'captions.vtt') : undefined} srcLang={short.language || 'en'} label={t('player.captionsTrack')} />
             </video>
-            <button type="button" className="sv-play-surface" aria-label={paused ? `Play ${short.title}` : `Pause ${short.title}`} onClick={toggle} disabled={!active || hasFailed} tabIndex={active ? 0 : -1} />
+            <button type="button" className="sv-play-surface" aria-label={t(paused ? 'player.playTitle' : 'player.pauseTitle', { title: short.title })} onClick={toggle} disabled={!active || hasFailed} tabIndex={active ? 0 : -1} />
             <div className="sv-top-controls">
-              <button type="button" className="sv-round" aria-label={paused ? 'Play video' : 'Pause video'} onClick={toggle} disabled={hasFailed}>
+              <button type="button" className="sv-round" aria-label={t(paused ? 'player.play' : 'player.pause')} onClick={toggle} disabled={hasFailed}>
                 {paused ? <Play size={21} fill="currentColor" /> : <Pause size={21} fill="currentColor" />}
               </button>
               {!!warning && (
               <button type="button" className="sv-warning-reset" onClick={() => setRevealedFor('')}>
                 <EyeOff size={16} />
                 {' '}
-                Hide video
+                {t('player.hide')}
               </button>
               )}
               <div className="sv-control-group">
-                <button type="button" className="sv-round" aria-label={muted ? 'Unmute video' : 'Mute video'} onClick={onMute} aria-pressed={!muted}>
+                <button type="button" className="sv-round" aria-label={t(muted ? 'player.unmute' : 'player.mute')} onClick={onMute} aria-pressed={!muted}>
                   {muted ? <VolumeX size={21} /> : <Volume2 size={21} />}
                 </button>
-                {short.captions && <button type="button" className="sv-round" aria-label="Toggle captions" aria-pressed={captions} onClick={() => setCaptions((v) => !v)}><Captions size={21} /></button>}
-                <button type="button" className="sv-round sv-fullscreen" aria-label="Toggle fullscreen" onClick={fullscreen}><Maximize2 size={19} /></button>
+                {short.captions && <button type="button" className="sv-round" aria-label={t('player.captions')} aria-pressed={captions} onClick={() => setCaptions((v) => !v)}><Captions size={21} /></button>}
+                <button type="button" className="sv-round sv-fullscreen" aria-label={t('player.fullscreen')} onClick={fullscreen}><Maximize2 size={19} /></button>
                 <ShortsPlaybackSettings
                   active={active}
                   quality={quality}
@@ -282,8 +285,8 @@ const ShortPlayer = ({
             {loading && !hasFailed && active && <ShortsVideoLoading buffering={hasFrame} preparing={hls.status === 'preparing'} />}
             {hasFailed && (
             <div className="sv-video-error" role="status">
-              <p>This Short couldn’t load.</p>
-              <button type="button" onClick={() => { setFailed(false); hls.retry(); }}>Try again</button>
+              <p>{t('player.loadFailed')}</p>
+              <button type="button" onClick={() => { setFailed(false); hls.retry(); }}>{t('common.tryAgain')}</button>
             </div>
             )}
             <div className="sv-caption">
@@ -294,24 +297,20 @@ const ShortPlayer = ({
               <div className="sv-caption-meta">
                 <span>
                   #
-                  {short.topic.toLowerCase()}
+                  {topicLabel(short.topic).toLowerCase()}
                 </span>
-                <span title={`${short.views.toLocaleString()} ${short.views === 1 ? 'view' : 'views'}`}>
+                <span title={t('common.viewCount', { count: short.views, formatted: formatNumber(short.views) })}>
                   <Eye size={13} aria-hidden="true" />
                   {' '}
-                  {new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(short.views)}
-                  {' '}
-                  {short.views === 1 ? 'view' : 'views'}
+                  {/* "1.2K" takes the plural form of a round thousand, not of 1234. */}
+                  {t('common.viewCount', { count: Math.min(short.views, 1000), formatted: formatCompact(short.views) })}
                 </span>
-                {short.synthetic && <span>AI-altered</span>}
-                {short.sponsored && <span>Sponsored</span>}
+                {short.synthetic && <span>{t('common.aiAltered')}</span>}
+                {short.sponsored && <span>{t('common.sponsored')}</span>}
               </div>
             </div>
             <div className="sv-timeline" inert={barsHidden}>
-              <label className="sv-sr-only" htmlFor={`seek-${short.id}`}>
-                Seek
-                {short.title}
-              </label>
+              <label className="sv-sr-only" htmlFor={`seek-${short.id}`}>{t('player.seek', { title: short.title })}</label>
               <input
                 id={`seek-${short.id}`}
                 type="range"
@@ -319,7 +318,7 @@ const ShortPlayer = ({
                 max={duration || 1}
                 step="0.1"
                 value={Math.min(position, duration || 1)}
-                aria-valuetext={`${time(position)} of ${time(duration)}`}
+                aria-valuetext={t('player.seekValue', { position: time(position), duration: time(duration) })}
                 style={{ '--progress': `${duration ? (position / duration) * 100 : 0}%` } as React.CSSProperties}
                 onChange={(event) => { if (video.current) video.current.currentTime = Number(event.target.value); setPosition(Number(event.target.value)); }}
               />
@@ -334,19 +333,19 @@ const ShortPlayer = ({
           </>
         )}
       </div>
-      <div className="sv-actions" role="group" aria-label="Video actions">
+      <div className="sv-actions" role="group" aria-label={t('player.actions')}>
         {!covered && <ShortsLikeButton pricing={pricing} count={short.likes} liked={short.liked} disabled={busy || short.mine} onLike={onLike} />}
         {!covered && onComments && (
         <ShortsCommentButton id={short.id} active={active} onClick={onComments} />
         )}
         {!covered && tipping && <ShortsTipButton target={{ ...tipping, id: short.id }} creator={short.creator} active={active} busy={busy} onConnect={onConnect} />}
         <div className="sv-action">
-          <button type="button" className="sv-action-button" aria-label="Copy Short link" title="Share" onClick={onShare}><Share2 size={23} /></button>
+          <button type="button" className="sv-action-button" aria-label={t('player.copyLink')} title={t('player.share')} onClick={onShare}><Share2 size={23} /></button>
         </div>
         {covered && (
         <div className="sv-action">
-          <button type="button" className="sv-action-button" aria-label="Video details and report" onClick={onDetails}><Info size={24} /></button>
-          <span>Details</span>
+          <button type="button" className="sv-action-button" aria-label={t('player.detailsAndReport')} onClick={onDetails}><Info size={24} /></button>
+          <span>{t('player.details')}</span>
         </div>
         )}
       </div>
@@ -354,14 +353,16 @@ const ShortPlayer = ({
   );
 };
 
-const modeLabels = { 'for-you': 'For you', following: 'Following', recent: 'Recent' };
+const LANGUAGES = ['all', 'und', 'en', 'ar', 'fr', 'es', 'de', 'zh'];
+const REPORT_REASONS = ['Safety', 'Harassment', 'Copyright', 'Spam', 'Other'];
 type HideField = 'hidden' | 'blocked';
-type Notice = { text: string; undo?: { field: HideField; value: string } };
+type Notice = { key: string; undo?: { field: HideField; value: string } };
 
 export const ShortsViewer = ({
   feed: ranked, topics, topic, onTopic, onLike, onComments, onReport, onStudio, onUpload,
   loadError, onRetry, busy, suspended, ready, personal, social, onConnect, onPlayback, measurementSession, shared = false, pagination, pricing, tipping,
 }: Props) => {
+  const { t } = useTranslation('shorts');
   const networkLabel = freeLikeNetworkLabel(pricing);
   const scroller = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState('');
@@ -390,26 +391,26 @@ export const ShortsViewer = ({
   const { feed, index } = positionShorts(ranked, previousIds || [], reset ? requestedId || '' : activeId, prefs?.mode);
   const unavailable = !!requestedId && ready && !feed.some((v) => v.id === requestedId);
   const [visible, setVisible] = useState(!document.hidden);
-  let emptyTitle = ready ? 'No Shorts in this feed yet' : 'Finding your next Short…';
-  let emptyMessage = ready ? 'Try another topic or follow creators to build your feed.' : 'Connecting to Superhero Shorts.';
+  let emptyTitle = t(ready ? 'empty.noneTitle' : 'empty.loadingTitle');
+  let emptyMessage = t(ready ? 'empty.noneText' : 'empty.loadingText');
   if (ready && prefs?.mode === 'following') {
     if (social?.status === 'disconnected') {
-      emptyTitle = 'Your follows, together'; emptyMessage = 'Connect your wallet to see Shorts from the creators you follow on Superhero.';
+      emptyTitle = t('empty.followsDisconnectedTitle'); emptyMessage = t('empty.followsDisconnectedText');
     } else if (social?.status === 'loading') {
-      emptyTitle = 'Loading your follows…'; emptyMessage = 'Finding Shorts from the creators you follow on Superhero.';
+      emptyTitle = t('empty.followsLoadingTitle'); emptyMessage = t('empty.followsLoadingText');
     } else if (social?.status === 'error') {
-      emptyTitle = 'Couldn’t load your follows'; emptyMessage = 'Your follows are safe. Try again when the connection is available.';
+      emptyTitle = t('empty.followsErrorTitle'); emptyMessage = t('empty.followsErrorText');
     }
   }
-  if (unavailable) { emptyTitle = 'This Short is unavailable'; emptyMessage = 'It may have been withdrawn or is not published yet.'; }
-  if (pagination?.error && !feed.length) { emptyTitle = 'Couldn’t load Shorts'; emptyMessage = pagination.error; }
-  if (loadError) { emptyTitle = 'Couldn’t load Shorts'; emptyMessage = loadError; }
-  let pageAction = pagination?.error ? 'Try again' : 'More Shorts';
-  if (pagination?.loading) pageAction = 'Loading more Shorts…';
-  let why = details && prefs?.topics.includes(details.topic) ? `It matches your interest in ${details.topic}.` : 'Selected using recent watch time, completion, freshness and creator variety. Payments never affect selection.';
-  if (prefs?.mode === 'following') why = 'You follow this creator on Superhero.';
-  if (prefs?.mode === 'recent') why = 'Recent shows the newest Shorts first across all topics.';
-  if (shared) why = 'You opened a direct link to this video. Availability by link does not mean it is eligible for the feed.';
+  if (unavailable) { emptyTitle = t('empty.unavailableTitle'); emptyMessage = t('empty.unavailableText'); }
+  if (pagination?.error && !feed.length) { emptyTitle = t('empty.errorTitle'); emptyMessage = pagination.error; }
+  if (loadError) { emptyTitle = t('empty.errorTitle'); emptyMessage = loadError; }
+  let pageAction = t(pagination?.error ? 'common.tryAgain' : 'viewer.moreShorts');
+  if (pagination?.loading) pageAction = t('viewer.loadingMore');
+  let why = details && prefs?.topics.includes(details.topic) ? t('details.whyInterest', { topic: topicLabel(details.topic) }) : t('details.whyRanked');
+  if (prefs?.mode === 'following') why = t('details.whyFollowing');
+  if (prefs?.mode === 'recent') why = t('details.whyRecent');
+  if (shared) why = t('details.whyShared');
   const windowStart = Math.max(0, index - 2);
   const windowEnd = Math.min(feed.length, index + 3);
   const nextWarm = feed.findIndex((short, i) => i > index && i < windowEnd
@@ -464,37 +465,37 @@ export const ShortsViewer = ({
     setDetails(undefined);
     if (prefs[field].includes(value)) return;
     personal.update({ [field]: [...prefs[field], value].slice(-1000) });
-    setNotice({ text: field === 'hidden' ? 'Short hidden from your feed.' : 'Creator hidden from your feed.', undo: { field, value } });
+    setNotice({ key: field === 'hidden' ? 'viewer.shortHidden' : 'viewer.creatorHidden', undo: { field, value } });
   };
   const undo = notice?.undo;
   const share = async (short: Short) => {
     const url = new URL(window.location.href);
     url.searchParams.set('short', short.id);
-    try { await navigator.clipboard.writeText(url.href); setNotice({ text: 'Link copied.' }); } catch { setNotice({ text: 'Your browser could not copy the link.' }); }
+    try { await navigator.clipboard.writeText(url.href); setNotice({ key: 'viewer.linkCopied' }); } catch { setNotice({ key: 'viewer.linkCopyFailed' }); }
   };
   return (
     <div className="sv-viewer">
       <header className="sv-toolbar" inert={barsHidden && feed.length > 0 && !unavailable}>
         <div className="sv-toolbar-title">
-          <Link to="/" aria-label="Back to Superhero" className="sv-back"><ArrowLeft size={21} /></Link>
+          <Link to="/" aria-label={t('viewer.backToSuperhero')} className="sv-back"><ArrowLeft size={21} /></Link>
           <Clapperboard size={23} />
-          <h1>Shorts</h1>
+          <h1>{t('viewer.title')}</h1>
           {networkLabel && <span className="sv-testnet">{networkLabel}</span>}
         </div>
-        {shared ? <Link className="sv-discover" to="/shorts">Back to feed</Link> : (
+        {shared ? <Link className="sv-discover" to="/shorts">{t('viewer.backToFeed')}</Link> : (
           <button type="button" className="sv-discover" onClick={() => setFilters(true)}>
             <span>
-              {topic !== 'All' && prefs?.mode !== 'recent' ? topic : modeLabels[prefs?.mode || 'for-you']}
+              {topic !== 'All' && prefs?.mode !== 'recent' ? topicLabel(topic) : t(`modes.${prefs?.mode || 'for-you'}`)}
             </span>
             <ChevronDown size={15} />
           </button>
         )}
         <div className="sv-toolbar-actions">
-          {pagination && <button type="button" aria-label="Refresh Shorts feed" title="Refresh Shorts feed" onClick={() => pagination.restart()} disabled={pagination.loading}><RefreshCw size={18} /></button>}
-          <button type="button" className="sv-studio-link" onClick={onStudio}>Creator studio</button>
-          <button type="button" className="sv-upload" onClick={onUpload} aria-label="Upload a Short">
+          {pagination && <button type="button" aria-label={t('viewer.refresh')} title={t('viewer.refresh')} onClick={() => pagination.restart()} disabled={pagination.loading}><RefreshCw size={18} /></button>}
+          <button type="button" className="sv-studio-link" onClick={onStudio}>{t('viewer.creatorStudio')}</button>
+          <button type="button" className="sv-upload" onClick={onUpload} aria-label={t('viewer.upload')}>
             <Plus size={19} />
-            <span>Create</span>
+            <span>{t('viewer.create')}</span>
           </button>
         </div>
       </header>
@@ -510,14 +511,14 @@ export const ShortsViewer = ({
             setActiveId(feed[next]?.id || '');
           }}
           role="region"
-          aria-label="Shorts video feed"
+          aria-label={t('viewer.feedLabel')}
           tabIndex={0}
         >
           {!unavailable && windowStart > 0 && <div aria-hidden="true" style={{ height: `${windowStart * 100}%` }} />}
           {!unavailable && feed.slice(windowStart, windowEnd).map((short, offset) => {
             const i = windowStart + offset;
             return (
-              <article key={short.id} className="sv-slide" data-short-id={short.id} aria-label={`Short ${i + 1} of ${feed.length}: ${short.title}`} inert={i !== index}>
+              <article key={short.id} className="sv-slide" data-short-id={short.id} aria-label={t('viewer.slideLabel', { position: i + 1, total: feed.length, title: short.title })} inert={i !== index}>
                 <ShortPlayer
                   tipping={tipping}
                   onConnect={onConnect}
@@ -549,11 +550,11 @@ export const ShortsViewer = ({
               <Clapperboard size={38} />
               <h2>{emptyTitle}</h2>
               <p>{emptyMessage}</p>
-              {loadError && <button type="button" onClick={onRetry}>Try again</button>}
-              {ready && prefs?.mode === 'following' && social?.status === 'disconnected' && <button type="button" onClick={onConnect}>Connect wallet</button>}
-              {ready && prefs?.mode === 'following' && social?.status === 'error' && <button type="button" onClick={social.retry}>Try again</button>}
-              {ready && <button type="button" onClick={() => setFilters(true)}>Adjust my feed</button>}
-              {unavailable && <Link to="/shorts">Back to Shorts</Link>}
+              {loadError && <button type="button" onClick={onRetry}>{t('common.tryAgain')}</button>}
+              {ready && prefs?.mode === 'following' && social?.status === 'disconnected' && <button type="button" onClick={onConnect}>{t('common.connectWallet')}</button>}
+              {ready && prefs?.mode === 'following' && social?.status === 'error' && <button type="button" onClick={social.retry}>{t('common.tryAgain')}</button>}
+              {ready && <button type="button" onClick={() => setFilters(true)}>{t('viewer.adjustFeed')}</button>}
+              {unavailable && <Link to="/shorts">{t('common.backToShorts')}</Link>}
               {pagination && (pagination.next || pagination.error) && <button type="button" disabled={pagination.loading} onClick={() => (pagination.next ? pagination.more() : pagination.restart())}>{pageAction}</button>}
             </div>
           )}
@@ -568,7 +569,7 @@ export const ShortsViewer = ({
         )}
         {feed.length > 1 && !unavailable && (
         <div className="sv-navigation">
-          <button type="button" aria-label="Previous Short" onClick={() => navigate(index - 1)} disabled={index === 0}><ArrowUp size={24} /></button>
+          <button type="button" aria-label={t('viewer.previousShort')} onClick={() => navigate(index - 1)} disabled={index === 0}><ArrowUp size={24} /></button>
           <span aria-live="polite">
             {index + 1}
             {' '}
@@ -576,19 +577,19 @@ export const ShortsViewer = ({
             {' '}
             {feed.length}
           </span>
-          <button type="button" aria-label="Next Short" onClick={() => navigate(index + 1)} disabled={index === feed.length - 1}><ArrowDown size={24} /></button>
+          <button type="button" aria-label={t('viewer.nextShort')} onClick={() => navigate(index + 1)} disabled={index === feed.length - 1}><ArrowDown size={24} /></button>
         </div>
         )}
         {!shared && feed.length > 0 && (
         <div className="sv-scroll-hint">
-          Scroll to discover
+          {t('viewer.scrollHint')}
           <ArrowDown size={12} />
         </div>
         )}
       </div>
       {notice && (
       <div className="sv-toast" role="status">
-        <span>{notice.text}</span>
+        <span>{t(notice.key)}</span>
         {undo && personal && prefs && (
           <button
             type="button"
@@ -599,36 +600,36 @@ export const ShortsViewer = ({
               setNotice(undefined);
             }}
           >
-            Undo
+            {t('viewer.undo')}
           </button>
         )}
-        <button type="button" aria-label="Dismiss notification" onClick={() => setNotice(undefined)}><X size={17} /></button>
+        <button type="button" aria-label={t('viewer.dismiss')} onClick={() => setNotice(undefined)}><X size={17} /></button>
       </div>
       )}
       {filters && (
-        <ShortsDialog label="Discover Shorts" busy={false} onClose={() => setFilters(false)}>
+        <ShortsDialog label={t('discover.label')} busy={false} onClose={() => setFilters(false)}>
           <section className="sh-modal sv-details">
-            <button type="button" className="sh-close" aria-label="Close topics" onClick={() => setFilters(false)}><X size={20} /></button>
+            <button type="button" className="sh-close" aria-label={t('discover.close')} onClick={() => setFilters(false)}><X size={20} /></button>
             <SlidersHorizontal size={24} />
-            <h2>Make it your feed</h2>
-            {prefs?.mode === 'recent' ? <p>All topics, newest first. Switch to For you or Following to prioritize a topic.</p> : (
+            <h2>{t('discover.title')}</h2>
+            {prefs?.mode === 'recent' ? <p>{t('discover.recentHint')}</p> : (
               <>
-                <p>Choose a topic to see matching videos first.</p>
-                <div className="sv-topic-grid">{topics.map((value) => <button type="button" key={value} className={topic === value ? 'selected' : ''} aria-pressed={topic === value} onClick={() => { onTopic(value); setFilters(false); }}>{value === 'All' ? 'All topics' : value}</button>)}</div>
-                <small>Creators choose topics and reviewers check them.</small>
+                <p>{t('discover.chooseTopic')}</p>
+                <div className="sv-topic-grid">{topics.map((value) => <button type="button" key={value} className={topic === value ? 'selected' : ''} aria-pressed={topic === value} onClick={() => { onTopic(value); setFilters(false); }}>{topicLabel(value)}</button>)}</div>
+                <small>{t('discover.topicsNote')}</small>
               </>
             )}
             {personal && prefs && (
             <div className="sv-preferences">
-              <h3>Your feed</h3>
-              <div className="sv-topic-grid">{(['for-you', 'following', 'recent'] as const).map((mode) => <button key={mode} type="button" aria-pressed={prefs.mode === mode} className={prefs.mode === mode ? 'selected' : ''} onClick={() => { personal.update({ mode }); onTopic('All'); }}>{modeLabels[mode]}</button>)}</div>
-              <h3>Interests for “For you”</h3>
-              <div className="sv-topic-grid">{topics.filter((t) => t !== 'All').map((value) => <button type="button" key={value} aria-pressed={prefs.topics.includes(value)} className={prefs.topics.includes(value) ? 'selected' : ''} onClick={() => personal.toggle('topics', value)}>{value}</button>)}</div>
+              <h3>{t('discover.yourFeed')}</h3>
+              <div className="sv-topic-grid">{(['for-you', 'following', 'recent'] as const).map((mode) => <button key={mode} type="button" aria-pressed={prefs.mode === mode} className={prefs.mode === mode ? 'selected' : ''} onClick={() => { personal.update({ mode }); onTopic('All'); }}>{t(`modes.${mode}`)}</button>)}</div>
+              <h3>{t('discover.interests')}</h3>
+              <div className="sv-topic-grid">{topics.filter((value) => value !== 'All').map((value) => <button type="button" key={value} aria-pressed={prefs.topics.includes(value)} className={prefs.topics.includes(value) ? 'selected' : ''} onClick={() => personal.toggle('topics', value)}>{topicLabel(value)}</button>)}</div>
               <label htmlFor="viewer-language">
-                Language
-                <select id="viewer-language" value={prefs.language} onChange={(e) => personal.update({ language: e.target.value })}>{[['all', 'All languages'], ['und', 'Unspecified'], ['en', 'English'], ['ar', 'Arabic'], ['fr', 'French'], ['es', 'Spanish'], ['de', 'German'], ['zh', 'Chinese']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+                {t('common.language')}
+                <select id="viewer-language" value={prefs.language} onChange={(e) => personal.update({ language: e.target.value })}>{LANGUAGES.map((value) => <option key={value} value={value}>{t(`languages.${value}`)}</option>)}</select>
               </label>
-              <p>Follows sync with your Superhero profile. Interests and hidden creators stay in this browser. Payments never boost ranking.</p>
+              <p>{t('discover.note')}</p>
               <button
                 type="button"
                 onClick={() => {
@@ -637,19 +638,15 @@ export const ShortsViewer = ({
                   }); onTopic('All');
                 }}
               >
-                Reset feed preferences
+                {t('discover.reset')}
               </button>
               {!!prefs.blocked.length && (
               <details open={manageHidden} onToggle={(e) => setManageHidden(e.currentTarget.open)}>
-                <summary>
-                  Hidden creators (
-                  {prefs.blocked.length}
-                  )
-                </summary>
+                <summary>{t('discover.hiddenCreators', { number: prefs.blocked.length })}</summary>
                 {manageHidden && prefs.blocked.map((address) => (
                   <div key={address}>
                     <HiddenCreator address={address} />
-                    <button type="button" onClick={() => personal.update({ blocked: prefs.blocked.filter((a) => a !== address) })}>Show again</button>
+                    <button type="button" onClick={() => personal.update({ blocked: prefs.blocked.filter((a) => a !== address) })}>{t('discover.showAgain')}</button>
                   </div>
                 ))}
               </details>
@@ -660,68 +657,68 @@ export const ShortsViewer = ({
         </ShortsDialog>
       )}
       {details && (
-        <ShortsDialog label="Short details" busy={busy || followPending} suspended={followPending} onClose={() => setDetails(undefined)}>
+        <ShortsDialog label={t('details.label')} busy={busy || followPending} suspended={followPending} onClose={() => setDetails(undefined)}>
           <section className="sh-modal sv-details">
-            <button type="button" className="sh-close" aria-label="Close details" onClick={() => setDetails(undefined)} disabled={busy}><X size={20} /></button>
-            <span className="sh-eyebrow">ABOUT THIS SHORT</span>
+            <button type="button" className="sh-close" aria-label={t('details.close')} onClick={() => setDetails(undefined)} disabled={busy}><X size={20} /></button>
+            <span className="sh-eyebrow">{t('details.eyebrow')}</span>
             <h2><bdi>{details.title}</bdi></h2>
             <ShortsCreator address={details.creator} />
             <ShortsFollow key={details.creator} address={details.creator} onWalletPending={setFollowPending} />
             {details.description && <p>{details.description}</p>}
             <dl>
-              <dt>Topic</dt>
-              <dd>{details.topic}</dd>
-              <dt>Likes</dt>
+              <dt>{t('common.topic')}</dt>
+              <dd>{topicLabel(details.topic)}</dd>
+              <dt>{t('common.likes')}</dt>
               <dd>{details.likes}</dd>
-              <dt>Views</dt>
-              <dd>{`${details.views.toLocaleString()} (at least 2 seconds watched)`}</dd>
+              <dt>{t('common.views')}</dt>
+              <dd>{t('details.viewsValue', { formatted: formatNumber(details.views) })}</dd>
             </dl>
-            <p>{networkLabel ? 'Likes are free. Superhero covers the network fee.' : 'Likes are temporarily unavailable.'}</p>
+            <p>{t(networkLabel ? 'details.likesFree' : 'details.likesUnavailable')}</p>
             <details>
-              <summary>IPFS content identifier</summary>
+              <summary>{t('details.cid')}</summary>
               <code>{details.cid}</code>
             </details>
             {personal && prefs && (
             <>
               <p>
-                <strong>Why this Short?</strong>
+                <strong>{t('details.why')}</strong>
                 {' '}
                 {why}
               </p>
               <div className="sv-topic-grid">
-                <button type="button" onClick={() => { hide('hidden', details.id); }}>Not interested</button>
-                <button type="button" onClick={() => { hide('blocked', details.creator); }}>Hide creator</button>
+                <button type="button" onClick={() => { hide('hidden', details.id); }}>{t('details.notInterested')}</button>
+                <button type="button" onClick={() => { hide('blocked', details.creator); }}>{t('details.hideCreator')}</button>
               </div>
             </>
             )}
             <button type="button" className="sv-report" disabled={busy} onClick={() => { setReporting({ short: details, id: crypto.randomUUID() }); setReason(''); setDetail(''); setDetails(undefined); }}>
               <Flag size={17} />
-              Report this Short
+              {t('report.title')}
             </button>
           </section>
         </ShortsDialog>
       )}
       {reporting && (
-      <ShortsDialog label="Report Short" busy={busy} onClose={() => setReporting(undefined)}>
+      <ShortsDialog label={t('report.label')} busy={busy} onClose={() => setReporting(undefined)}>
         <form className="sh-modal sv-details" onSubmit={async (e) => { e.preventDefault(); if (!reason || busy) return; const sent = await onReport(reporting.short.id, reporting.id, reason, detail); if (sent) setReporting(undefined); }}>
-          <button type="button" className="sh-close" aria-label="Close report" disabled={busy} onClick={() => setReporting(undefined)}><X size={20} /></button>
-          <h2>Report this Short</h2>
+          <button type="button" className="sh-close" aria-label={t('report.close')} disabled={busy} onClick={() => setReporting(undefined)}><X size={20} /></button>
+          <h2>{t('report.title')}</h2>
           <p><bdi>{reporting.short.title}</bdi></p>
           <label htmlFor="short-report-reason">
-            Reason
+            {t('report.reason')}
             <select id="short-report-reason" required value={reason} onChange={(e) => setReason(e.target.value)}>
-              <option disabled value="">Choose a reason</option>
-              {['Safety', 'Harassment', 'Copyright', 'Spam', 'Other'].map((r) => <option key={r}>{r}</option>)}
+              <option disabled value="">{t('report.chooseReason')}</option>
+              {REPORT_REASONS.map((value) => <option key={value} value={value}>{t(`report.reasons.${value}`)}</option>)}
             </select>
           </label>
           <label htmlFor="short-report-detail">
-            Additional details
+            {t('report.detail')}
             <textarea id="short-report-detail" value={detail} maxLength={1000} rows={4} onChange={(e) => setDetail(e.target.value)} />
           </label>
-          <p>No wallet or payment is required. Reports go to the official app’s operator for review.</p>
+          <p>{t('report.note')}</p>
           <div className="sv-report-actions">
-            <button type="button" disabled={busy} onClick={() => setReporting(undefined)}>Cancel</button>
-            <button type="submit" className="primary" disabled={busy || !reason}>Submit report</button>
+            <button type="button" disabled={busy} onClick={() => setReporting(undefined)}>{t('common.cancel')}</button>
+            <button type="submit" className="primary" disabled={busy || !reason}>{t('report.submit')}</button>
           </div>
         </form>
       </ShortsDialog>

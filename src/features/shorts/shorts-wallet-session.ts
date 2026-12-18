@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { atom, useAtom } from 'jotai';
 import { CONFIG } from '@/config';
 import { request, SHORTS_API } from './api';
+import { ShortsError } from './shorts-text';
 
 export type CreatorLogin = { address: string; token: string; expiresAt: number; kind?: 'connected-wallet' | 'wallet-signature' };
 export type CreatorSession = CreatorLogin & { api: string; network: string; contract: string };
@@ -20,7 +21,7 @@ export interface CreatorChallenge { id: string; message: string; expiresAt: numb
 export function verifyCreatorChallenge(challenge: CreatorChallenge, address: string, contract: string) {
   if (!/^[a-f0-9]{48}$/.test(challenge.id) || !Number.isSafeInteger(challenge.expiresAt)
     || challenge.expiresAt <= Date.now() || challenge.expiresAt > Date.now() + 360000) {
-    throw new Error('Invalid Studio sign-in request.');
+    throw new ShortsError('errors.invalidSignIn');
   }
   const expected = [
     'Superhero Shorts sign-in',
@@ -32,7 +33,7 @@ export function verifyCreatorChallenge(challenge: CreatorChallenge, address: str
     `Expires: ${new Date(challenge.expiresAt).toISOString()}`,
     'This authenticates uploads and creator actions. It does not transfer tokens.',
   ].join('\n');
-  if (challenge.message !== expected) throw new Error('Invalid Studio sign-in request.');
+  if (challenge.message !== expected) throw new ShortsError('errors.invalidSignIn');
   return expected;
 }
 const pendingConnections = new Map<string, { session: Promise<CreatorSession>; owners: number }>();
@@ -43,14 +44,14 @@ export async function openConnectedCreatorSession(
   accept: (session: CreatorSession) => boolean,
 ) {
   if (!address || !['ae_uat', 'ae_mainnet'].includes(network) || network !== CONFIG.NETWORK || !contract) {
-    throw new Error('Connect your wallet on æternity testnet to open Studio.');
+    throw new ShortsError('errors.studioNeedsTestnet');
   }
   const scope = JSON.stringify([SHORTS_API, address, network, contract]);
   let pending = pendingConnections.get(scope);
   if (!pending) {
     const session = request<CreatorLogin>('/auth/connect', { address }).then((next) => {
       if (next.address !== address || next.kind !== 'connected-wallet' || next.expiresAt <= Date.now()) {
-        throw new Error('Studio could not connect to this account. Please try again.');
+        throw new ShortsError('errors.studioAccountConnectFailed');
       }
       return {
         ...next, api: SHORTS_API, network, contract,
@@ -65,7 +66,7 @@ export async function openConnectedCreatorSession(
   // A remounted Studio can still adopt the same in-flight request.
   pending.owners -= 1;
   if (pending.owners === 0) await revokeCreatorSession(session);
-  throw new Error('Wallet changed while opening Studio.');
+  throw new ShortsError('errors.walletChangedOpening');
 }
 const storageKey = 'shorts:creator-session';
 const readSession = (): CreatorSession | undefined => {

@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { changeLanguage } from '@/i18n';
 import { studioContentQuery, useShortsStudioRead } from '../use-shorts-studio-read';
 import { request } from '../api';
 
@@ -99,6 +100,22 @@ describe('Scoped Studio reads', () => {
     await act(async () => finish({ status: 'published' }));
     expect(hook.result.current.data).toEqual({ status: 'published' });
     hook.unmount(); visibility.mockRestore();
+  });
+
+  it('sends the topics whose name in the current language matches the search', async () => {
+    const sent = (search: string) => (
+      new URLSearchParams(studioContentQuery(search, 28, ['All', 'Art', 'Music', 'Gaming'])).getAll('searchTopic')
+    );
+    await changeLanguage('ru');
+    try {
+      expect(sent('?q=МУЗЫК')).toEqual(['Music']);
+      expect(sent('?q=и')).toEqual(['Art', 'Gaming']);
+      // The API finds its own names, and "All" is not a topic a video can have.
+      expect(sent('?q=Music')).toEqual([]);
+      expect(sent('?q=все+темы')).toEqual([]);
+      expect(sent('?status=draft')).toEqual([]);
+    } finally { await changeLanguage('en'); }
+    expect(sent('?q=МУЗЫК')).toEqual([]);
   });
 
   it('sends only supported library parameters and preserves literal search text', () => {

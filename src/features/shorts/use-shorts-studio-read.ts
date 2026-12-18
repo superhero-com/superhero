@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
 import { request, ShortsApiError } from './api';
+import { topicLabel } from './shorts-format';
+import { errorText, showText, type ShortsText } from './shorts-text';
 
-export function studioContentQuery(search: string, days: number) {
+/** Search knows topics by their API names. These are the ones that only match under a translated name. */
+export function translatedTopicMatches(q: string, topics: string[] = []) {
+  const text = q.trim().toLowerCase();
+  return topics.filter((topic) => text && topic !== 'All' && !topic.toLowerCase().includes(text)
+    && topicLabel(topic).toLowerCase().includes(text));
+}
+
+export function studioContentQuery(search: string, days: number, topics?: string[]) {
   const params = new URLSearchParams(search);
   const status = params.get('status') || 'all';
   const sort = params.get('sort') || 'newest';
@@ -11,6 +20,7 @@ export function studioContentQuery(search: string, days: number) {
     status: ['all', 'published', 'draft', 'withdrawn'].includes(status) ? status : 'all',
     sort: ['newest', 'oldest', 'likes', 'likes-asc', 'views', 'views-asc'].includes(sort) ? sort : 'newest',
   });
+  translatedTopicMatches(query.get('q')!, topics).forEach((topic) => query.append('searchTopic', topic));
   if (params.get('cursor')) query.set('cursor', params.get('cursor')!);
   return query.toString();
 }
@@ -20,7 +30,7 @@ export function studioContentQuery(search: string, days: number) {
 export function useShortsStudioRead<T>(path: string | undefined, token: string | undefined, scope: string, revision: number, refreshIntervalMs = 0) {
   const key = path && token ? JSON.stringify([path, token, scope]) : undefined;
   const [retry, setRetry] = useState(0);
-  const [state, setState] = useState<{ key: string; data?: T; error: string; loading: boolean }>();
+  const [state, setState] = useState<{ key: string; data?: T; error: ShortsText; loading: boolean }>();
   useEffect(() => {
     if (!key || !path || !token) { setState(undefined); return undefined; }
     let active = true;
@@ -46,7 +56,7 @@ export function useShortsStudioRead<T>(path: string | undefined, token: string |
           expired = error instanceof ShortsApiError && error.status === 401;
           if (active) {
             setState((current) => ({
-              key, data: current?.key === key ? current.data : undefined, loading: false, error: error instanceof Error ? error.message : 'Studio couldn’t load this page.',
+              key, data: current?.key === key ? current.data : undefined, loading: false, error: errorText(error, 'errors.studioPageFailed'),
             }));
           }
         } finally { reading = false; }
@@ -73,7 +83,7 @@ export function useShortsStudioRead<T>(path: string | undefined, token: string |
   const current = state?.key === key ? state : undefined;
   return {
     data: current?.data,
-    error: current?.error || '',
+    error: showText(current?.error),
     loading: !!key && (!current || current.loading),
     retry: () => setRetry((value) => value + 1),
   };

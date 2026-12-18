@@ -17,7 +17,7 @@ export interface NavigationItem {
 
 const SHORTS_ITEMS: NavigationItem[] = SHORTS_ENABLED
   ? [{
-    id: 'shorts', labelKey: 'Shorts', path: '/shorts', icon: Clapperboard,
+    id: 'shorts', labelKey: 'nav.shorts', path: '/shorts', icon: Clapperboard,
   }] : [];
 
 // Desktop sidebar only, next to Shorts.

@@ -1,4 +1,7 @@
+import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useModal } from '@/hooks/useModal';
+import { activateRouteCopy } from '@/i18n';
 import { ShortsStudio } from './shorts-studio';
 import { useShorts } from './use-shorts';
 import { ShortsComments } from './shorts-comments';
@@ -11,8 +14,10 @@ import './shorts.css';
 import './shorts-viewer.css';
 
 export const ShortsPage = () => {
+  const { t } = useTranslation('shorts');
   const s = useShorts();
   const { openedModals } = useModal();
+  useEffect(() => activateRouteCopy('shorts'), []);
   const { walletRecovery } = s;
   const pending = walletRecovery.action;
   const unsent = pending && (!pending.tx || pending.submission === 'prepared');
@@ -21,7 +26,7 @@ export const ShortsPage = () => {
     && !walletRecovery.observation.sponsorshipStatus;
   return (
     <div className={`shorts-app ${s.tab === 'feed' ? 'shorts-watching' : 'shorts-studio-page'}`}>
-      <ShortsWalletRecovery recovery={s.walletRecovery} message={s.message} messageTone={s.messageTone} scope={s.notificationScope} />
+      <ShortsWalletRecovery recovery={s.walletRecovery} message={s.messageText} messageTone={s.messageTone} scope={s.notificationScope} />
       {s.tab === 'feed' ? (
         <ShortsViewer
           feed={s.feed}
@@ -68,19 +73,15 @@ export const ShortsPage = () => {
       />
       )}
       {s.claimReview && s.dashboard && s.config?.likeMode !== 'free' && (
-        <ShortsDialog label="Review reward claim" busy={s.busy} suspended={s.walletPending} onClose={() => s.setClaimReview(false)}>
+        <ShortsDialog label={t('claim.label')} busy={s.busy} suspended={s.walletPending} onClose={() => s.setClaimReview(false)}>
           <section className="sh-modal">
-            <h2>Claim your rewards</h2>
-            <p>
-              {s.dashboard.account.available}
-              {' '}
-              {`${shortsUnit(s.paymentRelease?.network)} is currently available.`}
-            </p>
-            <p>Destination wallet</p>
+            <h2>{t('claim.title')}</h2>
+            <p>{t('claim.available', { amount: s.dashboard.account.available, unit: shortsUnit(s.paymentRelease?.network) })}</p>
+            <p>{t('claim.destination')}</p>
             <code className="sh-address">{s.actor}</code>
-            <p>The contract transfers your available balance when confirmed. Your wallet shows the additional network fee.</p>
-            <button type="button" disabled={s.busy} onClick={() => s.setClaimReview(false)}>Cancel</button>
-            <button type="button" className="primary" disabled={s.busy || Number(s.dashboard.account.available) <= 0} onClick={s.claim}>Confirm claim in wallet</button>
+            <p>{t('claim.note')}</p>
+            <button type="button" disabled={s.busy} onClick={() => s.setClaimReview(false)}>{t('common.cancel')}</button>
+            <button type="button" className="primary" disabled={s.busy || Number(s.dashboard.account.available) <= 0} onClick={s.claim}>{t('claim.confirm')}</button>
           </section>
         </ShortsDialog>
       )}
@@ -93,16 +94,13 @@ export const ShortsPage = () => {
         />
       )}
       {walletRecovery.blocked && (
-        <ShortsDialog label="Previous wallet request" busy={false} onClose={walletRecovery.dismissBlocked}>
+        <ShortsDialog label={t('wallet.previousTitle')} busy={false} onClose={walletRecovery.dismissBlocked}>
           <section className="sh-modal">
-            <h2>Previous wallet request</h2>
-            <p>
-              {unsent ? 'An earlier request is waiting for approval. You can finish it in the original tab or cancel it here.'
-                : 'Your previous transaction is awaiting confirmation. Shorts will keep checking its status.'}
-            </p>
-            {unsent && <button type="button" onClick={walletRecovery.release}>Cancel unsent request</button>}
-            {retryLike && <button type="button" onClick={walletRecovery.retrySponsorship}>Resend the signed Like</button>}
-            <button type="button" onClick={walletRecovery.dismissBlocked}>Close</button>
+            <h2>{t('wallet.previousTitle')}</h2>
+            <p>{t(unsent ? 'wallet.previousUnsent' : 'wallet.previousPending')}</p>
+            {unsent && <button type="button" onClick={walletRecovery.release}>{t('wallet.cancelUnsent')}</button>}
+            {retryLike && <button type="button" onClick={walletRecovery.retrySponsorship}>{t('wallet.resendLike')}</button>}
+            <button type="button" onClick={walletRecovery.dismissBlocked}>{t('common.close')}</button>
           </section>
         </ShortsDialog>
       )}

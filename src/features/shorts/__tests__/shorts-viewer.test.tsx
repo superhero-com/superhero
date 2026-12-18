@@ -9,6 +9,7 @@ import { changeLanguage } from '@/i18n';
 import { ShortsViewer } from '../shorts-viewer';
 import type { Short } from '../types';
 import { defaultPreferences } from '../shorts-preferences';
+import ru from '../locales/ru.json';
 
 type EndCallback = (() => void) | undefined;
 const hlsCallbacks = vi.hoisted(() => new Map<string, EndCallback>());
@@ -295,6 +296,15 @@ describe('Shorts playback lifecycle', () => {
     });
     expect(props.onPlayback).toHaveBeenCalledWith('one', 2, 'measured-token');
   });
+  it('words a rounded view count to match the number it shows', async () => {
+    const { container } = mount({ ...makeProps(), feed: [{ ...clips[0], views: 1234 }] });
+    try {
+      await act(async () => { await changeLanguage('ru'); });
+      expect(container.querySelector('article')).toHaveTextContent('1,2 тыс. просмотров');
+    } finally {
+      await act(async () => { await changeLanguage('en'); });
+    }
+  });
   it('measures the playing video automatically and flushes a partial heartbeat on pause', () => {
     const props = makeProps();
     const { videos, rerender } = mount(props);
@@ -443,6 +453,22 @@ describe('Feed position and viewer actions', () => {
     expect(props.onReport).not.toHaveBeenCalled();
     report();
     expect(submit()).toBeDisabled();
+  });
+
+  it('sends the English reason when its translated name is chosen', async () => {
+    const props = makeProps();
+    mount(props);
+    openDetails();
+    await act(async () => { await changeLanguage('ru'); });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: ru.report.title }));
+      const reason = screen.getByRole('combobox', { name: ru.report.reason });
+      fireEvent.change(reason, {
+        target: { value: within(reason).getByRole<HTMLOptionElement>('option', { name: 'Спам' }).value },
+      });
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: ru.report.submit })); });
+      expect(props.onReport).toHaveBeenCalledWith('one', expect.any(String), 'Spam', '');
+    } finally { await act(async () => { await changeLanguage('en'); }); }
   });
 });
 

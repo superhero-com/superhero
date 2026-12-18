@@ -1,9 +1,10 @@
 import type { Short } from './types';
 import { ShortsApiError } from './api';
+import type { ShortsText } from './shorts-text';
 
 export interface FeedPage { items: Short[]; next: string | null; revision?: string }
 export interface FeedSnapshot {
-  items: Short[]; next: string | null; ready: boolean; loading: boolean; error: string;
+  items: Short[]; next: string | null; ready: boolean; loading: boolean; error: ShortsText;
   restartVersion: number;
 }
 interface FeedIO {
@@ -26,7 +27,7 @@ export class ShortsFeedWindow {
 
   private revision?: string;
 
-  private error = '';
+  private error: ShortsText = '';
 
   private active = '';
 
@@ -70,7 +71,7 @@ export class ShortsFeedWindow {
     this.error = '';
     this.emit(true);
     this.pending = Promise.resolve().then(work).catch(() => {
-      if (!this.stopped) this.error = 'Shorts couldn’t be updated. Please try again.';
+      if (!this.stopped) this.error = { key: 'errors.feedUpdateFailed' };
     }).finally(() => {
       // A playback acknowledgement can arrive after a state read started.
       // Keep it through this response only, then trust the next authoritative read.

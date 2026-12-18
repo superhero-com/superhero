@@ -18,8 +18,9 @@ import {
 import { verifyShortsWalletTarget } from './shorts-release';
 import { ShortsDeadline } from './shorts-deadline';
 import type { Config } from './types';
+import { errorText, ShortsError, type ShortsText } from './shorts-text';
 
-export class WalletActionPending extends Error {}
+export class WalletActionPending extends ShortsError {}
 const journal = new WalletJournal();
 export const observeWalletAction = async (action: WalletAction, signal?: AbortSignal) => {
   const params = new URLSearchParams({ address: action.address, contract: action.contract });
@@ -62,7 +63,7 @@ export function useShortsWalletTransactions(options: Options) {
     scope: string;
     action?: WalletAction;
     observation?: WalletObservation;
-    error?: string;
+    error?: ShortsText;
     notificationActive?: boolean;
   }>({ scope: '' });
   const [revision, setRevision] = useState(0);
@@ -132,7 +133,7 @@ export function useShortsWalletTransactions(options: Options) {
             ...(old.scope === scopeKey ? old : {}),
             scope: scopeKey,
             observation: undefined,
-            error: 'Could not check wallet activity. Keep the pending transaction and check again.',
+            error: { key: 'errors.walletCheckFailed' },
           }));
         }
       } finally {
@@ -170,8 +171,8 @@ export function useShortsWalletTransactions(options: Options) {
     comment?: { text?: string; sequence?: string },
   ) => {
     // Retain historical journals, but never prepare or sign a new content-removal action.
-    if (method === 'withdraw') throw new Error('Published Shorts cannot be withdrawn.');
-    if (method === 'delete_comment') throw new Error('Comments cannot be deleted.');
+    if (method === 'withdraw') throw new ShortsError('errors.cannotWithdraw');
+    if (method === 'delete_comment') throw new ShortsError('errors.cannotDeleteComment');
     const expectedScope = scopeKey;
     const context = sdk.getContext();
     let preparation: ShortsDeadline | undefined;
@@ -179,7 +180,7 @@ export function useShortsWalletTransactions(options: Options) {
     const assertCurrent = () => {
       preparation?.assertActive();
       if (!scope || currentScope.current !== expectedScope || sdk.address !== actor
-        || sdk.getContext().onNode !== context.onNode) throw new Error('Wallet changed. This request will not be sent.');
+        || sdk.getContext().onNode !== context.onNode) throw new ShortsError('errors.walletChangedRequest');
     };
     assertCurrent();
     // Reconcile all supported Shorts contracts before another action for this wallet.
@@ -191,18 +192,14 @@ export function useShortsWalletTransactions(options: Options) {
         if (!pending.tx || pending.submission === 'prepared') {
           setBlockedId(pending.id);
           check();
-          throw new WalletActionPending(
-            'A wallet request is already waiting. Finish or cancel it before trying again.',
-          );
+          throw new WalletActionPending('errors.walletRequestWaiting');
         }
         const observation = await observeWalletAction(pending);
         assertCurrent();
         if (!walletActionComplete(observation)) {
           setBlockedId(pending.id);
           check();
-          throw new WalletActionPending(
-            'Your earlier transaction is still pending. Check its status instead of sending it again.',
-          );
+          throw new WalletActionPending('errors.earlierPending');
         }
         await journal.finish(pending, observation);
       }
@@ -214,9 +211,9 @@ export function useShortsWalletTransactions(options: Options) {
       const policy = config.likeSponsorship;
       if (policy?.authorization !== 'signed-like' || policy.enabled !== true || !Number.isSafeInteger(policy.ttlBlocks)
         || policy.ttlBlocks < 1 || policy.ttlBlocks > 60 || !context.onNode) {
-        throw new Error('Network fee sponsorship is unavailable. No transaction was sent.');
+        throw new ShortsError('errors.sponsorshipUnavailable');
       }
-      const deadline = new ShortsDeadline('Could not prepare your Like in time. No transaction was sent.');
+      const deadline = new ShortsDeadline('errors.likeTimedOut');
       const top = await deadline.wait(context.onNode.getTopHeader()).finally(() => deadline.close());
       assertCurrent();
       sponsorship = {
@@ -241,18 +238,18 @@ export function useShortsWalletTransactions(options: Options) {
     initiated.current = action.id;
     check();
     let signed = false;
-    preparation = new ShortsDeadline('Wallet transaction preparation timed out. No transaction was sent.');
+    preparation = new ShortsDeadline('errors.preparationTimedOut');
     try {
       const signer = context.onAccount;
-      if (!signer || typeof signer === 'string' || typeof signer.signTransaction !== 'function') throw new Error('Your wallet signer is unavailable.');
+      if (!signer || typeof signer === 'string' || typeof signer.signTransaction !== 'function') throw new ShortsError('errors.signerUnavailable');
       const node = context.onNode;
-      if (!node) throw new Error('Your wallet connection is unavailable.');
+      if (!node) throw new ShortsError('errors.walletUnavailable');
       const submissionNode = new Proxy(node, {
         get: (targetNode, key) => {
           if (key === 'postTransaction') {
             return async (...args: Parameters<typeof node.postTransaction>) => {
               assertCurrent();
-              if (action.sponsorship) throw new Error('A sponsored Like cannot be submitted as a user-paid transaction.');
+              if (action.sponsorship) throw new ShortsError('errors.sponsoredLikeOnly');
               await journal.attemptSubmission(action, args[0].tx as `tx_${string}`);
               assertCurrent();
               // Never clear the record after entering this boundary, even when
@@ -269,9 +266,9 @@ export function useShortsWalletTransactions(options: Options) {
           if (key === 'signTransaction') {
             return async (...args: Parameters<typeof signer.signTransaction>) => {
               assertCurrent();
-              if (!!args[1]?.innerTx !== !!action.sponsorship) throw new Error('The wallet signing mode does not match this action.');
+              if (!!args[1]?.innerTx !== !!action.sponsorship) throw new ShortsError('errors.signingMode');
               const current = await journal.read(scope!);
-              if (current?.id !== action.id || current.tx) throw new Error('This wallet request is no longer active.');
+              if (current?.id !== action.id || current.tx) throw new ShortsError('errors.requestInactive');
               assertCurrent();
               assertUnsignedWalletRequest(action, args[0], args[1]?.networkId || '');
               // User confirmation has no deadline. A late SDK read may not reach
@@ -308,7 +305,7 @@ export function useShortsWalletTransactions(options: Options) {
       }));
       if (sponsorship) {
         assertCurrent();
-        if (!signed || !result.rawTx) throw new Error('The wallet did not return a signed Like.');
+        if (!signed || !result.rawTx) throw new ShortsError('errors.noSignedLike');
         // Persist the inner hash before entering the API boundary. A lost response
         // is recovered by that same hash, never by signing a replacement request.
         await journal.attemptSubmission(action, result.rawTx);
@@ -318,9 +315,7 @@ export function useShortsWalletTransactions(options: Options) {
         }, undefined, { timeout: 20000 });
       }
       if (!signed) {
-        throw new Error(
-          'The wallet returned without a saved transaction. Check your wallet history.',
-        );
+        throw new ShortsError('errors.noSavedTransaction');
       }
     } catch (error) {
       // A signature alone is not a submission. Release only when the durable
@@ -330,16 +325,12 @@ export function useShortsWalletTransactions(options: Options) {
       if (!signed) {
         throw error;
       }
-      throw new WalletActionPending(
-        'Your signed transaction is saved. Its outcome is not confirmed yet; check its status before another transaction.',
-      );
+      throw new WalletActionPending('errors.outcomeUnconfirmed');
     } finally {
       preparation.close();
       check();
     }
-    throw new WalletActionPending(
-      'Transaction sent. Waiting for confirmation. You can keep browsing.',
-    );
+    throw new WalletActionPending('errors.transactionSent');
   };
 
   const action = state.scope === scopeKey ? state.action : undefined;
@@ -353,7 +344,7 @@ export function useShortsWalletTransactions(options: Options) {
       if (currentScope.current === scopeKey) {
         setState((old) => ({
           ...old,
-          error: error instanceof Error ? error.message : 'Check wallet activity again.',
+          error: errorText(error, 'errors.walletCheckAgain'),
         }));
       }
     } finally {
@@ -364,14 +355,14 @@ export function useShortsWalletTransactions(options: Options) {
     if (!action?.sponsorship || !action.rawInner || action.submission !== 'attempted') return;
     const expectedScope = scopeKey;
     const assertCurrent = () => {
-      if (currentScope.current !== expectedScope) throw new Error('Wallet changed. Check the pending Like from its original wallet.');
+      if (currentScope.current !== expectedScope) throw new ShortsError('errors.walletChangedLike');
     };
     try {
       const observed = await observeWalletAction(action);
       assertCurrent();
       if (walletActionComplete(observed)) { check(); return; }
       const saved = await journal.read(action);
-      if (saved?.id !== action.id || saved.tx !== action.tx || saved.rawInner !== action.rawInner) throw new Error('Wallet activity changed. Check status again.');
+      if (saved?.id !== action.id || saved.tx !== action.tx || saved.rawInner !== action.rawInner) throw new ShortsError('errors.walletActivityChanged');
       assertCurrent();
       await request('/like-sponsorships', {
         id: action.id, videoId: action.videoId, signedInnerTx: action.rawInner,
@@ -379,7 +370,7 @@ export function useShortsWalletTransactions(options: Options) {
     } catch (error) {
       if (currentScope.current === expectedScope) {
         setState((old) => ({
-          ...old, error: error instanceof Error ? error.message : 'Sponsorship could not be reached. Your pending Like is preserved.',
+          ...old, error: errorText(error, 'errors.sponsorshipUnreachable'),
         }));
       }
     } finally { check(); }

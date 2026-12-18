@@ -3,6 +3,10 @@ import {
   buildTxHash, Tag, unpackTx,
   type Contract, type ContractMethodsBase, type Encoded, type Node,
 } from '@aeternity/aepp-sdk';
+import {
+  nodeRejection, observeTransaction, postTransactionOnce, withPostTransaction,
+  type TransactionReceipt,
+} from '@/libs/sentTransaction';
 import type { TradeConfirmation } from './submittedTokenOrder';
 import { recordTradeCompletion } from './tradeSettlement';
 import { reserveTradeMarket, whileMarketUnreserved, type SubmissionGuard } from './tradeSubmissionReservation';
@@ -30,12 +34,8 @@ export type PendingTradeTransaction = Readonly<TradeTransactionScope & {
 type TradeContract = Contract<ContractMethodsBase>;
 type CallOptions = NonNullable<Parameters<TradeContract['$call']>[2]>;
 type TradeCallOptions = CallOptions & { tradeConfirmation?: TradeConfirmation };
-type PostOptions = Parameters<Node['postTransaction']>[1];
-type NodeReceipt = NonNullable<Awaited<ReturnType<Node['getTransactionInfoByHash']>>['callInfo']>;
 /** The part of a verified receipt that the journal keeps for other tabs. */
-export type TradeReceipt = Pick<NodeReceipt, 'returnType' | 'returnValue' | 'log'>;
-type NodeTransaction = Awaited<ReturnType<Node['getTransactionByHash']>>;
-type ReadOptions = { abortSignal: AbortSignal };
+export type TradeReceipt = TransactionReceipt;
 type SettlementOutcome =
   | { state: 'confirmed' | 'reverted'; receipt: TradeReceipt }
   | { state: 'expired' | 'superseded' }
@@ -53,10 +53,7 @@ type Reconciliation =
 export const TRADE_RECOVERY_POLL_MS = 5000;
 export const TRADE_CONFIRMATION_POLL_MS = 1500;
 const TRADE_TTL_BLOCKS = 20;
-// Blocks above a height before reads at it no longer change with a microfork.
-const SETTLED_DEPTH = 3;
 const BROADCAST_TIMEOUT_MS = 15_000;
-export const TRADE_CHECK_TIMEOUT_MS = 10_000;
 const SETTLEMENT_RETENTION_MS = 24 * 60 * 60 * 1000;
 const UNREADABLE_TRADE_STATUS = 'Saved trade status could not be read. Check your wallet activity before trading.';
 const journalPrefix = 'trade:submission:v1:';
@@ -356,87 +353,11 @@ export async function forgetOldTradeSettlements(now = Date.now()) {
   })));
 }
 
-function isMinedTransaction(mined: NodeTransaction, hash: Encoded.TxHash) {
-  return mined.hash === hash && Number.isSafeInteger(mined.blockHeight)
-    && mined.blockHeight >= 0 && mined.blockHash.startsWith('mh_');
-}
-
-async function readReceipt(
-  transaction: PendingTradeTransaction,
-  node: Node,
-  mined: NodeTransaction,
-  options: ReadOptions,
-) {
-  if (!isMinedTransaction(mined, transaction.hash)) return undefined;
-  let { nonce } = transaction;
-  if (nonce === undefined) {
-    const { tx } = mined;
-    if (tx?.type !== 'ContractCallTx' || tx.callerId !== transaction.account
-      || tx.contractId !== transaction.contractAddress || typeof tx.nonce !== 'number'
-      || !Number.isSafeInteger(tx.nonce) || tx.nonce < 0) return undefined;
-    nonce = tx.nonce;
-  }
-  const { callInfo } = await node.getTransactionInfoByHash(transaction.hash, options);
-  if (callInfo?.callerId !== transaction.account || callInfo.callerNonce !== nonce
-    || callInfo.contractId !== transaction.contractAddress || callInfo.height !== mined.blockHeight
-    || !['ok', 'error', 'revert'].includes(callInfo.returnType)) return undefined;
-  return callInfo;
-}
-
-function transactionNotFound(error: unknown) {
-  return error instanceof Error && 'statusCode' in error && error.statusCode === 404
-    && /transaction not found/i.test(error.message);
-}
-
-async function isNonceUsed(
-  { account, nonce }: PendingTradeTransaction,
-  node: Node,
-  topBlockHeight: number,
-  options: ReadOptions,
-) {
-  if (nonce === undefined || topBlockHeight < SETTLED_DEPTH) return false;
-  try {
-    const height = topBlockHeight - SETTLED_DEPTH;
-    const settled = await node.getAccountByPubkeyAndHeight(account, height, options);
-    return settled.id === account && Number.isSafeInteger(settled.nonce) && settled.nonce >= nonce;
-  } catch {
-    return false;
-  }
-}
-
 export async function observeTradeTransaction(
   transaction: PendingTradeTransaction,
   node: Node,
 ): Promise<Reconciliation> {
-  const pending = { state: 'pending', transaction } as const;
-  const options = { abortSignal: AbortSignal.timeout(TRADE_CHECK_TIMEOUT_MS) };
-  try {
-    const status = await node.getStatus(options);
-    if (status.networkId !== transaction.networkId) return pending;
-    const lookup = () => node.getTransactionByHash(transaction.hash, options)
-      .catch((error: unknown) => {
-        if (transactionNotFound(error)) return undefined;
-        throw error;
-      });
-    let mined = await lookup();
-    if (!mined) {
-      const { syncing, topBlockHeight } = status;
-      if (syncing !== false || !Number.isSafeInteger(topBlockHeight)) return pending;
-      const nonceUsed = await isNonceUsed(transaction, node, topBlockHeight, options);
-      const expired = topBlockHeight - transaction.ttl >= SETTLED_DEPTH;
-      if (!nonceUsed && !expired) return pending;
-      mined = await lookup();
-      if (!mined) return { state: nonceUsed ? 'superseded' : 'expired', transaction };
-    }
-    const receipt = await readReceipt(transaction, node, mined, options);
-    if (receipt) {
-      const state = receipt.returnType === 'ok' ? 'confirmed' : 'reverted';
-      return { state, transaction, receipt };
-    }
-  } catch {
-    return pending;
-  }
-  return pending;
+  return { ...await observeTransaction(transaction, node), transaction };
 }
 
 export async function reconcileTradeTransaction(
@@ -456,15 +377,6 @@ export async function reconcileTradeTransaction(
     return finalizeTransaction(transaction, observation) ? observation : { state: 'none' };
   };
   return whileMarketFree<Reconciliation>(key, () => pending, finish);
-}
-
-// A 400 carrying the node's JSON reason is a refusal; anything else may have been accepted.
-function nodeRejection(error: unknown) {
-  if (!(error instanceof Error) || !('statusCode' in error) || error.statusCode !== 400) return undefined;
-  const body = (error as { response?: { parsedBody?: { reason?: unknown; errorCode?: unknown } } })
-    .response?.parsedBody;
-  if (typeof body?.reason !== 'string') return undefined;
-  return typeof body.errorCode === 'string' ? `${body.reason} (${body.errorCode})` : body.reason;
 }
 
 type SubmissionContext = Readonly<{
@@ -493,69 +405,45 @@ async function runSubmission(
     throw new Error('Wallet or network changed. Review the trade and try again.');
   }
   const submission: { signedHash?: Encoded.TxHash; transaction?: PendingTradeTransaction } = {};
-  const submissionNode = new Proxy(node, {
-    get(target, key) {
-      if (key === 'postTransaction') {
-        return async (body: Parameters<Node['postTransaction']>[0], postOptions?: PostOptions) => {
-          if (submission.transaction) {
-            throw new TradeTransactionPendingError(submission.transaction);
-          }
-          if (await node.getNetworkId() !== scope.networkId) {
-            throw new Error('Wallet or network changed. Review the trade and try again.');
-          }
-          const raw = body.tx as Encoded.Transaction;
-          const hash = buildTxHash(raw);
-          const envelope = unpackTx(raw, Tag.SignedTx);
-          const call = envelope.encodedTx;
-          if (hash !== submission.signedHash || call.tag !== Tag.ContractCallTx) {
-            throw new Error('The signed transaction does not match the trade.');
-          }
-          const order = options.tradeConfirmation?.order;
-          const saved: PendingTradeTransaction = {
-            networkId: scope.networkId,
-            account: scope.account,
-            saleAddress: scope.saleAddress,
-            hash,
-            contractAddress,
-            nonce: call.nonce,
-            ttl: call.ttl,
-            step,
-            token: order && {
-              address: order.tokenAddress,
-              name: order.tokenName,
-              symbol: order.symbol,
-              decimals: order.decimals,
-            },
-          };
-          const deadline = AbortSignal.timeout(BROADCAST_TIMEOUT_MS);
-          await guard(() => {
-            assertCurrent();
-            saveTransaction(saved);
-            submission.transaction = saved;
-            onBroadcast?.(saved);
-          });
-          // Posted once, so a refusal is final; the SDK otherwise retries 400s and 5xx responses.
-          const headers = { ...postOptions?.requestOptions?.customHeaders };
-          // `__no-retry` also skips the policy that strips this header before sending.
-          delete headers['__retry-code'];
-          // Nor does it wait in the SDK's per-account queue: the market lock already orders this
-          // post, and its nonce came from the node's next nonce (default strategy `max`), so every
-          // lower nonce had reached the node when it was built. Queued, it could sit behind
-          // another feature's stalled post past its deadline, holding the market.
-          // eslint-disable-next-line no-underscore-dangle
-          delete headers.__queue;
-          return target.postTransaction(body, {
-            ...postOptions,
-            requestOptions: { ...postOptions?.requestOptions, customHeaders: { ...headers, '__no-retry': 'true' } },
-            abortSignal: deadline,
-          });
-        };
-      }
-      const value: unknown = Reflect.get(target, key, target);
-      // The SDK uses the wrapped node identity to cache protocol parameters.
-      if (key === '_wrappedValue') return value ?? target;
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
+  const submissionNode = withPostTransaction(node, async (body, postOptions) => {
+    if (submission.transaction) {
+      throw new TradeTransactionPendingError(submission.transaction);
+    }
+    if (await node.getNetworkId() !== scope.networkId) {
+      throw new Error('Wallet or network changed. Review the trade and try again.');
+    }
+    const raw = body.tx as Encoded.Transaction;
+    const hash = buildTxHash(raw);
+    const envelope = unpackTx(raw, Tag.SignedTx);
+    const call = envelope.encodedTx;
+    if (hash !== submission.signedHash || call.tag !== Tag.ContractCallTx) {
+      throw new Error('The signed transaction does not match the trade.');
+    }
+    const order = options.tradeConfirmation?.order;
+    const saved: PendingTradeTransaction = {
+      networkId: scope.networkId,
+      account: scope.account,
+      saleAddress: scope.saleAddress,
+      hash,
+      contractAddress,
+      nonce: call.nonce,
+      ttl: call.ttl,
+      step,
+      token: order && {
+        address: order.tokenAddress,
+        name: order.tokenName,
+        symbol: order.symbol,
+        decimals: order.decimals,
+      },
+    };
+    const deadline = AbortSignal.timeout(BROADCAST_TIMEOUT_MS);
+    await guard(() => {
+      assertCurrent();
+      saveTransaction(saved);
+      submission.transaction = saved;
+      onBroadcast?.(saved);
+    });
+    return postTransactionOnce(node, body, postOptions, deadline);
   });
   const submissionAccount = new Proxy(account, {
     get(target, key) {

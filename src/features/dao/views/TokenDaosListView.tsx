@@ -21,6 +21,7 @@ import VoteRulesCard from '../components/VoteRulesCard';
 import VotesRetry from '../components/VotesRetry';
 import { daoVotesQueryKey, useDaoVotes, useEarlierDaoVotes } from '../hooks/useDaoVotes';
 import { useSentVote } from '../hooks/useSentVote';
+import { canReplaceDao, ensureReplacement } from '../utils/replacementDao';
 import { saleDao } from '../utils/saleDao';
 import '../components/daoVoting.css';
 
@@ -85,8 +86,10 @@ const TokenDaosListView = () => {
 
   // Resolved at submit with the SDK of that moment, by the same lookup as the vote page.
   const onCreate = async (metadata: VoteMetadata) => {
-    const signer = pinSigner(sdk, activeAccount as string);
-    await send(await saleDao(signer, saleAddress as Encoded.ContractAddress), metadata);
+    const sale = saleAddress as Encoded.ContractAddress;
+    const dao = await saleDao(pinSigner(sdk, activeAccount as string), sale);
+    await ensureReplacement(dao, sale, metadata);
+    await send(dao, metadata);
   };
 
   const filters: { id: Filter; count: number }[] = [
@@ -204,6 +207,10 @@ const TokenDaosListView = () => {
                   failure={failure}
                   onCancel={() => setCreating(false)}
                   onCreate={onCreate}
+                  canReplaceDao={async (newDao) => {
+                    const sale = saleAddress as Encoded.ContractAddress;
+                    return canReplaceDao(await saleDao(sdk, sale), sale, newDao);
+                  }}
                 />
               ) : (
                 <section className="dao-v-card" aria-labelledby="dao-v-list-title">

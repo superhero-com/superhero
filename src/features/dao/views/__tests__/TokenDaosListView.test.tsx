@@ -11,7 +11,7 @@ import {
 } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CONFIG } from '@/config';
-import { VOTE_EXPIRED, VOTE_REPLACED } from '@/features/dao/utils/daoErrors';
+import { DAO_INCOMPATIBLE, VOTE_EXPIRED, VOTE_REPLACED } from '@/features/dao/utils/daoErrors';
 import {
   getSentVote, saveSentVote, SentVote, SentVoteOutcome,
 } from '@/features/dao/utils/sentVote';
@@ -54,6 +54,8 @@ let signature: Promise<void> | undefined;
 let outcomes: (SentVoteOutcome | Promise<SentVoteOutcome>)[] = [];
 let lookups: string[] = [];
 const CREATED: SentVoteOutcome = { state: 'created', vote: { id: 7n, address: 'ct_new' } };
+const canReplaceDao = vi.fn();
+const ensureReplacement = vi.fn();
 const { SDK } = vi.hoisted(() => ({ SDK: { api: {}, _resolveAccount: () => ({ address: '' }) } }));
 
 vi.mock('@/@components/Address/AddressAvatarWithChainName', () => ({
@@ -91,6 +93,10 @@ vi.mock('@/features/dao/utils/sentVote', async (importOriginal) => ({
     lookups.push(sent.hash);
     return outcomes.length > 1 ? outcomes.shift() : outcomes[0];
   },
+}));
+vi.mock('@/features/dao/utils/replacementDao', () => ({
+  canReplaceDao: (...args: unknown[]) => canReplaceDao(...args),
+  ensureReplacement: (...args: unknown[]) => ensureReplacement(...args),
 }));
 vi.mock('@/features/dao/hooks/useDaoVotes', () => ({
   daoVotesQueryKey: (a?: string) => ['dao-votes', a],
@@ -463,6 +469,62 @@ describe('Create proposal', () => {
       description: 'Event: Superhero Meetup | Sofia | 2099-03-14\nVenue and snacks',
       link: '',
     }]);
+  });
+
+  const fillChangeDao = async () => {
+    renderAt(`/trends/dao/${SALE}?create=1`);
+    fireEvent.click(await screen.findByRole('radio', { name: /^Move to a new DAO/ }));
+    fireEvent.change(screen.getByLabelText('Address of the new DAO'), { target: { value: DAO } });
+    fireEvent.change(screen.getByLabelText('Why should holders say yes?'), { target: { value: 'Better rules' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Review proposal' }));
+  };
+
+  it('reviews a move to a new DAO once that contract can take over', async () => {
+    canReplaceDao.mockResolvedValue(true);
+    await fillChangeDao();
+    expect(await screen.findByRole('heading', { name: 'Review and create' })).toBeInTheDocument();
+    expect(canReplaceDao).toHaveBeenCalledWith(expect.objectContaining({ sale: SALE }), SALE, DAO);
+  });
+
+  it('checks the new DAO again on submit, for the DAO that is paid', async () => {
+    mockAccount = AK;
+    canReplaceDao.mockResolvedValue(true);
+    ensureReplacement.mockRejectedValueOnce(new Error(DAO_INCOMPATIBLE));
+    await fillChangeDao();
+    fireEvent.click(await screen.findByRole('checkbox'));
+    fireEvent.click(submitButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent("This contract can't work as this token's DAO.");
+    expect(created).toEqual([]);
+
+    fireEvent.click(submitButton());
+    expect(await screen.findByText('vote page')).toBeInTheDocument();
+    expect(ensureReplacement.mock.calls[1]).toEqual([createdVia[0].dao, SALE, created[0]]);
+  });
+
+  it('stops before the fee when the new DAO could not take over', async () => {
+    canReplaceDao.mockResolvedValue(false);
+    await fillChangeDao();
+    expect(await screen.findByText("This contract can't work as this token's DAO.")).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Review and create' })).toBeNull();
+  });
+
+  it('can check the new DAO again after the node could not be reached', async () => {
+    canReplaceDao.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(true);
+    await fillChangeDao();
+    expect(await screen.findByText(/Couldn't check this contract/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Review proposal' }));
+    expect(await screen.findByRole('heading', { name: 'Review and create' })).toBeInTheDocument();
+  });
+
+  it('ignores the answer about an address that was edited meanwhile', async () => {
+    let answer!: (compatible: boolean) => void;
+    canReplaceDao.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    await fillChangeDao();
+    expect(await screen.findByRole('button', { name: 'Checking…' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Address of the new DAO'), { target: { value: SALE } });
+    await act(async () => answer(true));
+    expect(screen.queryByRole('heading', { name: 'Review and create' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Review proposal' })).toBeEnabled();
   });
 
   it('can go back and edit without losing the details', async () => {

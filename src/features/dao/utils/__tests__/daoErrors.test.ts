@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { daoErrorKey, VOTE_NOT_LISTED, VOTE_REFUSED } from '../daoErrors';
+import {
+  DAO_INCOMPATIBLE, daoErrorKey, VOTE_NOT_LISTED, VOTE_REFUSED,
+} from '../daoErrors';
 
 describe('daoErrorKey', () => {
   it('recognises a request the user cancelled in the wallet', () => {
@@ -27,6 +29,10 @@ describe('daoErrorKey', () => {
   it('names the reason of a refused transaction when it is the balance', () => {
     expect(daoErrorKey(new Error(`${VOTE_REFUSED}: Invalid tx (insufficient_balance)`))).toBe('voting.errors.notEnoughAe');
     expect(daoErrorKey(new Error(`${VOTE_REFUSED}: Nonce already used`))).toBe('voting.errors.refused');
+  });
+
+  it('explains a new DAO that cannot take over like the form does', () => {
+    expect(daoErrorKey(new Error(DAO_INCOMPATIBLE))).toBe('voting.create.errors.daoIncompatible');
   });
 
   it('tells an account short of AE apart from anything else', () => {

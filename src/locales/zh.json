@@ -3576,6 +3576,7 @@
         "submit": "创建提案 · {{fee}} AE",
         "creating": "创建中…",
         "connectToCreate": "连接钱包以创建",
+        "checking": "检查中…",
         "sentTitle": "已发送，尚未确认",
         "sentText": "此页面会持续检查，并在确认后打开投票。请勿重复创建，否则可能会支付两次 {{fee}} AE。",
         "errors": {
@@ -3583,6 +3584,8 @@
           "accountInvalid": "请输入有效的 ak_ 地址。",
           "daoRequired": "请输入新 DAO 地址。",
           "daoInvalid": "请输入有效的 ct_ 合约地址。",
+          "daoIncompatible": "该合约无法作为此代币的 DAO。",
+          "daoCheckFailed": "无法检查该合约。请检查网络后重试。",
           "amountRequired": "请输入数额。",
           "amountInvalid": "请输入有效的数额。",
           "amountOverTreasury": "超过了金库余额。",

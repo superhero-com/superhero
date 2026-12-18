@@ -20,6 +20,9 @@ const CONTRACT_ERRORS: Record<string, string> = {
 
 /** Raised by the app, not a contract: the link's vote contract is not the DAO's vote of that id. */
 export const VOTE_NOT_LISTED = 'VOTE_NOT_LISTED';
+/** Creating a Change DAO vote: the new contract can't take over the sale, or could not be asked. */
+export const DAO_INCOMPATIBLE = 'DAO_INCOMPATIBLE';
+export const DAO_CHECK_FAILED = 'DAO_CHECK_FAILED';
 /** Creating a vote: another one from this account is still unconfirmed. */
 export const VOTE_ALREADY_SENT = 'VOTE_ALREADY_SENT';
 /** Creating a vote: its record could not be stored, so it was not sent. */
@@ -38,6 +41,8 @@ const APP_ERRORS: Record<string, string> = {
   [VOTE_REFUSED]: 'voting.errors.refused',
   [VOTE_EXPIRED]: 'voting.errors.expired',
   [VOTE_REPLACED]: 'voting.errors.replaced',
+  [DAO_INCOMPATIBLE]: 'voting.create.errors.daoIncompatible',
+  [DAO_CHECK_FAILED]: 'voting.create.errors.daoCheckFailed',
 };
 
 /** Returns an i18n key under the `dao` namespace for a failed DAO call. */

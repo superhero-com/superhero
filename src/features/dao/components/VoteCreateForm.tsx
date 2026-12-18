@@ -1,4 +1,4 @@
-import { ReactElement, useState } from 'react';
+import { ReactElement, useRef, useState } from 'react';
 import { Encoded, Encoding, isAddressValid } from '@aeternity/aepp-sdk';
 import BigNumber from 'bignumber.js';
 import { VOTE_TYPE, VoteMetadata, VoteSubject } from 'bctsl-sdk';
@@ -165,10 +165,13 @@ interface VoteCreateFormProps {
   failure?: Error;
   onCancel: () => void;
   onCreate: (metadata: VoteMetadata) => Promise<void>;
+  /** Whether the sale could be handed to this contract; rejects when that can't be found out. */
+  canReplaceDao: (newDao: Encoded.ContractAddress) => Promise<boolean>;
 }
 
 const VoteCreateForm = ({
   tokenLabel, tokenSymbol, treasuryAettos, aeBalanceAettos, connected, sent, failure, onCancel, onCreate,
+  canReplaceDao,
 }: VoteCreateFormProps) => {
   const { t, i18n } = useTranslation('dao');
   const [step, setStep] = useState<'details' | 'review'>('details');
@@ -177,10 +180,19 @@ const VoteCreateForm = ({
   });
   const [errors, setErrors] = useState<CreateErrors>({});
   const [ack, setAck] = useState(false);
+  const [checkingDao, setCheckingDao] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string>();
 
+  // An answer about the new DAO only counts for the draft it was asked for.
+  const daoCheck = useRef(0);
+  const cancelDaoCheck = () => {
+    daoCheck.current += 1;
+    setCheckingDao(false);
+  };
+
   const update = (field: keyof CreateDraft, value: string) => {
+    cancelDaoCheck();
     setDraft((d) => ({ ...d, [field]: value }));
     if (errors[field as keyof CreateErrors]) setErrors((e) => ({ ...e, [field]: undefined }));
   };
@@ -196,13 +208,27 @@ const VoteCreateForm = ({
   const notEnoughAe = aeBalanceAettos != null && aeBalanceAettos < DAO_VOTE_RULES.createFeeAettos;
   const fee = DAO_VOTE_RULES.createFeeAe.toLocaleString(i18n.language);
 
-  const review = () => {
+  const review = async () => {
     const next = validateDraft(draft, treasuryAettos);
     setErrors(next);
-    if (Object.keys(next).length === 0) {
-      setStep('review');
-      setSubmitError(undefined);
+    if (Object.keys(next).length > 0) return;
+    if (draft.kind === 'changeDao') {
+      daoCheck.current += 1;
+      const check = daoCheck.current;
+      setCheckingDao(true);
+      const problem = await canReplaceDao(draft.account.trim() as Encoded.ContractAddress).then(
+        (compatible) => (compatible ? undefined : 'voting.create.errors.daoIncompatible'),
+        () => 'voting.create.errors.daoCheckFailed',
+      );
+      if (check !== daoCheck.current) return;
+      setCheckingDao(false);
+      if (problem) {
+        setErrors({ account: problem });
+        return;
+      }
     }
+    setStep('review');
+    setSubmitError(undefined);
   };
 
   const submit = async () => {
@@ -380,6 +406,7 @@ const VoteCreateForm = ({
               value={kind}
               checked={draft.kind === kind}
               onChange={() => {
+                cancelDaoCheck();
                 setDraft((d) => ({ ...d, kind }));
                 setErrors({});
               }}
@@ -525,8 +552,14 @@ const VoteCreateForm = ({
         <Button type="button" variant="outline" className="dao-v-btn ui-secondary" onClick={onCancel}>
           {t('voting.create.cancel')}
         </Button>
-        <Button type="button" className="dao-v-btn ui-primary" onClick={review}>
-          {t('voting.create.review')}
+        <Button
+          type="button"
+          className="dao-v-btn ui-primary"
+          disabled={checkingDao}
+          aria-busy={checkingDao}
+          onClick={review}
+        >
+          {checkingDao ? t('voting.create.checking') : t('voting.create.review')}
           <ChevronRight aria-hidden="true" />
         </Button>
       </div>

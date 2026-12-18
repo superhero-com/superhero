@@ -3710,6 +3710,7 @@
         "submit": "Create proposal · {{fee}} AE",
         "creating": "Creating…",
         "connectToCreate": "Connect wallet to create",
+        "checking": "Checking…",
         "sentTitle": "Sent, not confirmed yet",
         "sentText": "This page keeps checking and opens the vote once it is confirmed. Don't create it again: you could pay the {{fee}} AE twice.",
         "errors": {
@@ -3717,6 +3718,8 @@
           "accountInvalid": "Enter a valid ak_ address.",
           "daoRequired": "Enter the new DAO address.",
           "daoInvalid": "Enter a valid ct_ contract address.",
+          "daoIncompatible": "This contract can't work as this token's DAO.",
+          "daoCheckFailed": "Couldn't check this contract. Check your connection and review again.",
           "amountRequired": "Enter an amount.",
           "amountInvalid": "Enter a valid amount.",
           "amountOverTreasury": "That is more than the treasury holds.",

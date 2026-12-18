@@ -84,6 +84,7 @@ export const getNavigationItems = (): NavigationItem[] => [
   DEFI_ITEM,
   TRENDING_ENABLED && DAO_ITEM,
   TRENDING_ENABLED && GOVERNANCE_ITEM,
+  CHAT_ITEM,
   TRENDING_ENABLED && REFER_EARN_ITEM,
 ].filter(Boolean) as NavigationItem[];
 

@@ -27,7 +27,8 @@ export function useDaoVote({
   const [voteState, setVoteState] = useState<VoteState>();
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [actionError, setActionError] = useState<unknown>();
-  const [loadError, setLoadError] = useState(false);
+  // The newest read of the vote failed, so what is shown can be out of date.
+  const [readFailed, setReadFailed] = useState(false);
 
   const { sdk, currentBlockHeight } = useAeSdk();
   const { activeAccount } = useAccount();
@@ -79,15 +80,31 @@ export function useDaoVote({
     [voteState, currentBlockHeight, fromEarlierDao, status, position, activeAccount],
   );
 
-  // Loading and action refreshes can overlap; the newest one started wins.
+  // Loading, block refreshes and action refreshes can overlap; the newest one started wins.
   const latestRead = useRef(0);
   const refreshVoteState = useCallback(async () => {
     if (!sdk) return;
     latestRead.current += 1;
     const read = latestRead.current;
-    const state = await (await initDAOVote(sdk, voteAddress, voteId)).state();
-    if (read === latestRead.current) setVoteState(state);
+    try {
+      const state = await (await initDAOVote(sdk, voteAddress, voteId)).state();
+      if (read !== latestRead.current) return;
+      setVoteState(state);
+      setReadFailed(false);
+    } catch {
+      if (read === latestRead.current) setReadFailed(true);
+    }
   }, [sdk, voteAddress, voteId]);
+
+  // Neither read throws, so one that fails does not keep the other from updating the page.
+  const { init: initDao } = dao;
+  const refresh = useCallback(async () => {
+    queryClient.invalidateQueries({ queryKey: ['dao-votes'] });
+    await Promise.all([refreshVoteState(), initDao()]);
+  }, [refreshVoteState, initDao, queryClient]);
+  // An action can end after the account changed: the one on screen by then is refreshed.
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
 
   // Runs an action as the account that clicked, whatever the wallet switches to meanwhile. A
   // failed or cancelled signature is kept in `actionError` for the page to show.
@@ -99,16 +116,10 @@ export function useDaoVote({
       await action(pinSigner(sdk, activeAccount));
     } catch (error) {
       setActionError(error);
-    } finally {
-      try {
-        await refreshVoteState();
-        await dao.init();
-        queryClient.invalidateQueries({ queryKey: ['dao-votes'] });
-      } finally {
-        setActionLoading(false);
-      }
     }
-  }, [sdk, activeAccount, refreshVoteState, dao, queryClient]);
+    await refreshRef.current();
+    setActionLoading(false);
+  }, [sdk, activeAccount]);
 
   const revokeVote = useCallback(() => applyAction(async (signer) => {
     await (await initDAOVote(signer, voteAddress, voteId)).revokeVote();
@@ -146,16 +157,28 @@ export function useDaoVote({
   }), [voteAddress, voteId, applyAction, findInSale]);
 
   useEffect(() => {
-    setLoadError(false);
-    // A wrong or missing vote address would otherwise leave the page loading forever.
-    refreshVoteState().catch(() => setLoadError(true));
+    refreshVoteState();
   }, [refreshVoteState]);
+
+  // Others vote while this page is open, and the result can still turn after the vote closed:
+  // turnout is measured against the token supply of the moment it is applied.
+  const { updateState: refreshDao } = dao;
+  const settled = applied || (!!voteState && currentBlockHeight != null
+    && currentBlockHeight > Number(voteState.close_height) + (voteTimeout ?? 0));
+  const lastHeight = useRef(currentBlockHeight);
+  useEffect(() => {
+    const isNewBlock = lastHeight.current != null && lastHeight.current !== currentBlockHeight;
+    lastHeight.current = currentBlockHeight;
+    if (!isNewBlock || (settled && !readFailed)) return;
+    refreshVoteState();
+    refreshDao();
+  }, [currentBlockHeight, settled, readFailed, refreshVoteState, refreshDao]);
 
   return {
     voteState,
     actionLoading,
     actionError,
-    loadError,
+    readFailed,
 
     status,
     tally,
@@ -175,6 +198,6 @@ export function useDaoVote({
     revokeVote,
     withdraw,
     applyVote,
-    refreshVoteState,
+    refresh,
   };
 }

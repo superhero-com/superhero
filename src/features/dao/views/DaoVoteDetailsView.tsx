@@ -72,7 +72,8 @@ const DaoVoteDetailsContent = ({
     daoFailed,
     actionLoading,
     actionError,
-    loadError,
+    readFailed,
+    refresh,
     voteOption,
     revokeVote,
     withdraw,
@@ -124,6 +125,8 @@ const DaoVoteDetailsContent = ({
   const height = currentBlockHeight ?? 0;
   const hasTokens = (userTokenBalance ?? 0n) > 0n;
   const errorText = actionError ? t(daoErrorKey(actionError)) : '';
+  // What is offered is worked out from the vote, so nothing is while it can be out of date.
+  const locked = actionLoading || readFailed;
 
   let treasuryShare: string | undefined;
   if (summary.amountAettos != null && token.dao_balance) {
@@ -153,7 +156,7 @@ const DaoVoteDetailsContent = ({
                 type="button"
                 variant="outline"
                 className="dao-v-btn ui-secondary w-full"
-                disabled={actionLoading}
+                disabled={locked}
                 onClick={revokeVote}
               >
                 {t('voting.ballot.takeBack')}
@@ -164,7 +167,7 @@ const DaoVoteDetailsContent = ({
             <Button
               type="button"
               className="dao-v-btn ui-primary w-full"
-              disabled={actionLoading}
+              disabled={locked}
               onClick={withdraw}
             >
               {t('voting.ballot.withdraw', { amount: fmtTokens(position.amount), symbol })}
@@ -240,7 +243,7 @@ const DaoVoteDetailsContent = ({
             <Button
               type="button"
               className="dao-v-btn ui-primary w-full mt-3"
-              disabled={!choice || actionLoading || !actions.canVote}
+              disabled={!choice || locked || !actions.canVote}
               onClick={() => voteOption(choice === 'yes')}
             >
               {choice
@@ -272,13 +275,16 @@ const DaoVoteDetailsContent = ({
         )}
       </div>
 
-      {!voteState && loadError && (
+      {!voteState && readFailed && (
         <div className="dao-v-empty" role="alert">
           <h2>{t('voting.page.loadErrorTitle')}</h2>
           <p className="dao-v-muted">{t('voting.page.loadErrorText')}</p>
+          <Button type="button" variant="outline" className="dao-v-btn ui-secondary" onClick={refresh}>
+            {t('voting.list.retry')}
+          </Button>
         </div>
       )}
-      {!voteState && !loadError && (
+      {!voteState && !readFailed && (
         <div className="dao-v-empty dao-v-muted" role="status">{t('loading')}</div>
       )}
 
@@ -346,6 +352,16 @@ const DaoVoteDetailsContent = ({
           <aside className="dao-v-side">
             <section className="dao-v-card dao-v-ballot" aria-labelledby="dao-v-ballot-title" aria-busy={actionLoading}>
               <h3 id="dao-v-ballot-title">{t('voting.ballot.title')}</h3>
+              {readFailed && (
+                <div className="dao-v-note dao-v-note--error" role="alert">
+                  <div>
+                    <p>{t('voting.ballot.outdated')}</p>
+                    <Button type="button" variant="outline" className="dao-v-btn ui-secondary mt-2" onClick={refresh}>
+                      {t('voting.list.retry')}
+                    </Button>
+                  </div>
+                </div>
+              )}
               <div className="mt-3">{ballot()}</div>
               {actions?.canApply && (
                 <div className="mt-4">
@@ -353,7 +369,7 @@ const DaoVoteDetailsContent = ({
                   <Button
                     type="button"
                     className="dao-v-btn ui-primary w-full"
-                    disabled={actionLoading}
+                    disabled={locked}
                     onClick={applyVote}
                   >
                     {t('voting.ballot.apply')}

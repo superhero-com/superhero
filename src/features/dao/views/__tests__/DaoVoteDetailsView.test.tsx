@@ -86,6 +86,8 @@ vi.mock('@/features/dao/hooks/useDaoVote', () => ({
     revokeVote: async () => { calls.push('revoke'); },
     withdraw: async () => { calls.push('withdraw'); },
     applyVote: async () => { calls.push('apply'); },
+    readFailed: false,
+    refresh: async () => { calls.push('refresh'); },
     ...mockHook,
   }),
 }));
@@ -238,10 +240,31 @@ describe('DaoVoteDetailsView ballot', () => {
     await waitFor(() => expect(calls).toEqual(['withdraw', 'apply']));
   });
 
+  it('offers no action on a vote that may have changed, only to load it again', async () => {
+    mockAccount = ACCOUNT;
+    mockHook = {
+      readFailed: true,
+      status: 'passed',
+      position: { amount: 5n * 10n ** 18n, agreed: false, withdrawn: false },
+      actions: {
+        canVote: false, canRevoke: false, canWithdraw: true, canApply: true,
+      },
+    };
+    renderView();
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the latest state of this vote.");
+    expect(screen.getByRole('button', { name: 'Withdraw 5 TEST' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Apply the result' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(calls).toEqual(['refresh']);
+  });
+
   it('says the vote could not be loaded instead of loading forever', async () => {
-    mockHook = { voteState: undefined, loadError: true };
+    mockHook = { voteState: undefined, readFailed: true };
     renderView();
     expect(await screen.findByRole('alert')).toHaveTextContent('This vote could not be loaded');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(calls).toEqual(['refresh']);
     expect(screen.queryByText('Loading…')).toBeNull();
   });
 

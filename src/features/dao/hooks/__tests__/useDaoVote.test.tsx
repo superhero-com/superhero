@@ -197,7 +197,7 @@ describe('useDaoVote', () => {
     voteFails = true;
     const { result } = renderVote();
 
-    await waitFor(() => expect(result.current.loadError).toBe(true));
+    await waitFor(() => expect(result.current.readFailed).toBe(true));
     expect(result.current.voteState).toBeUndefined();
   });
 

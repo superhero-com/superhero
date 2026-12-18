@@ -3587,6 +3587,7 @@
         "why": "Why"
       },
       "ballot": {
+        "outdated": "Couldn't load the latest state of this vote.",
         "title": "Your vote",
         "choose": "Choose your vote",
         "yes": "Yes",

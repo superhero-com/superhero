@@ -104,7 +104,8 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
 .sv-caption-meta { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: 11px; color: #d9deeb; }
 .sv-caption-meta span { display: inline-flex; align-items: center; gap: 4px; }
 .sv-caption-meta span + span { opacity: .75; }
-.sv-timeline { position: absolute; bottom: 10px; left: 14px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; }
+/* Video time runs left to right in every language, for both the fill and a click on the track. */
+.sv-timeline { direction: ltr; position: absolute; bottom: 10px; left: 14px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; }
 .shorts-app .sv-timeline input { appearance: none; -webkit-appearance: none; height: 24px; min-width: 0; width: 100%; margin: 0; padding: 0; border: none; border-radius: 0; background: transparent; cursor: pointer; }
 .sv-timeline input::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: linear-gradient(to right,#fff var(--progress),#ffffff50 var(--progress)); }
 .sv-timeline input::-moz-range-track { height: 3px; background: #ffffff50; }

@@ -266,7 +266,7 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
                     </span>
                     <span>{info ? durationLabel(info.duration) : metadataStatus}</span>
                     {info && (
-                    <span>
+                    <span dir="ltr">
                       {info.width}
                       {' '}
                       ×
@@ -469,7 +469,7 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
               <img src="/logo.png" alt="" />
               Your Short
             </span>
-            <strong>{previewTitle}</strong>
+            <strong><bdi>{previewTitle}</bdi></strong>
             <div className="su-preview-tags">
               {selectedTopic && (
               <span>

@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { changeLanguage } from '@/i18n';
 import { ShortsViewer } from '../shorts-viewer';
 import type { Short } from '../types';
 import { defaultPreferences } from '../shorts-preferences';
@@ -513,6 +514,15 @@ it('shows Play immediately after pausing, before a source change can cancel the 
   fireEvent.play(video);
   fireEvent.click(screen.getByRole('button', { name: 'Pause video' }));
   expect(screen.getByRole('button', { name: 'Play video' })).not.toBeDisabled();
+});
+
+it('opens the settings menu right to left in Arabic', async () => {
+  await changeLanguage('ar');
+  try {
+    render(<MemoryRouter><ShortsViewer {...makeProps()} feed={[clips[0]]} /></MemoryRouter>);
+    fireEvent.keyDown(document.querySelector('.sv-top-controls [aria-haspopup="menu"]')!, { key: 'Enter' });
+    expect(screen.getByRole('menu')).toHaveAttribute('dir', 'rtl');
+  } finally { await act(async () => { await changeLanguage('en'); }); }
 });
 
 it('keeps quality on demand, preserves Auto reset, and groups the primary social actions', async () => {

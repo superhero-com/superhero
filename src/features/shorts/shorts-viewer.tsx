@@ -290,7 +290,7 @@ const ShortPlayer = ({
               <ShortsCreator address={short.creator} enabled={warm}>
                 {current && <ShortsFollow address={short.creator} iconOnly />}
               </ShortsCreator>
-              <h2>{short.title}</h2>
+              <h2><bdi>{short.title}</bdi></h2>
               <div className="sv-caption-meta">
                 <span>
                   #
@@ -664,7 +664,7 @@ export const ShortsViewer = ({
           <section className="sh-modal sv-details">
             <button type="button" className="sh-close" aria-label="Close details" onClick={() => setDetails(undefined)} disabled={busy}><X size={20} /></button>
             <span className="sh-eyebrow">ABOUT THIS SHORT</span>
-            <h2>{details.title}</h2>
+            <h2><bdi>{details.title}</bdi></h2>
             <ShortsCreator address={details.creator} />
             <ShortsFollow key={details.creator} address={details.creator} onWalletPending={setFollowPending} />
             {details.description && <p>{details.description}</p>}
@@ -706,7 +706,7 @@ export const ShortsViewer = ({
         <form className="sh-modal sv-details" onSubmit={async (e) => { e.preventDefault(); if (!reason || busy) return; const sent = await onReport(reporting.short.id, reporting.id, reason, detail); if (sent) setReporting(undefined); }}>
           <button type="button" className="sh-close" aria-label="Close report" disabled={busy} onClick={() => setReporting(undefined)}><X size={20} /></button>
           <h2>Report this Short</h2>
-          <p>{reporting.short.title}</p>
+          <p><bdi>{reporting.short.title}</bdi></p>
           <label htmlFor="short-report-reason">
             Reason
             <select id="short-report-reason" required value={reason} onChange={(e) => setReason(e.target.value)}>

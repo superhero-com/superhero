@@ -187,7 +187,7 @@ export const StudioContent = ({ s, compact = false }: { s: ReturnType<typeof use
                         <Link className="ss-video-title" to={path}>
                           {v.status === 'active' ? <img src={shortsMediaUrl(v.id, 'poster.jpg')} alt="" loading="lazy" /> : <span className="ss-thumbnail"><Clapperboard size={21} /></span>}
                           <span>
-                            <b>{v.title}</b>
+                            <b><bdi>{v.title}</bdi></b>
                             <small>
                               {`${v.topic} · ${Math.round(v.duration)}s`}
                               {!compact && v.createdAt ? <span className="ss-content-date-inline">{` · ${new Date(v.createdAt).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })}`}</span> : null}

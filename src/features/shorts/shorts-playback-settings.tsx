@@ -3,6 +3,7 @@ import * as Menu from '@radix-ui/react-dropdown-menu';
 import {
   ArrowLeft, Check, ChevronRight, Info, Settings,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { qualityModes, type QualityChoice, type ShortsQuality } from './shorts-quality';
 
 const descriptions = {
@@ -23,6 +24,7 @@ export const ShortsPlaybackSettings = ({
   onResolution: (key: string) => void;
   onDetails: () => void;
 }) => {
+  const { i18n } = useTranslation();
   const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [advanced, setAdvanced] = useState(false);
@@ -31,7 +33,7 @@ export const ShortsPlaybackSettings = ({
   const selectedResolution = choices.find((choice) => choice.key === selection);
   const changeOpen = (value: boolean) => { setOpen(value); if (value) setAdvanced(false); };
   return (
-    <Menu.Root open={open && active} onOpenChange={changeOpen} modal={false}>
+    <Menu.Root dir={i18n.dir()} open={open && active} onOpenChange={changeOpen} modal={false}>
       <Menu.Trigger asChild>
         <button type="button" className="sv-round" aria-label="Playback settings" title="Playback settings">
           <Settings size={21} aria-hidden="true" />
@@ -61,7 +63,7 @@ export const ShortsPlaybackSettings = ({
               </Menu.RadioItem>
               {[...choices].sort((a, b) => b.size - a.size).map((choice) => (
                 <Menu.RadioItem key={choice.key} value={choice.key} className="sv-settings-option" onSelect={() => onResolution(choice.key)}>
-                  <span>{choice.label}</span>
+                  <bdi dir="ltr">{choice.label}</bdi>
                   <Menu.ItemIndicator><Check size={17} aria-hidden="true" /></Menu.ItemIndicator>
                 </Menu.RadioItem>
               ))}
@@ -85,7 +87,7 @@ export const ShortsPlaybackSettings = ({
               <Menu.Item className="sv-settings-option" onSelect={(event) => { event.preventDefault(); setAdvanced(true); }}>
                 <span>
                   <strong>Resolution</strong>
-                  {selectedResolution && <small>{selectedResolution.label}</small>}
+                  {selectedResolution && <small><bdi dir="ltr">{selectedResolution.label}</bdi></small>}
                 </span>
                 <ChevronRight size={17} aria-hidden="true" />
               </Menu.Item>

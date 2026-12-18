@@ -130,7 +130,7 @@ const VideoDetail = ({ s }: { s: State }) => {
       <div className="ss-video-context">
         {video.status === 'active' ? <img src={shortsMediaUrl(video.id, 'poster.jpg')} alt="" /> : <span className="ss-thumbnail"><Clapperboard size={22} /></span>}
         <div>
-          <h2>{video.title}</h2>
+          <h2><bdi>{video.title}</bdi></h2>
           <small>{`${video.topic} · ${number(video.duration)} seconds`}</small>
         </div>
         <span className={`ss-pill ${publicationStatus(video)}`}>{{ published: 'Published', draft: 'Draft', withdrawn: 'Withdrawn' }[publicationStatus(video)]}</span>
@@ -214,7 +214,7 @@ const ReviewQueue = ({ s }: { s: State }) => {
       {s.review.map((v) => (
         <article className="ss-review-item" key={v.id}>
           <span className={`ss-pill ${v.moderation}`}>{v.moderation}</span>
-          <h3>{v.title}</h3>
+          <h3><bdi>{v.title}</bdi></h3>
           <p>
             {v.topic}
             {' '}

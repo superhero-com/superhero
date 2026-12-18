@@ -56,9 +56,9 @@
 .shorts-app .sh-comment .sv-creator-identity h3[aria-label^="ak_"] > span:first-child,
 .shorts-app .sh-comment .sv-creator-identity [data-testid="profile-address-chip"] > span { white-space: normal; overflow-wrap: anywhere; }
 .shorts-app .sh-comment .sv-creator-identity [data-testid="profile-address-chip"] { width: 100%; padding: 5px 8px; min-height: 36px; border-radius: 8px; font-size: 11px; color: #aebbd0; text-align: start; }
-.sh-comment-badges { display: flex; gap: 6px; margin: 8px 0 0 46px; }
+.sh-comment-badges { display: flex; gap: 6px; margin: 8px 0 0; margin-inline-start: 46px; }
 .sh-comment-badges span { padding: 1px 7px; background: #8eb6ff16; border-radius: 5px; color: #b0caff; font-size: 10px; font-weight: 650; }
-.sh-comment-body { margin: 8px 0 0 46px; min-width: 0; }
+.sh-comment-body { margin: 8px 0 0; margin-inline-start: 46px; min-width: 0; }
 .shorts-app .sh-comment-text { margin: 0; color: #edf0f7; font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sh-comment-text.is-collapsed { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
 .shorts-app button.sh-comment-expand { min-height: 44px; padding: 6px 0; border: 0; background: transparent; color: #aec8ff; font-size: 12px; font-weight: 600; }
@@ -100,8 +100,9 @@
 .sh-comments-connect strong { font-size: 14px; }
 .sh-comments-connect small { margin-top: 3px; font-size: 12px; }
 .sh-comments-connect > button { width: 100%; min-height: 44px; }
+/* The app sidebar is on the left in every language, so this panel is always on the right. */
 @media (min-width: 1280px) {
-  .shorts-watching:has(.sh-comments-dialog[open]) .sv-viewer { margin-inline-end: 476px; }
+  .shorts-watching:has(.sh-comments-dialog[open]) .sv-viewer { margin-right: 476px; }
   .shorts-watching:has(.sh-comments-dialog[open]) .sv-slide { padding-inline: 20px; }
   .shorts-watching:has(.sh-comments-dialog[open]) .sv-navigation { display: none; }
 }

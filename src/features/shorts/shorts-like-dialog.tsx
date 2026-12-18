@@ -51,7 +51,7 @@ export const ShortsLikeDialog = ({ title, phase, onClose }: Props) => {
         </div>
         <div className="sh-support-video">
           <Heart size={16} aria-hidden="true" />
-          <span>{title}</span>
+          <span><bdi>{title}</bdi></span>
         </div>
         {!failed && (
           <p className="sh-support-note">

@@ -177,7 +177,7 @@ const TopShorts = ({ s, p }: { s: State; p: Performance }) => {
         <Link key={v.id} to={`/shorts/studio/video/${encodeURIComponent(v.id)}?panel=analytics`}>
           <span className="ss-rank">{i + 1}</span>
           {v.status === 'active' ? <img src={shortsMediaUrl(v.id, 'poster.jpg')} alt="" loading="lazy" /> : <Clapperboard size={18} />}
-          <span>{v.title}</span>
+          <span><bdi>{v.title}</bdi></span>
           <b>{number(p.videos[v.id].views)}</b>
         </Link>
       )) : <p className="ss-card-empty">Your most viewed Shorts will appear here.</p>}

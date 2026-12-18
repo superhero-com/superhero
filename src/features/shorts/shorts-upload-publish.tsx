@@ -23,7 +23,7 @@ export const UploadReview = ({
           Edit details
         </button>
       </div>
-      <h3>{video.title}</h3>
+      <h3><bdi>{video.title}</bdi></h3>
       {video.description && <p className="su-description">{video.description}</p>}
       <dl className="su-review-facts">
         <div>

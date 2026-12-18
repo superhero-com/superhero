@@ -54,7 +54,7 @@ export const ShortsTipButton = ({
         {sending ? <Loader2 size={23} className="animate-spin" aria-hidden="true" /> : <IconDiamond className="w-[23px] h-[23px]" aria-hidden="true" />}
       </button>
       <strong className="sv-comment-count" title={total === undefined ? 'Tip total unavailable' : `${total} ${shortsUnit(target.network)} in tips`}>
-        {sending ? 'Sending' : amountLabel}
+        {sending ? 'Sending' : <bdi dir="ltr">{amountLabel}</bdi>}
       </strong>
       {isError && <button type="button" className="sv-tip-retry" onClick={() => { refetch(); }} aria-label="Retry tip total">Retry</button>}
     </div>

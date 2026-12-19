@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type { TFunction } from 'i18next';
 import { useTranslation, Trans } from 'react-i18next';
 import {
   Gift, CheckCircle2, Check, AlertTriangle, Lock, Loader2,
@@ -39,9 +40,7 @@ const formatCooldown = (nextCheckAt: Date) => {
   return `${mins}m`;
 };
 
-type TFunc = (key: string, options?: Record<string, unknown>) => string;
-
-const checkLabel = (loading: boolean, blocked: boolean, next: Date | null, t: TFunc) => {
+const checkLabel = (loading: boolean, blocked: boolean, next: Date | null, t: TFunction<'trending'>) => {
   if (loading) return t('rewardsProgram.check.checking');
   if (blocked && next) return t('rewardsProgram.check.checkIn', { time: formatCooldown(next) });
   return t('rewardsProgram.check.checkRewards');

@@ -1,541 +1,378 @@
-import { TokenDto } from '@/api/generated/models/TokenDto';
-import { transactionTypeAtom } from '@/atoms/transactionConfirmAtom';
-import { CONFIG } from '@/config';
-import { TxPayloadType, useTransactionNotification, type TxPayload } from '@/features/transaction-notification';
-import { track } from '@/lib/journey';
+import type { TokenDto } from '@/api/generated/models/TokenDto';
+import { activeAccountAtom } from '@/atoms/accountAtoms';
+import {
+  activeTradeOrdersAtom, isPreparingTrade, settleSubmittedTradeOperationAtom, slippageAtom,
+  submittedTradeOperationsAtom, tradeDraftAtom,
+  type ActiveTradeOrder, type SubmittedTradeOperation, type TradeDraft,
+} from '@/atoms/tokenTradeAtoms';
+import { balanceAtom } from '@/atoms/walletAtoms';
+import { useTransactionNotification, type NotificationOperation } from '@/features/transaction-notification';
+import { useAeSdk } from '@/hooks/useAeSdk';
+import { Decimal } from '@/libs/decimal';
+import type { Encoded } from '@aeternity/aepp-sdk';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import BigNumber from 'bignumber.js';
-import { useAtom } from 'jotai';
-import { useCallback, useEffect, useRef } from 'react';
-import { useAeSdk } from '../../../hooks/useAeSdk';
-import { Decimal } from '../../../libs/decimal';
+import { useAtom, useAtomValue, useStore } from 'jotai';
 import {
-  calculateBuyPrice,
-  calculateBuyPriceWithAffiliationFee,
-  calculateBuyTokensFromAE,
-  calculateSellReturn,
-  calculateSellTokensFromAE,
-  toAe,
-  toDecimals,
-} from '../../../utils/bondingCurve';
-import { PROTOCOL_DAO_AFFILIATION_FEE, PROTOCOL_DAO_TOKEN_AE_RATIO } from '../../../utils/constants';
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore,
+} from 'react';
+import { useTranslation } from 'react-i18next';
+import { v4 as uuid } from 'uuid';
 import {
-  fetchUserTokenBalance,
-  getContractInstances,
-  getTokenSymbolName,
-  setupContractInstance,
+  calculateProtocolTokenReward, formatTradeUnits, MAX_TRADE_INPUT_LENGTH, parseTradeUnits, quoteTokenTrade,
+} from '../libs/exactTokenTradeQuote';
+import { executeSubmittedTrade, TradeQuoteChangedError, TradeSellNotStartedError } from '../libs/executeTokenTrade';
+import type { SubmittedTokenOrder, TradeConfirmation } from '../libs/submittedTokenOrder';
+import {
+  fetchTokenSupply, fetchUserTokenBalance, setupContractInstance, setupSigningSale,
 } from '../libs/tokenTradeContract';
-import { useTokenTradeStore } from './useTokenTradeStore';
-import { OWNED_TOKENS_QUERY_KEY } from '../../../hooks/useOwnedTokens';
-import { trackTokenTrade } from '../utils/pendingTrades';
+import { getTradePayload } from '../libs/tradeSettlement';
+import {
+  getPendingTradeTransaction, getTradeSettlement, subscribeToTradeTransactions,
+  TradeTransactionPendingError, TradeTransactionRejectedError,
+} from '../libs/tradeTransactionRecovery';
+import { useTokenTradeDraft } from './useTokenTradeDraft';
 
-interface UseTokenTradeProps {
-  token: TokenDto;
-}
-
-export function useTokenTrade({ token }: UseTokenTradeProps) {
+export function useTokenTrade({ token }: { token: TokenDto }) {
   const {
     sdk, aeSdk, activeAccount, staticAeSdk,
   } = useAeSdk();
-  const queryClient = useQueryClient();
-  const [, setTransactionType] = useAtom(transactionTypeAtom);
   const {
-    notifySubmitted, notifyConfirmed, notifyError,
+    draft, context, networkId, scopeKey, switchTradeView,
+  } = useTokenTradeDraft(token.sale_address, token.address);
+  const { isBuying, isTokenA, input } = draft;
+  const { t } = useTranslation('trending');
+  const readSdk = sdk ?? staticAeSdk;
+  const node = readSdk?.api;
+  const queryClient = useQueryClient();
+  const store = useStore();
+  const [slippage, setSlippage] = useAtom(slippageAtom);
+  const activeOrders = useAtomValue(activeTradeOrdersAtom);
+  const submissions = useAtomValue(submittedTradeOperationsAtom);
+  const {
+    beginNotificationOperation, dismissNotificationOperation, dismissInactiveNotificationOperation,
+    notifyPending, notifyConfirmed, notifyError,
   } = useTransactionNotification();
-  const store = useTokenTradeStore();
 
-  const tokenRef = useRef<TokenDto>(token);
-  const errorMessage = useRef<string | undefined>(undefined);
-  // storeRef lets effects/callbacks always access the latest store without
-  // listing `store` (a new object every render) as a reactive dependency.
-  const storeRef = useRef(store);
-  storeRef.current = store;
-
-  const getConnectedWalletAddress = useCallback(() => {
-    // eslint-disable-next-line no-underscore-dangle
-    const currentAccounts = (aeSdk as any)?._accounts?.current || {};
-    return Object.keys(currentAccounts)[0] as string | undefined;
-  }, [aeSdk]);
-
-  // Calculate next price using bonding curve
-  const calculateNextPrice = useCallback((currentSupply: Decimal) => {
-    try {
-      const price = Decimal.from(
-        toAe(
-          calculateBuyPrice(
-            new BigNumber(currentSupply.bigNumber),
-            new BigNumber(1).multipliedBy(new BigNumber(10).pow(18)),
-          ),
-        ),
-      );
-      storeRef.current.updateNextPrice(price);
-    } catch (error) {
-      console.error('Error calculating bonding curve price:', error);
-      storeRef.current.updateNextPrice(Decimal.ZERO);
-    }
-    // storeRef is a stable ref — intentionally omitted from deps
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Calculate token cost based on bonding curve
-  const calculateTokenCost = useCallback((
-    amount?: number,
-    _isBuying = false,
-    _isUsingToken = false,
-  ): number => {
-    const tokenDecimals = tokenRef.current.decimals ?? 18;
-    const tokenSupply = new BigNumber(tokenRef.current.total_supply ?? 0);
-    let currentSupply = Decimal.from(toAe(tokenSupply.toString()));
-
-    if (!amount || amount <= 0) {
-      calculateNextPrice(currentSupply); //
-      return amount || 0;
-    }
-
-    const tokenAmountBigNumber = new BigNumber(toDecimals(amount, tokenDecimals).toString());
-    let tokenAmountCostDecimal: Decimal;
-
-    if (_isBuying) {
-      if (_isUsingToken) {
-        currentSupply = currentSupply.add(Decimal.from(amount));
-        tokenAmountCostDecimal = Decimal.from(
-          toAe(calculateBuyPriceWithAffiliationFee(tokenSupply, tokenAmountBigNumber)),
-        );
-      } else {
-        // Rounded so the quote errs for the user: a buy never costs more than typed,
-        // a sell (below) never pays less.
-        tokenAmountCostDecimal = Decimal.from(
-          calculateBuyTokensFromAE(tokenSupply, amount).toFixed(2, BigNumber.ROUND_DOWN),
-        );
-        currentSupply = currentSupply.add(tokenAmountCostDecimal.toString());
-      }
-    } else if (_isUsingToken) {
-      currentSupply = currentSupply.sub(Decimal.from(amount));
-      tokenAmountCostDecimal = Decimal.from(
-        toAe(calculateSellReturn(tokenSupply, tokenAmountBigNumber)),
-      );
-    } else {
-      tokenAmountCostDecimal = Decimal.from(
-        calculateSellTokensFromAE(tokenSupply, amount).toFixed(2, BigNumber.ROUND_UP),
-      );
-      currentSupply = currentSupply.sub(tokenAmountCostDecimal.toString());
-    }
-
-    calculateNextPrice(currentSupply);
-    return parseFloat(tokenAmountCostDecimal.toString());
-  }, [calculateNextPrice]);
-
-  // Update token reference when prop changes
-  useEffect(() => {
-    tokenRef.current = token;
-  }, [token]);
-
-  // Setup contract instance when token or SDK changes
-  const { data: contractInstances } = useQuery({
-    queryKey: ['tokenTrade', 'contractSetup', token.sale_address, !!sdk, activeAccount],
-    queryFn: async () => {
-      if (!token.sale_address) return null;
-      const currentSdk = sdk || staticAeSdk;
-      if (!currentSdk) return null;
-
-      try {
-        return await setupContractInstance(currentSdk, token);
-      } catch (error) {
-        console.error('Error setting up contract instance:', error);
-        return null;
-      }
-    },
-    enabled: !!token.sale_address && !!(sdk || staticAeSdk),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-  });
-
-  const getTokenSaleInstance = useCallback(
-    () => getContractInstances().tokenSaleInstance || contractInstances?.tokenSaleInstance,
-    [contractInstances?.tokenSaleInstance],
-  );
-
-  // Fetch user balance when account or contract changes
-  const { data: fetchedUserBalance } = useQuery({
-    queryKey: ['tokenTrade', 'userBalance', token.sale_address, activeAccount],
-    queryFn: async () => {
-      if (!contractInstances?.tokenSaleInstance || !activeAccount || !token) {
-        return '0';
-      }
-
-      try {
-        return await fetchUserTokenBalance(
-          contractInstances.tokenSaleInstance,
-          token,
-          activeAccount,
-        );
-      } catch (error) {
-        console.error('Error fetching user balance:', error);
-        return '0';
-      }
-    },
-    enabled: !!contractInstances?.tokenSaleInstance && !!activeAccount,
-    staleTime: 30 * 1000, // 30 seconds
-  });
-
-  // Update user balance when fetched
-  useEffect(() => {
-    if (fetchedUserBalance !== undefined) {
-      storeRef.current.updateUserBalance(fetchedUserBalance);
-    }
-  }, [fetchedUserBalance]);
-
-  // Watch tokenA changes and calculate tokenB automatically
-  useEffect(() => {
-    const s = storeRef.current;
-    if (
-      !s.tokenAFocused
-      || !tokenRef.current.sale_address
-      || !contractInstances?.tokenSaleInstance
-    ) {
-      return;
-    }
-    if (s.tokenA === undefined || s.tokenA <= 0) {
-      s.updateTokenB(undefined);
-      return;
-    }
-    const calculatedTokenB = calculateTokenCost(
-      s.tokenA,
-      s.isBuying,
-      !s.isBuying,
-    );
-    s.updateTokenB(calculatedTokenB);
-    // storeRef is stable — use the individual reactive values as deps instead
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.tokenA, store.isBuying, store.tokenAFocused, calculateTokenCost, contractInstances?.tokenSaleInstance]);
-
-  // Watch tokenB changes and calculate tokenA automatically
-  useEffect(() => {
-    const s = storeRef.current;
-    if (
-      s.tokenAFocused
-      || !tokenRef.current.sale_address
-      || !contractInstances?.tokenSaleInstance
-    ) {
-      return;
-    }
-    if (s.tokenB === undefined || s.tokenB <= 0) {
-      s.updateTokenA(undefined);
-      return;
-    }
-    const calculatedTokenA = calculateTokenCost(
-      s.tokenB,
-      s.isBuying,
-      s.isBuying,
-    );
-    s.updateTokenA(calculatedTokenA);
-    // storeRef is stable — use the individual reactive values as deps instead
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store.tokenB, store.isBuying, store.tokenAFocused, calculateTokenCost, contractInstances?.tokenSaleInstance]);
-
-  const resetFormState = useCallback(() => {
-    store.resetFormData(true);
-    errorMessage.current = undefined;
-    store.updateLoadingTransaction(false);
-  }, [store]);
-
-  const switchTradeView = useCallback((newIsBuying: boolean) => {
-    store.switchTradeView(newIsBuying);
-    store.updateTokenA(undefined);
-    store.updateTokenB(undefined);
-  }, [store]);
-
-  const updateToken = useCallback((newToken: TokenDto) => {
-    tokenRef.current = newToken;
-    store.updateToken(newToken);
-    resetFormState();
-  }, [resetFormState, store]);
-
-  const setTokenAmount = useCallback((amount: number | undefined, isTokenA: boolean) => {
-    if (isTokenA) {
-      store.updateTokenA(amount);
-      store.updateTokenAFocused(true);
-    } else {
-      store.updateTokenB(amount);
-      store.updateTokenAFocused(false);
-    }
-  }, [store]);
-
-  // Calculate protocol DAO reward for buying
-  const protocolTokenReward = useCallback((): number => {
-    if (!store.isBuying) return 0;
-    const aeValue = store.isBuying ? store.tokenA || 0 : store.tokenB || 0;
-    return Math.round(
-      (1 - PROTOCOL_DAO_AFFILIATION_FEE) * PROTOCOL_DAO_TOKEN_AE_RATIO * aeValue * 100,
-    ) / 100;
-  }, [store.isBuying, store.tokenA, store.tokenB]);
-
-  // Handle transaction completion
-  const onTransactionComplete = useCallback(async () => {
-    queryClient.invalidateQueries({
-      queryKey: ['TokensService.findByAddress', token.sale_address],
-    });
-    queryClient.invalidateQueries({
-      queryKey: ['MiddlewareService.getTxsByScope', token.sale_address],
-    });
-    // The user's holdings changed — refresh "Owned Trends" immediately
-    // instead of waiting for the background poll.
-    queryClient.invalidateQueries({ queryKey: OWNED_TOKENS_QUERY_KEY });
-
-    // Refetch user balance
-    const saleInstance = getTokenSaleInstance();
-    if (saleInstance && activeAccount) {
-      const balance = await fetchUserTokenBalance(
-        saleInstance,
-        token,
-        activeAccount,
-      );
-      store.updateUserBalance(balance);
-      return balance;
-    }
-    return '0';
-  }, [queryClient, getTokenSaleInstance, activeAccount, token, store]);
-
-  // The backend indexes a trade a while after it is mined: follow it until
-  // then, so the token and the holdings refetch once they have it.
-  const trackTrade = useCallback((txHash: unknown, side: 'buy' | 'sell') => {
-    const saleAddress = tokenRef.current.sale_address;
-    if (typeof txHash !== 'string' || !txHash || !activeAccount || !saleAddress) return;
-    trackTokenTrade({
-      account: activeAccount, txHash, saleAddress, side,
-    });
-  }, [activeAccount]);
-
-  // Buy tokens: call saleInstance.buy, parse decodedEvents, and update success state directly.
-  const buy = useCallback(async () => {
-    errorMessage.current = undefined;
-    const saleInstance = getTokenSaleInstance();
-    if (!saleInstance) {
-      errorMessage.current = 'Contract not initialized';
-      return;
-    }
-
-    if (!store.tokenB || +store.tokenB === 0) {
-      errorMessage.current = 'Amount not set';
-      return;
-    }
-
-    const symbol = tokenRef.current.symbol || tokenRef.current.name || '';
-    const buyPayload: TxPayload = {
-      type: TxPayloadType.BuyToken,
-      tokenName: tokenRef.current.name || '',
-      tokenSymbol: symbol,
-      coinAmount: String(store.tokenA || 0),
-      estimatedTokens: String(store.tokenB),
-      saleAddress: tokenRef.current.sale_address,
+  const scope = useMemo(() => ({
+    networkId, account: activeAccount, saleAddress: token.sale_address,
+  }), [networkId, activeAccount, token.sale_address]);
+  const pendingOrder = activeOrders[scopeKey];
+  const loadingTransaction = isPreparingTrade(pendingOrder);
+  const owner = useMemo(() => Symbol(context), [context]);
+  const currentOwner = useRef<symbol | undefined>(undefined);
+  const cancelUnsentTrade = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => {
+    dismissInactiveNotificationOperation(networkId, activeAccount);
+  }, [activeAccount, dismissInactiveNotificationOperation, networkId]);
+  useLayoutEffect(() => {
+    currentOwner.current = owner;
+    return () => {
+      currentOwner.current = undefined;
+      cancelUnsentTrade.current?.();
+      cancelUnsentTrade.current = undefined;
     };
+  }, [owner]);
 
-    store.updateLoadingTransaction(true);
-    notifySubmitted(buyPayload);
+  const subscribe = useCallback((listener: () => void) => (
+    activeAccount ? subscribeToTradeTransactions(scope, listener) : () => {}
+  ), [activeAccount, scope]);
+  const readRecoveryStatus = useCallback(() => {
     try {
-      const result = await saleInstance.buy(store.tokenB, undefined, store.slippage) as any;
-      trackTrade(result?.hash, 'buy');
-      const events: any[] = result?.decodedEvents || [];
-      const buyEvent = events.find((e: any) => e.name === 'Buy');
-      const tokenMintEvent = events.find(
-        (e: any) => e.name === 'Mint' && e.contract?.address === tokenRef.current.address,
-      );
-      const protocolMintEvent = events.find(
-        (e: any) => e.name === 'Mint' && e.contract?.address !== tokenRef.current.address,
-      );
+      return activeAccount && getPendingTradeTransaction(scope) ? 'pending' : 'idle';
+    } catch {
+      return 'unavailable';
+    }
+  }, [activeAccount, scope]);
+  const recoveryStatus = useSyncExternalStore(subscribe, readRecoveryStatus);
 
-      const sourceAmount = Decimal.from(toAe(buyEvent?.args[0] || '0'));
-      const destAmount = Decimal.from(toAe(tokenMintEvent?.args[1] || '0'));
-      const protocolReward = protocolMintEvent
-        ? Decimal.from(toAe(protocolMintEvent.args[1]))
-        : undefined;
-      const protocolSymbol = protocolMintEvent
-        ? await getTokenSymbolName(protocolMintEvent.contract.address, CONFIG.MIDDLEWARE_URL)
-        : undefined;
+  const { data: sale } = useQuery({
+    queryKey: ['tokenTrade', 'contracts', networkId, token.sale_address, token.address, activeAccount, readSdk === aeSdk],
+    queryFn: () => setupContractInstance(readSdk, token, activeAccount),
+    enabled: Boolean(token.sale_address && node
+      && (!token.network_id || token.network_id === networkId)),
+    staleTime: Infinity,
+  });
+  const decimals = Number(token.decimals ?? 18);
+  const balanceKey = useMemo(() => [
+    'tokenTrade', 'balance', networkId, activeAccount, token.sale_address, token.address, decimals,
+  ], [networkId, activeAccount, token.sale_address, token.address, decimals]);
+  const { data: userBalance } = useQuery({
+    queryKey: balanceKey,
+    queryFn: () => fetchUserTokenBalance(sale!, token, activeAccount),
+    enabled: Boolean(sale && activeAccount),
+    staleTime: 30_000,
+  });
+  const aeBalanceKey = useMemo(
+    () => ['tokenTrade', 'aeBalance', networkId, activeAccount],
+    [networkId, activeAccount],
+  );
+  const { data: aeBalance } = useQuery({
+    queryKey: aeBalanceKey,
+    queryFn: () => readSdk.getBalance(activeAccount as Encoded.AccountAddress, { onNode: node }),
+    enabled: Boolean(activeAccount && node),
+    staleTime: 30_000,
+    refetchOnWindowFocus: 'always',
+  });
+  // The wallet's balance is not kept per network, so it only says when to read this one again.
+  const walletBalance = useAtomValue(balanceAtom)[activeAccount];
+  const seenWalletBalance = useRef({ account: activeAccount, balance: walletBalance });
+  useEffect(() => {
+    const seen = seenWalletBalance.current;
+    seenWalletBalance.current = { account: activeAccount, balance: walletBalance };
+    if (seen.account === activeAccount && seen.balance !== walletBalance) {
+      queryClient.invalidateQueries({ queryKey: aeBalanceKey, exact: true });
+    }
+  }, [activeAccount, aeBalanceKey, queryClient, walletBalance]);
+  const spendableAeBalance = useMemo(() => {
+    const balance = Decimal.from(formatTradeUnits(BigInt(aeBalance ?? 0)));
+    const available = balance.sub(balance.mul(Decimal.from(slippage).add(1)).div(100)).sub('0.001');
+    return available.gt(0) ? available : Decimal.ZERO;
+  }, [aeBalance, slippage]);
+  const supplyKey = useMemo(
+    () => ['tokenTrade', 'supply', networkId, token.sale_address],
+    [networkId, token.sale_address],
+  );
+  const { data: chainSupply } = useQuery({
+    queryKey: supplyKey,
+    queryFn: () => fetchTokenSupply(sale!),
+    enabled: Boolean(sale),
+    staleTime: 30_000,
+  });
+  // The indexer reporting a new supply is the cue to read the chain's again.
+  const indexedSupply = useRef(token.total_supply);
+  useEffect(() => {
+    if (indexedSupply.current === token.total_supply) return;
+    indexedSupply.current = token.total_supply;
+    queryClient.invalidateQueries({ queryKey: supplyKey, exact: true });
+  }, [queryClient, supplyKey, token.total_supply]);
+  const supply = chainSupply ?? token.total_supply;
+  const quote = useMemo(() => input && sale && quoteTokenTrade({
+    supply, decimals, input, isBuying, isTokenA, slippage,
+  }), [input, sale, supply, decimals, isBuying, isTokenA, slippage]) || undefined;
+  const visibleQuote = loadingTransaction ? pendingOrder?.order : quote;
+  const quotedAe = visibleQuote ? formatTradeUnits(visibleQuote.quotedAe) : undefined;
+  const quotedTokens = visibleQuote ? formatTradeUnits(visibleQuote.tokenAmount, decimals) : undefined;
+  const quotedPay = isBuying ? quotedAe : quotedTokens;
+  const quotedReceive = isBuying ? quotedTokens : quotedAe;
+  const tokenAInput = isTokenA ? input : quotedPay;
+  const tokenBInput = isTokenA ? quotedReceive : input;
+  const isInsufficientBalance = Boolean(quote && (isBuying
+    ? (aeBalance !== undefined && (
+      Decimal.from(quotedPay ?? 0).gt(spendableAeBalance) || quote.aeLimit > BigInt(aeBalance)
+    ))
+    : userBalance !== undefined
+      && quote.tokenAmount > (parseTradeUnits(userBalance, decimals) ?? 0n)));
+  const pendingTransaction = recoveryStatus === 'pending' || Object.values(submissions).some(({ transaction }) => (
+    transaction.networkId === networkId && transaction.account === activeAccount
+      && transaction.saleAddress === token.sale_address
+  ));
+  const canSubmit = Boolean(quote && chainSupply !== undefined && !isInsufficientBalance
+    && !pendingOrder && !pendingTransaction && recoveryStatus !== 'unavailable'
+    && (isBuying ? aeBalance !== undefined : userBalance !== undefined));
 
-      const balance = await onTransactionComplete();
-      store.updateSuccessTxData({
-        isBuying: true,
-        symbol,
-        protocolSymbol,
-        sourceAmount,
-        destAmount,
-        protocolReward,
-        userBalance: Decimal.from(balance),
+  const { name: tokenName, address: tokenAddress } = token;
+  const symbol = token.symbol || tokenName || '';
+
+  const placeTokenTradeOrder = async () => {
+    if (!canSubmit || !input || !quote || !activeAccount) return;
+    if (store.get(activeTradeOrdersAtom)[scopeKey] || store.get(tradeDraftAtom) !== draft) return;
+    const order: SubmittedTokenOrder = Object.freeze({
+      ...scope,
+      ...quote,
+      tokenAddress,
+      tokenName,
+      symbol,
+      decimals,
+      side: isBuying ? 'buy' : 'sell',
+      inputSide: isTokenA ? 'pay' : 'receive',
+      input,
+      slippage,
+    });
+    const id = uuid();
+    const cancellation = new AbortController();
+    let phase: ActiveTradeOrder['phase'] = 'preparing';
+    let approvalAmount: string | undefined;
+    // The banner this order owns: the sell's signing step takes it over from the approval.
+    let notification: NotificationOperation = { ...scope, id, step: order.side };
+    let approval: SubmittedTradeOperation | undefined;
+    const updateOrder = (nextPhase: typeof phase, step?: TradeConfirmation['step']) => {
+      phase = nextPhase;
+      store.set(activeTradeOrdersAtom, (current) => ({
+        ...current,
+        [scopeKey]: {
+          id, order, phase, step,
+        },
+      }));
+    };
+    let submittedDraft = draft;
+    const updateDraft = (changes: Partial<TradeDraft>) => {
+      store.set(tradeDraftAtom, (current) => {
+        if (current !== submittedDraft) return current;
+        submittedDraft = { ...current, ...changes };
+        return submittedDraft;
       });
-      notifyConfirmed(buyPayload);
-      track('token_buy_done');
-    } catch (error: any) {
-      errorMessage.current = error?.message;
-      notifyError(error?.message || 'Buy transaction failed');
-    }
-    store.updateLoadingTransaction(false);
-  }, [
-    getTokenSaleInstance, onTransactionComplete, store, trackTrade,
-    notifySubmitted, notifyConfirmed, notifyError,
-  ]);
-
-  // Sell tokens
-  const sell = useCallback(async () => {
-    errorMessage.current = undefined;
-    const saleInstance = getTokenSaleInstance();
-    if (!saleInstance) {
-      errorMessage.current = 'Contract not initialized';
-      return;
-    }
-
-    if (!store.tokenA || +store.tokenA === 0) {
-      errorMessage.current = 'Amount not set';
-      return;
-    }
-
-    const symbol = tokenRef.current.symbol || tokenRef.current.name || '';
-
-    store.updateLoadingTransaction(true);
-    try {
-      store.updateIsAllowSelling(true);
-
-      notifySubmitted({
-        type: TxPayloadType.ApproveAllowance,
-        tokenName: tokenRef.current.name || '',
-        tokenSymbol: symbol,
-        amount: String(store.tokenA),
-        stepNumber: 1,
-        totalSteps: 2,
-      });
-
-      const countTokenDecimals = await saleInstance.createSellAllowance(
-        store.tokenA?.toString(),
-      );
-
-      store.updateIsAllowSelling(false);
-
-      const sellPayload: TxPayload = {
-        type: TxPayloadType.SellToken,
-        tokenName: tokenRef.current.name || '',
-        tokenSymbol: symbol,
-        tokenAmount: String(store.tokenA),
-        estimatedCoin: String(store.tokenB || 0),
-        saleAddress: tokenRef.current.sale_address,
-      };
-      notifySubmitted(sellPayload);
-
-      const sellResult = await saleInstance.sellWithExistingAllowance(
-        countTokenDecimals,
-        store.slippage,
-      ) as any;
-      trackTrade(sellResult?.hash, 'sell');
-
-      const userBalanceValue = await onTransactionComplete();
-      store.updateSuccessTxData({
-        isBuying: false,
-        destAmount: Decimal.from(
-          toAe(sellResult.decodedEvents.find((data: any) => data.name === 'Burn').args[1]),
-        ),
-        sourceAmount: Decimal.from(
-          toAe(sellResult.decodedEvents.find((data: any) => data.name === 'Sell').args[0]),
-        ),
-        symbol: token.symbol || '',
-        userBalance: Decimal.from(userBalanceValue),
-      });
-      notifyConfirmed(sellPayload);
-      track('token_sell_done');
-
-      await onTransactionComplete();
-    } catch (error: any) {
-      errorMessage.current = error?.message;
-      notifyError(error?.message || 'Sell transaction failed');
-    }
-    store.updateLoadingTransaction(false);
-  }, [
-    getTokenSaleInstance, store, token.symbol, onTransactionComplete, trackTrade,
-    notifySubmitted, notifyConfirmed, notifyError,
-  ]);
-
-  const placeTokenTradeOrder = useCallback(async (tokenToTrade: TokenDto) => {
-    setTransactionType('trade');
-    store.setDesiredSlippage(store.slippage);
-    store.updateLoadingTransaction(true);
-    errorMessage.current = undefined;
-
-    try {
-      const connectedWalletAddress = getConnectedWalletAddress();
-      const normalizedActiveAccount = typeof activeAccount === 'string' && activeAccount.startsWith('ak_')
-        ? activeAccount
-        : undefined;
-      const normalizedConnectedWalletAddress = typeof connectedWalletAddress === 'string' && connectedWalletAddress.startsWith('ak_')
-        ? connectedWalletAddress
-        : undefined;
-
-      // After refresh, wallet account sync can lag behind persisted account state.
-      // Prefer wallet signer when available, otherwise fallback to static/deeplink signer.
-      const signingSdk = normalizedConnectedWalletAddress ? aeSdk : staticAeSdk;
-      if (!signingSdk || !normalizedActiveAccount) {
-        throw new Error('Wallet not connected');
+    };
+    const isActiveAccount = () => store.get(activeAccountAtom) === order.account;
+    const assertCurrent = () => {
+      if (cancellation.signal.aborted || currentOwner.current !== owner
+        || !isActiveAccount() || store.get(tradeDraftAtom) !== submittedDraft) {
+        throw new Error('Trade cancelled. Review the trade and try again.');
       }
-
-      tokenRef.current = tokenToTrade;
-      store.updateToken(tokenToTrade);
-
-      // Rebind contract calls to the signer SDK selected above.
-      // This prevents undefined signer state right after page refresh.
-      await setupContractInstance(signingSdk, tokenToTrade);
-
-      // Fire-and-forget: buy/sell run with the same SDK we used for setup.
-      if (store.isBuying) {
-        buy().finally(() => {
-          setTransactionType(null);
-          store.updateLoadingTransaction(false);
-          store.resetFormData();
+    };
+    const clearOrder = () => {
+      store.set(activeTradeOrdersAtom, (current) => {
+        if (current[scopeKey]?.id !== id) return current;
+        const next = { ...current };
+        delete next[scopeKey];
+        return next;
+      });
+    };
+    const payload = (step: TradeConfirmation['step'], amount?: string, sellCancelled?: boolean) => (
+      getTradePayload(order.tokenName, order.symbol, order.saleAddress, step, amount, sellCancelled)
+    );
+    // A sell cancelled after its approval went out says the allowance stays, once that confirms.
+    const reportCancelledSell = ({
+      transaction, approvalAmount: amount,
+    }: SubmittedTradeOperation) => {
+      const operations = store.get(submittedTradeOperationsAtom);
+      const pending = operations[transaction.hash];
+      if (pending) {
+        store.set(submittedTradeOperationsAtom, {
+          ...operations, [transaction.hash]: { ...pending, sellCancelled: true },
         });
-      } else {
-        sell().finally(() => {
-          setTransactionType(null);
-          store.updateLoadingTransaction(false);
-          store.resetFormData();
+        return;
+      }
+      let confirmed = false;
+      try {
+        confirmed = getTradeSettlement(transaction, transaction.hash)?.state === 'confirmed';
+      } catch {
+        // An unreadable record says nothing about the approval.
+      }
+      if (confirmed && isActiveAccount()) {
+        notifyConfirmed(payload('approval', amount, true), notification);
+      } else dismissNotificationOperation(notification);
+    };
+    const cancel = () => {
+      cancellation.abort();
+      if (phase === 'broadcast') return;
+      clearOrder();
+      if (approval) reportCancelledSell(approval);
+      else dismissNotificationOperation(notification);
+    };
+    updateOrder('preparing');
+    updateDraft({ error: undefined });
+    cancelUnsentTrade.current = cancel;
+
+    try {
+      const pending = getPendingTradeTransaction(scope);
+      if (pending) throw new TradeTransactionPendingError(pending);
+      // eslint-disable-next-line no-underscore-dangle
+      const connectedAccounts = (aeSdk as any)?._accounts?.current;
+      const signingSdk = Object.keys(connectedAccounts ?? {}).some((address) => address.startsWith('ak_'))
+        ? aeSdk : staticAeSdk;
+      if (!signingSdk || signingSdk.address !== order.account) {
+        throw new Error('Wallet account changed. Wait for it to reconnect and try again.');
+      }
+      const signingSale = await setupSigningSale(signingSdk, order.saleAddress, sale);
+      assertCurrent();
+      await executeSubmittedTrade(signingSale, order, (confirmation) => {
+        updateOrder('signing', confirmation.step);
+        notification = { ...scope, id, step: confirmation.step };
+        // The resulting limit, never the change, which can be negative.
+        approvalAmount = confirmation.step === 'approval'
+          ? formatTradeUnits(order.tokenAmount, order.decimals) : undefined;
+        // Only a signature takes over the shared banner; earlier failures stay in the form.
+        beginNotificationOperation(notification, payload(confirmation.step, approvalAmount));
+      }, assertCurrent, (transaction) => {
+        updateOrder(transaction.step === 'approval' ? 'approving' : 'broadcast', transaction.step);
+        notification = { ...notification, hash: transaction.hash };
+        const operation = {
+          transaction, notification, draft: submittedDraft, approvalAmount,
+        };
+        if (transaction.step === 'approval') approval = operation;
+        store.set(submittedTradeOperationsAtom, (current) => ({
+          ...current, [transaction.hash]: operation,
+        }));
+        if (isActiveAccount()) notifyPending(payload(transaction.step, approvalAmount), notification);
+      }, cancellation.signal);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : t('tradePanel.failed');
+      if (error instanceof TradeQuoteChangedError) {
+        queryClient.invalidateQueries({
+          queryKey: ['tokenTrade', 'supply', order.networkId, order.saleAddress], exact: true,
         });
       }
-    } catch (error: any) {
-      errorMessage.current = error.message;
-      store.updateLoadingTransaction(false);
-      setTransactionType(null);
-      store.resetFormData();
+      const isCurrent = isActiveAccount() && currentOwner.current === owner
+        && store.get(tradeDraftAtom) === submittedDraft;
+      if (error instanceof TradeTransactionPendingError) {
+        if (notification.hash !== error.transaction.hash) dismissNotificationOperation(notification);
+      } else if (error instanceof TradeTransactionRejectedError) {
+        const rejection = t('tradePanel.rejected', { reason: error.reason });
+        const submission = store.set(
+          settleSubmittedTradeOperationAtom,
+          error.transaction.hash,
+          'failed',
+          rejection,
+        );
+        if (submission && isActiveAccount()) {
+          notifyError(rejection, undefined, submission.notification);
+        }
+      } else if (error instanceof TradeSellNotStartedError) {
+        if (isCurrent) updateDraft({ error: message });
+      } else if (isCurrent) {
+        updateDraft({ error: message });
+        notifyError(message, undefined, notification);
+      }
+    } finally {
+      if (cancelUnsentTrade.current === cancel) cancelUnsentTrade.current = undefined;
+      clearOrder();
     }
-  }, [aeSdk, staticAeSdk, activeAccount, getConnectedWalletAddress, store, buy, sell, setTransactionType]);
+  };
+
+  const setTokenAmount = (amount: string | number | undefined, onPaySide: boolean) => {
+    if (isPreparingTrade(store.get(activeTradeOrdersAtom)[scopeKey])) return;
+    const value = amount === undefined ? undefined : String(amount);
+    if (value && value.length > MAX_TRADE_INPUT_LENGTH) return;
+    store.set(tradeDraftAtom, {
+      context, isBuying, isTokenA: onPaySide, input: value,
+    });
+  };
+  const currentPrice = visibleQuote ? Decimal.from(formatTradeUnits(visibleQuote.currentPrice)) : Decimal.ZERO;
+  const averageTokenPrice = visibleQuote
+    ? Decimal.from(formatTradeUnits(visibleQuote.expectedAe)).div(quotedTokens || 0)
+    : Decimal.from((isBuying ? token.price : token.sell_price) || 0);
+  const priceChange = visibleQuote ? visibleQuote.nextPrice - visibleQuote.currentPrice : 0n;
+  const priceImpactDiff = Decimal.from(formatTradeUnits(priceChange < 0n ? -priceChange : priceChange));
+  const priceImpactPercent = currentPrice.isZero
+    ? Decimal.ZERO : priceImpactDiff.div(currentPrice).mul(100);
+  const protocolTokenReward = isBuying && visibleQuote
+    ? Decimal.from(formatTradeUnits(calculateProtocolTokenReward(visibleQuote.expectedAe))).prettify(2) : '0';
 
   return {
-    // State
-    tokenA: store.tokenA,
-    tokenB: store.tokenB,
-    tokenAFocused: store.tokenAFocused,
-    isBuying: store.isBuying,
-    isAllowSelling: store.isAllowSelling,
-    loadingTransaction: store.loadingTransaction,
-    nextPrice: store.nextPrice,
-    userBalance: store.userBalance,
-    slippage: store.slippage,
-    errorMessage: errorMessage.current,
-    successTxData: store.successTxData,
-
-    // Computed values
-    averageTokenPrice: store.averageTokenPrice,
-    priceImpactDiff: store.priceImpactDiff,
-    priceImpactPercent: store.priceImpactPercent,
-    estimatedNextTokenPriceImpactDifferenceFormattedPercentage: store.estimatedNextTokenPriceImpactDifferenceFormattedPercentage,
-    protocolTokenReward: protocolTokenReward(),
-    spendableAeBalance: store.spendableAeBalance,
-    isInsufficientBalance: store.isInsufficientBalance,
-
-    // Contract instances
-    contractInstances,
-
-    // Actions
-    resetFormState,
+    tokenA: tokenAInput ? Number(tokenAInput) : undefined,
+    tokenB: tokenBInput ? Number(tokenBInput) : undefined,
+    tokenAInput,
+    tokenBInput,
+    isBuying,
+    signingStep: pendingOrder?.step,
+    aeLimit: visibleQuote ? formatTradeUnits(visibleQuote.aeLimit) : undefined,
+    awaitingApproval: pendingOrder?.phase === 'approving',
+    loadingTransaction,
+    pendingTransaction,
+    canSubmit,
+    userBalance,
+    slippage,
+    errorMessage: recoveryStatus === 'unavailable' ? t('tradePanel.recoveryUnavailable') : draft.error,
+    averageTokenPrice,
+    priceImpactDiff,
+    estimatedNextTokenPriceImpactDifferenceFormattedPercentage: priceImpactPercent.gt(1)
+      ? priceImpactPercent.prettify(2) : priceImpactPercent.prettify(),
+    protocolTokenReward,
+    spendableAeBalance,
+    isInsufficientBalance,
     switchTradeView,
-    updateToken,
     setTokenAmount,
-    setSlippage: store.updateSlippage,
+    setSlippage,
     placeTokenTradeOrder,
-    buy,
-    sell,
   };
 }

@@ -88,6 +88,8 @@ exports.assembledFeed = async ({ page, origin, ids, expect, errors, changeVisibi
     await expect.poll(() => [...new Set(media.filter(path => path.endsWith('/playback')))].length).toBe(2);
     await page.evaluate(() => { window.__firstFeedVideo = document.querySelector('.sv-slide:not([inert]) video'); });
     await page.getByRole('button', { name: 'Next Short', exact: true }).click(); await at(ids[1]);
+    await expect(page.locator('.sv-toolbar')).toBeHidden();
+    await expect(active.locator('.sv-timeline')).toBeHidden();
     await page.getByRole('region', { name: 'Shorts video feed' }).focus();
     await page.keyboard.press('ArrowDown'); await at(ids[2]);
     await page.keyboard.press('ArrowUp'); await at(ids[1]);
@@ -141,6 +143,7 @@ exports.assembledFeed = async ({ page, origin, ids, expect, errors, changeVisibi
     await at(ids[0]);
     assert.equal(await page.evaluate(() => window.__removedFeedVideo.paused && !window.__removedFeedVideo.hasAttribute('src')), true);
     if (process.env.SHORTS_TEST_BROWSER_OUTPUT) await page.screenshot({ path: join(process.env.SHORTS_TEST_BROWSER_OUTPUT, 'shorts-multi-feed.png') });
+    await active.getByRole('button', { name: 'Pause video', exact: true }).click();
     await page.getByRole('button', { name: 'Creator studio', exact: true }).click();
     await expect(page).toHaveURL(origin + '/shorts/studio');
     await expect.poll(() => page.evaluate(() => window.__shortsMediaSources.size)).toBe(0);

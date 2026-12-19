@@ -26,6 +26,7 @@ import { OpenAPI, NostrLinkService } from '@/api/generated';
 import { deriveSigner, deriveAccount } from '@/features/wallet/derivation';
 import { deriveKeysFromSeed } from '@/features/chat/nostr/crypto';
 import { createDerivedNostrIdentity } from '@/features/chat/identity/derived-identity';
+import { buildAddressLinkMessage } from '@/utils/addressLinkMessage';
 import { verifyLinkMessageSignature } from '@/utils/signLinkMessage';
 import { createNostrProofEvent } from '../nostr-proof';
 import { linkNostrIdentity, fetchNostrLink } from '../link-flow';
@@ -48,28 +49,34 @@ describe.skipIf(!process.env.NOSTR_LINK_E2E)('AE↔Nostr link — live testnet r
     const signMessage = async (m: string) => Buffer.from(await account.signMessage(m)).toString('hex');
 
     // Everything the CLIENT controls, checked first so a failure below is
-    // attributable: the claim challenge, an AE signature that verifies against
-    // the signing account (the exact digest the contract's verify_user_sig
-    // checks), and a well-formed kind-22242 proof. Against a throwaway claim —
-    // the link itself goes through the production entry point.
+    // attributable: the link message it builds (which must be the one the
+    // backend and contract rebuild, since the client never signs theirs), an AE
+    // signature that verifies against the signing account (the exact digest the
+    // contract's verify_user_sig checks), and a well-formed kind-22242 proof.
+    // Against a throwaway claim — the link itself goes through the production
+    // entry point.
     const claim = (await NostrLinkService.nostrLinkControllerClaim({
       requestBody: { address, value: keys.npub },
-    })) as { message: string };
-    expect(claim.message).toContain(address);
-    expect(claim.message).toContain(keys.npub);
+    })) as { message: string; nonce: number };
+    const message = buildAddressLinkMessage({
+      action: 'link', principal: address, provider: 'nostr', value: keys.npub, nonce: claim.nonce,
+    });
+    expect(claim.message).toBe(message);
 
-    expect(verifyLinkMessageSignature(address, claim.message, await signMessage(claim.message)))
-      .toBe(true);
+    expect(verifyLinkMessageSignature(address, message, await signMessage(message))).toBe(true);
 
-    const proof = JSON.parse(await createNostrProofEvent(identity, claim.message));
+    const proof = JSON.parse(await createNostrProofEvent(identity, message));
     expect(proof.kind).toBe(22242);
-    expect(proof.content).toBe(claim.message);
+    expect(proof.content).toBe(message);
     expect(proof.sig).toMatch(/^[0-9a-f]{128}$/);
 
     // The link itself, through the production entry point rather than a copy of
     // it, so a change to link-flow's payload is exercised here too.
     const result = await linkNostrIdentity({
-      address, npub: keys.npub, identity, signMessage,
+      address,
+      npub: keys.npub,
+      identity,
+      signAddressLink: (intent) => signMessage(buildAddressLinkMessage(intent)),
     });
 
     // eslint-disable-next-line no-console

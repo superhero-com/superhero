@@ -12,9 +12,8 @@ import { NETWORKS } from '../src/config';
  * now, so both start from the same state; then the contract itself is asked, by dry-run on
  * the mainnet node the dev server uses, what each quoted trade would cost or pay.
  *
- * The account is seeded through `account:activeAccount`, as in `profile-send-receive.spec.ts`:
- * the SDK needs a selected account even to dry-run, so a visitor gets no quote at all. That
- * account has no wallet behind it and broadcasting is blocked, so nothing can be signed.
+ * The account is seeded through `account:activeAccount` to display wallet balances.
+ * Broadcasting is blocked.
  */
 
 const { NODE_URL } = NETWORKS.ae_mainnet;
@@ -62,7 +61,9 @@ test.beforeEach(async ({ page }) => {
     const response = await route.fetch();
     const record = await response.json().catch(() => null);
     if (record?.sale_address !== SALE) return route.fulfill({ response });
-    return route.fulfill({ response, json: { ...record, total_supply: supply.toString() } });
+    // Match the detail endpoint's scientific notation without rounding the pinned supply.
+    const totalSupply = new BigNumber(supply.toString()).toExponential();
+    return route.fulfill({ response, json: { ...record, total_supply: totalSupply } });
   });
   await page.route(
     (url) => url.pathname.endsWith('/v3/transactions'),
@@ -91,13 +92,48 @@ async function quoted(field: ReturnType<Page['getByRole']>) {
   return field.inputValue();
 }
 
-// The card cuts the AE side of a quote to three significant decimals.
 function expectSettledAsShown(settled: bigint, shown: string) {
-  const gap = settled - aettos(shown);
-  expect(gap >= 0n && gap < aettos(0.001), `${ae(settled)} AE settles, ${shown} AE shown`).toBe(true);
+  expect(aettos(shown), `${ae(settled)} AE settles, ${shown} AE shown`).toBe(settled);
 }
 
 test.describe(`trade quotes for #${TOKEN_NAME} match its sale contract`, () => {
+  test('a cold token page stays usable while its token response is delayed', async ({ page }) => {
+    let releaseToken!: () => void;
+    const tokenResponse = new Promise<void>((resolve) => { releaseToken = resolve; });
+    await page.route(`**/api/tokens/${TOKEN_NAME}`, async (route) => {
+      await tokenResponse;
+      await route.fallback();
+    });
+    try {
+      await page.goto(`/trends/tokens/${TOKEN_NAME}`);
+      await expect(page.getByRole('region', { name: TOKEN_NAME, exact: true })).toHaveAttribute('aria-busy', 'true');
+      await expect(page.getByText('Something went wrong.', { exact: true })).toBeHidden();
+    } finally {
+      releaseToken();
+    }
+    await expect(page.getByRole('region', { name: `Trade #${TOKEN_NAME}` })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('region', { name: TOKEN_NAME, exact: true })).toHaveAttribute('aria-busy', 'false');
+  });
+
+  const precisePrefills = {
+    decimal: '100000.000000000000000001',
+    exponential: '100000000000000000000001e-18',
+  };
+  Object.entries(precisePrefills).forEach(([format, amount]) => {
+    test(`the mobile trade sheet preserves a precise ${format} purchase prefilled by URL`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`/trends/tokens/${TOKEN_NAME}?trade=buy&amount=${amount}`);
+      const card = page.getByRole('region', { name: `Trade #${TOKEN_NAME}` });
+      const tokens = precisePrefills.decimal;
+      await expect(card).toBeVisible({ timeout: 30_000 });
+      await expect(card.getByRole('textbox', { name: 'You receive Estimated' })).toHaveValue(tokens);
+      expectSettledAsShown(
+        await contract.price(aettos(tokens)),
+        await quoted(card.getByRole('textbox', { name: 'You pay' })),
+      );
+    });
+  });
+
   test('AE to spend: the tokens quoted cost no more than that, fee included', async ({ page }) => {
     const { pay, receive } = await openTradeCard(page);
     await pay.fill('10');

@@ -10,6 +10,7 @@ import {
   Plus,
   TrendingUp,
   Users,
+  Vote,
 } from 'lucide-react';
 import {
   useEffect, useMemo, useRef, useState,
@@ -43,6 +44,8 @@ import {
   TokenTradeTab,
   TokenTransactionsTab,
 } from '../components/tabs';
+import { TokenVotingTab } from '../components/tabs/TokenVotingTab';
+import { useDaoOpenVoteCount } from '../../dao/hooks/useDaoVotes';
 import TokenOverview from '../components/TokenOverview';
 import TokenPriceAlerts from '../components/TokenPriceAlerts';
 import TokenExploreLink from '../components/TokenExploreLink';
@@ -58,7 +61,8 @@ import TokenTradeCard from '../components/TokenTradeCard';
 import TokenEarnAePrompt from '../components/TokenEarnAePrompt';
 import { useLiveTokenData } from '../hooks/useLiveTokenData';
 import { usePendingTokenCreation, useTokenJustCreated } from '../utils/pendingTokenCreation';
-import { useTokenTradeStore } from '../hooks/useTokenTradeStore';
+import { useTokenTradeDraft } from '../hooks/useTokenTradeDraft';
+import { formatTradeUnits, parseTradeUnits } from '../libs/exactTokenTradeQuote';
 import { track } from '../../../lib/journey';
 import { tokenTabEvent } from './tokenPageEvents';
 
@@ -68,13 +72,15 @@ const TAB_CHAT = 'posts';
 const TAB_TRADE = 'trade';
 const TAB_TRANSACTIONS = 'transactions';
 const TAB_HOLDERS = 'holders';
+const TAB_VOTING = 'voting';
 
 type TabType =
   | typeof TAB_DETAILS
   | typeof TAB_CHAT
   | typeof TAB_TRADE
   | typeof TAB_TRANSACTIONS
-  | typeof TAB_HOLDERS;
+  | typeof TAB_HOLDERS
+  | typeof TAB_VOTING;
 
 // .
 function tabBorderClass(disabled: boolean, active: boolean): string {
@@ -123,12 +129,6 @@ const TokenSaleDetails = () => {
   const [showComposer, setShowComposer] = useState(false);
   const tradePrefillAppliedRef = useRef(false);
   const tabAutoScrollInitRef = useRef(false);
-  const {
-    switchTradeView,
-    updateTokenA,
-    updateTokenB,
-    updateTokenAFocused,
-  } = useTokenTradeStore();
 
   // A tab the visitor picked (not one switched to by the page itself).
   const openTab = (tab: TabType) => {
@@ -244,12 +244,8 @@ const TokenSaleDetails = () => {
     enabled: !!tokenName,
   });
 
-  const { tokenData } = useLiveTokenData({ token: _token });
-
-  const token = useMemo(() => ({
-    ..._token,
-    ...(tokenData || {}),
-  }), [tokenData, _token]);
+  const { tokenData } = useLiveTokenData({ token: _token, lookup: tokenName });
+  const token = useMemo(() => ({ ...tokenData }), [tokenData]);
 
   // Where the creation is. The pending-transactions store watches the chain
   // and the backend for it (and refetches this token everywhere once live).
@@ -301,6 +297,7 @@ const TokenSaleDetails = () => {
     setShowTradePanels(true);
   };
 
+  const { switchTradeView, prefillBuy } = useTokenTradeDraft(token.sale_address, token.address);
   const openTradeFor = (buy: boolean) => {
     if (buy) track('token_buy_open');
     switchTradeView(buy);
@@ -311,23 +308,20 @@ const TokenSaleDetails = () => {
   const isTokenPending = isTokenNewlyCreated && !token?.sale_address;
 
   useEffect(() => {
-    if (tradePrefillAppliedRef.current) return;
+    if (tradePrefillAppliedRef.current || !token.sale_address || !showTradePanels) return;
     const params = new URLSearchParams(location.search);
     const tradeType = params.get('trade');
-    const amountRaw = params.get('amount');
+    const amountRaw = params.get('amount')?.trim();
     if (tradeType !== 'buy' || !amountRaw) return;
-    const amount = Number(amountRaw);
-    if (!Number.isFinite(amount) || amount <= 0) return;
-    if (!showTradePanels) return;
-    switchTradeView(true);
-    updateTokenA(undefined);
-    updateTokenB(amount);
-    updateTokenAFocused(false);
+    const decimals = Number(token.decimals ?? 18);
+    const units = parseTradeUnits(amountRaw, decimals);
+    if (!units) return;
+    prefillBuy(/e/i.test(amountRaw) ? formatTradeUnits(units, decimals) : amountRaw);
     tradePrefillAppliedRef.current = true;
     if (isMobile) {
       setTradeActionSheet(true);
     }
-  }, [location.search, isMobile, switchTradeView, updateTokenA, updateTokenB, updateTokenAFocused, showTradePanels]);
+  }, [location.search, isMobile, prefillBuy, showTradePanels, token.sale_address, token.decimals]);
 
   // Share URL
   const shareUrl = useMemo(() => window.location.href, []);
@@ -353,10 +347,13 @@ const TokenSaleDetails = () => {
   // Check if token doesn't exist (but don't block the UI)
   const tokenDoesNotExist = isError && !isTokenNewlyCreated && !isLoading;
 
+  // Open DAO votes, for the count on the Voting tab.
+  const openVoteCount = useDaoOpenVoteCount(tokenDoesNotExist ? undefined : token?.sale_address);
+
   // Switch to an available tab if token doesn't exist and current tab requires token
   useEffect(() => {
     if (tokenDoesNotExist) {
-      const lockedTabs = [TAB_TRADE, TAB_TRANSACTIONS, TAB_HOLDERS];
+      const lockedTabs = [TAB_TRADE, TAB_TRANSACTIONS, TAB_HOLDERS, TAB_VOTING];
       if (lockedTabs.includes(activeTab)) {
         setActiveTab(TAB_CHAT);
       }
@@ -408,6 +405,9 @@ const TokenSaleDetails = () => {
                   {
                     id: TAB_HOLDERS, label: t('trending.tokenSale.tabHolders'), Icon: Users, requiresToken: true,
                   },
+                  {
+                    id: TAB_VOTING, label: t('trending.tokenSale.tabVoting'), Icon: Vote, requiresToken: true,
+                  },
                 ].map((tab) => {
                   const isActive = activeTab === tab.id;
                   const isDisabled = tokenDoesNotExist && tab.requiresToken;
@@ -435,6 +435,12 @@ const TokenSaleDetails = () => {
                         <span className={`text-xs ${tabLabelClass(isDisabled, isActive)}`}>
                           {tab.label}
                         </span>
+                        {tab.id === TAB_VOTING && !isDisabled && openVoteCount > 0 && (
+                          <>
+                            <span className="dao-v-count" aria-hidden="true">{openVoteCount}</span>
+                            <span className="sr-only">{`, ${t('trending.tokenSale.openVotes', { count: openVoteCount })}`}</span>
+                          </>
+                        )}
                       </span>
                     </button>
                   );
@@ -548,6 +554,24 @@ const TokenSaleDetails = () => {
                     {t('trending.tokenSale.tabHolders')}
                     {!tokenDoesNotExist && ` (${token?.holders_count || 0})`}
                   </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={tokenDoesNotExist}
+                onClick={() => !tokenDoesNotExist && setActiveTab(TAB_VOTING)}
+                className={`flex-1 px-4 py-3 text-[10px] font-bold transition-colors ${mobileTabBtnClass(tokenDoesNotExist, activeTab === TAB_VOTING)}`}
+                title={tokenDoesNotExist ? t('trending.tokenSale.createTokenToUnlock') : undefined}
+              >
+                <span className="flex items-center justify-center gap-1.5">
+                  {tokenDoesNotExist && <Lock className="h-3 w-3" />}
+                  <span>{t('trending.tokenSale.tabVoting')}</span>
+                  {!tokenDoesNotExist && openVoteCount > 0 && (
+                    <>
+                      <span className="dao-v-count" aria-hidden="true">{openVoteCount}</span>
+                      <span className="sr-only">{`, ${t('trending.tokenSale.openVotes', { count: openVoteCount })}`}</span>
+                    </>
+                  )}
                 </span>
               </button>
             </div>
@@ -685,6 +709,10 @@ const TokenSaleDetails = () => {
               ) : (
                 <TokenHoldersTab token={token} />
               )
+            )}
+
+            {activeTab === TAB_VOTING && !tokenDoesNotExist && token && (
+              <TokenVotingTab token={token} />
             )}
           </div>
         </div>

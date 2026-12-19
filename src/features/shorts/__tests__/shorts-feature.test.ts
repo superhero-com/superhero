@@ -8,9 +8,14 @@ describe('Shorts default availability', () => {
     vi.resetModules();
     vi.stubEnv('ENABLE_SHORTS', value);
     const { SHORTS_ENABLED } = await import('@/shorts-enabled');
-    const { getNavigationItems, getMobileMoreNavigationItems } = await import('@/components/layout/app-header/navigationItems');
+    const {
+      getNavigationItems, getMobileFooterNavigationItems, getMobileMoreNavigationItems,
+    } = await import('@/components/layout/app-header/navigationItems');
     expect(SHORTS_ENABLED).toBe(true);
     expect(getNavigationItems().some((item) => item.id === 'shorts')).toBe(true);
-    expect(getMobileMoreNavigationItems().some((item) => item.id === 'shorts')).toBe(true);
+    const shorts = { id: 'shorts', path: '/shorts' };
+    expect(getMobileFooterNavigationItems()[2]).toMatchObject(shorts);
+    expect(getMobileFooterNavigationItems('ak_test', true)[2]).toMatchObject(shorts);
+    expect(getMobileMoreNavigationItems().some((item) => item.id === 'shorts')).toBe(false);
   });
 });

@@ -1,41 +1,82 @@
 import {
-  AeSdkBase, Contract, ContractMethodsBase, Encoded,
+  AeSdkAepp, type AccountBase, type AeSdkBase, type Encoded,
 } from '@aeternity/aepp-sdk';
-import { BondingCurveTokenSale, initAffiliationTokenGatingTokenSale, toTokenDecimals } from 'bctsl-sdk';
-import { TokenDto } from '@/api/generated/models/TokenDto';
-import { fetchJson } from '../../../utils/common';
+import { type BondingCurveTokenSale, initAffiliationTokenGatingTokenSale } from 'bctsl-sdk';
+import type { TokenDto } from '@/api/generated/models/TokenDto';
+import { formatTradeUnits } from './exactTokenTradeQuote';
 
-// Contract instances cache
-let tokenSaleInstance: BondingCurveTokenSale | undefined;
-let bondingCurveInstance: Contract<ContractMethodsBase> | undefined;
+const walletConnections = new WeakMap<BondingCurveTokenSale, NonNullable<AeSdkAepp['rpcClient']>>();
 
-/**
- * Setup contract instance for token trading
- */
-export async function setupContractInstance(
+async function initializeSale(
   sdk: AeSdkBase,
-  token: TokenDto,
-): Promise<{
-  tokenSaleInstance: BondingCurveTokenSale;
-  bondingCurveInstance: Contract<ContractMethodsBase>;
-}> {
-  if (!token.sale_address) {
-    throw new Error('Token sale address not found');
+  saleAddress: string,
+  node: AeSdkBase['api'],
+  account?: ReturnType<AeSdkBase['_resolveAccount']>,
+) {
+  const connection = sdk instanceof AeSdkAepp ? sdk.rpcClient : undefined;
+  const sale = await initAffiliationTokenGatingTokenSale(sdk, saleAddress as Encoded.ContractAddress);
+  sale.contract.$options.onNode = node;
+  sale.contract.$options.onAccount = account;
+  if (connection && account) walletConnections.set(sale, connection);
+  return sale;
+}
+
+function matchesSigner(sale: BondingCurveTokenSale, account: AccountBase) {
+  const pinned = sale.contract.$options.onAccount;
+  const { aeSdk: sdk } = sale;
+  if (pinned?.address !== account.address || sale.contract.$options.onNode !== sdk.api) return false;
+  // AeSdkAepp creates a new account wrapper on each lookup.
+  if (sdk instanceof AeSdkAepp) return Boolean(sdk.rpcClient && walletConnections.get(sale) === sdk.rpcClient);
+  return pinned === account;
+}
+
+export function isSigningSaleCurrent(sale: BondingCurveTokenSale) {
+  try {
+    // eslint-disable-next-line no-underscore-dangle
+    return matchesSigner(sale, sale.aeSdk._resolveAccount());
+  } catch {
+    return false;
   }
+}
 
-  // Initialize token sale contract
-  tokenSaleInstance = await initAffiliationTokenGatingTokenSale(
-    sdk,
-    token.sale_address as Encoded.ContractAddress,
-  );
+export async function setupContractInstance(sdk: AeSdkBase, token: TokenDto, activeAccount?: string) {
+  if (!token.sale_address) throw new Error('Token sale address not found');
+  const node = sdk.api;
+  let account: ReturnType<AeSdkBase['_resolveAccount']> | undefined;
+  if (activeAccount) {
+    try {
+      // eslint-disable-next-line no-underscore-dangle
+      const selected = sdk._resolveAccount();
+      if (selected.address === activeAccount) account = selected;
+    } catch {
+      // The account may be restored before the SDK has registered it.
+    }
+  }
+  return initializeSale(sdk, token.sale_address, node, account);
+}
 
-  // Get bonding curve contract instance
-  bondingCurveInstance = (await tokenSaleInstance.bondingCurveContract()).instance;
+export async function setupSigningSale(
+  sdk: AeSdkBase,
+  saleAddress: string,
+  cachedSale?: BondingCurveTokenSale,
+) {
+  // The SDK's default account proxy follows wallet account changes.
+  // eslint-disable-next-line no-underscore-dangle
+  const account = sdk._resolveAccount();
+  const node = sdk.api;
+  if (cachedSale?.address === saleAddress && cachedSale.aeSdk === sdk
+    && matchesSigner(cachedSale, account)) return cachedSale;
+  return initializeSale(sdk, saleAddress, node, account);
+}
 
-  return {
-    tokenSaleInstance,
-    bondingCurveInstance,
-  };
+/** The supply the sale prices from, read by dry-run: the indexer's can lag behind it. */
+export async function fetchTokenSupply(saleInstance: BondingCurveTokenSale): Promise<string> {
+  const tokenContract = await saleInstance.tokenContractInstance();
+  const { onNode, onAccount } = saleInstance.contract.$options;
+  const { decodedResult } = await tokenContract.$call('total_supply', [], {
+    callStatic: true, onNode, onAccount,
+  });
+  return BigInt(decodedResult).toString();
 }
 
 /**
@@ -55,14 +96,15 @@ export async function fetchUserTokenBalance(
   try {
     const tokenContract = await saleInstance.tokenContractInstance();
     if (activeAccount) {
-      const result: { decodedResult?: bigint } = await tokenContract.balance(activeAccount);
+      const { onNode, onAccount } = saleInstance.contract.$options;
+      const result: { decodedResult?: bigint } = await tokenContract.balance(activeAccount, { onNode, onAccount });
 
       if (!result) throw new Error('User balance not fetched');
       const tokenBalance = result.decodedResult || 0n;
 
       if (!token) throw new Error('Token metadata not fetched');
 
-      balance = toTokenDecimals(tokenBalance, (token.decimals || 18n) as any, 0n);
+      balance = formatTradeUnits(tokenBalance, Number(token.decimals ?? 18));
     }
   } catch (error) {
     console.error('Error fetching user token balance:', error);
@@ -70,30 +112,4 @@ export async function fetchUserTokenBalance(
   }
 
   return balance.toString();
-}
-
-/**
- * Get token symbol name from middleware
- */
-export async function getTokenSymbolName(
-  tokenAddress: Encoded.ContractAddress,
-  middlewareUrl: string,
-): Promise<string> {
-  try {
-    const data = await fetchJson(`${middlewareUrl}/v3/aex9/${tokenAddress}`);
-    return data?.symbol || data?.name || 'BCL';
-  } catch (error) {
-    console.error('Error fetching token symbol:', error);
-    return 'BCL';
-  }
-}
-
-/**
- * Get current contract instances
- */
-export function getContractInstances() {
-  return {
-    tokenSaleInstance,
-    bondingCurveInstance,
-  };
 }

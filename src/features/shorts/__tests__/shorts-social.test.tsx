@@ -50,7 +50,7 @@ vi.mock('@/libs/WebSocketClient', () => ({
     subscribeForSocialGraphUpdates: mocks.updates, subscribeForConnection: mocks.connection,
   },
 }));
-vi.mock('@/hooks/useWalletConnect', () => ({ useWalletConnect: () => ({ connectWallet: mocks.connect }) }));
+vi.mock('@/hooks/useWalletConnect', () => ({ useWalletConnect: () => ({ connectWalletForAction: mocks.connect }) }));
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string) => ({
@@ -171,11 +171,41 @@ describe('Shorts contract follows', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Unfollow' }));
     await waitFor(() => expect(mocks.unfollow).toHaveBeenCalledOnce());
   });
+  it('leaves a declined connection retryable without a red error or an automatic Follow', async () => {
+    mocks.graph.viewer = '';
+    mocks.connect.mockRejectedValueOnce(new Error('Rejected by user'));
+    const client = new QueryClient();
+    render(<ShortsFollow address="ak_one" iconOnly />, { wrapper: wrapperFor(client) });
+    const button = screen.getByRole('button', { name: 'Connect wallet to follow' });
+    expect(button.textContent).toBe('');
+    expect(button.querySelector('.lucide-user-plus')).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(mocks.connect).toHaveBeenCalledOnce();
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(mocks.follow).not.toHaveBeenCalled();
+  });
+  it('keeps the feed icon accessible when following and unfollowing', async () => {
+    const client = new QueryClient();
+    const { rerender } = render(<ShortsFollow address="ak_one" iconOnly />, { wrapper: wrapperFor(client) });
+    const button = screen.getByRole('button', { name: 'Follow' });
+    expect(button.textContent).toBe('');
+    fireEvent.click(button);
+    await waitFor(() => expect(mocks.follow).toHaveBeenCalledOnce());
+    mocks.graph.isFollowing = true;
+    rerender(<ShortsFollow address="ak_one" iconOnly />);
+    const unfollow = screen.getByRole('button', { name: 'Unfollow' });
+    expect(unfollow.querySelector('.lucide-user-check')).toBeInTheDocument();
+    fireEvent.click(unfollow);
+    expect(mocks.unfollow).toHaveBeenCalledOnce();
+  });
   it('connects without automatically following, hides self-follow and offers retry on failure', async () => {
     mocks.graph.viewer = ''; mocks.connect.mockResolvedValue('ak_viewer');
     const client = new QueryClient(); const pending = vi.fn();
     const { rerender } = render(<ShortsFollow address="ak_one" onWalletPending={pending} />, { wrapper: wrapperFor(client) });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect wallet to follow' }));
+    const button = screen.getByRole('button', { name: 'Connect wallet to follow' });
+    expect(button).toHaveTextContent('Connect wallet to follow');
+    fireEvent.click(button);
     await waitFor(() => expect(mocks.connect).toHaveBeenCalledOnce());
     expect(mocks.follow).not.toHaveBeenCalled();
     mocks.graph.viewer = 'ak_one'; mocks.graph.isSelf = true;

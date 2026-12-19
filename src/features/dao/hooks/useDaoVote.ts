@@ -1,197 +1,203 @@
 import {
-  useState, useEffect, useCallback, useMemo,
+  useState, useEffect, useCallback, useMemo, useRef,
 } from 'react';
-import { Encoded } from '@aeternity/aepp-sdk';
-import {
-  initDAOVote, toTokenDecimals, Vote, VOTE_STATE_LABEL, VoteState,
-} from 'bctsl-sdk';
+import type { AeSdkBase, Encoded } from '@aeternity/aepp-sdk';
+import { useQueryClient } from '@tanstack/react-query';
+import { initDAOVote, initFallBack, VoteState } from 'bctsl-sdk';
 import { useAeSdk, useAccount } from '@/hooks';
+import { pinSigner } from '@/utils/pinSigner';
 import { useDao } from './useDao';
+import { useEarlierDaoVotes } from './useDaoVotes';
+import { VOTE_NOT_LISTED } from '../utils/daoErrors';
+import {
+  DaoVoteStatus, voterActions, voterPosition, voteStatus, voteTally,
+} from '../utils/voteRules';
 
 export interface UseDaoVoteProps {
   tokenSaleAddress: Encoded.ContractAddress;
   voteAddress: Encoded.ContractAddress;
   voteId: bigint;
+  /** The DAO the token was created with, to recognise its votes after it was replaced. */
+  originalDao?: string;
 }
 
-export function useDaoVote({ tokenSaleAddress, voteAddress, voteId }: UseDaoVoteProps) {
-  const [vote, setVote] = useState<Vote>();
+export function useDaoVote({
+  tokenSaleAddress, voteAddress, voteId, originalDao,
+}: UseDaoVoteProps) {
   const [voteState, setVoteState] = useState<VoteState>();
-  const [voteStateLabel, setVoteStateLabel] = useState<VOTE_STATE_LABEL>();
   const [actionLoading, setActionLoading] = useState<boolean>(false);
+  const [actionError, setActionError] = useState<unknown>();
+  // The newest read of the vote failed, so what is shown can be out of date.
+  const [readFailed, setReadFailed] = useState(false);
 
-  const { sdk } = useAeSdk();
+  const { sdk, currentBlockHeight } = useAeSdk();
   const { activeAccount } = useAccount();
+  const queryClient = useQueryClient();
 
   const dao = useDao({
     tokenSaleAddress,
   });
 
-  const canVote = useMemo(
-    () => activeAccount
-      && voteState
-      && voteStateLabel
-      && sdk
-      && vote?.canVote(voteStateLabel, voteState, activeAccount as any),
-    [activeAccount, voteState, voteStateLabel, sdk, vote],
+  // The link may pair the id with another contract; only that vote's own entry counts.
+  const entry = dao.state?.votes?.get(voteId);
+  const listed = entry?.[1] === voteAddress;
+  const { data: earlierVotes } = useEarlierDaoVotes(tokenSaleAddress, originalDao);
+  const earlierVote = listed
+    ? undefined
+    : earlierVotes?.votes.find(({ id, address }) => id === voteId && address === voteAddress);
+  const fromEarlierDao = !!earlierVote;
+  const applied = earlierVote?.applied ?? (listed && entry[0]);
+  const voteTimeout = earlierVote ? earlierVotes?.voteTimeout : dao.state && Number(dao.state.vote_timeout);
+  const tokenSupply = dao.tokenSupply ?? earlierVotes?.tokenSupply;
+
+  // Status, tally and the account's options, computed with the contract's own pass rules
+  // (see utils/voteRules).
+  const tally = useMemo(
+    () => (voteState ? voteTally(voteState, tokenSupply) : undefined),
+    [voteState, tokenSupply],
   );
 
-  const canRevokeVote = useMemo(
-    () => voteState
-      && voteStateLabel
-      && activeAccount
-      && sdk
-      && vote?.canRevokeVote(voteStateLabel, voteState, activeAccount as any),
-    [voteState, voteStateLabel, activeAccount, sdk, vote],
+  const status = useMemo((): DaoVoteStatus | undefined => {
+    if (!voteState || voteTimeout == null || currentBlockHeight == null) return undefined;
+    return voteStatus({
+      voteState, applied, height: currentBlockHeight, voteTimeout, tokenSupply,
+    });
+  }, [voteState, applied, voteTimeout, tokenSupply, currentBlockHeight]);
+
+  const position = useMemo(
+    () => voterPosition(voteState, activeAccount),
+    [voteState, activeAccount],
   );
 
-  const canWithdraw = useMemo(
-    () => voteState
-      && voteStateLabel
-      && sdk
-      && vote?.canWithdraw(voteStateLabel, voteState, activeAccount as any),
-    [voteState, voteStateLabel, sdk, vote, activeAccount],
+  const actions = useMemo(
+    () => (voteState && currentBlockHeight != null ? voterActions({
+      closeHeight: Number(voteState.close_height),
+      height: currentBlockHeight,
+      status: fromEarlierDao ? undefined : status,
+      position,
+      hasAccount: !!activeAccount,
+    }) : undefined),
+    [voteState, currentBlockHeight, fromEarlierDao, status, position, activeAccount],
   );
 
-  const canApply = useMemo(
-    () => voteStateLabel && vote?.canApply(voteStateLabel),
-    [voteStateLabel, vote],
-  );
-
-  const voteYesPercentage = useMemo(
-    () => voteState && vote?.voteYesPercentage(voteState),
-    [voteState, vote],
-  );
-
-  const voteStakeYesPercentage = useMemo(
-    () => (voteState && dao.tokenSupply
-      ? vote?.voteStakeYesPercentage(voteState, dao.tokenSupply)
-      : 1),
-    [voteState, dao.tokenSupply, vote],
-  );
-
-  const userVoteOrLockedInfo = useMemo(() => {
-    if (
-      voteState
-      && dao.tokenMetaInfo
-      && sdk
-      && vote?.accountVoted(voteState, activeAccount as any)
-    ) {
-      const accountVotedBalance = vote?.accountVotedBalance(
-        voteState,
-        activeAccount as any,
-      );
-
-      const accountVotedBalanceTokenDecimals = accountVotedBalance !== undefined
-        && toTokenDecimals(accountVotedBalance, dao.tokenMetaInfo.decimals, 0n);
-
-      const accountHasLockedBalance = vote?.accountHasLockedBalance(
-        voteState,
-        activeAccount as any,
-      );
-
-      const accountVotedAgreement = vote?.accountVotedAgreement(
-        voteState,
-        activeAccount as any,
-      );
-
-      return `You ${
-        accountHasLockedBalance ? 'Locked' : 'Voted'
-      } ${accountVotedBalanceTokenDecimals} ${
-        dao.tokenMetaInfo.symbol
-      } in ${accountVotedAgreement ? 'Agreement' : 'Disagreement'}`;
-    } return '';
-  }, [voteState, dao.tokenMetaInfo, sdk, vote, activeAccount]);
-
+  // Loading, block refreshes and action refreshes can overlap; the newest one started wins.
+  const latestRead = useRef(0);
   const refreshVoteState = useCallback(async () => {
-    if (!vote) return;
-
-    const newVoteState = await vote.state();
-    setVoteState(newVoteState);
-
-    if (newVoteState && dao.state && dao.tokenSupply !== undefined) {
-      const newVoteStateLabel = await vote.voteStateLabel(
-        newVoteState,
-        dao.state,
-        dao.tokenSupply,
-      );
-      setVoteStateLabel(newVoteStateLabel);
-    }
-  }, [vote, dao.state, dao.tokenSupply]);
-
-  const init = useCallback(async () => {
     if (!sdk) return;
-
-    const newVote = await initDAOVote(sdk, voteAddress, voteId);
-    setVote(newVote);
-
-    const newVoteState = await newVote.state();
-    setVoteState(newVoteState);
-
-    if (dao.state && dao.tokenSupply !== undefined) {
-      const newVoteStateLabel = await newVote.voteStateLabel(
-        newVoteState,
-        dao.state,
-        dao.tokenSupply,
-      );
-      setVoteStateLabel(newVoteStateLabel);
-    }
-  }, [sdk, voteAddress, voteId, dao.state, dao.tokenSupply]);
-
-  const applyAction = useCallback(async (action: () => unknown | Promise<unknown>) => {
-    setActionLoading(true);
+    latestRead.current += 1;
+    const read = latestRead.current;
     try {
-      await action();
-    } finally {
-      await refreshVoteState();
-      await dao.init();
-      setActionLoading(false);
+      const state = await (await initDAOVote(sdk, voteAddress, voteId)).state();
+      if (read !== latestRead.current) return;
+      setVoteState(state);
+      setReadFailed(false);
+    } catch {
+      if (read === latestRead.current) setReadFailed(true);
     }
-  }, [refreshVoteState, dao]);
+  }, [sdk, voteAddress, voteId]);
 
-  const revokeVote = useCallback(() => {
-    if (!vote) return;
-    applyAction(() => vote.revokeVote());
-  }, [vote, applyAction]);
+  // Neither read throws, so one that fails does not keep the other from updating the page.
+  const { init: initDao } = dao;
+  const refresh = useCallback(async () => {
+    queryClient.invalidateQueries({ queryKey: ['dao-votes'] });
+    await Promise.all([refreshVoteState(), initDao()]);
+  }, [refreshVoteState, initDao, queryClient]);
+  // An action can end after the account changed: the one on screen by then is refreshed.
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
 
-  const withdraw = useCallback(() => {
-    if (!vote) return;
-    applyAction(() => vote.withdraw());
-  }, [vote, applyAction]);
-
-  const voteOption = useCallback(async (option: boolean) => {
-    if (!vote || !dao.userTokenBalance || !dao.tokenInstanceRef) {
-      return;
+  // Runs an action as the account that clicked, whatever the wallet switches to meanwhile. A
+  // failed or cancelled signature is kept in `actionError` for the page to show.
+  const applyAction = useCallback(async (action: (signer: AeSdkBase) => Promise<unknown>) => {
+    if (!sdk || !activeAccount) return;
+    setActionLoading(true);
+    setActionError(undefined);
+    try {
+      await action(pinSigner(sdk, activeAccount));
+    } catch (error) {
+      setActionError(error);
     }
+    await refreshRef.current();
+    setActionLoading(false);
+  }, [sdk, activeAccount]);
 
-    applyAction(async () => vote.vote(option, dao.userTokenBalance!, dao.tokenInstanceRef!));
-  }, [vote, dao.userTokenBalance, dao.tokenInstanceRef, applyAction]);
+  const revokeVote = useCallback(() => applyAction(async (signer) => {
+    await (await initDAOVote(signer, voteAddress, voteId)).revokeVote();
+  }), [voteAddress, voteId, applyAction]);
 
-  // Initialize when tokenSaleAddress changes
+  const withdraw = useCallback(() => applyAction(async (signer) => {
+    await (await initDAOVote(signer, voteAddress, voteId)).withdraw();
+  }), [voteAddress, voteId, applyAction]);
+
+  // The vote address comes from the link. Voting grants that contract an allowance and applying
+  // runs the DAO's vote `voteId`, so both need it to be that vote, and one of the sale's token.
+  // Read fresh: the sale can have moved to another DAO since this page loaded, and the loaded state
+  // can predate a vote created moments ago. Revoke and withdraw grant nothing, and stay open so
+  // tokens can come back from the votes of a DAO that was replaced.
+  const findInSale = useCallback(async (signer: AeSdkBase) => {
+    const sale = await initFallBack(signer, tokenSaleAddress);
+    const [currentDao, token] = await Promise.all([sale.checkAndGetDAO(), sale.tokenContractInstance()]);
+    const inDao = (await currentDao.state()).votes.get(voteId)?.[1] === voteAddress;
+    if (!inDao || voteState?.token !== token.$options.address) throw new Error(VOTE_NOT_LISTED);
+    return { currentDao, token };
+  }, [voteState?.token, tokenSaleAddress, voteId, voteAddress]);
+
+  const applyVote = useCallback(() => applyAction(async (signer) => {
+    const { currentDao } = await findInSale(signer);
+    await currentDao.applyVoteSubject(voteId);
+  }), [voteId, applyAction, findInSale]);
+
+  // Votes with the account's whole token balance, which the vote contract then holds.
+  const voteOption = useCallback((option: boolean) => applyAction(async (signer) => {
+    const { token } = await findInSale(signer);
+    const { decodedResult: stake } = await token.balance(signer.address);
+    // Nothing to vote with any more; the refresh that follows makes the page say so.
+    if (!stake) return;
+    await (await initDAOVote(signer, voteAddress, voteId)).vote(option, stake, token);
+  }), [voteAddress, voteId, applyAction, findInSale]);
+
   useEffect(() => {
-    init();
-  }, [tokenSaleAddress, init]);
+    refreshVoteState();
+  }, [refreshVoteState]);
+
+  // Others vote while this page is open, and the result can still turn after the vote closed:
+  // turnout is measured against the token supply of the moment it is applied.
+  const { updateState: refreshDao } = dao;
+  const settled = applied || (!!voteState && currentBlockHeight != null
+    && currentBlockHeight > Number(voteState.close_height) + (voteTimeout ?? 0));
+  const lastHeight = useRef(currentBlockHeight);
+  useEffect(() => {
+    const isNewBlock = lastHeight.current != null && lastHeight.current !== currentBlockHeight;
+    lastHeight.current = currentBlockHeight;
+    if (!isNewBlock || (settled && !readFailed)) return;
+    refreshVoteState();
+    refreshDao();
+  }, [currentBlockHeight, settled, readFailed, refreshVoteState, refreshDao]);
 
   return {
-    vote,
     voteState,
-    voteStateLabel,
     actionLoading,
+    actionError,
+    readFailed,
 
-    canVote,
-    canRevokeVote,
-    canWithdraw,
-    canApply,
-    userVoteOrLockedInfo,
-
-    voteYesPercentage,
-    voteStakeYesPercentage,
-    hasTokenBalance: dao.userTokenBalance,
+    status,
+    tally,
+    position,
+    actions,
+    voteTimeout,
+    fromEarlierDao,
+    tokenSymbol: dao.tokenMetaInfo?.symbol,
+    tokenDecimals: dao.tokenMetaInfo ? Number(dao.tokenMetaInfo.decimals) : 18,
+    userTokenBalance: dao.userTokenBalance,
+    daoLoaded: dao.loaded,
+    // The DAO's setup finished without its state, so the status and the ballot can't be shown.
+    daoFailed: dao.loaded && !dao.state,
 
     // methods
     voteOption,
     revokeVote,
     withdraw,
-    refreshVoteState,
+    applyVote,
+    refresh,
   };
 }

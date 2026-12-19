@@ -49,6 +49,8 @@ export interface UnlockRequest {
    * enrolling an extra factor.
    */
   context?: SigningContext;
+  /** Aborts when the caller withdraws the request: the host must stop showing it. */
+  signal?: AbortSignal;
   resolve: (result: UnlockResult) => void;
   reject: (error: Error) => void;
 }
@@ -92,24 +94,36 @@ export function resetUnlockBroker(): void {
 /**
  * The `UnlockProvider` handed to `createInlineSdkAccount`. Publishes the request
  * to the mounted prompt and resolves with the KEK the user's verification
- * produced. Guarded so a host can only settle each request once.
+ * produced. Guarded so a host can only settle each request once, which is also
+ * what makes a withdrawn request ignore a KEK that arrives after `signal` aborts.
  */
 export const requestUnlock: UnlockProvider = (
   record: VaultRecord,
   context?: SigningContext,
+  signal?: AbortSignal,
 ) => new Promise<UnlockResult>((resolve, reject) => {
   if (!listener) {
     reject(new Error(NO_PROMPT_MOUNTED));
     return;
   }
+  if (signal?.aborted) {
+    reject(new Error(UNLOCK_CANCELLED));
+    return;
+  }
   let settled = false;
+  let withdraw: (() => void) | undefined;
   const once = <T>(fn: (value: T) => void) => (value: T) => {
     if (settled) return;
     settled = true;
+    if (withdraw) signal?.removeEventListener('abort', withdraw);
     fn(value);
   };
+  const rejectOnce = once(reject);
+  withdraw = () => rejectOnce(new Error(UNLOCK_CANCELLED));
+  // Registered before the host sees the request, so it is settled before the host drops it.
+  signal?.addEventListener('abort', withdraw, { once: true });
   nextId += 1;
   listener({
-    id: nextId, record, context, resolve: once(resolve), reject: once(reject),
+    id: nextId, record, context, signal, resolve: once(resolve), reject: rejectOnce,
   });
 });

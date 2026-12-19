@@ -6,6 +6,7 @@ import {
 } from '@/api/generated';
 import { deriveSigner } from '@/features/wallet/derivation';
 import { linkNostrIdentity } from '@/features/nostr-link/link-flow';
+import { buildAddressLinkMessage } from '@/utils/addressLinkMessage';
 import { createDerivedNostrIdentity } from '../identity/derived-identity';
 import { generateKeys } from '../nostr/crypto';
 import { NostrKeySession } from '../identity/nostr-session';
@@ -54,8 +55,8 @@ describe.skipIf(!fixturePath || !linkApi)('live test-wallet Nostr registration',
             address: signer.address,
             npub: keys.npub,
             identity: createDerivedNostrIdentity(keys),
-            signMessage: async (message) => (
-              Buffer.from(await signer.signMessage(message)).toString('hex')
+            signAddressLink: async (intent) => (
+              Buffer.from(await signer.signMessage(buildAddressLinkMessage(intent))).toString('hex')
             ),
           });
           expect(result.txHash).toMatch(/^th_/);

@@ -13,10 +13,16 @@ type EndCallback = (() => void) | undefined;
 const hlsCallbacks = vi.hoisted(() => new Map<string, EndCallback>());
 const qualityControls = vi.hoisted(() => ({ reset: vi.fn(), select: vi.fn() }));
 vi.mock('../shorts-creator', () => ({
-  ShortsCreator: ({ address }: { address: string }) => <div>{address}</div>,
+  ShortsCreator: ({ address, children }: React.PropsWithChildren<{ address: string }>) => (
+    <div>
+      {address}
+      {children}
+    </div>
+  ),
+  HiddenCreator: ({ address }: { address: string }) => <span>{address}</span>,
   ShortsCreatorAvatar: () => null,
 }));
-vi.mock('../shorts-follow', () => ({ ShortsFollow: () => null }));
+vi.mock('../shorts-follow', () => ({ ShortsFollow: () => <button type="button">Follow</button> }));
 vi.mock('../api', async (original) => ({ ...await original<typeof import('../api')>(), request: vi.fn().mockResolvedValue({ comments: '4' }) }));
 vi.mock('../use-short-hls', async () => {
   const { useEffect } = await import('react');
@@ -121,6 +127,65 @@ const mount = (props = makeProps()) => {
   return { ...view, region, videos: [...view.container.querySelectorAll('video')] };
 };
 describe('Shorts playback lifecycle', () => {
+  it('hides both bars through slide changes and buffering until the viewer pauses', () => {
+    const { container, videos, region } = mount();
+    const toolbar = container.querySelector('.sv-toolbar');
+    const timelines = [...container.querySelectorAll('.sv-timeline')];
+    expect(timelines).toHaveLength(2);
+    const checkBars = (hidden: boolean) => {
+      [toolbar, ...timelines].forEach((bar) => {
+        expect(bar?.hasAttribute('inert')).toBe(hidden);
+      });
+    };
+    checkBars(false);
+    fireEvent.playing(videos[0]);
+    checkBars(true);
+    fireEvent.waiting(videos[0]);
+    fireEvent.scroll(region, { target: { scrollTop: 700 } });
+    fireEvent.pause(videos[0]);
+    checkBars(true);
+    fireEvent.playing(videos[1]);
+    checkBars(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause Video two' }));
+    checkBars(false);
+    fireEvent.playing(videos[0]);
+    fireEvent.playing(videos[1]);
+    checkBars(false);
+    fireEvent.keyDown(region, { key: 'k' });
+    fireEvent.playing(videos[1]);
+    checkBars(true);
+    fireEvent.keyDown(region, { key: ' ' });
+    checkBars(false);
+    fireEvent.scroll(region, { target: { scrollTop: 0 } });
+    fireEvent.playing(videos[0]);
+    fireEvent.scroll(region, { target: { scrollTop: 700 } });
+    expect(videos[1].paused).toBe(false);
+    checkBars(true);
+  });
+  it('keeps navigation available when the first video cannot start', () => {
+    const { container, videos } = mount();
+    fireEvent.error(videos[0]);
+    expect(container.querySelector('.sv-toolbar')).not.toHaveAttribute('inert');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
+  it('ignores automatic pauses while keeping navigation available on an empty feed', () => {
+    const props = makeProps();
+    const { container, videos, rerender } = mount(props);
+    const toolbar = container.querySelector('.sv-toolbar');
+    fireEvent.playing(videos[0]);
+    rerender(<MemoryRouter><ShortsViewer {...props} suspended /></MemoryRouter>);
+    expect(videos[0].paused).toBe(true);
+    expect(toolbar).toHaveAttribute('inert');
+    rerender(<MemoryRouter><ShortsViewer {...props} /></MemoryRouter>);
+    expect(toolbar).toHaveAttribute('inert');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pause video' })[0]);
+    expect(toolbar).not.toHaveAttribute('inert');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Play video' })[0]);
+    fireEvent.playing(videos[0]);
+    expect(toolbar).toHaveAttribute('inert');
+    rerender(<MemoryRouter><ShortsViewer {...props} feed={[]} /></MemoryRouter>);
+    expect(toolbar).not.toHaveAttribute('inert');
+  });
   it('reserves the player layout only while the feed is loading', () => {
     const props = { ...makeProps(), feed: [], ready: false };
     const view = render(<MemoryRouter><ShortsViewer {...props} /></MemoryRouter>);
@@ -312,6 +377,74 @@ describe('Shared video content cover', () => {
   });
 });
 
+describe('Feed position and viewer actions', () => {
+  const openDetails = () => {
+    const active = within(document.querySelector<HTMLElement>('article:not([inert])')!);
+    fireEvent.keyDown(active.getByRole('button', { name: 'Playback settings' }), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Video details and report' }));
+  };
+  it('keeps the active and next video on a score change and append, then resets on Recent', () => {
+    const feed = ['a', 'b', 'c', 'd'].map((id) => ({ ...clips[0], id }));
+    const props = { ...makeProps(), feed };
+    const { container, region, rerender } = mount(props);
+    fireEvent.scroll(region, { target: { scrollTop: 700 } });
+    const active = () => container.querySelector('article:not([inert])');
+    const player = active()?.querySelector('video');
+    vi.mocked(region.scrollTo).mockClear();
+    const ranked = [{ ...clips[1], id: 'new' }, feed[3], feed[2], feed[0], { ...feed[1], views: 20 }];
+    rerender(<MemoryRouter><ShortsViewer {...props} feed={ranked} /></MemoryRouter>);
+    expect(active()?.querySelector('video')).toBe(player);
+    expect(active()).toHaveTextContent('20 views');
+    expect(active()?.nextElementSibling).toHaveAttribute('data-short-id', 'c');
+    expect(region.scrollTo).not.toHaveBeenCalled();
+    rerender(<MemoryRouter><ShortsViewer {...props} feed={ranked} topic="Art" personal={{ ...props.personal, preferences: { ...defaultPreferences, mode: 'recent' } }} /></MemoryRouter>);
+    expect(active()).toHaveAttribute('data-short-id', 'new');
+    expect(region.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+    fireEvent.click(screen.getByRole('button', { name: 'Recent' }));
+    expect(screen.getByText(/All topics, newest first/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'All topics' })).not.toBeInTheDocument();
+  });
+
+  it.each([['Not interested', 'hidden', 'c'], ['Hide creator', 'blocked', 'ak_c']])('continues after %s and offers Undo', (label, field, value) => {
+    const feed = ['a', 'b', 'c', 'd'].map((id) => ({ ...clips[0], id, creator: `ak_${id}` }));
+    const props = { ...makeProps(), feed };
+    const { container, region, rerender } = mount(props);
+    fireEvent.scroll(region, { target: { scrollTop: 1400 } });
+    expect(screen.getByRole('button', { name: 'Follow' })).toBeVisible();
+    openDetails();
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    expect(props.personal.update).toHaveBeenCalledWith({ [field]: [value] });
+    const personal = { ...props.personal, preferences: { ...defaultPreferences, [field]: ['earlier', value] } };
+    const remaining = [feed[0], feed[1], feed[3]];
+    rerender(
+      <MemoryRouter><ShortsViewer {...props} personal={personal} feed={remaining} /></MemoryRouter>,
+    );
+    expect(container.querySelector('article:not([inert])')).toHaveAttribute('data-short-id', 'd');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(props.personal.update).toHaveBeenLastCalledWith({ [field]: ['earlier'] });
+    rerender(<MemoryRouter><ShortsViewer {...props} feed={feed.slice(0, 2)} /></MemoryRouter>);
+    expect(container.querySelector('article:not([inert])')).toHaveAttribute('data-short-id', 'b');
+  });
+
+  it('requires a new reason after closing an unsent report', () => {
+    const props = makeProps();
+    mount(props);
+    const report = () => {
+      openDetails();
+      fireEvent.click(screen.getByRole('button', { name: 'Report this Short' }));
+    };
+    report();
+    const submit = () => screen.getByRole('button', { name: 'Submit report' });
+    expect(submit()).toBeDisabled();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Reason' }), { target: { value: 'Spam' } });
+    expect(submit()).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close report' }));
+    expect(props.onReport).not.toHaveBeenCalled();
+    report();
+    expect(submit()).toBeDisabled();
+  });
+});
+
 describe('Long feed memory bounds', () => {
   it('retains the current player and restores its position after reordering and window eviction', () => {
     const feed = Array.from({ length: 60 }, (_, i) => ({ ...clips[0], id: `short-${i}` }));
@@ -324,10 +457,11 @@ describe('Long feed memory bounds', () => {
     rerender(<MemoryRouter><ShortsViewer {...props} feed={next} /></MemoryRouter>);
     expect(container.querySelector('[data-short-id="short-39"] video')).toBe(video);
     expect(container.querySelector('article:not([inert])')).toHaveAttribute('data-short-id', 'short-39');
-    expect(region.scrollTo).toHaveBeenLastCalledWith({ top: 700 * 39, behavior: 'instant' });
+    expect(region.scrollTo).toHaveBeenLastCalledWith({ top: 700 * 19, behavior: 'instant' });
+    vi.mocked(region.scrollTo).mockClear();
     rerender(<MemoryRouter><ShortsViewer {...props} feed={[feed[39], ...next.slice(0, -1)]} /></MemoryRouter>);
     expect(container.querySelector('[data-short-id="short-39"] video')).toBe(video);
-    expect(region.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'instant' });
+    expect(region.scrollTo).not.toHaveBeenCalled();
   });
 
   it('mounts only nearby cards and keeps the correct absolute position after a long scroll', () => {
@@ -407,6 +541,7 @@ it('keeps quality on demand, preserves Auto reset, and groups the primary social
   expect(qualityControls.select).toHaveBeenCalledWith('level:720');
   expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   fireEvent.keyDown(settings, { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Resolution' }));
   fireEvent.click(screen.getByRole('menuitemradio', { name: /Auto/ }));
   expect(qualityControls.reset).toHaveBeenCalledOnce();
   expect(props.personal.update).toHaveBeenCalledWith({ quality: 'auto' });

@@ -8,7 +8,7 @@ import { useAeSdk } from './useAeSdk';
 import { CONFIG } from '../config';
 import { OpenAPI } from '../api/generated/core/OpenAPI';
 import { getCurrentSocialGraphConfig, getSocialGraphCounts, withSocialGraphTimeout } from '../api/socialGraphPolicy';
-import { useTransactionNotification, TxPayloadType } from '../features/transaction-notification';
+import { useTransactionNotification, TxPayloadType, type TxPayload } from '../features/transaction-notification';
 import { subscribeSocialGraphQueries } from '../libs/socialGraphUpdates';
 import { classifySocialGraphError, type SocialGraphAction } from '../utils/socialGraph';
 
@@ -106,7 +106,16 @@ export function useSocialGraph(targetAddress?: string) {
   const relationship = relationshipQuery.data;
 
   const [pendingAction, setPendingAction] = useState<SocialGraphAction | null>(null);
-  const [error, setError] = useState<SocialGraphSurfaceError | null>(null);
+  const [scopedError, setScopedError] = useState<{
+    viewer?: string;
+    targetAddress?: string;
+    error: SocialGraphSurfaceError;
+  } | null>(null);
+  const error = scopedError
+    && scopedError.viewer === viewer
+    && scopedError.targetAddress === targetAddress
+    ? scopedError.error
+    : null;
 
   const isSelf = !!viewer && viewer === targetAddress;
   const isFollowing = !!relationship?.a_follows_b;
@@ -136,27 +145,37 @@ export function useSocialGraph(targetAddress?: string) {
   );
 
   const handleError = useCallback(
-    (err: unknown) => {
+    (err: unknown, payload?: TxPayload) => {
       const info = classifySocialGraphError(err, config);
-      if (info.kind === 'cancelled') return;
-      if (info.kind === 'silent') {
-        // Stale-state race — re-read the relationship and repaint, no toast.
-        queryClient.invalidateQueries({ queryKey: relationshipKey(viewer, targetAddress, config?.contract_address) });
+      if (info.kind !== 'surface') {
+        if (info.kind === 'silent') {
+          queryClient.invalidateQueries({
+            queryKey: relationshipKey(viewer, targetAddress, config?.contract_address),
+          });
+        }
+        if (payload) dismissNotification();
         return;
       }
-      setError({
-        message: i18n.t(`common.${info.messageKey}`, info.values ?? {}) as string,
-        offerUnblock: info.offerUnblock,
+      const message = i18n.t(`common.${info.messageKey}`, info.values ?? {}) as string;
+      setScopedError({
+        viewer, targetAddress, error: { message, offerUnblock: info.offerUnblock },
       });
+      if (payload) {
+        const notificationMessage = info.messageKey === 'socialGraph.errors.insufficientFunds'
+          ? i18n.t('common.socialGraph.errors.insufficientFundsUnknown')
+          : message;
+        notifyError(notificationMessage, payload);
+      }
     },
-    [config, queryClient, targetAddress, viewer],
+    [config, dismissNotification, notifyError, queryClient, targetAddress, viewer],
   );
 
   const runAction = useCallback(
     async (action: SocialGraphAction) => {
       if (!viewer || !targetAddress || isSelf || !config?.contract_address) return;
-      setError(null);
+      setScopedError(null);
       setPendingAction(action);
+      const payload = { type: TxPayloadType.SocialGraph, action, targetAddress };
       try {
         const fresh = await getCurrentSocialGraphConfig();
         queryClient.setQueryData(configKey(), fresh);
@@ -179,12 +198,13 @@ export function useSocialGraph(targetAddress?: string) {
           return;
         }
 
-        const contract = await Contract.initialize<SocialContractMethods>({
+        const contractOptions = {
           ...sdk.getContext(),
           aci: SOCIAL_CONTRACT_ACI as any,
           address: config.contract_address as Encoded.ContractAddress,
-        });
-        const payload = { type: TxPayloadType.SocialGraph, action, targetAddress };
+          checkBalanceBeforeSigning: true,
+        };
+        const contract = await Contract.initialize<SocialContractMethods>(contractOptions);
         notifySubmitted(payload);
         await contract[action](targetAddress as Encoded.AccountAddress);
         notifyConfirmed(payload);
@@ -200,10 +220,7 @@ export function useSocialGraph(targetAddress?: string) {
           refetchType: 'none',
         });
       } catch (txError) {
-        handleError(txError);
-        const info = classifySocialGraphError(txError, config);
-        if (info.kind === 'silent' || info.kind === 'cancelled') dismissNotification();
-        else notifyError(i18n.t(`common.${info.messageKey}`, info.values ?? {}) as string);
+        handleError(txError, payload);
       } finally {
         setPendingAction(null);
       }
@@ -211,7 +228,7 @@ export function useSocialGraph(targetAddress?: string) {
     [
       sdk, applyOptimistic, config, handleError, isSelf,
       queryClient, targetAddress, viewer,
-      notifySubmitted, notifyConfirmed, notifyError, dismissNotification,
+      notifySubmitted, notifyConfirmed,
     ],
   );
 
@@ -228,7 +245,7 @@ export function useSocialGraph(targetAddress?: string) {
     isReady: !!config?.contract_address && !!viewer && !!targetAddress && !isSelf && !relationshipQuery.isError,
     pendingAction,
     error,
-    clearError: () => setError(null),
+    clearError: () => setScopedError(null),
     follow: () => runAction('follow'),
     unfollow: () => runAction('unfollow'),
     block: () => runAction('block'),

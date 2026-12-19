@@ -24,7 +24,7 @@ import {
   onPendingTransactionSettled,
   pendingTransactionsVersion,
   registerPendingTransactionResolver,
-  removePendingTransaction,
+  retirePendingXChanges,
   resumePendingTransactions,
   subscribePendingTransactions,
   trackPendingTransaction,
@@ -47,9 +47,7 @@ export const X_LINK_CHANGE_TIMEOUT_MS = PENDING_TRANSACTION_TIMEOUT_MS;
 export const CONFIRMED_X_LINK_TTL_MS = 10 * 60_000;
 
 /**
- * Where the previous release kept pending X link changes. Still read (once,
- * then folded into the shared store) so a change pending across the update
- * is not lost.
+ * Where the previous release kept pending X link changes.
  */
 export const X_LINK_CHANGES_STORAGE_KEY = LEGACY_X_LINK_CHANGES_STORAGE_KEY;
 
@@ -133,14 +131,6 @@ onPendingTransactionSettled(({ transaction, outcome, result }) => {
   confirmed.set(transaction.account, { username: normalize(result.username), at: Date.now() });
 });
 
-const removeXChanges = (address: string) => {
-  let transaction = findPendingTransaction({ kind: X_KINDS, account: address });
-  while (transaction) {
-    removePendingTransaction(transaction.txHash);
-    transaction = findPendingTransaction({ kind: X_KINDS, account: address });
-  }
-};
-
 /** For useSyncExternalStore: re-render when a pending or settled change moves. */
 export function subscribeXLinkChanges(listener: () => void): () => void {
   const unsubscribe = subscribePendingTransactions(listener);
@@ -193,7 +183,6 @@ export function trackXLinkChange(
     isMined?: (txHash: string) => Promise<boolean>;
   } = {},
 ): PendingXLinkChange {
-  removeXChanges(address);
   // A newer change makes any earlier settled state moot.
   confirmed.delete(address);
   const transaction = trackPendingTransaction(
@@ -233,8 +222,8 @@ export function resumeXLinkChanges(
  * or null for unlinked. Ends any pending change for the address.
  */
 export function rememberConfirmedXLink(address: string, username: string | null): void {
-  removeXChanges(address);
   confirmed.set(address, { username: normalize(username), at: Date.now() });
+  retirePendingXChanges(address);
   emit();
 }
 

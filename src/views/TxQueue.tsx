@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, {
+  useEffect, useMemo, useRef, useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useAtom } from 'jotai';
@@ -172,6 +174,7 @@ const submitMessageSignRequest = async (
   if (request.type === 'address-link-prefaens-unclaim') {
     await SuperheroApi.submitPreferredAensNameAddressLinkUnclaim({
       address: request.address,
+      value: request.value,
       nonce: request.nonce,
       signature,
     });
@@ -213,6 +216,7 @@ const TxQueue = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [, setTransactionsQueue] = useAtom(transactionsQueueAtom);
+  const startedFallbacks = useRef(new Set<string>());
   const [messageResult, setMessageResult] = useState<{
     status: 'success' | 'error';
     message: string;
@@ -245,9 +249,8 @@ const TxQueue = () => {
     let timer: number | undefined;
     let ackChannel: BroadcastChannel | null = null;
     let acked = false;
-    let fallbackStarted = false;
 
-    if (id) {
+    if (id && !startedFallbacks.current.has(id)) {
       const leaveQueue = (targetPath = getSafeReturnPath((query as any).returnUrl)) => {
         window.close();
         if (!window.closed) {
@@ -286,6 +289,7 @@ const TxQueue = () => {
           ...(signature ? { signature } : {}),
           ...(isCompleted ? { status: 'completed' } : {}),
           ...(status === 'completed' && !signedTx && !signature ? { status: 'cancelled' } : {}),
+          storedAt: Date.now(),
         }),
       );
 
@@ -297,13 +301,12 @@ const TxQueue = () => {
 
         const storedRequestKey = `${TX_QUEUE_REQUEST_PREFIX}${id}`;
         const request = parseMessageSignRequest(safeLocalStringStorage.getItem(storedRequestKey));
-        if (!request || !signature || window.opener) {
+        if (!request || status !== 'completed' || !signature || window.opener) {
           leaveQueue();
           return;
         }
 
-        if (fallbackStarted) return;
-        fallbackStarted = true;
+        startedFallbacks.current.add(id);
 
         try {
           await submitMessageSignRequest(request, signature);

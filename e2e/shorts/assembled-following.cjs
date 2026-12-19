@@ -29,6 +29,9 @@ exports.assembledFollowing = async ({ page, origin, creator, outsider, id, expec
     await expect(page.locator('.sv-slide:not([inert])').getByText('Owned fixture', { exact: true })).toBeVisible();
   };
   const refresh = async () => {
+    if (await page.locator('.sv-slide:not([inert]) video').count()) {
+      await page.getByRole('button', { name: 'Pause video', exact: true }).click();
+    }
     const before = requests.length;
     await page.getByRole('button', { name: 'Refresh Shorts feed' }).click();
     await expect.poll(() => requests.length, { timeout: 15000 }).toBeGreaterThan(before);
@@ -40,9 +43,10 @@ exports.assembledFollowing = async ({ page, origin, creator, outsider, id, expec
     // Prime the shared profile relationship cache before the indexed follow.
     await playable();
     await expect.poll(() => relationships.some(item => item.from === outsider.address && item.to === creator.address && item.a_follows_b === false)).toBe(true);
+    await page.getByRole('button', { name: 'Pause video', exact: true }).click();
     await page.locator('.sv-discover').click();
     const dialog = page.getByRole('dialog', { name: 'Discover Shorts' });
-    await dialog.getByRole('button', { name: 'following', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Following', exact: true }).click();
     await dialog.getByRole('button', { name: 'Close topics' }).click();
     await empty();
     await social.edge(outsider.address, creator.address, 'follow', true);

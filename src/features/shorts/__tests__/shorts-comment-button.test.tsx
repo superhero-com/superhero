@@ -5,10 +5,26 @@ import {
   beforeEach, expect, it, vi,
 } from 'vitest';
 import { ShortsCommentButton } from '../shorts-comment-button';
-import { request } from '../api';
+import { request, ShortsApiError } from '../api';
 
-vi.mock('../api', () => ({ request: vi.fn() }));
+vi.mock('../api', async (original) => ({ ...await original<typeof import('../api')>(), request: vi.fn() }));
 beforeEach(() => { vi.mocked(request).mockReset(); });
+
+it('retries a transient failure once and cancels the timer when the video changes', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(request).mockRejectedValueOnce(new ShortsApiError('busy', 503))
+      .mockResolvedValueOnce({ comments: '7' }).mockRejectedValueOnce(new ShortsApiError('busy', 502));
+    const view = render(<ShortsCommentButton id="one" active onClick={vi.fn()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.getByLabelText('7 comments')).toBeVisible();
+    view.rerender(<ShortsCommentButton id="two" active onClick={vi.fn()} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    view.unmount();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(request).toHaveBeenCalledTimes(3);
+  } finally { vi.useRealTimers(); }
+});
 
 it('loads only the active video and refreshes the count when returning from comments', async () => {
   vi.mocked(request).mockResolvedValueOnce({ comments: '4' }).mockResolvedValueOnce({ comments: '5' });

@@ -4,7 +4,7 @@ export { useRequestNostrLinkPrompt } from './useRequestNostrLinkPrompt';
 export { EnableChatDialog } from './EnableChatDialog';
 export { NostrLinkGate } from './NostrLinkGate';
 export { linkNostrIdentity, fetchNostrLink } from './link-flow';
-export type { LinkNostrParams, NostrClaimResult, SignMessageFn } from './link-flow';
+export type { LinkNostrParams, NostrClaimResult } from './link-flow';
 export { deriveInlineLinkIdentity } from './identity-source';
 export type { DeriveLinkIdentity, LinkNostrIdentity } from './identity-source';
 // Shared status atom — drives the root-mounted EnableChatDialog (NostrLinkGate).

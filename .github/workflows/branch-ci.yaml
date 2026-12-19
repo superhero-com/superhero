@@ -85,8 +85,16 @@ jobs:
       - name: Pin the per-surface wallet and chat rules
         run: npm run test:e2e:wallet-surfaces
 
+      # Settling a trade across tabs depends on Web Locks, IndexedDB and storage
+      # events between real pages, none of which the unit tests' jsdom has.
+      - name: Settle token trades across tabs
+        run: npm run test:e2e:trade-recovery
+
       - name: Verify two-wallet chat and token-room delivery
         run: npm run test:e2e:chat
+
+      - name: Verify the governance polls
+        run: npm run test:e2e:governance
 
   screenshots:
     runs-on: ubuntu-latest

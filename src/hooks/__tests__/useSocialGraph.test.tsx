@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { InvalidTxError } from '@aeternity/aepp-sdk';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
@@ -8,6 +9,9 @@ import {
 import {
   useSocialGraph, useSocialGraphCounts, graphCountsKey, relationshipKey,
 } from '../useSocialGraph';
+import { ApiError } from '../../api/generated';
+import { UNLOCK_CANCELLED } from '../../features/wallet/unlock-broker';
+import { changeLanguage } from '../../i18n';
 
 const mockGetConfig = vi.fn();
 const mockGetRelationship = vi.fn();
@@ -15,6 +19,7 @@ const mockPrecheck = vi.fn();
 const mockInitialize = vi.fn();
 const mockNetwork = vi.fn();
 const mockCounts = vi.fn();
+let activeAccount = 'ak_viewer';
 const socket = vi.hoisted(() => ({ updates: new Set<(event: any) => void>(), connections: new Set<() => void>() }));
 vi.mock('../../libs/WebSocketClient', () => ({
   default: {
@@ -42,9 +47,8 @@ const contractMethods = {
   unblock: vi.fn(),
 };
 
-vi.mock('../../api/generated', () => ({
-  // `classifySocialGraphError` narrows on this before reading the abort code.
-  ApiError: class ApiError extends Error {},
+vi.mock('../../api/generated', async (original) => ({
+  ...await original<typeof import('../../api/generated')>(),
   SocialGraphService: {
     getSocialGraphConfig: (...args: any[]) => mockGetConfig(...args),
     getSocialGraphRelationship: (...args: any[]) => mockGetRelationship(...args),
@@ -52,24 +56,45 @@ vi.mock('../../api/generated', () => ({
   },
 }));
 
-vi.mock('@aeternity/aepp-sdk', () => ({
+vi.mock('@aeternity/aepp-sdk', async (original) => ({
+  ...await original<typeof import('@aeternity/aepp-sdk')>(),
   Contract: { initialize: (...args: any[]) => mockInitialize(...args) },
 }));
 
 vi.mock('../useAeSdk', () => ({
-  useAeSdk: () => ({ activeAccount: 'ak_viewer', sdk: { getContext: () => ({ selectedSigner: true }), getNodeInfo: async () => ({ nodeNetworkId: await mockNetwork() }) }, aeSdk: { getContext: () => { throw new Error('Wrong wallet SDK'); } } }),
+  useAeSdk: () => ({
+    activeAccount,
+    sdk: {
+      getContext: () => ({ selectedSigner: true }),
+      getNodeInfo: async () => ({ nodeNetworkId: await mockNetwork() }),
+    },
+    aeSdk: { getContext: () => { throw new Error('Wrong wallet SDK'); } },
+  }),
 }));
 
 vi.mock('../useWalletConnect', () => ({
   useWalletConnect: () => ({ connectWallet: vi.fn(), walletConnected: true }),
 }));
 
-vi.mock('../../i18n', () => ({ default: { t: (key: string) => key } }));
-
 const RELATIONSHIP_KEY = relationshipKey('ak_viewer', 'ak_target', 'ct_social');
 const NOT_FOLLOWING = {
   a_follows_b: false, b_follows_a: false, a_blocked_b: false, b_blocked_a: false,
 };
+
+function precheckApiError(status: number, code: string) {
+  const url = '/api/social-graph/precheck';
+  return new ApiError({ method: 'POST', url }, {
+    url, ok: false, status, statusText: '', body: { error: code, message: code },
+  }, code);
+}
+
+function insufficientBalanceError(aettos: string) {
+  return new InvalidTxError('Transaction verification failed', [{
+    key: 'InsufficientBalance',
+    message: `Account balance ${aettos} is not enough to execute the transaction that costs 25193568270000000`,
+    checkedKeys: ['fee', 'gasLimit', 'gasPrice'],
+  }], 'tx_signed');
+}
 
 function renderSocialGraph() {
   const queryClient = new QueryClient({
@@ -78,13 +103,18 @@ function renderSocialGraph() {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  const view = renderHook(() => useSocialGraph('ak_target'), { wrapper });
+  const view = renderHook(({ targetAddress }) => useSocialGraph(targetAddress), {
+    wrapper,
+    initialProps: { targetAddress: 'ak_target' },
+  });
   return { ...view, queryClient };
 }
 
 describe('useSocialGraph — a confirmed write is not undone by a lagging index', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.resetAllMocks();
+    activeAccount = 'ak_viewer';
+    await changeLanguage('en');
     mockGetConfig.mockResolvedValue({
       contract_address: 'ct_social', network_id: 'ae_mainnet', frozen: false, importing: false,
     });
@@ -108,7 +138,9 @@ describe('useSocialGraph — a confirmed write is not undone by a lagging index'
     await act(async () => { await result.current.follow(); });
 
     expect(contractMethods.follow).toHaveBeenCalledWith('ak_target');
-    expect(mockInitialize).toHaveBeenCalledWith(expect.objectContaining({ selectedSigner: true }));
+    expect(mockInitialize).toHaveBeenCalledWith(expect.objectContaining({
+      selectedSigner: true, checkBalanceBeforeSigning: true,
+    }));
     expect(mockGetConfig).toHaveBeenCalledTimes(2);
     expect(notifications.notifySubmitted).toHaveBeenCalledWith(expect.objectContaining({ action: 'follow' }));
     expect(notifications.notifyConfirmed).toHaveBeenCalled();
@@ -145,13 +177,13 @@ describe('useSocialGraph — a confirmed write is not undone by a lagging index'
     await act(async () => { await result.current.follow(); });
     expect(mockInitialize).not.toHaveBeenCalled();
     expect(mockPrecheck).not.toHaveBeenCalled();
-    expect(result.current.error?.message).toContain('contractChanged');
+    expect(result.current.error?.message).toBe('The social contract changed. Please review the refreshed profile and try again.');
   });
 
   it.each([
-    ['FROZEN', { frozen: true }, 'ae_mainnet', 'frozen'],
-    ['IMPORTING', { importing: true }, 'ae_mainnet', 'importing'],
-    ['WRONG_NETWORK', {}, 'ae_uat', 'wrongNetwork'],
+    ['FROZEN', { frozen: true }, 'ae_mainnet', 'This contract is frozen for migration. Please wait for the service to switch contracts.'],
+    ['IMPORTING', { importing: true }, 'ae_mainnet', 'This contract is still importing its social graph. Please try again later.'],
+    ['WRONG_NETWORK', {}, 'ae_uat', 'Your wallet network does not match the social contract.'],
   ])('refuses %s before opening a signing prompt', async (_, changed, network, message) => {
     const { result } = renderSocialGraph();
     await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
@@ -162,23 +194,75 @@ describe('useSocialGraph — a confirmed write is not undone by a lagging index'
     await act(async () => { await result.current.follow(); });
     expect(mockInitialize).not.toHaveBeenCalled();
     expect(notifications.notifySubmitted).not.toHaveBeenCalled();
-    expect(result.current.error?.message).toContain(message);
+    expect(result.current.error?.message).toBe(message);
   });
 
-  it('does not sign or change counts when the precheck is unavailable', async () => {
+  it('does not sign or change counts when the precheck cannot be reached', async () => {
     const { result } = renderSocialGraph();
     await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
-    mockPrecheck.mockRejectedValue(new Error('503 unavailable'));
+    mockPrecheck.mockRejectedValue(new Error('Social graph is unavailable. Please try again.'));
     await act(async () => { await result.current.follow(); });
     expect(mockInitialize).not.toHaveBeenCalled();
     expect(result.current.isFollowing).toBe(false);
-    expect(result.current.error?.message).toContain('generic');
+    expect(result.current.error?.message).toBe('Something went wrong. Please try again.');
   });
 
-  it('leaves the relationship unchanged and dismisses feedback when signing is cancelled', async () => {
+  it('reports a network fee shortfall from the precheck without signing', async () => {
     const { result } = renderSocialGraph();
     await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
-    contractMethods.follow.mockRejectedValueOnce(new Error('Transaction cancelled'));
+    mockPrecheck.mockRejectedValueOnce(precheckApiError(422, 'INSUFFICIENT_NETWORK_FUNDS'));
+
+    await act(async () => { await result.current.follow(); });
+
+    expect(mockInitialize).not.toHaveBeenCalled();
+    expect(notifications.notifySubmitted).not.toHaveBeenCalled();
+    expect(result.current.error?.message).toBe('Add AE to cover the network fee.');
+  });
+
+  it('keeps the contract minimum message when the precheck rejects a low balance', async () => {
+    const { result } = renderSocialGraph();
+    await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
+    mockPrecheck.mockRejectedValueOnce(precheckApiError(409, 'LOW_BALANCE'));
+    await act(async () => { await result.current.follow(); });
+    expect(mockInitialize).not.toHaveBeenCalled();
+    expect(notifications.notifySubmitted).not.toHaveBeenCalled();
+    expect(result.current.error?.message).toBe('Your balance is below the current minimum required to follow.');
+  });
+
+  it.each([
+    ['10001900000000000', '0.01'],
+    ['1', '<0.0001'],
+  ])('shows the network fee and balance when SDK validation rejects %s aettos', async (aettos, balance) => {
+    const { result } = renderSocialGraph();
+    await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
+    contractMethods.follow.mockRejectedValueOnce(insufficientBalanceError(aettos));
+    await act(async () => { await result.current.follow(); });
+    const message = `Network fee up to 0.0252 AE. Balance ${balance} AE. Add AE to continue.`;
+    expect(result.current.isFollowing).toBe(false);
+    expect(result.current.error?.message).toBe(message);
+    expect(notifications.notifyError).toHaveBeenCalledWith('Add AE to cover the network fee.', {
+      type: 'social_graph', action: 'follow', targetAddress: 'ak_target',
+    });
+  });
+
+  it.each(['viewer', 'target'])('hides a fee and balance error after switching the %s', async (changed) => {
+    const { result, rerender } = renderSocialGraph();
+    await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
+    contractMethods.follow.mockRejectedValueOnce(insufficientBalanceError('10001900000000000'));
+
+    await act(async () => { await result.current.follow(); });
+    expect(result.current.error?.message).toBe('Network fee up to 0.0252 AE. Balance 0.01 AE. Add AE to continue.');
+
+    if (changed === 'viewer') activeAccount = 'ak_other_viewer';
+    rerender({ targetAddress: changed === 'target' ? 'ak_other_target' : 'ak_target' });
+
+    expect(result.current.error).toBeNull();
+  });
+
+  it.each([UNLOCK_CANCELLED, 'Transaction cancelled'])('dismisses feedback when signing rejects with %s', async (message) => {
+    const { result } = renderSocialGraph();
+    await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
+    contractMethods.follow.mockRejectedValueOnce(new Error(message));
     await act(async () => { await result.current.follow(); });
     expect(result.current.isFollowing).toBe(false);
     expect(result.current.pendingAction).toBeNull();

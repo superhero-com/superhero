@@ -10,11 +10,10 @@ import {
 import ProfileXCallback from '@/views/ProfileXCallback';
 import {
   X_LINK_CHANGE_POLL_MS, X_LINK_CHANGE_TIMEOUT_MS,
-  clearConfirmedXLinks, pendingXLinkChange,
+  clearConfirmedXLinks, pendingXLinkChange, trackXLinkChange,
 } from '@/utils/confirmedXLink';
-import { PENDING_TRANSACTIONS_STORAGE_KEY } from '@/features/pending-transactions/store';
 
-const mockClaimXAddressLinkFromCode = vi.fn();
+const mockFetch = vi.fn();
 const mockGetAndClearXOAuthPKCE = vi.fn();
 const mockAddStaticAccount = vi.fn();
 const mockCompleteXAddressLink = vi.fn();
@@ -51,7 +50,7 @@ vi.mock('@/api/backend', async (importOriginal) => {
   return {
     ...actual,
     SuperheroApi: {
-      claimXAddressLinkFromCode: (...args: any[]) => mockClaimXAddressLinkFromCode(...args),
+      ...actual.SuperheroApi,
       // The link tracker's question: does the account record show X yet?
       getAccount: (...args: any[]) => mockGetAccount(...args),
     },
@@ -109,12 +108,13 @@ describe('ProfileXCallback', () => {
       redirectUri: 'http://localhost:5173/profile/x/callback',
     });
 
-    mockClaimXAddressLinkFromCode.mockResolvedValue({
+    vi.stubGlobal('fetch', mockFetch);
+    mockFetch.mockImplementation(async () => Response.json({
       message: 'link:ak_test_1:x:superherocom:0',
       nonce: 0,
       value: 'superherocom',
       verification_token: 'token',
-    });
+    }));
 
     mockCompleteXAddressLink.mockResolvedValue('th_x');
     // The backend has not indexed the link until a test says so.
@@ -137,7 +137,7 @@ describe('ProfileXCallback', () => {
     );
 
     await waitFor(() => {
-      expect(mockClaimXAddressLinkFromCode).toHaveBeenCalledTimes(1);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
     mockActiveAccount = 'ak_test_1';
@@ -151,7 +151,7 @@ describe('ProfileXCallback', () => {
 
     await waitFor(() => {
       expect(mockGetAndClearXOAuthPKCE).toHaveBeenCalledTimes(1);
-      expect(mockClaimXAddressLinkFromCode).toHaveBeenCalledTimes(1);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -169,9 +169,19 @@ describe('ProfileXCallback', () => {
     await waitFor(() => {
       expect(mockGetAndClearXOAuthPKCE).toHaveBeenCalledTimes(1);
     });
-    expect(mockClaimXAddressLinkFromCode).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
     expect(mockAddStaticAccount).not.toHaveBeenCalled();
     expect(mockCompleteXAddressLink).not.toHaveBeenCalled();
+  });
+
+  it('does not offer or initiate signing when the code exchange fails', async () => {
+    mockFetch.mockResolvedValueOnce(Response.json({ message: 'Expired code' }, { status: 400 }));
+    renderCallback(CALLBACK_ROUTE);
+
+    await screen.findByText(/expired code/i);
+    expect(screen.queryByRole('button', { name: /sign in wallet to link/i })).not.toBeInTheDocument();
+    expect(mockCompleteXAddressLink).not.toHaveBeenCalled();
+    expect(mockNotifySubmitted).not.toHaveBeenCalled();
   });
 
   it('does not re-add the wallet when the active account already matches', async () => {
@@ -186,22 +196,25 @@ describe('ProfileXCallback', () => {
     );
 
     await waitFor(() => {
-      expect(mockClaimXAddressLinkFromCode).toHaveBeenCalledTimes(1);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     });
     expect(mockAddStaticAccount).not.toHaveBeenCalled();
   });
 
-  it('signs only after the user clicks the confirm button (user gesture)', async () => {
-    renderCallback(
-      <MemoryRouter initialEntries={['/profile/x/callback?code=abc&state=superhero_x_state_1']}>
-        <Routes>
-          <Route path="/profile/x/callback" element={<ProfileXCallback />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+  it('exchanges the code with PKCE and signs only after explicit confirmation', async () => {
+    renderCallback(CALLBACK_ROUTE);
 
-    // The confirm button appears once the code has been exchanged.
     const button = await screen.findByRole('button', { name: /sign in wallet to link/i });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const [url, request] = mockFetch.mock.calls[0];
+    expect(new URL(url).pathname).toBe('/api/address-links/x/claim');
+    expect(request.method).toBe('POST');
+    expect(JSON.parse(request.body)).toEqual({
+      address: 'ak_test_1',
+      x_code: 'abc',
+      x_code_verifier: 'verifier',
+      x_redirect_uri: 'http://localhost:5173/profile/x/callback',
+    });
 
     // Crucially, the blockchain signing must NOT be auto-triggered — otherwise
     // browsers would block the wallet pop-up.
@@ -258,8 +271,10 @@ describe('ProfileXCallback', () => {
       expect(mockNotifyPending).toHaveBeenCalledWith({ type: 'link_x', startedAt: change!.startedAt });
       expect(mockNotifyConfirmed).not.toHaveBeenCalled();
       // Kept for a reload of any page, not just this one.
-      const stored = JSON.parse(window.localStorage.getItem(PENDING_TRANSACTIONS_STORAGE_KEY) || '[]');
-      expect(stored).toEqual([expect.objectContaining({ kind: 'link_x', account: 'ak_test_1', txHash: 'th_x' })]);
+      vi.resetModules();
+      const { findPendingTransaction } = await import('@/features/pending-transactions/store');
+      const stored = findPendingTransaction({ account: 'ak_test_1', kind: 'link_x' });
+      expect(stored).toMatchObject({ kind: 'link_x', account: 'ak_test_1', txHash: 'th_x' });
       // Reaching the profile doesn't require waiting here.
       expect(screen.getByRole('button', { name: /go to profile/i })).toBeInTheDocument();
     });
@@ -300,6 +315,11 @@ describe('ProfileXCallback', () => {
 
     it('falls back to linked when the backend returns no hash to poll', async () => {
       mockCompleteXAddressLink.mockResolvedValue(undefined);
+      // An earlier unlink still waiting: the link replaces it.
+      trackXLinkChange('ak_test_1', { kind: 'unlink', txHash: 'th_unlink' }, {
+        readLinkedUsername: async () => 'superherocom',
+      });
+      expect(pendingXLinkChange('ak_test_1')).not.toBeNull();
       renderCallback(CALLBACK_ROUTE);
       fireEvent.click(await screen.findByRole('button', { name: /sign in wallet to link/i }));
 

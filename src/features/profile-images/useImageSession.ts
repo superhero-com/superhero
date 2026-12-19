@@ -5,7 +5,9 @@ import { signAndVerifyLinkMessage } from '@/utils/signLinkMessage';
 import { imageRequest, ImageConfig, ImageSession } from './api';
 
 export function useImageSession(purpose?: 'post') {
-  const { activeAccount, signMessage, sdk } = useAeSdk();
+  const {
+    activeAccount, signMessage, signAddressLink, sdk,
+  } = useAeSdk();
   const current = useRef(activeAccount);
   current.current = activeAccount;
   const session = useRef<ImageSession | undefined>(undefined);
@@ -37,6 +39,6 @@ export function useImageSession(purpose?: 'post') {
     return result;
   };
   return {
-    authenticate, activeAccount, signMessage, current,
+    authenticate, activeAccount, signAddressLink, current,
   };
 }

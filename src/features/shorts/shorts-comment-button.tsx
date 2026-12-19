@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { MessageCircle } from 'lucide-react';
-import { request } from './api';
+import { request, ShortsApiError } from './api';
 
 export const ShortsCommentButton = ({
   id, active, onClick,
@@ -11,14 +11,27 @@ export const ShortsCommentButton = ({
   useEffect(() => {
     if (!active) return undefined;
     const controller = new AbortController();
-    request<{ comments: string }>(`/${encodeURIComponent(id)}/stats`, undefined, undefined, {
-      signal: controller.signal, timeout: 20000,
-    }).then((stats) => {
-      if (!controller.signal.aborted && typeof stats.comments === 'string' && /^(0|[1-9]\d{0,77})$/.test(stats.comments)) {
-        setResult({ id, count: BigInt(stats.comments) });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async (retry = true) => {
+      try {
+        const stats = await request<{ comments: string }>(`/${encodeURIComponent(id)}/stats`, undefined, undefined, {
+          signal: controller.signal, timeout: 20000,
+        });
+        if (!controller.signal.aborted && typeof stats.comments === 'string' && /^(0|[1-9]\d{0,77})$/.test(stats.comments)) {
+          setResult({ id, count: BigInt(stats.comments) });
+        }
+      } catch (error) {
+        // Keep the last count or dash. Retry a transient read once while still visible.
+        if (!retry || controller.signal.aborted || !(error instanceof ShortsApiError)
+          || ![500, 502, 503].includes(error.status)) return;
+        const delay = Number(error.retryAfter || 1);
+        if (Number.isFinite(delay) && delay <= 20) {
+          timer = setTimeout(() => read(false), Math.max(1, delay) * 1000);
+        }
       }
-    }).catch(() => { /* Keep the last known count when offline; never substitute a false zero. */ });
-    return () => controller.abort();
+    };
+    read();
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [id, active]);
   const description = count === undefined ? 'Comment count unavailable' : `${count.toLocaleString()} ${count === 1n ? 'comment' : 'comments'}`;
   return (

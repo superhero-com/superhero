@@ -2,7 +2,9 @@ import { activeAccountAtom } from '@/atoms/accountAtoms';
 import Spinner from '@/components/Spinner';
 import { Decimal } from '@/libs/decimal';
 import { useAtomValue } from 'jotai';
-import React, { useEffect, useRef, useState } from 'react';
+import React, {
+  useEffect, useLayoutEffect, useRef, useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useInRouterContext, useNavigate } from 'react-router-dom';
@@ -268,35 +270,41 @@ function getPendingMeta(payload: TxPayload, t: TFunction): { title: string; subt
 function getConfirmedMeta(payload: TxPayload, t: TFunction): {
   title: string;
   line: { leftLabel: string; leftColor: string; rightLabel?: string; rightColor?: string } | null;
+  note?: string;
 } {
   switch (payload.type) {
     case TxPayloadType.BuyToken:
       return {
         title: t('common.transactionNotification.transactionConfirmed'),
-        line: {
-          leftLabel: `-${fmt(payload.coinAmount)} AE`,
+        line: payload.settled ? {
+          leftLabel: `-${fmt(payload.settled.ae)} AE`,
           leftColor: '#f87171',
-          rightLabel: `+${fmt(payload.estimatedTokens)} ${payload.tokenSymbol}`,
+          rightLabel: `+${fmt(payload.settled.tokens)} ${payload.tokenSymbol}`,
           rightColor: '#4ade80',
-        },
+        } : null,
       };
     case TxPayloadType.SellToken:
       return {
         title: t('common.transactionNotification.transactionConfirmed'),
-        line: {
-          leftLabel: `-${fmt(payload.tokenAmount)} ${payload.tokenSymbol}`,
+        line: payload.settled ? {
+          leftLabel: `-${fmt(payload.settled.tokens)} ${payload.tokenSymbol}`,
           leftColor: '#f87171',
-          rightLabel: `+${fmt(payload.estimatedCoin)} AE`,
+          rightLabel: `+${fmt(payload.settled.ae)} AE`,
           rightColor: '#4ade80',
-        },
+        } : null,
       };
     case TxPayloadType.ApproveAllowance:
       return {
         title: t('common.transactionNotification.allowanceApproved'),
         line: {
-          leftLabel: t('common.transactionNotification.tokenApproved', { token: payload.tokenSymbol }),
+          leftLabel: t('common.transactionNotification.tokenApproved', {
+            token: payload.showApprovedAmount ? `${fmt(payload.amount)} ${payload.tokenSymbol}` : payload.tokenSymbol,
+          }),
           leftColor: '#4ade80',
         },
+        note: payload.sellCancelled ? t('common.transactionNotification.sellCancelledAllowanceKept', {
+          token: payload.tokenSymbol,
+        }) : undefined,
       };
     case TxPayloadType.SwapToken:
       return {
@@ -430,14 +438,16 @@ const NotificationIcon = ({
   );
 };
 
-const NotificationError = ({ message, action = false }: { message: string; action?: boolean }) => {
+const NotificationError = ({
+  message, action = false, wrapMessage = false,
+}: { message: string; action?: boolean; wrapMessage?: boolean }) => {
   const { t } = useTranslation();
   return (
     <div className={`${cardBase} bg-red-950/90`}>
       <NotificationIcon variant="error" />
       <div className="flex-1 min-w-0 space-y-0.5">
         <p className="text-red-400 font-bold text-sm leading-[18px] m-0">{action ? t('common.messages.actionFailed', { defaultValue: 'Action failed' }) : t('common.messages.transactionFailed')}</p>
-        <p className="text-gray-400 text-[13px] leading-[17px] m-0 truncate">{message}</p>
+        <p className={`text-gray-400 text-[13px] leading-[17px] m-0 ${wrapMessage ? '[overflow-wrap:anywhere]' : 'truncate'}`}>{message}</p>
       </div>
       <div className="w-7 h-7 rounded-full bg-red-400/15 flex items-center justify-center flex-shrink-0">
         <span className="text-red-400 text-sm font-bold">✕</span>
@@ -555,6 +565,7 @@ const NotificationConfirmed = ({
             )}
           </p>
         )}
+        {meta.note && <p className="text-gray-400 text-[13px] leading-[17px] m-0">{meta.note}</p>}
       </div>
       {portfolioHref ? (
         <PortfolioButton href={portfolioHref} label={t('common.buttons.viewPortfolio')} />
@@ -586,12 +597,33 @@ export const TransactionNotificationBanner = () => {
     }
   }, [isActive]);
 
+  useLayoutEffect(() => {
+    const banner = bannerRef.current;
+    if (!isActive || !banner) return undefined;
+    const { style } = document.documentElement;
+    const measure = () => style.setProperty('--transaction-banner-height', `${banner.offsetHeight}px`);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+    observer?.observe(banner);
+    return () => {
+      observer?.disconnect();
+      style.removeProperty('--transaction-banner-height');
+    };
+  }, [isActive, notificationHost]);
+
   if (!isActive && !visible) return null;
 
   const content = (() => {
     switch (notificationState.status) {
       case 'error':
-        return <NotificationError message={notificationState.message} action={notificationState.payload?.type === TxPayloadType.ShortsAction && !notificationState.payload.wallet} />;
+        return (
+          <NotificationError
+            message={notificationState.message}
+            action={notificationState.payload?.type === TxPayloadType.ShortsAction
+              && !notificationState.payload.wallet}
+            wrapMessage={notificationState.payload?.type === TxPayloadType.SocialGraph}
+          />
+        );
       case 'submitted':
         return <NotificationWaiting payload={notificationState.payload} kind="submitted" />;
       case 'pending':

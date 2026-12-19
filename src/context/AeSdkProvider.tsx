@@ -1,4 +1,5 @@
 import WebSocketClient from '@/libs/WebSocketClient';
+import type { TradeConfirmation } from '@/features/trending/libs/submittedTokenOrder';
 import { createInlineSdkAccount } from '@/features/wallet/inline-sdk-account';
 import { indexForAddress } from '@/features/wallet/manifest-store';
 import { requestUnlock } from '@/features/wallet/unlock-broker';
@@ -19,12 +20,21 @@ import {
   TX_QUEUE_ACK_CHANNEL,
   TX_QUEUE_REQUEST_PREFIX,
   TX_QUEUE_RESULT_PREFIX,
+  type AddressLinkSignRequest,
   type MessageSignRequest,
+  type ProfileSignRequest,
   transactionsQueueAtom,
 } from '../atoms/txQueueAtoms';
 import { walletInfoAtom } from '../atoms/walletAtoms';
 import { useModal } from '../hooks/useModal';
+import {
+  type AddressLinkIntent,
+  buildAddressLinkMessage,
+  invalidLinkRequest,
+  isAddressLinkMessage,
+} from '../utils/addressLinkMessage';
 import { CURRENT_NETWORK, IS_MOBILE } from '../utils/constants';
+import type { SignAddressLinkFn } from '../utils/signLinkMessage';
 import { safeLocalStringStorage } from '../utils/jotaiSafeLocalStorage';
 import { INetwork } from '../utils/types';
 import { createDeepLinkUrl, openDeepLink } from '../utils/url';
@@ -39,8 +49,36 @@ type TxQueueEntry = {
 };
 
 type SignMessageOptions = {
-  request?: MessageSignRequest;
+  request?: ProfileSignRequest;
 };
+
+/** How long a tab waits for the wallet's answer to a delegated signing request. */
+const TX_QUEUE_POLL_LIMIT_MS = 5 * 60 * 1000;
+
+/**
+ * Drops wallet answers that no tab is still waiting for, signed transactions included. Swept by
+ * age, not on a missing acknowledgement: Android can deliver the answer to a temporary tab while
+ * the requesting one is still polling.
+ */
+function sweepUncollectedTxQueueResults(now = Date.now()) {
+  let keys: string[];
+  try {
+    keys = Object.keys(localStorage).filter((key) => key.startsWith(TX_QUEUE_RESULT_PREFIX));
+  } catch {
+    return;
+  }
+  keys.forEach((key) => {
+    let storedAt: unknown;
+    try {
+      ({ storedAt } = JSON.parse(safeLocalStringStorage.getItem(key) ?? 'null') ?? {});
+    } catch {
+      // Unreadable, so no tab can collect it either.
+    }
+    if (typeof storedAt !== 'number' || now - storedAt > TX_QUEUE_POLL_LIMIT_MS) {
+      safeLocalStringStorage.removeItem(key);
+    }
+  });
+}
 
 export const AeSdkContext = createContext<{
   aeSdk: AeSdkAepp,
@@ -55,6 +93,7 @@ export const AeSdkContext = createContext<{
   getCurrentGeneration: () => void,
   addStaticAccount: (account: string) => void,
   signMessage: (message: string, options?: SignMessageOptions) => Promise<string>,
+  signAddressLink: SignAddressLinkFn,
   setActiveNetwork: (network: INetwork) => void,
   setTransactionsQueue: (queue: Record<string, TxQueueEntry>) => void,
   initSdk: () => void,
@@ -181,7 +220,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   const activeAccountRef = useRef<string | undefined>(activeAccount);
   const walletInfoRef = useRef<typeof walletInfo>(walletInfo);
   const generationPollIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const { openModal } = useModal();
+  const { openModal, closeModal } = useModal();
 
   // Keep the refs in sync with the atom values
   useEffect(() => {
@@ -194,6 +233,10 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     walletInfoRef.current = walletInfo;
   }, [walletInfo]);
+
+  useEffect(() => {
+    sweepUncollectedTxQueueResults();
+  }, []);
 
   // Cleanup generation polling interval on unmount
   useEffect(() => () => {
@@ -210,9 +253,9 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     });
   }, [aeSdkRef]);
 
-  const signMessage = useCallback(async (
+  const signAnyMessage = useCallback(async (
     message: string,
-    options?: SignMessageOptions,
+    options?: { request?: MessageSignRequest },
   ): Promise<string> => {
     // Inline accounts live on the static sdk, not the AeSdkAepp, so the aepp
     // attempt below would fail "not connected" and deep-link out to the installed
@@ -305,13 +348,12 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
         ackChannel?.close();
       };
 
-      const MAX_POLL_TIME = 5 * 60 * 1000;
       timeout = setTimeout(() => {
         safeLocalStringStorage.removeItem(storedResultKey);
         safeLocalStringStorage.removeItem(storedRequestKey);
         cleanup();
         reject(new Error('Message signing timeout'));
-      }, MAX_POLL_TIME);
+      }, TX_QUEUE_POLL_LIMIT_MS);
 
       interval = setInterval(() => {
         const currentQueue = transactionsQueueRef.current;
@@ -356,18 +398,38 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     });
   }, [setTransactionsQueue]);
 
+  // The contract accepts raw link and unlink signatures as consent.
+  const signMessage = useCallback(async (
+    message: string,
+    options?: SignMessageOptions,
+  ): Promise<string> => {
+    if (typeof message !== 'string' || isAddressLinkMessage(message)) {
+      throw invalidLinkRequest();
+    }
+    return signAnyMessage(message, options);
+  }, [signAnyMessage]);
+
+  const signAddressLink = useCallback(async (
+    intent: AddressLinkIntent,
+    options?: { request?: AddressLinkSignRequest },
+  ): Promise<string> => {
+    const message = buildAddressLinkMessage(intent);
+    const request = options?.request && { ...options.request, message };
+    return signAnyMessage(message, { request });
+  }, [signAnyMessage]);
+
   /**
-   * Builds the existing delegated (deep-link + relay) signing account object —
-   * UNCHANGED behavior, only extracted into its own callback so `makeSigner`
-   * (see above) can choose between this and the inline in-page signer without
-   * altering this logic.
+   * Builds the delegated (deep-link + relay) signing account object. `makeSigner`
+   * (see above) chooses between this and the inline in-page signer.
    */
   const createDelegatedSignerAccount = useCallback((address: string) => ({
     address,
     signTransaction(
       tx: Encoded.Transaction,
-      options?: { innerTx?: boolean },
+      options?: { innerTx?: boolean; tradeConfirmation?: TradeConfirmation; signal?: AbortSignal },
     ): Promise<Encoded.Transaction> {
+      const signal = options?.signal;
+      if (signal?.aborted) return Promise.reject(signal.reason);
       const uniqueId = Math.random().toString(36).substring(7);
       const currentUrl = new URL(window.location.href);
       // reset url
@@ -425,6 +487,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
         let timeout: NodeJS.Timeout | null = null;
         let isCleanedUp = false;
         let unloadHandler: (() => void) | null = null;
+        let onAbort: (() => void) | null = null;
         const storedResultKey = `${TX_QUEUE_RESULT_PREFIX}${uniqueId}`;
 
         // Cleanup function to prevent memory leaks
@@ -432,6 +495,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
           if (isCleanedUp) return;
           isCleanedUp = true;
 
+          if (onAbort) signal?.removeEventListener('abort', onAbort);
           if (interval) {
             clearInterval(interval);
             interval = null;
@@ -451,10 +515,22 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
           ackChannel?.close();
         };
 
-        openModal({
+        const cancelRequest = (reason: unknown) => {
+          cleanup();
+          setTransactionsQueue((queue) => {
+            if (!(uniqueId in queue)) return queue;
+            const next = { ...queue };
+            delete next[uniqueId];
+            return next;
+          });
+          reject(reason);
+        };
+
+        const modalKey = openModal({
           name: 'transaction-confirm',
           props: {
             transaction: tx,
+            tradeConfirmation: options?.tradeConfirmation,
             onConfirm: () => {
               /**
                * By setting a name and width/height,
@@ -470,29 +546,23 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
                 'x-cancel': decodeURI(cancelUrl.href),
                 target: '_blank',
                 windowFeatures,
-              });
+              }, signal);
             },
-            onCancel: () => {
-              cleanup();
-              // Remove transaction from queue
-              const currentQueue = transactionsQueueRef.current;
-              if (Object.keys(currentQueue).includes(uniqueId)) {
-                const newQueue = { ...currentQueue };
-                delete newQueue[uniqueId];
-                setTransactionsQueue(newQueue);
-              }
-              reject(new Error('Transaction cancelled'));
-            },
+            onCancel: () => cancelRequest(new Error('Transaction cancelled')),
           },
         });
 
-        // Set a timeout to prevent infinite polling (5 minutes max)
-        const MAX_POLL_TIME = 5 * 60 * 1000; // 5 minutes
-        timeout = setTimeout(() => {
+        const withdraw = (reason: unknown) => {
           safeLocalStringStorage.removeItem(storedResultKey);
-          cleanup();
-          reject(new Error('Transaction polling timeout'));
-        }, MAX_POLL_TIME);
+          closeModal(modalKey);
+          cancelRequest(reason);
+        };
+        onAbort = () => withdraw(signal?.reason);
+        signal?.addEventListener('abort', onAbort, { once: true });
+        timeout = setTimeout(
+          () => withdraw(new Error('Transaction polling timeout')),
+          TX_QUEUE_POLL_LIMIT_MS,
+        );
 
         // Handle page unload to cleanup interval
         if (typeof window !== 'undefined' && !IS_MOBILE) {
@@ -554,18 +624,19 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       });
     },
     signMessage,
-  } as any), [activeNetwork.networkId, setTransactionsQueue, openModal, signMessage]);
+  } as any), [activeNetwork.networkId, setTransactionsQueue, openModal, closeModal, signMessage]);
 
   const addStaticAccount = useCallback(async (address: string) => {
-    // should wait till staticAeSdk is initialized
-    await new Promise((resolve) => {
-      const interval = setInterval(() => {
-        if (staticAeSdkRef.current) {
-          clearInterval(interval);
-          resolve(true);
-        }
-      }, 100);
-    });
+    if (!staticAeSdkRef.current) {
+      await new Promise<void>((resolve) => {
+        const interval = setInterval(() => {
+          if (staticAeSdkRef.current) {
+            clearInterval(interval);
+            resolve();
+          }
+        }, 100);
+      });
+    }
 
     setActiveAccount(address);
     staticAeSdkRef.current.addAccount(
@@ -666,6 +737,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     getCurrentGeneration,
     addStaticAccount,
     signMessage,
+    signAddressLink,
     setActiveNetwork,
     setTransactionsQueue,
     initSdk,
@@ -681,6 +753,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     initSdk,
     scanForAccounts,
     signMessage,
+    signAddressLink,
     setActiveAccount,
     setAccounts,
     addStaticAccount,

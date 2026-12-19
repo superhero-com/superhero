@@ -3,7 +3,9 @@ import {
   BrowserWindowMessageConnection,
   walletDetector,
 } from '@aeternity/aepp-sdk';
-import { useAtom, useSetAtom } from 'jotai';
+import {
+  atom, useAtom, useSetAtom, useStore,
+} from 'jotai';
 import {
   useCallback,
   useEffect, useRef,
@@ -40,6 +42,9 @@ import i18n from '../i18n';
  */
 const RECONNECT_WALLET_DETECTION_TIMEOUT_MS = 15_000;
 
+// Shared by connection entry points on this page, never persisted across reloads.
+const extensionSeenAtom = atom(false);
+
 function pruneAccountKeyedMap<T>(
   prev: Record<string, T>,
   allowed: Set<string>,
@@ -70,6 +75,7 @@ function clearAccountKeyedMap<T>(
 }
 
 export function useWalletConnect() {
+  const store = useStore();
   const wallet = useRef<Wallet | undefined>(undefined);
   const scanStopRef = useRef<null |(() => void)>(null);
   const scanConnectionRef = useRef<BrowserWindowMessageConnection | null>(null);
@@ -189,11 +195,11 @@ export function useWalletConnect() {
          * (skipped during silent reconnection to keep the restored session visible)
          */
     if (resetActiveAccount) setActiveAccount(undefined);
-    return new Promise((resolve, reject) => {
+    return new Promise<string | undefined>((resolve, reject) => {
       setScanningForAccounts(true);
       const $timeout = setTimeout(() => {
         setScanningForAccounts(false);
-        reject();
+        reject(new Error(i18n.t('common.messages.noWalletAccountConnected')));
       }, 10000);
 
       (async () => {
@@ -227,6 +233,11 @@ export function useWalletConnect() {
   }
 
   async function connectWallet(): Promise<string | null> {
+    return connectWalletForAction().catch(() => null);
+  }
+
+  // Interactive actions need to distinguish a rejected prompt from an RPC failure.
+  async function connectWalletForAction(): Promise<string | null> {
     // A persisted session (active account + walletInfo) means the wallet was
     // already connected and only needs its RPC link re-established — a reconnect,
     // not a cold connect. Route it through the non-destructive path so a
@@ -252,7 +263,12 @@ export function useWalletConnect() {
 
     if (!wallet.current) {
       setConnectingWallet(false);
-      if (!IS_IN_WALLET) await deepLinkWalletConnect();
+      if (!IS_IN_WALLET) {
+        const seen = store.get(extensionSeenAtom) || walletInfoRef.current?.type === 'extension';
+        if (!seen || window.confirm(`${i18n.t('common.extensionUnavailable')}\n\n${i18n.t('common.useWebWallet')}?`)) {
+          await deepLinkWalletConnect();
+        }
+      }
       return null;
     }
 
@@ -264,9 +280,9 @@ export function useWalletConnect() {
       if (!connectedAccount) throw new Error(i18n.t('common.messages.noWalletAccountConnected'));
       setWalletConnected(true);
       return connectedAccount;
-    } catch {
-      disconnectWallet();
-      return null;
+    } catch (error) {
+      await disconnectWallet();
+      throw error;
     } finally {
       setConnectingWallet(false);
     }
@@ -422,6 +438,7 @@ export function useWalletConnect() {
       }) => {
         clearTimeout($walletConnectTimeout);
         cleanup();
+        if (newWallet?.info?.type === 'extension') store.set(extensionSeenAtom, true);
         resolve(newWallet);
       };
 
@@ -491,6 +508,7 @@ export function useWalletConnect() {
     walletInfo,
     attemptReconnection,
     connectWallet,
+    connectWalletForAction,
     reconnectWallet,
     deepLinkWalletConnect,
     disconnectWallet,

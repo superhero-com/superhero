@@ -110,7 +110,11 @@ const MobileAppFooter = () => {
     setIsMoreOpen(false);
   }, [pathname]);
 
-  const baseItemClassName = 'no-gradient-text flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 text-center transition-colors duration-200';
+  // Balance the two tabs before Shorts with the three after it when Chat is present.
+  const columns = pwaMode ? 'grid-cols-[3fr_3fr_repeat(4,2fr)]' : 'grid-cols-5';
+  const labelSize = pwaMode ? 'text-[clamp(9.5px,2.75vw,11px)] tracking-tight' : 'text-[11px]';
+  const labelClassName = `${labelSize} font-medium leading-none whitespace-nowrap rtl:whitespace-normal rtl:h-[1em] rtl:leading-[1.1]`;
+  const baseItemClassName = 'no-gradient-text flex min-w-0 flex-col items-center justify-center gap-1 rounded-2xl py-2 text-center transition-colors duration-200';
 
   const getItemStateClassName = (isActive: boolean) => (isActive
     ? 'bg-white/10 text-[var(--standard-font-color)]'
@@ -148,7 +152,7 @@ const MobileAppFooter = () => {
       }}
     >
       <nav
-        className="mx-auto flex min-h-[var(--mobile-footer-height)] max-w-[1536px] items-stretch px-1 pb-[calc(env(safe-area-inset-bottom)+6px)] pt-2"
+        className={`mx-auto grid ${columns} min-h-[var(--mobile-footer-height)] max-w-[1536px] items-stretch px-1 pb-[calc(env(safe-area-inset-bottom)+6px)] pt-2`}
         aria-label={t('common.layout.mobileNavigation')}
       >
         {navigationItems.map((item) => {
@@ -162,7 +166,7 @@ const MobileAppFooter = () => {
               ) : (
                 <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
               )}
-              <span className="truncate text-[11px] font-medium leading-none">
+              <span className={labelClassName}>
                 {t(item.labelKey, { ns: 'common' })}
               </span>
             </>
@@ -183,7 +187,7 @@ const MobileAppFooter = () => {
         })}
 
         {moreItems.length > 0 && (
-          <div ref={moreMenuRef} className="relative flex min-w-0 flex-1">
+          <div ref={moreMenuRef} className="relative flex min-w-0">
             {isMoreOpen && (
               <div
                 className="absolute bottom-[calc(100%+12px)] right-0 z-[1101] min-w-[180px] rounded-xl border bg-card/95 p-1 text-card-foreground shadow-card backdrop-blur-card"
@@ -226,7 +230,7 @@ const MobileAppFooter = () => {
               onClick={() => setIsMoreOpen((open) => !open)}
             >
               <Menu className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-              <span className="truncate text-[11px] font-medium leading-none">
+              <span className={labelClassName}>
                 {t('common.layout.more')}
               </span>
             </button>

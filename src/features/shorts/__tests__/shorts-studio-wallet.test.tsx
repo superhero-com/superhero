@@ -13,6 +13,21 @@ vi.mock('@/components/layout/app-header/HeaderWalletButton', () => ({
 vi.mock('@/components/ConnectWalletButton', () => ({ ConnectWalletButton: () => <button type="button">Shared connect dialog</button> }));
 
 describe('Studio main-wallet identity', () => {
+  it('starts Studio at the top and opens the existing chooser from the signed-out panel', () => {
+    const position = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(84);
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const signIn = vi.fn();
+    try {
+      render(
+        <MemoryRouter initialEntries={['/shorts/studio']}>
+          <ShortsStudio s={{ actor: '', signIn } as unknown as Parameters<typeof ShortsStudio>[0]['s']} />
+        </MemoryRouter>,
+      );
+      expect(scroll).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
+      fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Connect wallet' }));
+      expect(signIn).toHaveBeenCalledOnce();
+    } finally { scroll.mockRestore(); position.mockRestore(); }
+  });
   it('shows a retryable setup failure instead of an endless skeleton or wallet prompt', () => {
     const refreshNow = vi.fn();
     render(

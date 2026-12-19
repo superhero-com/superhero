@@ -11,6 +11,7 @@ import type {
 } from '@/utils/types';
 import { io, Socket } from 'socket.io-client';
 import { API_BASE_URL } from '@/config';
+import type { TokenDto } from '@/api/generated';
 import { v4 as genUuid } from 'uuid';
 
 class WebSocketClient {
@@ -126,7 +127,10 @@ class WebSocketClient {
     return this.subscribeForChannel({ payload: WEB_SOCKET_CHANNELS.SocialGraphUpdated }, callback);
   }
 
-  subscribeForTokenUpdates(sale_address: string, callback: (payload: ITransaction) => void) {
+  subscribeForTokenUpdates(
+    sale_address: string,
+    callback: (payload: { data: Partial<TokenDto> }) => void,
+  ) {
     return this.subscribeForChannel(
       {
         payload: WEB_SOCKET_CHANNELS.TokenUpdated,

@@ -126,6 +126,3 @@ export const PRICE_MOVEMENT_TIMEFRAME_TEXT: Record<string, string> = {
   '7d': '7 DAY',
   '1d': '1 DAY',
 };
-
-export const PROTOCOL_DAO_AFFILIATION_FEE = 0.05;
-export const PROTOCOL_DAO_TOKEN_AE_RATIO = 1000;

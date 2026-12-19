@@ -35,7 +35,7 @@ export function useNostrLinkCheck(
   const [checkAttempt, setCheckAttempt] = useState(0);
   const generation = useRef(0);
 
-  const { activeAccount, signMessage } = useAeSdk();
+  const { activeAccount, signAddressLink } = useAeSdk();
   const { notifyError } = useTransactionNotification();
 
   useEffect(() => {
@@ -79,10 +79,10 @@ export function useNostrLinkCheck(
     try {
       const { npub, identity } = await deriveIdentity(activeAccount);
       if (generation.current !== current) return;
-      // `signMessage` routes through the current wallet session — inline or
+      // `signAddressLink` routes through the current wallet session — inline or
       // extension / WalletConnect — so the link works for whichever the user has.
       await linkNostrIdentity({
-        address: activeAccount, npub, identity, signMessage,
+        address: activeAccount, npub, identity, signAddressLink,
       });
       if (generation.current !== current) return;
       clearDismissal(activeAccount);
@@ -96,7 +96,7 @@ export function useNostrLinkCheck(
       notifyError(err instanceof Error ? err.message : 'Failed to link Nostr identity.');
       setStatus('error');
     }
-  }, [activeAccount, status, signMessage, deriveIdentity, notifyError, setStatus]);
+  }, [activeAccount, status, signAddressLink, deriveIdentity, notifyError, setStatus]);
 
   const dismiss = useCallback(() => {
     if (activeAccount) markDismissed(activeAccount);

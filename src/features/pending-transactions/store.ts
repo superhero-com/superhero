@@ -5,8 +5,10 @@
  * transaction from its own indexer. Between broadcast and that moment the app
  * would show the state from before the transaction, as if it had not been
  * sent. Every transaction that can take that long is recorded here, from
- * broadcast until it is live, and kept in localStorage: a reload, or a visit
- * to another page, picks the wait back up instead of losing it.
+ * broadcast until it is live. A reload picks the wait back up.
+ *
+ * The state lives in localStorage as one entry per change (see `storage.ts`),
+ * which every tab folds in the same order, again whenever another tab writes.
  *
  * Each entry moves through the same steps, whatever it is:
  * - `sent`: broadcast, not yet in a block;
@@ -20,53 +22,25 @@
  */
 
 import { isTransactionMined } from '@/utils/apiRead';
+import {
+  hasUnfinishedPersistence, listenForTransactionStorage, nextOrder, persistTransaction, readTransactionStorage,
+  retryFailedWrites, clearTransactionStorage,
+} from './storage';
+import {
+  expired, sameTransaction, type Tracked,
+  type PendingTransaction, type PendingTransactionKind, type PendingTransactionOutcome, type PendingTransactionStep,
+  type Settlement,
+} from './storage-model';
 
-export const PENDING_TRANSACTIONS_STORAGE_KEY = 'superhero:pending-transactions:v1';
+export { LEGACY_X_LINK_CHANGES_STORAGE_KEY, PENDING_TRANSACTIONS_STORAGE_KEY } from './legacy-storage';
+export { PENDING_TRANSACTION_TIMEOUT_MS } from './storage-model';
+export type {
+  PendingTransaction, PendingTransactionKind, PendingTransactionOutcome, PendingTransactionStep,
+} from './storage-model';
 
-/** Where X link changes were kept before this store; read once and folded in. */
-export const LEGACY_X_LINK_CHANGES_STORAGE_KEY = 'superhero:x-link-changes:v1';
-
-/** How often a pending transaction is checked. */
 export const PENDING_TRANSACTION_POLL_MS = 10_000;
 
-/**
- * Past this, stop showing a transaction as on its way and let the app speak
- * for itself: it was dropped, or the indexer is down, and a wait that never
- * ends helps nobody.
- */
-export const PENDING_TRANSACTION_TIMEOUT_MS = 20 * 60_000;
-
-export type PendingTransactionKind =
-  | 'link_x'
-  | 'unlink_x'
-  | 'create_token'
-  | 'create_post'
-  | 'create_comment'
-  | 'tip_post'
-  | 'tip_short'
-  | 'trade';
-
-export type PendingTransactionStep = 'sent' | 'confirmed';
-
-export type PendingTransaction = {
-  kind: PendingTransactionKind;
-  /** The wallet that sent it. */
-  account: string;
-  txHash: string;
-  startedAt: number;
-  step: PendingTransactionStep;
-  /** What the screens need to name it, e.g. a token name or an X handle. */
-  meta: Record<string, string | null>;
-};
-
-export type PendingTransactionOutcome = 'settled' | 'timed_out' | 'failed';
-
-export type PendingTransactionSettledEvent = {
-  transaction: PendingTransaction;
-  outcome: PendingTransactionOutcome;
-  /** What the resolver reported, when settled. */
-  result: Record<string, string | null>;
-};
+export type PendingTransactionSettledEvent = Settlement & { transaction: PendingTransaction };
 
 /**
  * Whether a transaction is live in the app yet: a result when it is,
@@ -82,18 +56,10 @@ type WatchOptions = {
   isMined?: (txHash: string) => Promise<boolean>;
 };
 
-const KINDS: ReadonlySet<string> = new Set<PendingTransactionKind>([
-  'link_x',
-  'unlink_x',
-  'create_token',
-  'create_post',
-  'create_comment',
-  'tip_post',
-  'tip_short',
-  'trade',
-]);
-
-const transactions = new Map<string, PendingTransaction>();
+type ResumeOptions = WatchOptions & { kind?: PendingTransactionKind | PendingTransactionKind[] };
+let transactions = new Map<string, Tracked>();
+let resumeWatching: (() => void) | undefined;
+let retryTimer: ReturnType<typeof setInterval> | undefined;
 type Watcher = {
   token: object;
   timer: ReturnType<typeof setInterval>;
@@ -119,101 +85,7 @@ const emit = () => {
   listeners.forEach((listener) => listener());
 };
 
-const isPendingTransaction = (value: any): value is PendingTransaction => Boolean(
-  value
-  && KINDS.has(value.kind)
-  && typeof value.account === 'string' && value.account
-  && typeof value.txHash === 'string' && value.txHash
-  && Number.isFinite(value.startedAt)
-  && (value.step === 'sent' || value.step === 'confirmed')
-  && value.meta && typeof value.meta === 'object',
-);
-
-// Storage can be missing, full or blocked (private mode); the in-memory
-// state still works for this page load either way.
-const readStorage = (key: string): unknown => {
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-
-const persist = () => {
-  try {
-    if (!transactions.size) {
-      window.localStorage.removeItem(PENDING_TRANSACTIONS_STORAGE_KEY);
-      return;
-    }
-    window.localStorage.setItem(
-      PENDING_TRANSACTIONS_STORAGE_KEY,
-      JSON.stringify(Array.from(transactions.values())),
-    );
-  } catch {
-    // ignore
-  }
-};
-
-// X link changes pending in the shape the previous release stored them in.
-const readLegacyXLinkChanges = (): PendingTransaction[] => {
-  const stored = readStorage(LEGACY_X_LINK_CHANGES_STORAGE_KEY);
-  try {
-    window.localStorage.removeItem(LEGACY_X_LINK_CHANGES_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
-  if (!stored || typeof stored !== 'object') return [];
-  return Object.entries(stored as Record<string, any>).flatMap(([account, value]) => {
-    if (!value || (value.kind !== 'link' && value.kind !== 'unlink')) return [];
-    return [{
-      kind: value.kind === 'link' ? 'link_x' : 'unlink_x',
-      account,
-      txHash: value.txHash,
-      startedAt: value.startedAt,
-      step: 'sent',
-      meta: { username: typeof value.username === 'string' ? value.username : null },
-    } as PendingTransaction];
-  });
-};
-
-const ensureLoaded = () => {
-  if (loaded) return;
-  loaded = true;
-  const stored = readStorage(PENDING_TRANSACTIONS_STORAGE_KEY);
-  const candidates = [
-    ...(Array.isArray(stored) ? stored : []),
-    ...readLegacyXLinkChanges(),
-  ];
-  const now = Date.now();
-  candidates.forEach((value) => {
-    if (isPendingTransaction(value) && now - value.startedAt <= PENDING_TRANSACTION_TIMEOUT_MS) {
-      transactions.set(value.txHash, value);
-    }
-  });
-  // Drops anything malformed or expired from storage too.
-  persist();
-};
-
-const stopWatching = (txHash: string) => {
-  const watcher = watchers.get(txHash);
-  if (watcher) clearInterval(watcher.timer);
-  watchers.delete(txHash);
-};
-
-const finish = (
-  txHash: string,
-  outcome: PendingTransactionOutcome,
-  result: Record<string, string | null>,
-) => {
-  const transaction = transactions.get(txHash);
-  stopWatching(txHash);
-  if (!transaction) return;
-  transactions.delete(txHash);
-  persist();
-  // Listeners first, so anything they record (a settled X handle, say) is in
-  // place for the re-render the emit below triggers.
-  const event = { transaction, outcome, result };
+function announceSettlement(event: PendingTransactionSettledEvent) {
   settledListeners.forEach((listener) => {
     try {
       listener(event);
@@ -222,6 +94,100 @@ const finish = (
       console.error('[pending-transactions] settled listener failed', err);
     }
   });
+}
+
+const stopWatching = (txHash: string) => {
+  const watcher = watchers.get(txHash);
+  if (watcher) clearInterval(watcher.timer);
+  watchers.delete(txHash);
+};
+
+function ensureLoaded() {
+  if (loaded) return;
+  loaded = true;
+  transactions = readTransactionStorage().entries;
+}
+
+function reconcile(announce = true, resume = true) {
+  const { entries: next, rows } = readTransactionStorage();
+  const settled: PendingTransactionSettledEvent[] = [];
+  let changed = false;
+  transactions.forEach((previous, hash) => {
+    const current = next.get(hash);
+    // Expiry prunes the stored entry, but its watcher still has to announce
+    // the timeout (or a late result), so keep it until the watcher finishes.
+    if (!current && watchers.has(hash) && expired(previous.transaction.startedAt)) {
+      next.set(hash, previous);
+    } else if (!current || !sameTransaction(previous, current)) {
+      stopWatching(hash);
+      changed = true;
+      const row = rows.get(hash);
+      if (row?.settlement && sameTransaction(row.record, previous)) {
+        settled.push({ ...row.settlement, transaction: row.record.transaction });
+      }
+    } else if (current.transaction.step !== previous.transaction.step
+      || JSON.stringify(current.transaction.meta) !== JSON.stringify(previous.transaction.meta)) {
+      changed = true;
+    }
+  });
+  if (next.size !== transactions.size) changed = true;
+  transactions = next;
+  settled.forEach(announceSettlement);
+  if (announce && changed) emit();
+  if (resume) resumeWatching?.();
+}
+
+function retryPersistence() {
+  if (retryTimer !== undefined || !hasUnfinishedPersistence()) return;
+  retryTimer = setInterval(() => {
+    retryFailedWrites();
+    reconcile();
+    if (!hasUnfinishedPersistence()) {
+      clearInterval(retryTimer);
+      retryTimer = undefined;
+    }
+  }, PENDING_TRANSACTION_POLL_MS);
+}
+
+export function synchronizePendingTransactions(): () => void {
+  const stop = listenForTransactionStorage(() => reconcile());
+  return () => {
+    resumeWatching = undefined;
+    stop();
+  };
+}
+
+const updateStep = (latest: Tracked, step: PendingTransactionStep) => {
+  persistTransaction({ type: 'step', record: { ...latest, transaction: { ...latest.transaction, step } }, order: nextOrder() });
+  retryPersistence();
+  reconcile();
+};
+
+const finish = (
+  txHash: string,
+  outcome: PendingTransactionOutcome,
+  result: Record<string, string | null>,
+) => {
+  const record = transactions.get(txHash);
+  stopWatching(txHash);
+  if (!record) return;
+  const stored = readTransactionStorage().entries.get(txHash);
+  // Before the time limit, a missing entry means another tab retired it and
+  // reconcile replays its settlement. After it, the entry is pruned whether
+  // or not anyone retired it, so announce it here.
+  if (stored ? !sameTransaction(stored, record) : !expired(record.transaction.startedAt)) {
+    reconcile();
+    return;
+  }
+  transactions.delete(txHash);
+  persistTransaction({
+    type: 'retire', record, order: nextOrder(), settlement: { outcome, result },
+  });
+  retryPersistence();
+  reconcile(false, false);
+  // Listeners first, so anything they record (a settled X handle, say) is in
+  // place for the re-render the emit below triggers.
+  announceSettlement({ transaction: record.transaction, outcome, result });
   emit();
 };
 
@@ -238,9 +204,10 @@ const watch = (txHash: string, options: WatchOptions = {}) => {
   );
 
   const check = async (recheck = false) => {
-    const transaction = current();
-    if (!transaction) return;
-    if (Date.now() - transaction.startedAt > PENDING_TRANSACTION_TIMEOUT_MS) {
+    const record = current();
+    if (!record) return;
+    const { transaction } = record;
+    if (expired(transaction.startedAt)) {
       finish(txHash, 'timed_out', {});
       return;
     }
@@ -256,10 +223,8 @@ const watch = (txHash: string, options: WatchOptions = {}) => {
         const latest = current();
         if (!latest) return;
         if (step === 'failed') { finish(txHash, 'failed', {}); return; }
-        if (latest.step !== step) {
-          transactions.set(txHash, { ...latest, step });
-          persist();
-          emit();
+        if (latest.transaction.step !== step) {
+          updateStep(latest, step);
         }
         if (step !== 'confirmed') return;
       } else if (transaction.step === 'sent') {
@@ -270,13 +235,11 @@ const watch = (txHash: string, options: WatchOptions = {}) => {
           // A failed read is not an answer; the next tick asks again.
         }
         const latest = current();
-        if (mined && latest?.step === 'sent') {
-          transactions.set(txHash, { ...latest, step: 'confirmed' });
-          persist();
-          emit();
+        if (mined && latest?.transaction.step === 'sent') {
+          updateStep(latest, 'confirmed');
         }
       }
-      const latest = current();
+      const latest = current()?.transaction;
       const resolve = options.resolve ?? (latest && resolvers.get(latest.kind));
       if (!latest || !resolve) return;
       let result: Record<string, string | null> | undefined;
@@ -345,7 +308,7 @@ export function listPendingTransactions(
 ): PendingTransaction[] {
   ensureLoaded();
   const kinds = filter.kind && (Array.isArray(filter.kind) ? filter.kind : [filter.kind]);
-  return Array.from(transactions.values())
+  return Array.from(transactions.values(), ({ transaction }) => transaction)
     .filter((transaction) => (!kinds || kinds.includes(transaction.kind))
       && (filter.account === undefined || transaction.account === filter.account)
       && (!filter.match || filter.match(transaction)))
@@ -383,10 +346,14 @@ export function trackPendingTransaction(
     step: input.step ?? 'sent',
     meta: input.meta ?? {},
   };
-  transactions.set(transaction.txHash, transaction);
-  persist();
+  const order = nextOrder();
+  const record = { transaction, tracking: order };
+  persistTransaction({ type: 'track', record, order });
+  retryPersistence();
+  reconcile(false, false);
   emit();
-  watch(transaction.txHash, options);
+  const current = transactions.get(transaction.txHash);
+  if (current && sameTransaction(record, current)) watch(transaction.txHash, options);
   return transaction;
 }
 
@@ -394,15 +361,21 @@ export function trackPendingTransaction(
 export function removePendingTransaction(txHash: string): void {
   ensureLoaded();
   stopWatching(txHash);
-  if (!transactions.delete(txHash)) return;
-  persist();
-  emit();
+  const record = transactions.get(txHash) ?? readTransactionStorage().entries.get(txHash);
+  if (!record) return;
+  persistTransaction({ type: 'retire', record, order: nextOrder() });
+  retryPersistence();
+  reconcile();
 }
 
-/**
- * Pick up what a previous page load left pending. Safe to call more than
- * once: a transaction already being watched is left alone.
- */
+/** Forget pending X changes for the wallet after a final action without a hash. */
+export function retirePendingXChanges(account: string): void {
+  ensureLoaded();
+  persistTransaction({ type: 'retire-x', account, order: nextOrder() });
+  retryPersistence();
+  reconcile();
+}
+
 /**
  * Ask now, rather than at the next poll, whether what matches is live yet:
  * for when a screen has just loaded data that may already include it.
@@ -414,23 +387,25 @@ export function recheckPendingTransactions(filter: PendingTransactionFilter = {}
 }
 
 export function resumePendingTransactions(
-  options: WatchOptions & { kind?: PendingTransactionKind | PendingTransactionKind[] } = {},
+  options: ResumeOptions = {},
 ): void {
-  listPendingTransactions({ kind: options.kind }).forEach(({ txHash }) => {
-    if (!watchers.has(txHash)) watch(txHash, options);
-  });
+  const resume = () => {
+    listPendingTransactions({ kind: options.kind }).forEach(({ txHash }) => {
+      if (!watchers.has(txHash)) watch(txHash, options);
+    });
+  };
+  if (!options.kind) resumeWatching = resume;
+  resume();
 }
 
 /** Test helper: forget everything, in memory and in storage. */
 export function clearPendingTransactions(): void {
   Array.from(watchers.keys()).forEach(stopWatching);
+  clearInterval(retryTimer);
+  retryTimer = undefined;
   transactions.clear();
   loaded = false;
-  try {
-    window.localStorage.removeItem(PENDING_TRANSACTIONS_STORAGE_KEY);
-    window.localStorage.removeItem(LEGACY_X_LINK_CHANGES_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
+  resumeWatching = undefined;
+  clearTransactionStorage();
   emit();
 }

@@ -47,7 +47,7 @@ const APP_ENV_PREFIXES = ['VITE_', 'VUE_APP_'];
 
 export default defineConfig(({ mode }) => {
   // Load only app-facing envs (VITE_*/VUE_APP_*) from the app directory (where .env is located).
-  const envDir = __dirname;
+  const envDir = import.meta.dirname;
   const env = loadEnv(mode, envDir, APP_ENV_PREFIXES);
   // `loadEnv` never returns NODE_ENV (even with a matching prefix) — Vite treats it specially.
   // Re-add it explicitly: our own dev-only branches (e.g. src/hooks/usePortfolioValue.ts) and
@@ -59,7 +59,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), svgr(), jsonPlugin(), chatPrecache()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, './src'),
+        '@': path.resolve(import.meta.dirname, './src'),
       },
       dedupe: ['react', 'react-dom'],
     },
@@ -80,49 +80,29 @@ export default defineConfig(({ mode }) => {
       reportCompressedSize: false,
       sourcemap: false,
       chunkSizeWarningLimit: 900,
-      rollupOptions: {
+      rolldownOptions: {
         input: {
-          main: resolve(__dirname, 'index.html'),
+          main: resolve(import.meta.dirname, 'index.html'),
         },
         output: {
-          // Split heavy, self-contained vendor libraries into their own
-          // chunks so they can be cached independently and kept out of the
-          // main bundle. Only leaf libraries are grouped here (they depend on
-          // React but nothing in the synchronous entry depends on them), which
-          // avoids module init-order issues from splitting React's own graph.
-          manualChunks(id: string) {
-            if (!id.includes('node_modules')) return undefined;
-
-            if (
-              id.includes('lightweight-charts')
-              || id.includes('recharts')
-              || id.includes('@visx')
-              || id.includes('/d3-')
-            ) {
-              return 'charts';
-            }
-
-            if (
-              id.includes('katex')
-              || id.includes('react-markdown')
-              || id.includes('remark')
-              || id.includes('rehype')
-              || id.includes('micromark')
-              || id.includes('mdast')
-              || id.includes('hast')
-            ) {
-              return 'markdown';
-            }
-
-            if (id.includes('@ethersproject')) {
-              return 'web3';
-            }
-
-            if (id.includes('@aeternity')) {
-              return 'aeternity';
-            }
-
-            return undefined;
+          // Groups are tried in order, and each one also takes its modules' dependencies.
+          // `initial` keeps startup code in one file instead of ~90 shared chunks. It comes
+          // before the lazy groups so that React and other shared modules stay out of them;
+          // otherwise every page would load the charts.
+          codeSplitting: {
+            groups: [
+              { name: 'aeternity', test: /node_modules[\\/]@aeternity/ },
+              { name: 'web3', test: /node_modules[\\/]@ethersproject/ },
+              { name: 'initial', tags: ['$initial'] },
+              {
+                name: 'charts',
+                test: /node_modules[\\/](lightweight-charts|recharts|@visx|d3-)/,
+              },
+              {
+                name: 'markdown',
+                test: /node_modules[\\/](katex|react-markdown|remark|rehype|micromark|mdast|hast)/,
+              },
+            ],
           },
         },
       },
@@ -131,7 +111,7 @@ export default defineConfig(({ mode }) => {
       preprocessorOptions: {
         scss: {
           api: 'modern-compiler',
-          loadPaths: [__dirname],
+          loadPaths: [import.meta.dirname],
           additionalData: [
             '@use "src/styles/variables.scss" as *;',
             '@use "src/styles/mixins.scss" as *;',

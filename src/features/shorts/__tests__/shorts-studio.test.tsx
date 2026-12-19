@@ -173,9 +173,10 @@ describe('Creator Studio workflows', () => {
     studio(state('overview', { dashboardError: 'Account is stale' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Account is stale');
   });
-  it('uses the one shared wallet control for guests', () => {
+  it('offers the guest wallet chooser in the sidebar and welcome panel', () => {
     studio(state('overview', { authenticated: false, actor: '' }));
-    expect(screen.getAllByRole('button', { name: /wallet/i })).toHaveLength(1);
+    expect(within(screen.getByRole('complementary')).getByRole('button', { name: 'Shared wallet' })).toBeVisible();
+    expect(within(screen.getByRole('main')).getByRole('button', { name: 'Connect wallet' })).toBeVisible();
     expect(screen.queryByText('0.04 AE')).not.toBeInTheDocument();
   });
   it('switches analytics sections and selects the metric drawn in the chart', () => {
@@ -192,6 +193,12 @@ describe('Creator Studio workflows', () => {
     fireEvent.click(screen.getByRole('button', { name: /Average view duration/ }));
     expect(screen.getByRole('img', { name: /Daily average view duration/ })).toBeVisible();
     expect(screen.getByRole('heading', { name: 'Audience retention' })).toBeVisible();
+  });
+  it.each([[true, 7, false], [false, 0, false], [false, 7, true]] as const)('shows historical Saved only with public views (%s, %s)', (suppressed, views, visible) => {
+    studio(state('analytics', {
+      performance: { ...performance, sources: [{ source: 'saved', views, suppressed }] },
+    }));
+    expect(!!screen.queryByText('saved')).toBe(visible);
   });
   it('keeps missing measurements and legacy earnings out of the chart', () => {
     studio(state('analytics', {

@@ -1,4 +1,7 @@
 import type { ReactNode } from 'react';
+import { ArticlePostPreview } from '@/features/articles/ArticlePostPreview';
+import { articleIdFromUrl } from '@/features/articles/article-link';
+import { ARTICLES_ENABLED } from '@/features/articles/config';
 import type { DetectedLink } from '../hooks/useLinkDetection';
 import { GitHubCard } from './GitHubCard';
 import { LinkPreviewCard } from './LinkPreviewCard';
@@ -20,8 +23,13 @@ interface DetectedLinkPreviewProps {
 export const DetectedLinkPreview = ({ link, onDismiss, className }: DetectedLinkPreviewProps) => {
   if (!link) return null;
 
+  // A Superhero article link shows the article card instead of a scraped page preview.
+  const articleId = ARTICLES_ENABLED && link.type === 'webpage' ? articleIdFromUrl(link.url) : null;
+
   let inner: ReactNode;
-  if (link.type === 'youtube' && link.youtubeId) {
+  if (articleId) {
+    inner = <ArticlePostPreview articleId={articleId} onDismiss={onDismiss} />;
+  } else if (link.type === 'youtube' && link.youtubeId) {
     inner = <YouTubeEmbed videoId={link.youtubeId} onDismiss={onDismiss} />;
   } else if (link.type === 'spotify' && link.spotifyType && link.spotifyId) {
     inner = (

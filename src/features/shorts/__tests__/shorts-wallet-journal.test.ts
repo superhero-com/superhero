@@ -1,9 +1,12 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import {
+  beforeAll, describe, expect, it,
+} from 'vitest';
 import {
   AccountMemory, buildTx, buildTxHash, decode, encode, Encoding, Tag, unpackTx,
 } from '@aeternity/aepp-sdk';
 import { AciContractCallEncoder } from '@aeternity/aepp-calldata';
+import { changeLanguage } from '@/i18n';
 import {
   WalletJournal,
   validateObservation,
@@ -12,6 +15,9 @@ import {
   type WalletActionStorage,
   type WalletIntent,
 } from '../shorts-wallet-journal';
+
+// Without a DOM the language comes from the system locale.
+beforeAll(() => changeLanguage('en'));
 
 function fixture() {
   const values = new Map<string, unknown>();

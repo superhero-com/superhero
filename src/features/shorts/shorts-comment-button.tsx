@@ -1,10 +1,13 @@
 import { useEffect, useId, useState } from 'react';
 import { MessageCircle } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { request, ShortsApiError } from './api';
+import { formatCompact, formatNumber } from './shorts-format';
 
 export const ShortsCommentButton = ({
   id, active, onClick,
 }: { id: string; active: boolean; onClick: () => void }) => {
+  const { t } = useTranslation('shorts');
   const descriptionId = useId();
   const [result, setResult] = useState<{ id: string; count: bigint }>();
   const count = result?.id === id ? result.count : undefined;
@@ -33,14 +36,15 @@ export const ShortsCommentButton = ({
     read();
     return () => { clearTimeout(timer); controller.abort(); };
   }, [id, active]);
-  const description = count === undefined ? 'Comment count unavailable' : `${count.toLocaleString()} ${count === 1n ? 'comment' : 'comments'}`;
+  const description = count === undefined ? t('comments.countUnavailable')
+    : t('comments.count', { count: Number(count), formatted: formatNumber(count) });
   return (
     <div className="sv-action">
-      <button type="button" className="sv-action-button" aria-label="Video comments" aria-describedby={descriptionId} title="Comments" onClick={onClick}>
+      <button type="button" className="sv-action-button" aria-label={t('comments.label')} aria-describedby={descriptionId} title={t('comments.title')} onClick={onClick}>
         <MessageCircle size={23} aria-hidden="true" />
       </button>
       <strong id={descriptionId} className="sv-comment-count" aria-label={description} title={description}>
-        {count === undefined ? '—' : new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(count)}
+        {count === undefined ? '—' : formatCompact(count)}
       </strong>
     </div>
   );

@@ -3,13 +3,8 @@ import * as Menu from '@radix-ui/react-dropdown-menu';
 import {
   ArrowLeft, Check, ChevronRight, Info, Settings,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { qualityModes, type QualityChoice, type ShortsQuality } from './shorts-quality';
-
-const descriptions = {
-  auto: 'Adjusts to your connection',
-  high: 'Sharper picture, more data',
-  'data-saver': 'Uses less data',
-};
 
 export const ShortsPlaybackSettings = ({
   active, quality, selection, choices = [], currentQuality, onQuality, onResolution, onDetails,
@@ -23,6 +18,7 @@ export const ShortsPlaybackSettings = ({
   onResolution: (key: string) => void;
   onDetails: () => void;
 }) => {
+  const { t } = useTranslation('shorts');
   const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [advanced, setAdvanced] = useState(false);
@@ -33,7 +29,7 @@ export const ShortsPlaybackSettings = ({
   return (
     <Menu.Root open={open && active} onOpenChange={changeOpen} modal={false}>
       <Menu.Trigger asChild>
-        <button type="button" className="sv-round" aria-label="Playback settings" title="Playback settings">
+        <button type="button" className="sv-round" aria-label={t('settings.title')} title={t('settings.title')}>
           <Settings size={21} aria-hidden="true" />
         </button>
       </Menu.Trigger>
@@ -44,19 +40,19 @@ export const ShortsPlaybackSettings = ({
         sideOffset={8}
         collisionPadding={14}
         aria-labelledby={undefined}
-        aria-label={advanced ? 'Video resolution' : 'Playback settings'}
+        aria-label={t(advanced ? 'settings.videoResolution' : 'settings.title')}
         onCloseAutoFocus={(event) => { if (!active) event.preventDefault(); }}
       >
         {advanced ? (
           <>
             <Menu.Item className="sv-settings-back" onSelect={(event) => { event.preventDefault(); setAdvanced(false); }}>
               <ArrowLeft size={17} aria-hidden="true" />
-              Quality
+              {t('settings.quality')}
             </Menu.Item>
-            <Menu.Label className="sv-settings-heading">Resolution for this video</Menu.Label>
-            <Menu.RadioGroup value={selection || quality} aria-label="Video resolution">
+            <Menu.Label className="sv-settings-heading">{t('settings.resolutionForVideo')}</Menu.Label>
+            <Menu.RadioGroup value={selection || quality} aria-label={t('settings.videoResolution')}>
               <Menu.RadioItem value="auto" className="sv-settings-option" onSelect={() => onQuality('auto')}>
-                <span>Auto</span>
+                <span>{t('settings.modes.auto')}</span>
                 <Menu.ItemIndicator><Check size={17} aria-hidden="true" /></Menu.ItemIndicator>
               </Menu.RadioItem>
               {[...choices].sort((a, b) => b.size - a.size).map((choice) => (
@@ -69,13 +65,13 @@ export const ShortsPlaybackSettings = ({
           </>
         ) : (
           <>
-            <Menu.Label className="sv-settings-heading">Playback quality</Menu.Label>
-            <Menu.RadioGroup value={selection || quality} aria-label="Playback quality">
+            <Menu.Label className="sv-settings-heading">{t('settings.playbackQuality')}</Menu.Label>
+            <Menu.RadioGroup value={selection || quality} aria-label={t('settings.playbackQuality')}>
               {qualityModes.map((mode) => (
-                <Menu.RadioItem key={mode.value} value={mode.value} className="sv-settings-option" onSelect={() => onQuality(mode.value)}>
+                <Menu.RadioItem key={mode} value={mode} className="sv-settings-option" onSelect={() => onQuality(mode)}>
                   <span>
-                    <strong>{mode.label}</strong>
-                    <small>{descriptions[mode.value]}</small>
+                    <strong>{t(`settings.modes.${mode}`)}</strong>
+                    <small>{t(`settings.descriptions.${mode}`)}</small>
                   </span>
                   <Menu.ItemIndicator><Check size={17} aria-hidden="true" /></Menu.ItemIndicator>
                 </Menu.RadioItem>
@@ -84,22 +80,16 @@ export const ShortsPlaybackSettings = ({
             {!!choices.length && (
               <Menu.Item className="sv-settings-option" onSelect={(event) => { event.preventDefault(); setAdvanced(true); }}>
                 <span>
-                  <strong>Resolution</strong>
+                  <strong>{t('settings.resolution')}</strong>
                   {selectedResolution && <small>{selectedResolution.label}</small>}
                 </span>
                 <ChevronRight size={17} aria-hidden="true" />
               </Menu.Item>
             )}
-            {currentQuality && (
-            <p className="sv-settings-current">
-              Playing at
-              {' '}
-              {currentQuality}
-            </p>
-            )}
+            {currentQuality && <p className="sv-settings-current">{t('settings.playingAt', { quality: currentQuality })}</p>}
             <Menu.Separator className="sv-settings-divider" />
             <Menu.Item className="sv-settings-option" onSelect={onDetails}>
-              <span>Video details and report</span>
+              <span>{t('player.detailsAndReport')}</span>
               <Info size={17} aria-hidden="true" />
             </Menu.Item>
           </>

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import moment from 'moment';
+import { useTranslation } from 'react-i18next';
 import { CONFIG } from '@/config';
+import { formatTimeAgo } from './shorts-format';
 
 /** Comments store a generation height. Resolve its real time, never estimate block duration. */
 export const ShortsCommentTime = ({ height }: { height: string }) => {
+  const { i18n } = useTranslation();
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((value) => value + 1), 60_000);
@@ -28,5 +30,5 @@ export const ShortsCommentTime = ({ height }: { height: string }) => {
   });
   if (!time) return null;
   const date = new Date(time);
-  return <time className="sh-comment-time" dateTime={date.toISOString()} title={date.toLocaleString()}>{moment(time).fromNow()}</time>;
+  return <time className="sh-comment-time" dateTime={date.toISOString()} title={date.toLocaleString(i18n.language)}>{formatTimeAgo(time)}</time>;
 };

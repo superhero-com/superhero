@@ -3,9 +3,18 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 // Provide a default CONFIG for tests unless overridden
 import { CONFIG } from './src/config';
-import './src/i18n';
+import i18n from './src/i18n';
+import ar from './src/features/shorts/locales/ar.json';
+import en from './src/features/shorts/locales/en.json';
+import ru from './src/features/shorts/locales/ru.json';
+import zh from './src/features/shorts/locales/zh.json';
 
 (global as any).CONFIG = CONFIG;
+
+// The app loads this copy with the Shorts route. Specs render its parts without the route.
+Object.entries({
+  ar, en, ru, zh,
+}).forEach(([language, copy]) => i18n.addResourceBundle(language, 'shorts', copy));
 
 // Test files run in parallel now, so a `waitFor` can lose its slice of the CPU for longer than
 // the 1s default allows and time out on work that was going to settle. `waitFor` polls, so a

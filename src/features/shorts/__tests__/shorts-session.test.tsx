@@ -4,10 +4,12 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { changeLanguage, loadRouteCopy } from '@/i18n';
 import { creatorSessionAtom, revokeCreatorSession, useSyncShortsWalletSession } from '../shorts-wallet-session';
 import { useShorts } from '../use-shorts';
 import { WalletActionPending } from '../use-shorts-wallet-transactions';
 import { ShortsApiError } from '../api';
+import ru from '../locales/ru.json';
 import type { Short } from '../types';
 
 const mocks = vi.hoisted(() => ({
@@ -183,6 +185,20 @@ it('rejects a substituted creator challenge before opening the wallet', async ()
   expect(mocks.sign).not.toHaveBeenCalled();
   expect(mocks.request.mock.calls.some(([path]) => path === '/auth/verify')).toBe(false);
   expect(hook.result.current.message).toContain('Invalid Studio sign-in');
+});
+
+it.each([
+  ['/shorts', 'feedError', new TypeError('Failed to fetch'), 'Check your connection and try again.', ru.errors.checkConnection],
+  ['/shorts/studio', 'message', new ShortsApiError('Slow down', 429), 'Slow down', ru.errors.api.tooMany],
+] as const)('translates an error already shown on %s', async (pathname, field, error, shown, translated) => {
+  mocks.pathname = pathname;
+  mocks.request.mockRejectedValue(error);
+  const hook = renderHook(useShorts);
+  await waitFor(() => expect(hook.result.current[field]).toBe(shown));
+  try {
+    await act(async () => { await changeLanguage('ru'); });
+    expect(hook.result.current[field]).toBe(translated);
+  } finally { await act(async () => { await changeLanguage('en'); }); }
 });
 
 describe('paginated feed integration', () => {
@@ -1079,7 +1095,11 @@ describe('Creator access follows the main wallet', () => {
       const expired = await import('../shorts-wallet-session');
       expect(getDefaultStore().get(expired.creatorSessionAtom)).toBeUndefined();
       expect(sessionStorage.getItem('shorts:creator-session')).toBeNull();
-    } finally { now.mockRestore(); }
+    } finally {
+      now.mockRestore();
+      // The fresh modules initialised the shared i18next again, without the Shorts copy.
+      await loadRouteCopy('shorts');
+    }
   });
 
   it('expires a shorter token on time without showing a pending Studio message in the feed', async () => {

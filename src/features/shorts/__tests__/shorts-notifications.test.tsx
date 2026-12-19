@@ -7,6 +7,10 @@ import {
 import {
   TransactionNotificationBanner, TransactionNotificationProvider, TxPayloadType, useTransactionNotification,
 } from '@/features/transaction-notification';
+import { changeLanguage } from '@/i18n';
+import en from '../locales/en.json';
+import ru from '../locales/ru.json';
+import type { ShortsText } from '../shorts-text';
 import { ShortsWalletRecovery } from '../shorts-wallet-recovery';
 import type { WalletAction, WalletObservation } from '../shorts-wallet-journal';
 import type { useShortsWalletTransactions } from '../use-shorts-wallet-transactions';
@@ -60,7 +64,7 @@ const OtherTransaction = () => {
     </>
   );
 };
-const App = ({ value, message, messageTone }: { value?: Recovery; message?: string; messageTone?: 'info' | 'success' | 'error' }) => (
+const App = ({ value, message, messageTone }: { value?: Recovery; message?: ShortsText; messageTone?: 'info' | 'success' | 'error' }) => (
   <TransactionNotificationProvider>
     <TransactionNotificationBanner />
     <OtherTransaction />
@@ -226,6 +230,24 @@ it('announces a new wallet outcome after a Studio notification without replaying
   fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
   expect(screen.queryByText('Like confirmed')).toBeNull();
   expect(screen.queryByText('Account updated.')).toBeNull();
+});
+
+it('translates feedback on screen and never replays dismissed feedback after a language change', async () => {
+  const value = recovery({ action: undefined, error: { key: 'errors.walletCheckFailed' } });
+  const studio = { key: 'messages.previewLoaded' };
+  const view = render(<App value={value} />);
+  const wallet = { en: en.errors.walletCheckFailed, ru: ru.errors.walletCheckFailed };
+  expect(screen.getByText(wallet.en)).toBeInTheDocument();
+  try {
+    await act(async () => { await changeLanguage('ru'); });
+    expect(screen.getByText(wallet.ru)).toBeInTheDocument();
+    view.rerender(<App value={value} message={studio} messageTone="success" />);
+    fireEvent.click(screen.getByText(ru.messages.previewLoaded));
+    expect(screen.queryByText(ru.messages.previewLoaded)).toBeNull();
+    await act(async () => { await changeLanguage('en'); });
+    expect(screen.queryByText(en.messages.previewLoaded)).toBeNull();
+    expect(screen.queryByText(wallet.en)).toBeNull();
+  } finally { await act(async () => { await changeLanguage('en'); }); }
 });
 
 it('keeps restored terminal wallet activity silent across page reloads', () => {

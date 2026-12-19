@@ -1,9 +1,10 @@
 import {
-  fireEvent, render, screen, waitFor, within,
+  act, fireEvent, render, screen, waitFor, within,
 } from '@testing-library/react';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { changeLanguage } from '@/i18n';
 import { ShortsComments } from '../shorts-comments';
 import { request, ShortsApiError } from '../api';
 import type { ShortsContractPolicy } from '../shorts-contract-policy';
@@ -132,6 +133,27 @@ describe('V2 comments', () => {
     reject(new Error('offline'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Your draft is saved here');
     expect(input).toHaveValue('Hello');
+  });
+  it('keeps loaded pages when the language changes, and translates the error on screen', async () => {
+    const page = (id: string) => ({
+      ...empty,
+      items: [{
+        id, author: 'ak_a', text: `Comment ${id}`, height: id,
+      }],
+      next: String(Number(id) + 1),
+      total: '9',
+    });
+    vi.mocked(request).mockResolvedValueOnce(page('1')).mockResolvedValueOnce(page('2')).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<ShortsComments {...props()} />); await screen.findByText('Comment 1');
+    fireEvent.click(screen.getByRole('button', { name: 'More comments' })); await screen.findByText('Comment 2');
+    fireEvent.click(screen.getByRole('button', { name: 'More comments' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Check your connection and try again.');
+    try {
+      await act(async () => { await changeLanguage('ru'); });
+      expect(screen.getByRole('alert')).toHaveTextContent('Проверьте соединение и повторите попытку.');
+      expect(screen.getAllByRole('article')).toHaveLength(2);
+      expect(request).toHaveBeenCalledTimes(3);
+    } finally { await act(async () => { await changeLanguage('en'); }); }
   });
   it('retries the failed next page without dropping loaded comments or the draft', async () => {
     vi.mocked(request).mockResolvedValueOnce({

@@ -1341,6 +1341,7 @@
       "getAe": "获取 AE",
       "superheroId": "Superhero ID",
       "chat": "聊天",
+      "articles": "文章",
       "account": "账户"
     },
     "transactionNotification": {
@@ -2346,7 +2347,7 @@
       "loadErrorText": "请检查网络连接后重试。",
       "listErrorTitle": "无法加载文章",
       "editor": {
-        "write": "写文章",
+        "create": "创建",
         "edit": "编辑",
         "studioLink": "写文章",
         "newTitle": "写文章",

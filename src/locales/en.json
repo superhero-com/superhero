@@ -1429,6 +1429,7 @@
       "getAe": "Get AE",
       "superheroId": "SuperheroID",
       "chat": "Chat",
+      "articles": "Articles",
       "account": "Account"
     },
     "transactionNotification": {
@@ -2464,7 +2465,7 @@
       "loadErrorText": "Check your connection and try again.",
       "listErrorTitle": "Couldn't load articles",
       "editor": {
-        "write": "Write",
+        "create": "Create",
         "edit": "Edit",
         "studioLink": "Write article",
         "newTitle": "Write an article",

@@ -37,6 +37,7 @@ const renderAt = (path: string) => render(
 );
 
 beforeEach(() => {
+  window.scrollTo = vi.fn();
   changeLanguage('en');
   openModal.mockReset();
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
@@ -46,6 +47,12 @@ beforeEach(() => {
 });
 
 describe('ArticleReader', () => {
+  it('opens at the top of the page', async () => {
+    renderAt('/articles/free-to-read');
+    expect(await screen.findByRole('heading', { level: 1, name: article.title })).toBeInTheDocument();
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
   it('renders the article with safe Markdown only', async () => {
     const { container } = renderAt('/articles/free-to-read');
     expect(await screen.findByRole('heading', { level: 1, name: article.title })).toBeInTheDocument();

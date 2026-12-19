@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
@@ -139,6 +139,8 @@ const ArticleReader = () => {
     data, isLoading, error, refetch,
   } = useArticle(validId ? id : null);
   const missing = !validId || error instanceof ArticleNotFoundError;
+  // Open each article at its top, like a post page, not at the feed's scroll position.
+  useEffect(() => { window.scrollTo(0, 0); }, [id]);
 
   return (
     <div className="article-reader">

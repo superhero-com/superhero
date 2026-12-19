@@ -80,6 +80,7 @@ const fill = (title: string, body: string) => {
 };
 
 beforeEach(() => {
+  window.scrollTo = vi.fn();
   changeLanguage('en');
   vi.clearAllMocks();
   mocks.account = 'ak_writer';

@@ -1,8 +1,9 @@
 import { SHORTS_ENABLED } from '@/shorts-enabled';
+import { ARTICLES_ENABLED } from '@/features/articles/config';
 import { TRENDING_ENABLED } from '@/config';
 import {
   Clapperboard, Home, Search, ArrowLeftRight, Gift, LucideIcon, User, Users, Vote, Landmark,
-  MessageCircle,
+  MessageCircle, Newspaper,
 } from 'lucide-react';
 
 export interface NavigationItem {
@@ -18,6 +19,12 @@ export interface NavigationItem {
 const SHORTS_ITEMS: NavigationItem[] = SHORTS_ENABLED
   ? [{
     id: 'shorts', labelKey: 'Shorts', path: '/shorts', icon: Clapperboard,
+  }] : [];
+
+// Desktop sidebar only, next to Shorts. Off in builds until the articles API ships.
+const ARTICLES_ITEMS: NavigationItem[] = ARTICLES_ENABLED
+  ? [{
+    id: 'articles', labelKey: 'nav.articles', path: '/articles', icon: Newspaper,
   }] : [];
 
 const HOME_ITEM: NavigationItem = {
@@ -80,6 +87,7 @@ const GET_AE_ITEM: NavigationItem = {
 export const getNavigationItems = (): NavigationItem[] => [
   HOME_ITEM,
   ...SHORTS_ITEMS,
+  ...ARTICLES_ITEMS,
   TRENDING_ENABLED && EXPLORE_ITEM,
   DEFI_ITEM,
   TRENDING_ENABLED && DAO_ITEM,

@@ -1341,6 +1341,7 @@
       "getAe": "احصل على AE",
       "superheroId": "معرّف Superhero",
       "chat": "الدردشة",
+      "articles": "المقالات",
       "account": "الحساب"
     },
     "transactionNotification": {
@@ -2359,7 +2360,7 @@
       "loadErrorText": "تحقق من اتصالك وحاول مرة أخرى.",
       "listErrorTitle": "تعذّر تحميل المقالات",
       "editor": {
-        "write": "اكتب",
+        "create": "إنشاء",
         "edit": "تعديل",
         "studioLink": "اكتب مقالًا",
         "newTitle": "اكتب مقالًا",

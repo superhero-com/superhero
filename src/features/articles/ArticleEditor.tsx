@@ -53,7 +53,10 @@ const Published = ({ article }: { article: Article }) => {
   const { t } = useTranslation('social');
   const [copied, setCopied] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, []);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    heading.current?.focus({ preventScroll: true });
+  }, []);
   const copy = async () => {
     if (!await copyToClipboard(`${window.location.origin}${articlePath(article.id)}`)) return;
     setCopied(true);
@@ -423,6 +426,7 @@ const ArticleEditor = () => {
   const validId = !editing || ARTICLE_ID_PATTERN.test(id);
   const query = useArticle(editing && validId ? id : null);
   const heading = editing ? t('articles.editor.editTitle') : t('articles.editor.newTitle');
+  useEffect(() => { window.scrollTo(0, 0); }, [id]);
 
   let content: ReactNode;
   if (!activeAccount) {

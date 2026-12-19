@@ -293,6 +293,7 @@
       "getAe": "Получить AE",
       "superheroId": "SuperheroID",
       "chat": "Чат",
+      "articles": "Статьи",
       "account": "Аккаунт"
     },
     "messages": {
@@ -790,7 +791,7 @@
       "loadErrorText": "Проверьте подключение и попробуйте снова.",
       "listErrorTitle": "Не удалось загрузить статьи",
       "editor": {
-        "write": "Написать",
+        "create": "Создать",
         "edit": "Изменить",
         "studioLink": "Написать статью",
         "newTitle": "Новая статья",

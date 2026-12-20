@@ -15,6 +15,8 @@ interface ImportMetaEnv {
   readonly VITE_X_OAUTH_CLIENT_ID?: string;
   /** Build-time-pinned WebAuthn RP ID (custody boundary). Defaults to superhero.com. */
   readonly VITE_WEBAUTHN_RP_ID?: string;
+  /** '1' serves sample articles on the dev server instead of calling the API. */
+  readonly VITE_ARTICLES_DEMO?: string;
 }
 
 interface ImportMeta {

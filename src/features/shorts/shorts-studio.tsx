@@ -4,8 +4,10 @@ import {
   Link, Navigate, NavLink, useSearchParams,
 } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowUpRight, BarChart3, Clapperboard, LayoutDashboard, Plus, RefreshCw, ShieldCheck,
+  ArrowLeft, ArrowUpRight, BarChart3, Clapperboard, LayoutDashboard, PenLine, Plus, RefreshCw,
+  ShieldCheck,
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { shortsMediaUrl } from './shorts-media';
 import { StudioContent as Content } from './shorts-studio-content';
 import { ShortsUpload } from './shorts-upload';
@@ -310,6 +312,7 @@ const ReviewQueue = ({ s }: { s: State }) => {
   );
 };
 export const ShortsStudio = ({ s }: { s: State }) => {
+  const { t } = useTranslation('social');
   const page = s.section;
   const [params] = useSearchParams();
   useLayoutEffect(() => {
@@ -350,6 +353,10 @@ export const ShortsStudio = ({ s }: { s: State }) => {
               </NavLink>
             );
           })}
+          <Link to="/articles/new">
+            <PenLine size={19} />
+            {t('articles.editor.studioLink')}
+          </Link>
         </nav>
         <section className="ss-sidebar-account" aria-label="Your Superhero wallet">
           <HeaderWalletButton />

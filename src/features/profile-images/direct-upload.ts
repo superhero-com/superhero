@@ -6,7 +6,7 @@ interface Upload { id: string; status: string; cid: string | null; partSize: num
 interface Permission { url: string; method: 'PUT'; headers: Record<string, string>; expiresAt: number }
 
 /** Reuse the Shorts encrypted direct-upload protocol; API requests contain JSON only. */
-export async function uploadProfileImage(file: Blob, role: MediaRole, address: string, token: string, checkWallet: () => void, progress: (message: string) => void, signal?: AbortSignal) {
+export async function uploadProfileImage(file: Blob, role: MediaRole, address: string, token: string, checkWallet: () => void, progress: (message: string) => void, signal?: AbortSignal, onPart?: (done: number, total: number) => void) {
   const request = <T, >(path: string, body?: unknown, session?: string) => imageRequest<T>(path, body, session, signal);
   const check = () => { signal?.throwIfAborted(); checkWallet(); };
   check();
@@ -31,8 +31,10 @@ export async function uploadProfileImage(file: Blob, role: MediaRole, address: s
   }
   if (upload.partSize !== 1024 * 1024) throw new Error('Invalid image upload configuration.');
   if (upload.status === 'uploading') {
-    for (let index = 0; index < Math.ceil(file.size / upload.partSize); index += 1) {
+    const total = Math.ceil(file.size / upload.partSize);
+    for (let index = 0; index < total; index += 1) {
       check();
+      onPart?.(index, total);
       // eslint-disable-next-line no-continue -- Previously verified parts need no transfer.
       if (upload.parts.includes(index)) continue;
       const part = file.slice(index * upload.partSize, (index + 1) * upload.partSize);
@@ -73,6 +75,7 @@ export async function uploadProfileImage(file: Blob, role: MediaRole, address: s
         } catch (error) { check(); if (attempt === 2) throw error; }
       }
     }
+    onPart?.(total, total);
     check();
     upload = await request<Upload>(`/uploads/${upload.id}/finish`, {}, token);
   }

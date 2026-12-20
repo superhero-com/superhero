@@ -1,4 +1,4 @@
-import { imageReference, imageUrl } from '@/features/profile-images/api';
+import { imageReference, imageRequest, imageUrl } from '@/features/profile-images/api';
 import { uploadProfileImage } from '@/features/profile-images/direct-upload';
 import type { ImageSession } from '@/features/profile-images/api';
 import { ARTICLES_DEMO } from './config';
@@ -7,8 +7,9 @@ export type CoverStage = 'signing' | 'uploading' | 'processing';
 export type CoverProgress = { stage: CoverStage; percent: number };
 
 /**
- * Uploads a cropped cover through the profile media upload (encrypted parts, the
- * same protocol as Shorts) with the `article-cover` role, and returns its https URL.
+ * Uploads a cropped cover the same way as a post image (encrypted parts, the
+ * Shorts protocol), keeps it with `/attachments` so cleanup leaves it alone,
+ * and returns its https URL.
  */
 export async function uploadArticleCover(
   blob: Blob,
@@ -33,7 +34,7 @@ export async function uploadArticleCover(
   onProgress({ stage: 'uploading', percent: 10 });
   const cid = await uploadProfileImage(
     blob,
-    'article-cover',
+    'post',
     session.address,
     session.token,
     check,
@@ -41,6 +42,9 @@ export async function uploadArticleCover(
     signal,
     (done, total) => onProgress({ stage: 'uploading', percent: 10 + Math.round((70 * done) / Math.max(1, total)) }),
   );
+  check();
+  const kept = await imageRequest<{ media: string[] }>('/attachments', { cids: [cid] }, session.token, signal);
+  if (!Array.isArray(kept.media) || kept.media[0] !== imageReference(cid)) throw new Error('Invalid image attachment response.');
   const url = imageUrl(imageReference(cid), 'full');
   if (!url || !/^https:/i.test(url)) throw new Error('Invalid cover address.');
   return url;

@@ -11,16 +11,14 @@ export async function uploadProfileImage(file: Blob, role: MediaRole, address: s
   const check = () => { signal?.throwIfAborted(); checkWallet(); };
   check();
   const sha256 = await uploadHash(await file.arrayBuffer());
-  // Post images and article covers are one upload per file; avatar and cover replace each other.
-  const perFile = role === 'post' || role === 'article-cover';
-  const key = `profile-image-upload:${CONFIG.NETWORK}:${address}:${role}${perFile ? `:${sha256}` : ''}`;
+  const key = `profile-image-upload:${CONFIG.NETWORK}:${address}:${role}${role === 'post' ? `:${sha256}` : ''}`;
   let upload: Upload | undefined;
   let saved: { sha256?: string; bytes?: number; id?: string } | null = null;
   try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch { /* Storage can be disabled in private browsing. */ }
   try {
     if (saved?.sha256 === sha256 && saved.bytes === file.size && typeof saved.id === 'string') {
       upload = await request<Upload>(`/uploads/${saved.id}`, undefined, token);
-      if (upload.status === 'failed' || (perFile && upload.expiresAt <= Date.now()) || (upload.status === 'uploading' && upload.expiresAt <= Date.now())) upload = undefined;
+      if (upload.status === 'failed' || (role === 'post' && upload.expiresAt <= Date.now()) || (upload.status === 'uploading' && upload.expiresAt <= Date.now())) upload = undefined;
     } else if (typeof saved?.id === 'string') await request(`/uploads/${saved.id}/cancel`, {}, token);
   } catch (error) {
     // A lost status response must not create another upload or consume another reservation.

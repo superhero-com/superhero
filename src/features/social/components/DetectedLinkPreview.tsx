@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { ArticlePostPreview } from '@/features/articles/ArticlePostPreview';
 import { articleIdFromUrl } from '@/features/articles/article-link';
-import { ARTICLES_ENABLED } from '@/features/articles/config';
 import type { DetectedLink } from '../hooks/useLinkDetection';
 import { GitHubCard } from './GitHubCard';
 import { LinkPreviewCard } from './LinkPreviewCard';
@@ -24,7 +23,7 @@ export const DetectedLinkPreview = ({ link, onDismiss, className }: DetectedLink
   if (!link) return null;
 
   // A Superhero article link shows the article card instead of a scraped page preview.
-  const articleId = ARTICLES_ENABLED && link.type === 'webpage' ? articleIdFromUrl(link.url) : null;
+  const articleId = link.type === 'webpage' ? articleIdFromUrl(link.url) : null;
 
   let inner: ReactNode;
   if (articleId) {

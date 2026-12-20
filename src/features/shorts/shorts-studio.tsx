@@ -8,7 +8,6 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { ARTICLES_ENABLED } from '@/features/articles/config';
 import { shortsMediaUrl } from './shorts-media';
 import { StudioContent as Content } from './shorts-studio-content';
 import { ShortsUpload } from './shorts-upload';
@@ -354,12 +353,10 @@ export const ShortsStudio = ({ s }: { s: State }) => {
               </NavLink>
             );
           })}
-          {ARTICLES_ENABLED && (
           <Link to="/articles/new">
             <PenLine size={19} />
             {t('articles.editor.studioLink')}
           </Link>
-          )}
         </nav>
         <section className="ss-sidebar-account" aria-label="Your Superhero wallet">
           <HeaderWalletButton />

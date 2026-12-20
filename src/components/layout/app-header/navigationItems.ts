@@ -1,5 +1,4 @@
 import { SHORTS_ENABLED } from '@/shorts-enabled';
-import { ARTICLES_ENABLED } from '@/features/articles/config';
 import { TRENDING_ENABLED } from '@/config';
 import {
   Clapperboard, Home, Search, ArrowLeftRight, Gift, LucideIcon, User, Users, Vote, Landmark,
@@ -21,11 +20,10 @@ const SHORTS_ITEMS: NavigationItem[] = SHORTS_ENABLED
     id: 'shorts', labelKey: 'Shorts', path: '/shorts', icon: Clapperboard,
   }] : [];
 
-// Desktop sidebar only, next to Shorts. Off in builds until the articles API ships.
-const ARTICLES_ITEMS: NavigationItem[] = ARTICLES_ENABLED
-  ? [{
-    id: 'articles', labelKey: 'nav.articles', path: '/articles', icon: Newspaper,
-  }] : [];
+// Desktop sidebar only, next to Shorts.
+const ARTICLES_ITEMS: NavigationItem[] = [{
+  id: 'articles', labelKey: 'nav.articles', path: '/articles', icon: Newspaper,
+}];
 
 const HOME_ITEM: NavigationItem = {
   id: 'home',

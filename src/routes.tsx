@@ -1,5 +1,4 @@
 import { SHORTS_ENABLED } from '@/shorts-enabled';
-import { ARTICLES_ENABLED } from '@/features/articles/config';
 import React, { lazy } from 'react';
 import { RouteObject, Navigate, useParams } from 'react-router-dom';
 import SocialLayout from './components/layout/SocialLayout';
@@ -133,21 +132,17 @@ if (SHORTS_ENABLED) {
   devRoutes.push({ path: '/shorts/*', element: <PageHead page="shorts"><Shorts /></PageHead> });
 }
 
-// Articles read from /api/articles, so their routes ship only where that API is enabled.
-const articleRoutes: RouteObject[] = [];
-if (ARTICLES_ENABLED) {
-  const ArticlesList = lazy(() => import('./features/articles/ArticlesList'));
-  const ArticleReader = lazy(() => import('./features/articles/ArticleReader'));
-  const ArticleEditor = lazy(() => import('./features/articles/ArticleEditor'));
-  articleRoutes.push(
-    // Writers create and edit here; the editor sets its own title and is not indexed.
-    { path: 'articles/new', element: <ArticleEditor /> },
-    { path: 'articles/:id/edit', element: <ArticleEditor /> },
-    { path: 'articles', element: <PageHead page="articles"><ArticlesList /></PageHead> },
-    // The reader sets its own title and share image once the article loads.
-    { path: 'articles/:id', element: <PageHead page="articles"><ArticleReader /></PageHead> },
-  );
-}
+const ArticlesList = lazy(() => import('./features/articles/ArticlesList'));
+const ArticleReader = lazy(() => import('./features/articles/ArticleReader'));
+const ArticleEditor = lazy(() => import('./features/articles/ArticleEditor'));
+const articleRoutes: RouteObject[] = [
+  // Writers create and edit here; the editor sets its own title and is not indexed.
+  { path: 'articles/new', element: <ArticleEditor /> },
+  { path: 'articles/:id/edit', element: <ArticleEditor /> },
+  { path: 'articles', element: <PageHead page="articles"><ArticlesList /></PageHead> },
+  // The reader sets its own title and share image once the article loads.
+  { path: 'articles/:id', element: <PageHead page="articles"><ArticleReader /></PageHead> },
+];
 
 export const routes: RouteObject[] = [
   {

@@ -20,5 +20,5 @@ export const activityKey = (activity: RecentActivity) => (
 
 export function sameActivityStatus(a?: TransactionStatus | null, b?: TransactionStatus | null) {
   return a?.confirmed === b?.confirmed && a?.pending === b?.pending && a?.failed === b?.failed
-    && a?.blockNumber === b?.blockNumber && a?.confirmations === b?.confirmations;
+    && a?.blockNumber === b?.blockNumber;
 }

@@ -13,7 +13,9 @@ import {
 import { ShieldCheck, X } from 'lucide-react';
 import { CONFIG } from '@/config';
 import { cn } from '@/lib/utils';
+import { useAeSdk } from '@/hooks/useAeSdk';
 import { useTransactionStatus } from '@/hooks/useTransactionStatus';
+import { confirmationsAt } from '@/utils/confirmations';
 
 // Max finger travel (px) still treated as a tap rather than a scroll.
 const TAP_MOVE_THRESHOLD = 10;
@@ -89,6 +91,8 @@ export const BlockchainInfoPopover = ({
     enabled: !!txHash && open,
     refetchInterval: 8000,
   });
+  const { currentBlockHeight } = useAeSdk();
+  const confirmations = confirmationsAt(status?.blockNumber, currentBlockHeight);
 
   const explorerBase = useMemo(() => (CONFIG.EXPLORER_URL || 'https://aescan.io').replace(/\/$/, ''), []);
   const txUrl = useMemo(() => `${explorerBase}/transactions/${txHash}`, [explorerBase, txHash]);
@@ -155,9 +159,9 @@ export const BlockchainInfoPopover = ({
           {status?.confirmed && (
             <Badge className="border-green-500/30 bg-green-500/25 text-green-300">{t('social.blockchainInfo.mined')}</Badge>
           )}
-          {typeof status?.confirmations === 'number' && status?.confirmations >= 0 && (
+          {confirmations != null && (
             <span className="text-xs text-white/80">
-              {status.confirmations}
+              {confirmations}
               {' '}
               {t('social.blockchainInfo.conf')}
             </span>

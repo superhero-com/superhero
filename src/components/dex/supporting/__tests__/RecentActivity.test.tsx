@@ -17,8 +17,10 @@ const mocks = vi.hoisted(() => ({
   copy: vi.fn(),
   statuses: {} as Record<string, TransactionStatus>,
   polling: vi.fn(),
+  height: null as number | null,
 }));
 vi.mock('@/hooks/useAccount', () => ({ useAccount: () => ({ activeAccount: mocks.account }) }));
+vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => ({ currentBlockHeight: mocks.height }) }));
 vi.mock('@/hooks/useTransactionStatus', () => ({
   useTransactionStatus: (hash: string, options: { enabled: boolean }) => {
     mocks.polling(hash, options.enabled);
@@ -54,7 +56,7 @@ const content = () => (
   </QueryClientProvider>
 );
 beforeEach(() => {
-  vi.clearAllMocks(); mocks.account = 'ak_alice'; mocks.statuses = {};
+  vi.clearAllMocks(); mocks.account = 'ak_alice'; mocks.statuses = {}; mocks.height = null;
   mocks.metadata.mockResolvedValue({ symbol: 'TEST' }); mocks.copy.mockResolvedValue(true);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   store = createStore();
@@ -108,7 +110,8 @@ describe('recent activity', () => {
     store.set(recentActivitiesAtom, {
       ak_alice: [item()], ak_bob: [item({ account: 'ak_bob', hash: 'th_bob', type: 'wrap' })],
     });
-    mocks.statuses.th_first = { confirmed: true, blockNumber: 120, confirmations: 1 };
+    mocks.statuses.th_first = { confirmed: true, blockNumber: 120 };
+    mocks.height = 120;
     const view = render(content());
     await waitFor(() => {
       expect(readActivities().ak_alice[0].status?.confirmed).toBe(true);
@@ -122,6 +125,29 @@ describe('recent activity', () => {
     mocks.account = undefined; view.rerender(content());
     expect(screen.getByText('Connect to see your activity')).toBeInTheDocument();
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
+  });
+  it('counts confirmations from the current height, not the count it saw first', () => {
+    store.set(recentActivitiesAtom, {
+      ak_alice: [item({ status: { confirmed: true, blockNumber: 120 } })],
+    });
+    const view = render(content());
+    fireEvent.click(screen.getByRole('button', { name: /Swap/ }));
+    expect(screen.getByText('#120')).toBeInTheDocument();
+    expect(screen.queryByText(/confirmation/)).not.toBeInTheDocument();
+
+    mocks.height = 120; view.rerender(content());
+    expect(screen.getByText('1 confirmation')).toBeInTheDocument();
+    mocks.height = 124; view.rerender(content());
+    expect(screen.getByText('5 confirmations')).toBeInTheDocument();
+  });
+  it('looks an unknown outcome up again each time the list opens', () => {
+    const unknown = {
+      confirmed: false, pending: false, failed: false, blockNumber: 120,
+    };
+    store.set(recentActivitiesAtom, { ak_alice: [item({ status: unknown })] });
+    render(content());
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
+    expect(mocks.polling).toHaveBeenCalledWith('th_first', true);
   });
   it('requires confirmation and clears only the current account’s saved history', async () => {
     store.set(recentActivitiesAtom, { ak_alice: [item()], ak_bob: [item({ account: 'ak_bob' })] });

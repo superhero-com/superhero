@@ -129,7 +129,8 @@ export function classifySocialGraphError(
 ): SocialGraphErrorInfo {
   const message = error instanceof Error && !(error instanceof ApiError) ? error.message : '';
   if (message === UNLOCK_CANCELLED
-    || /transaction cancel(?:led|ed)|(?:rejected|denied) by user|user (?:rejected|denied)/i.test(message)) {
+    || /transaction cancel(?:led|ed)|(?:rejected|denied) by user|user (?:rejected|denied)/i
+      .test(message)) {
     return { kind: 'cancelled' };
   }
   if (error instanceof ApiError && error.status === 503) {

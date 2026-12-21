@@ -39,7 +39,8 @@ const CreatePost = forwardRef<CreatePostRef, CreatePostProps>(
         // Compute a target Y so composer lands just below top bar; avoid over-scrolling
         const rect = el.getBoundingClientRect();
         const currentY = window.scrollY || window.pageYOffset || 0;
-        const headerOffset = isMobileViewport ? 74 : 80; // tuned: mobile less scroll, desktop a bit further
+        // tuned: mobile less scroll, desktop a bit further
+        const headerOffset = isMobileViewport ? 74 : 80;
         const targetY = Math.max(0, currentY + rect.top - headerOffset);
         try {
           window.scrollTo({ top: targetY, behavior: 'smooth' });

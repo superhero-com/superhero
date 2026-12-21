@@ -34,7 +34,10 @@ const SymbolPriceFormatter = ({
     {priceJustDecreased && (
     <span className="text-red-400 mr-1">↘</span>
     )}
-    <FractionFormatter fractionalPrice={formatFractionalPrice(aePrice)} textClassName={textClassName} />
+    <FractionFormatter
+      fractionalPrice={formatFractionalPrice(aePrice)}
+      textClassName={textClassName}
+    />
     {priceLoading && (
     <Spinner className="w-4 h-4 ml-2" />
     )}

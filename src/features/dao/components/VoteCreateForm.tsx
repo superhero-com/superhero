@@ -3,7 +3,8 @@ import { Encoded, Encoding, isAddressValid } from '@aeternity/aepp-sdk';
 import BigNumber from 'bignumber.js';
 import { VOTE_TYPE, VoteMetadata, VoteSubject } from 'bctsl-sdk';
 import {
-  Info, CalendarDays, ChevronLeft, ChevronRight, Coins, HandCoins, Repeat, SlidersHorizontal, UserMinus, UserPlus,
+  Info, CalendarDays, ChevronLeft, ChevronRight, Coins, HandCoins, Repeat, SlidersHorizontal,
+  UserMinus, UserPlus,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { safeHref } from '@/utils/safeHref';
 import {
-  DAO_VOTE_RULES, EVENT_FIELD_MAX, encodeEventDescription, eventLine, formatBlockDuration, formatEventDate, formatUnits,
+  DAO_VOTE_RULES, EVENT_FIELD_MAX, encodeEventDescription, eventLine, formatBlockDuration,
+  formatEventDate, formatUnits,
 } from '../utils/voteRules';
 import { daoErrorKey } from '../utils/daoErrors';
 
@@ -52,7 +54,9 @@ const isPayoutKind = (kind: CreateKind) => kind === 'event' || kind === 'payout'
 const todayIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
   .toISOString().slice(0, 10);
 
-/** The description the contract stores: the event line first for event votes, the reason otherwise. */
+/**
+ * The description the contract stores: the event line first for event votes, the reason otherwise.
+ */
 export function draftDescription(draft: CreateDraft) {
   if (draft.kind !== 'event') return draft.description.trim();
   return encodeEventDescription(
@@ -100,7 +104,8 @@ export function validateDraft(draft: CreateDraft, treasuryAettos?: bigint): Crea
     else if (!amount.isFinite() || (isPayoutKind(draft.kind) ? amount.lte(0) : amount.lt(0))) {
       errors.amount = 'voting.create.errors.amountInvalid';
     } else if (amount.decimalPlaces()! > 18) errors.amount = 'voting.create.errors.amountInvalid';
-    else if (isPayoutKind(draft.kind) && treasuryAettos != null && toBaseUnits(draft.amount.trim()) > treasuryAettos) {
+    else if (isPayoutKind(draft.kind) && treasuryAettos != null
+      && toBaseUnits(draft.amount.trim()) > treasuryAettos) {
       errors.amount = 'voting.create.errors.amountOverTreasury';
     }
   }
@@ -129,7 +134,9 @@ export function draftToMetadata(draft: CreateDraft): VoteMetadata {
   switch (draft.kind) {
     case 'event':
     case 'payout':
-      subject = { [VOTE_TYPE.VotePayoutAmount]: [account as Encoded.AccountAddress, toBaseUnits(amount)] };
+      subject = {
+        [VOTE_TYPE.VotePayoutAmount]: [account as Encoded.AccountAddress, toBaseUnits(amount)],
+      };
       break;
     case 'payoutAll':
       subject = { [VOTE_TYPE.VotePayout]: [account as Encoded.AccountAddress] };
@@ -145,7 +152,8 @@ export function draftToMetadata(draft: CreateDraft): VoteMetadata {
       break;
     case 'changeDao':
     default:
-      // The contract takes the new DAO as an `address`, which is the contract key with an ak_ prefix.
+      // The contract takes the new DAO as an `address`, which is the contract key with an
+      // ak_ prefix.
       subject = { [VOTE_TYPE.ChangeDAO]: [account.replace(/^ct_/, 'ak_') as Encoded.AccountAddress] };
       break;
   }
@@ -170,8 +178,8 @@ interface VoteCreateFormProps {
 }
 
 const VoteCreateForm = ({
-  tokenLabel, tokenSymbol, treasuryAettos, aeBalanceAettos, connected, sent, failure, onCancel, onCreate,
-  canReplaceDao,
+  tokenLabel, tokenSymbol, treasuryAettos, aeBalanceAettos, connected, sent, failure, onCancel,
+  onCreate, canReplaceDao,
 }: VoteCreateFormProps) => {
   const { t, i18n } = useTranslation('dao');
   const [step, setStep] = useState<'details' | 'review'>('details');
@@ -197,7 +205,9 @@ const VoteCreateForm = ({
     if (errors[field as keyof CreateErrors]) setErrors((e) => ({ ...e, [field]: undefined }));
   };
 
-  const treasury = treasuryAettos != null ? formatUnits(treasuryAettos, 18, i18n.language) : undefined;
+  const treasury = treasuryAettos != null
+    ? formatUnits(treasuryAettos, 18, i18n.language)
+    : undefined;
   const needsAccount = draft.kind !== 'minimumTokens';
   const needsAmount = isPayoutKind(draft.kind) || draft.kind === 'minimumTokens';
   const isEvent = draft.kind === 'event';

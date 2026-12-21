@@ -3,7 +3,10 @@ import { request, ShortsApiError } from './api';
 import { topicLabel } from './shorts-format';
 import { errorText, showText, type ShortsText } from './shorts-text';
 
-/** Search knows topics by their API names. These are the ones that only match under a translated name. */
+/**
+ * Search knows topics by their API names. These are the ones that only match under a
+ * translated name.
+ */
 export function translatedTopicMatches(q: string, topics: string[] = []) {
   const text = q.trim().toLowerCase();
   return topics.filter((topic) => text && topic !== 'All' && !topic.toLowerCase().includes(text)
@@ -27,10 +30,18 @@ export function studioContentQuery(search: string, days: number, topics?: string
 
 // Scope includes the wallet and deployment. Old responses must never populate a
 // new account, period, filter or detail page, even if a transport ignores abort.
-export function useShortsStudioRead<T>(path: string | undefined, token: string | undefined, scope: string, revision: number, refreshIntervalMs = 0) {
+export function useShortsStudioRead<T>(
+  path: string | undefined,
+  token: string | undefined,
+  scope: string,
+  revision: number,
+  refreshIntervalMs = 0,
+) {
   const key = path && token ? JSON.stringify([path, token, scope]) : undefined;
   const [retry, setRetry] = useState(0);
-  const [state, setState] = useState<{ key: string; data?: T; error: ShortsText; loading: boolean }>();
+  const [state, setState] = useState<{
+    key: string; data?: T; error: ShortsText; loading: boolean;
+  }>();
   useEffect(() => {
     if (!key || !path || !token) { setState(undefined); return undefined; }
     let active = true;
@@ -46,7 +57,9 @@ export function useShortsStudioRead<T>(path: string | undefined, token: string |
       if (!refreshIntervalMs || document.visibilityState !== 'hidden') {
         reading = true;
         try {
-          const data = await request<T>(path, undefined, token, { signal: controller.signal, timeout: 30000 });
+          const data = await request<T>(path, undefined, token, {
+            signal: controller.signal, timeout: 30000,
+          });
           if (active) {
             setState({
               key, data, error: '', loading: false,

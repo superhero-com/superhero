@@ -42,7 +42,8 @@ describe('playback quality measurements', () => {
     at(300); q.frame(480, 854);
     at(900); q.frame(1080, 1920);
     const value = q.snapshot();
-    expect(value.switchCount).toBe(1); expect(value.switchMs).toBe(700); expect(value.switches[2]).toBe(1);
+    expect(value.switchCount).toBe(1); expect(value.switchMs).toBe(700);
+    expect(value.switches[2]).toBe(1);
     expect(value.width).toBe(1080); expect(value.height).toBe(1920);
   });
   it('keeps transport reload buffering measurable and ignores same-resolution switches', () => {

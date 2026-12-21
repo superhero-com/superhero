@@ -63,7 +63,12 @@ export const PoolCandlestickChart = ({
     getNextPageParam: (page, pages) => (page.length >= 100 ? pages.length + 1 : undefined),
   });
   const candles = useMemo(
-    () => poolCandles(pair ? query.data?.pages || [] : [], interval, volumeSymbol, flipped !== swapped),
+    () => poolCandles(
+      pair ? query.data?.pages || [] : [],
+      interval,
+      volumeSymbol,
+      flipped !== swapped,
+    ),
     [pair, query.data, interval, volumeSymbol, flipped, swapped],
   );
   useEffect(() => {

@@ -26,7 +26,11 @@ function describeSent(
   // The delegated wallet may sign with its own account instead of the requested one.
   if (call.callerId !== scope.account) throw new Error(ACCOUNT_CHANGED);
   return {
-    ...scope, contractAddress: daoAddress, hash: buildTxHash(rawTx), nonce: call.nonce, ttl: call.ttl,
+    ...scope,
+    contractAddress: daoAddress,
+    hash: buildTxHash(rawTx),
+    nonce: call.nonce,
+    ttl: call.ttl,
   };
 }
 
@@ -39,7 +43,11 @@ function ensureNoneSent(scope: SentVoteScope) {
  * the vote is saved under `scope`, even if the node's answer was lost, and `checkSentVote` finds
  * out what became of it.
  */
-export async function sendVote(dao: DAO, scope: SentVoteScope, metadata: VoteMetadata): Promise<void> {
+export async function sendVote(
+  dao: DAO,
+  scope: SentVoteScope,
+  metadata: VoteMetadata,
+): Promise<void> {
   ensureNoneSent(scope);
   const node = dao.aeSdk.api;
   let sent: SentVote | undefined;

@@ -171,7 +171,13 @@ describe('PostForm', () => {
     const publish = vi.fn().mockResolvedValue({ decodedResult: '99', hash: 'th_images' });
     mockInitializeContractTyped.mockResolvedValue({ post_without_tip: publish });
     mockGetById.mockRejectedValue(new Error('Not indexed yet'));
-    render(<QueryClientProvider client={queryClient}><TransactionNotificationProvider><PostForm /></TransactionNotificationProvider></QueryClientProvider>);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TransactionNotificationProvider>
+          <PostForm />
+        </TransactionNotificationProvider>
+      </QueryClientProvider>,
+    );
     const files = Array.from({ length: 4 }, (_, i) => new File([`image ${i}`], `photo${i}.png`, { type: 'image/png' }));
     fireEvent.change(screen.getByLabelText('social.images.choose'), { target: { files } });
     expect(screen.getAllByAltText('social.images.preview')).toHaveLength(4);
@@ -185,7 +191,13 @@ describe('PostForm', () => {
 
   it('keeps images after an upload failure and never asks to publish an incomplete post', async () => {
     vi.mocked(uploadProfileImage).mockRejectedValue(new Error('Upload interrupted'));
-    render(<QueryClientProvider client={queryClient}><TransactionNotificationProvider><PostForm /></TransactionNotificationProvider></QueryClientProvider>);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TransactionNotificationProvider>
+          <PostForm />
+        </TransactionNotificationProvider>
+      </QueryClientProvider>,
+    );
     fireEvent.change(screen.getByLabelText('social.images.choose'), { target: { files: [new File(['image'], 'photo.png', { type: 'image/png' })] } });
     fireEvent.submit(screen.getByRole('textbox').closest('form')!);
     await waitFor(() => expect(uploadProfileImage).toHaveBeenCalledOnce());

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { atom, useAtom } from 'jotai';
+import { atom, SetStateAction, useAtom } from 'jotai';
 import { CONFIG } from '@/config';
 import { request, SHORTS_API } from './api';
 import { ShortsError } from './shorts-text';
@@ -18,7 +18,11 @@ export const revokeCreatorSession = async (session: Pick<CreatorSession, 'api' |
 };
 export interface CreatorChallenge { id: string; message: string; expiresAt: number }
 
-export function verifyCreatorChallenge(challenge: CreatorChallenge, address: string, contract: string) {
+export function verifyCreatorChallenge(
+  challenge: CreatorChallenge,
+  address: string,
+  contract: string,
+) {
   if (!/^[a-f0-9]{48}$/.test(challenge.id) || !Number.isSafeInteger(challenge.expiresAt)
     || challenge.expiresAt <= Date.now() || challenge.expiresAt > Date.now() + 360000) {
     throw new ShortsError('errors.invalidSignIn');
@@ -85,7 +89,7 @@ const currentSessionAtom = atom<CreatorSession | undefined>(readSession());
 // Tab storage preserves an unexpired session on reload; no localStorage credential is used.
 export const creatorSessionAtom = atom(
   (get) => get(currentSessionAtom),
-  (get, set, update: CreatorSession | undefined | ((current: CreatorSession | undefined) => CreatorSession | undefined)) => {
+  (get, set, update: SetStateAction<CreatorSession | undefined>) => {
     const current = get(currentSessionAtom);
     const next = typeof update === 'function' ? update(current) : update;
     set(currentSessionAtom, next);

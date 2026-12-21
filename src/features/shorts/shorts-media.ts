@@ -5,7 +5,12 @@ import type { QualitySnapshot } from './shorts-qoe';
 
 const STREAM_ORIGIN = (import.meta.env.VITE_SHORTS_SERVICE_URL || 'http://127.0.0.1:3335').replace(/\/$/, '');
 
-export async function shortsQualityReport(id: string, token: string, snapshot: QualitySnapshot, signal: AbortSignal) {
+export async function shortsQualityReport(
+  id: string,
+  token: string,
+  snapshot: QualitySnapshot,
+  signal: AbortSignal,
+) {
   const response = await fetch(`${STREAM_ORIGIN}/videos/${encodeURIComponent(id)}/quality`, {
     method: 'POST',
     credentials: 'omit',
@@ -58,7 +63,8 @@ export async function shortsPlaybackSession(
     if (value.quality === undefined) return { status: 'preparing' };
     const { token, expiresAt } = value.quality || {};
     if (typeof token !== 'string' || token.length > 512 || !/^v[23]\.[A-Za-z0-9_.-]+$/.test(token)
-      || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now() || expiresAt > Date.now() + 3600000) {
+      || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()
+      || expiresAt > Date.now() + 3600000) {
       throw new Error('Invalid quality measurement session');
     }
     return { status: 'preparing', quality: { token, expiresAt } };

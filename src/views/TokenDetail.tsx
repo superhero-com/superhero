@@ -135,7 +135,9 @@ export default function TokenDetail() {
                   </AppSelect>
                 </div>
                 <div className="token-detail-value">
-                  <PriceDataFormatter priceData={tokenDetails?.summary?.change?.[selectedPeriod]?.volume} />
+                  <PriceDataFormatter
+                    priceData={tokenDetails?.summary?.change?.[selectedPeriod]?.volume}
+                  />
                 </div>
                 <p>
                   {selectedPeriod === '24h'

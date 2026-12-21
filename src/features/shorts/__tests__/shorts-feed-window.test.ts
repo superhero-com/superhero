@@ -20,7 +20,9 @@ const fixture = () => {
     const start = Number(cursor || 0);
     return { items: batch(start), next: String(start + 20) };
   });
-  const state = vi.fn(async (ids: string[]) => ({ items: ids.map((id) => ({ id, likes: 999 } as Short)) }));
+  const state = vi.fn(async (ids: string[]) => ({
+    items: ids.map((id) => ({ id, likes: 999 } as Short)),
+  }));
   const changed = vi.fn((value: FeedSnapshot) => { snapshot = value; });
   const feed = new ShortsFeedWindow({ page, state, changed });
   return {
@@ -152,7 +154,8 @@ describe('bounded Shorts feed window', () => {
 
   it('bounds retained metadata to sixty and preserves the active video during eviction', async () => {
     const f = fixture(); await f.feed.refresh(); f.feed.focus('clip-2');
-    // eslint-disable-next-line no-await-in-loop -- Each next cursor depends on the preceding response.
+    // Each next cursor depends on the preceding response.
+    // eslint-disable-next-line no-await-in-loop
     for (let i = 0; i < 8; i += 1) await f.feed.more();
     expect(f.snapshot.items).toHaveLength(60);
     expect(f.snapshot.items[0].id).toBe('clip-2');
@@ -163,9 +166,12 @@ describe('bounded Shorts feed window', () => {
   });
 
   it('does not drain an empty or personally filtered catalog automatically', async () => {
-    const f = fixture(); f.page.mockImplementation(async (cursor?: string) => ({ items: [], next: String(Number(cursor || 0) + 20) }));
+    const f = fixture(); f.page.mockImplementation(async (cursor?: string) => ({
+      items: [], next: String(Number(cursor || 0) + 20),
+    }));
     await f.feed.refresh();
-    // eslint-disable-next-line no-await-in-loop -- Exercise repeated automatic continuation after each page finishes.
+    // Exercise repeated automatic continuation after each page finishes.
+    // eslint-disable-next-line no-await-in-loop
     for (let i = 0; i < 10; i += 1) await f.feed.more(true);
     expect(f.page).toHaveBeenCalledTimes(4);
     expect(f.snapshot).toMatchObject({ ready: true, next: '80', items: [] });

@@ -23,13 +23,13 @@
 
 import { isTransactionMined } from '@/utils/apiRead';
 import {
-  hasUnfinishedPersistence, listenForTransactionStorage, nextOrder, persistTransaction, readTransactionStorage,
-  retryFailedWrites, clearTransactionStorage,
+  hasUnfinishedPersistence, listenForTransactionStorage, nextOrder, persistTransaction,
+  readTransactionStorage, retryFailedWrites, clearTransactionStorage,
 } from './storage';
 import {
   expired, sameTransaction, type Tracked,
-  type PendingTransaction, type PendingTransactionKind, type PendingTransactionOutcome, type PendingTransactionStep,
-  type Settlement,
+  type PendingTransaction, type PendingTransactionKind, type PendingTransactionOutcome,
+  type PendingTransactionStep, type Settlement,
 } from './storage-model';
 
 export { LEGACY_X_LINK_CHANGES_STORAGE_KEY, PENDING_TRANSACTIONS_STORAGE_KEY } from './legacy-storage';
@@ -72,7 +72,10 @@ type ExecutionObserver = (transaction: PendingTransaction) => Promise<'sent' | '
 const executionObservers = new Map<PendingTransactionKind, ExecutionObserver>();
 
 /** An execution-aware observer can also detect a reorg before indexing settles. */
-export function registerPendingExecutionObserver(kind: PendingTransactionKind, observer: ExecutionObserver) {
+export function registerPendingExecutionObserver(
+  kind: PendingTransactionKind,
+  observer: ExecutionObserver,
+) {
   executionObservers.set(kind, observer);
 }
 const listeners = new Set<() => void>();

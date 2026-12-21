@@ -15,14 +15,19 @@ const input = {
 } as AddLiquidityState;
 const pool = { reserveA: 10n ** 18n, reserveB: 2n * 10n ** 6n, totalSupply: 10n ** 18n };
 let client: QueryClient;
-const Wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+const Wrapper = ({ children }: PropsWithChildren) => (
+  <QueryClientProvider client={client}>{children}</QueryClientProvider>
+);
 afterEach(() => { client?.clear(); });
 
 describe('pool preview reads', () => {
   it('does not refetch reserves for keystrokes or reuse a previous pair while loading', async () => {
     client = new QueryClient();
     mocks.getPair.mockResolvedValueOnce(pool);
-    const { result, rerender } = renderHook((state) => useLiquidityPreview(state), { initialProps: input, wrapper: Wrapper });
+    const { result, rerender } = renderHook(
+      (state) => useLiquidityPreview(state),
+      { initialProps: input, wrapper: Wrapper },
+    );
     await waitFor(() => expect(result.current.status).toBe('ready'));
     rerender({ ...input, amountA: '2', amountB: '4' });
     expect(result.current.preview?.lpMintEstimate).toBe('2');

@@ -16,9 +16,12 @@ describe('Scoped Studio reads', () => {
   it('debounces searches and aborts obsolete pages without flashing another scope', async () => {
     let finish!: (value: unknown) => void;
     read.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-    const hook = renderHook(({ path, token, scope }) => useShortsStudioRead<{ id: string }>(path, token, scope, 0), {
-      initialProps: { path: '/studio/content?q=first', token: 'alice', scope: 'ct_one' },
-    });
+    const hook = renderHook(
+      ({ path, token, scope }) => useShortsStudioRead<{ id: string }>(path, token, scope, 0),
+      {
+        initialProps: { path: '/studio/content?q=first', token: 'alice', scope: 'ct_one' },
+      },
+    );
     await tick();
     const signal = read.mock.calls[0][3]?.signal;
     read.mockResolvedValue({ id: 'new' });

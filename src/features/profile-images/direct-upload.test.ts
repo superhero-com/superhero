@@ -50,7 +50,8 @@ it('sends only JSON to the API and encrypted image bytes directly to storage, ve
   expect(bodies.every((body) => !(body instanceof Blob) && !(body instanceof FormData))).toBe(true);
   const [url, options] = fetcher.mock.calls[0];
   expect(url).toContain('https://uploads.example/'); expect(options.credentials).toBe('omit');
-  expect(options.headers.Authorization).toBeUndefined(); expect(options.body.size).toBe(file.size + 36);
+  expect(options.headers.Authorization).toBeUndefined();
+  expect(options.body.size).toBe(file.size + 36);
   expect(new TextDecoder().decode(await options.body.arrayBuffer())).not.toContain('original image bytes');
 });
 it('does not reserve another upload after an ambiguous resume request', async () => {

@@ -252,7 +252,12 @@ export async function ensureAllowanceForRouter(
   }
 }
 
-export async function fetchPairReserves(sdk: any, factory: any, tokenA: string, tokenB: string): Promise<{ reserveA: bigint; reserveB: bigint; token0: string } | null> {
+export async function fetchPairReserves(
+  sdk: any,
+  factory: any,
+  tokenA: string,
+  tokenB: string,
+): Promise<{ reserveA: bigint; reserveB: bigint; token0: string } | null> {
   const { decodedResult: pairOpt } = await factory.get_pair(tokenA, tokenB);
   if (!pairOpt) return null;
   const pairAddr: string = pairOpt;

@@ -26,12 +26,19 @@ export const ShortsPage = () => {
     && !walletRecovery.observation.sponsorshipStatus;
   return (
     <div className={`shorts-app ${s.tab === 'feed' ? 'shorts-watching' : 'shorts-studio-page'}`}>
-      <ShortsWalletRecovery recovery={s.walletRecovery} message={s.messageText} messageTone={s.messageTone} scope={s.notificationScope} />
+      <ShortsWalletRecovery
+        recovery={s.walletRecovery}
+        message={s.messageText}
+        messageTone={s.messageTone}
+        scope={s.notificationScope}
+      />
       {s.tab === 'feed' ? (
         <ShortsViewer
           feed={s.feed}
           pricing={s.paymentRelease}
-          tipping={s.config?.tipping && s.tipRelease ? { network: s.tipRelease.network, contract: s.tipRelease.contract } : undefined}
+          tipping={s.config?.tipping && s.tipRelease
+            ? { network: s.tipRelease.network, contract: s.tipRelease.contract }
+            : undefined}
           topics={s.config?.topics || []}
           topic={s.topic}
           onTopic={s.setTopic}
@@ -48,7 +55,8 @@ export const ShortsPage = () => {
           loadError={s.feedError}
           onRetry={s.retryFeed}
           busy={s.busy}
-          suspended={!!s.like || !!s.commentShort || walletRecovery.blocked || s.busy || openedModals.length > 0}
+          suspended={!!s.like || !!s.commentShort || walletRecovery.blocked || s.busy
+            || openedModals.length > 0}
           ready={s.feedReady}
           shared={s.shared}
           pagination={s.config?.catalogPaging && !s.shared ? {

@@ -182,7 +182,9 @@ describe('FollowConnectionsModal', () => {
   });
 
   it('bounds automatic scanning of sparse graphs and preserves manual progress', async () => {
-    service.listSocialGraphFollowers.mockImplementation(async ({ cursor }) => page([], String(Number(cursor ?? 0) + 20)));
+    service.listSocialGraphFollowers.mockImplementation(async ({ cursor }) => (
+      page([], String(Number(cursor ?? 0) + 20))
+    ));
     renderModal();
     await waitFor(() => expect(service.listSocialGraphFollowers).toHaveBeenCalledTimes(5));
     const button = await screen.findByRole('button', { name: 'Load more' });

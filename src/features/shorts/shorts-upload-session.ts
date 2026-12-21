@@ -148,7 +148,10 @@ export async function waitForPreparedShort(initial: UploadSession, options: {
     options.onStatus(session.status);
     // Retry only status reads. Preparation and publication remain explicit actions.
     // eslint-disable-next-line no-await-in-loop
-    await wait(Math.min((options.intervalMs ?? 1000) * 2 ** failures, 5000, deadline - Date.now()), options.signal);
+    await wait(
+      Math.min((options.intervalMs ?? 1000) * 2 ** failures, 5000, deadline - Date.now()),
+      options.signal,
+    );
     options.assertCurrent();
     try {
       // eslint-disable-next-line no-await-in-loop

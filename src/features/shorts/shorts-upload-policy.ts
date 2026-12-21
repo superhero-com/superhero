@@ -17,11 +17,14 @@ export interface UploadCapability {
 export interface UploadSource {
   bytes: number; sha256: string; maxBytes: number; format: UploadCapability['format'];
 }
-export interface SavedUpload { id: string; fingerprint: string; expires: number; source?: UploadSource }
+export interface SavedUpload {
+  id: string; fingerprint: string; expires: number; source?: UploadSource;
+}
 
 function sourceValid(source: UploadSource) {
   return source?.format === 'original-file-v1'
-    && Number.isSafeInteger(source.maxBytes) && source.maxBytes > 0 && source.maxBytes <= ORIGINAL_UPLOAD_MAX_BYTES
+    && Number.isSafeInteger(source.maxBytes) && source.maxBytes > 0
+    && source.maxBytes <= ORIGINAL_UPLOAD_MAX_BYTES
     && Number.isSafeInteger(source.bytes) && source.bytes > 0 && source.bytes <= source.maxBytes
     && typeof source.sha256 === 'string' && /^[a-f0-9]{64}$/.test(source.sha256);
 }
@@ -31,8 +34,10 @@ export function uploadCapability(config?: Config) {
   const value = config?.uploads;
   if (value?.version !== 1 || value.format !== 'original-file-v1' || value.transport !== 'direct-s3-v1'
     || (value.creation !== undefined && value.creation !== 'request-key-v1')
-    || !Number.isSafeInteger(value.maxBytes) || value.maxBytes < 1 || value.maxBytes > ORIGINAL_UPLOAD_MAX_BYTES
-    || value.partSize !== UPLOAD_PART_BYTES || value.minDuration !== 2 || value.maxDuration !== 60) return undefined;
+    || !Number.isSafeInteger(value.maxBytes) || value.maxBytes < 1
+    || value.maxBytes > ORIGINAL_UPLOAD_MAX_BYTES
+    || value.partSize !== UPLOAD_PART_BYTES || value.minDuration !== 2
+    || value.maxDuration !== 60) return undefined;
   return value;
 }
 
@@ -50,7 +55,10 @@ export function readSavedUpload(key: string): SavedUpload | undefined {
       || typeof value.fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(value.fingerprint)
       || !Number.isSafeInteger(value.expires)) return undefined;
     return {
-      id: value.id, fingerprint: value.fingerprint, expires: value.expires, ...(sourceValid(value.source) ? { source: uploadSourceSnapshot(value.source) } : {}),
+      id: value.id,
+      fingerprint: value.fingerprint,
+      expires: value.expires,
+      ...(sourceValid(value.source) ? { source: uploadSourceSnapshot(value.source) } : {}),
     };
   } catch { return undefined; }
 }
@@ -66,13 +74,18 @@ export function uploadSizeText(bytes: number): ShortsText {
   return { key: 'units.megabytes', values: { value: bytes / 1000000 } };
 }
 
-export function validateUploadSession(session: UploadSession, identity: { bytes: number; sha256: string }, id?: string) {
+export function validateUploadSession(
+  session: UploadSession,
+  identity: { bytes: number; sha256: string },
+  id?: string,
+) {
   const count = Math.ceil(identity.bytes / UPLOAD_PART_BYTES);
   if (!session || typeof session.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(session.id) || (id !== undefined && session.id !== id)
     || session.partSize !== UPLOAD_PART_BYTES || !Number.isSafeInteger(session.expires)
     || session.transport !== 'direct-s3-v1'
     || typeof session.complete !== 'boolean' || !['uploading', 'queued', 'processing', 'ready', 'failed'].includes(session.status)
-    || !Array.isArray(session.parts) || session.parts.length > count || new Set(session.parts).size !== session.parts.length
+    || !Array.isArray(session.parts) || session.parts.length > count
+    || new Set(session.parts).size !== session.parts.length
     || session.parts.some((part) => !Number.isInteger(part) || part < 0 || part >= count)) throw new ShortsError('errors.invalidUploadSession');
   if (!session.source || !sourceValid(session.source)
     || session.source.bytes !== identity.bytes || session.source.sha256 !== identity.sha256) {

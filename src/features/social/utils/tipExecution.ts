@@ -1,7 +1,10 @@
 import { decode } from '@aeternity/aepp-sdk';
 import { CONFIG } from '@/config';
 
-export type TipReceipt = { txHash: string; account: string; recipient: string; amount: string; payload: string; network: string };
+export type TipReceipt = {
+  txHash: string; account: string; recipient: string;
+  amount: string; payload: string; network: string;
+};
 
 async function nodeRead(path: string) {
   const response = await fetch(`${CONFIG.NODE_URL.replace(/\/$/, '')}/v3/${path}?int-as-string=true`, {

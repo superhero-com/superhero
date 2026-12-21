@@ -1,6 +1,9 @@
 import { ACCOUNT_CHANGED } from '@/utils/pinSigner';
 
-/** Contract abort codes from `DAO.aes` / `DAOVote.aes` that a voter can run into, mapped to `dao.voting.errors.*`. */
+/**
+ * Contract abort codes from `DAO.aes` / `DAOVote.aes` that a voter can run into, mapped to
+ * `dao.voting.errors.*`.
+ */
 const CONTRACT_ERRORS: Record<string, string> = {
   ADD_VOTE_TOKEN_HOLDER_MISSMATCH: 'notEnoughTokensToCreate',
   ADD_VOTE_DAO_DONATION_MISSMATCH: 'feeMismatch',

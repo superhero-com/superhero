@@ -89,7 +89,8 @@ export async function startNostrRelay(port = 0) {
           return;
         }
         state.subscriptions.set(value, filters);
-        [...events.values()].filter((event) => matchFilters(filters, event) && canRead(state.pubkey, event))
+        [...events.values()]
+          .filter((event) => matchFilters(filters, event) && canRead(state.pubkey, event))
           .sort((a, b) => b.created_at - a.created_at)
           .slice(0, Math.max(...filters.map((f) => f.limit ?? events.size)))
           .forEach((event) => send(['EVENT', value, event]));

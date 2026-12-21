@@ -104,18 +104,24 @@ describe.skipIf(!url)('live relay two-account DM delivery', () => {
         tags: [['p', b]],
         content: await alice.identity.nip04Encrypt(b, 'Superhero delivery test A to B'),
       });
-      await expect.poll(() => receivedB.some((event) => event.id === idA), { timeout: 20_000 }).toBe(true);
-      await expect(bob.identity.nip04Decrypt(a, receivedB.find((event) => event.id === idA)!.content))
-        .resolves.toBe('Superhero delivery test A to B');
+      await expect.poll(() => receivedB.some((event) => event.id === idA), { timeout: 20_000 })
+        .toBe(true);
+      await expect(bob.identity.nip04Decrypt(
+        a,
+        receivedB.find((event) => event.id === idA)!.content,
+      )).resolves.toBe('Superhero delivery test A to B');
       const idB = await bob.client.publishEvent({
         kind: 4,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['p', a]],
         content: await bob.identity.nip04Encrypt(a, 'Superhero delivery test B to A'),
       });
-      await expect.poll(() => receivedA.some((event) => event.id === idB), { timeout: 20_000 }).toBe(true);
-      await expect(alice.identity.nip04Decrypt(b, receivedA.find((event) => event.id === idB)!.content))
-        .resolves.toBe('Superhero delivery test B to A');
+      await expect.poll(() => receivedA.some((event) => event.id === idB), { timeout: 20_000 })
+        .toBe(true);
+      await expect(alice.identity.nip04Decrypt(
+        b,
+        receivedA.find((event) => event.id === idB)!.content,
+      )).resolves.toBe('Superhero delivery test B to A');
       const fresh = new NostrClient(bob.identity, { [url!]: { read: true, write: true } });
       clients.push(fresh);
       // Same reason as ownEventsFilter's kind 4.

@@ -260,7 +260,10 @@ const TokenTopicFeed = ({
   }, [holdersOnly, tokenSaleAddress, holdersComplete, holderPosts, allPosts]);
 
   // Only mount the first `visibleCount` posts to keep per-post requests bounded.
-  const visiblePosts = useMemo(() => displayPosts.slice(0, visibleCount), [displayPosts, visibleCount]);
+  const visiblePosts = useMemo(
+    () => displayPosts.slice(0, visibleCount),
+    [displayPosts, visibleCount],
+  );
   const hasMorePosts = displayPosts.length > visibleCount;
 
   // Reset pagination whenever the source list or filter context changes so we
@@ -388,7 +391,8 @@ const TokenTopicFeed = ({
       )}
 
       {/* Info banner when holders-only had no matches and we auto-switched to all posts */}
-      {autoSwitchedFromHolders && !holdersOnly && allPosts.length > 0 && holderPosts.length === 0 && (
+      {autoSwitchedFromHolders && !holdersOnly
+        && allPosts.length > 0 && holderPosts.length === 0 && (
         <div className="mt-1.5 mb-1 mx-1 md:mx-0 rounded-2xl border border-emerald-400/25 bg-emerald-500/10 px-3 md:px-4 py-2.5 text-xs text-emerald-100 flex items-start gap-2">
           <span className="text-[14px] pt-0.5" aria-hidden="true">ℹ️</span>
           <div className="text-left">

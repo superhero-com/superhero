@@ -15,7 +15,9 @@ const states = ['all', 'published', 'draft', 'withdrawn'];
 const sorts = ['newest', 'oldest', 'likes', 'likes-asc', 'views', 'views-asc'];
 const PAGE_SIZE = 10;
 
-export const StudioContent = ({ s, compact = false }: { s: ReturnType<typeof useShorts>; compact?: boolean }) => {
+export const StudioContent = ({
+  s, compact = false,
+}: { s: ReturnType<typeof useShorts>; compact?: boolean }) => {
   const { t, i18n } = useTranslation('shorts');
   const [params, setParams] = useSearchParams();
   const library = useRef<HTMLElement>(null);
@@ -26,7 +28,8 @@ export const StudioContent = ({ s, compact = false }: { s: ReturnType<typeof use
   // Keep them visible while the new page loads, without retaining its old rows.
   const counts = data?.counts ?? s.dashboard?.library;
   const viewsAvailable = paged || (!!s.performance && !s.performanceError);
-  const completeViews = paged || (viewsAvailable && s.performance?.videoBreakdown?.complete !== false);
+  const completeViews = paged
+    || (viewsAvailable && s.performance?.videoBreakdown?.complete !== false);
   const search = compact ? '' : params.get('q') || '';
   const searchTopics = translatedTopicMatches(search, s.config?.topics);
   // Another language can match other topics, and the API rejects a cursor from a different search.
@@ -55,7 +58,9 @@ export const StudioContent = ({ s, compact = false }: { s: ReturnType<typeof use
   const rows = paged && !compact ? data?.items || [] : legacyRows;
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const requestedPage = Number(params.get('page'));
-  const page = compact || !Number.isSafeInteger(requestedPage) ? 1 : Math.min(pageCount, Math.max(1, requestedPage));
+  const page = compact || !Number.isSafeInteger(requestedPage)
+    ? 1
+    : Math.min(pageCount, Math.max(1, requestedPage));
   let shown = rows;
   if (compact) shown = rows.slice(0, 4);
   else if (!paged) shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -188,7 +193,9 @@ export const StudioContent = ({ s, compact = false }: { s: ReturnType<typeof use
               <tbody>
                 {shown.map((v) => {
                   const published = publicationStatus(v);
-                  const views = paged ? v.periodViews : s.performance?.videos[v.id]?.views ?? (completeViews ? 0 : undefined);
+                  const views = paged
+                    ? v.periodViews
+                    : s.performance?.videos[v.id]?.views ?? (completeViews ? 0 : undefined);
                   const path = `/shorts/studio/video/${encodeURIComponent(v.id)}`;
                   let visibility = feedLabel(v);
                   if (v.status === 'active') visibility = t('content.inFeed');

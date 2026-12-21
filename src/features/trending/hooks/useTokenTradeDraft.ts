@@ -14,7 +14,10 @@ export function useTokenTradeDraft(saleAddress?: string, tokenAddress?: string) 
   const anonymousContext = JSON.stringify([networkId, null, saleAddress, tokenAddress]);
   const store = useStore();
   const [saved, setDraft] = useAtom(tradeDraftAtom);
-  const blank: TradeDraft = useMemo(() => ({ context, isBuying: true, isTokenA: false }), [context]);
+  const blank: TradeDraft = useMemo(
+    () => ({ context, isBuying: true, isTokenA: false }),
+    [context],
+  );
   const draftForContext = useCallback((current: TradeDraft | undefined) => {
     if (current?.context === context) return current;
     if (activeAccount && current?.context === anonymousContext) {

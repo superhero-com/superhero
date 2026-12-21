@@ -49,7 +49,9 @@ export function useShortsWalletTransactions(options: Options) {
   const {
     actor, network, contract, previousContract,
   } = options;
-  const scopeKey = JSON.stringify([SHORTS_API, actor, network, contract, previousContract, options.rewardContracts]);
+  const scopeKey = JSON.stringify([
+    SHORTS_API, actor, network, contract, previousContract, options.rewardContracts,
+  ]);
   const currentScope = useRef(scopeKey);
   currentScope.current = scopeKey;
   const confirmed = useRef(new Set<string>());
@@ -69,15 +71,15 @@ export function useShortsWalletTransactions(options: Options) {
   const [revision, setRevision] = useState(0);
   const [blockedId, setBlockedId] = useState('');
   const check = useCallback(() => setRevision((value) => value + 1), []);
+  const scopeContracts = [contract, previousContract, ...(options.rewardContracts || [])]
+    .filter((s): s is string => !!s);
   const scopes: WalletScope[] = actor && network && contract
-    ? [...new Set([contract, previousContract, ...(options.rewardContracts || [])].filter((s): s is string => !!s))].map(
-      (address) => ({
-        api: SHORTS_API,
-        address: actor,
-        network,
-        contract: address,
-      }),
-    )
+    ? [...new Set(scopeContracts)].map((address) => ({
+      api: SHORTS_API,
+      address: actor,
+      network,
+      contract: address,
+    }))
     : [];
   const latestScopes = useRef(scopes);
   latestScopes.current = scopes;
@@ -204,7 +206,14 @@ export function useShortsWalletTransactions(options: Options) {
         await journal.finish(pending, observation);
       }
     }, Promise.resolve());
-    const verified = await verifyShortsWalletTarget(context, config, target, method, amount, assertCurrent);
+    const verified = await verifyShortsWalletTarget(
+      context,
+      config,
+      target,
+      method,
+      amount,
+      assertCurrent,
+    );
     assertCurrent();
     let sponsorship;
     if (method === 'like') {
@@ -214,10 +223,14 @@ export function useShortsWalletTransactions(options: Options) {
         throw new ShortsError('errors.sponsorshipUnavailable');
       }
       const deadline = new ShortsDeadline('errors.likeTimedOut');
-      const top = await deadline.wait(context.onNode.getTopHeader()).finally(() => deadline.close());
+      const top = await deadline.wait(context.onNode.getTopHeader())
+        .finally(() => deadline.close());
       assertCurrent();
       sponsorship = {
-        gasLimit: policy.gasLimit, gasPrice: policy.gasPrice, maxFee: policy.maxFee, ttl: top.height + policy.ttlBlocks,
+        gasLimit: policy.gasLimit,
+        gasPrice: policy.gasPrice,
+        maxFee: policy.maxFee,
+        ttl: top.height + policy.ttlBlocks,
       };
     }
     const action = await journal.begin({
@@ -300,7 +313,11 @@ export function useShortsWalletTransactions(options: Options) {
         amount,
         waitMined: false,
         ...(sponsorship ? {
-          innerTx: true, absoluteTtl: true, gasLimit: sponsorship.gasLimit, gasPrice: sponsorship.gasPrice, ttl: sponsorship.ttl,
+          innerTx: true,
+          absoluteTtl: true,
+          gasLimit: sponsorship.gasLimit,
+          gasPrice: sponsorship.gasPrice,
+          ttl: sponsorship.ttl,
         } : {}),
       }));
       if (sponsorship) {
@@ -377,7 +394,8 @@ export function useShortsWalletTransactions(options: Options) {
   };
   return {
     action,
-    blocked: !!action && action.id === blockedId && !(state.observation && walletActionComplete(state.observation)),
+    blocked: !!action && action.id === blockedId
+      && !(state.observation && walletActionComplete(state.observation)),
     dismissBlocked: () => setBlockedId(''),
     notificationActive: !action || state.notificationActive === true,
     observation: state.scope === scopeKey ? state.observation : undefined,

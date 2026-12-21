@@ -59,7 +59,8 @@ export const walletExecution = (observation?: WalletObservation) => {
   return undefined;
 };
 export const walletActionComplete = (observation: WalletObservation) => (
-  !!walletExecution(observation) || observation.neverSubmitted === true || observation.sponsorshipExpired === true
+  !!walletExecution(observation) || observation.neverSubmitted === true
+  || observation.sponsorshipExpired === true
 );
 export interface WalletActionStorage {
   // The callback and write must run in one serializable transaction across tabs.
@@ -145,8 +146,10 @@ function validate(value: unknown, scope: WalletScope): WalletAction | undefined 
     || (record.sponsorship !== undefined && (
       record.method !== 'like' || !Number.isSafeInteger(record.sponsorship.gasLimit)
       || record.sponsorship.gasLimit <= 0 || record.sponsorship.gasLimit > 200000
-      || !/^[1-9]\d{0,12}$/.test(record.sponsorship.gasPrice) || BigInt(record.sponsorship.gasPrice) > 100000000000n
-      || !/^[1-9]\d{0,17}$/.test(record.sponsorship.maxFee) || BigInt(record.sponsorship.maxFee) > 100000000000000000n
+      || !/^[1-9]\d{0,12}$/.test(record.sponsorship.gasPrice)
+      || BigInt(record.sponsorship.gasPrice) > 100000000000n
+      || !/^[1-9]\d{0,17}$/.test(record.sponsorship.maxFee)
+      || BigInt(record.sponsorship.maxFee) > 100000000000000000n
       || !Number.isSafeInteger(record.sponsorship.ttl) || record.sponsorship.ttl <= 0
     ))
     || !/^[0-9a-f-]{36}$/.test(record.id)
@@ -298,11 +301,13 @@ export function validateObservation(record: WalletAction, input: unknown): Walle
 /** Reject unintended unsigned requests before the external wallet can display them. */
 export function assertUnsignedWalletRequest(record: WalletIntent, unsigned: `tx_${string}`, network: string) {
   const call = unpackTx(unsigned, Tag.ContractCallTx);
-  if (network !== record.network || call.callerId !== record.address || call.contractId !== record.contract
+  if (network !== record.network || call.callerId !== record.address
+    || call.contractId !== record.contract
     || BigInt(call.amount).toString() !== record.amount
     || call.callData !== calldata(record)
     || (record.sponsorship && (
-      call.gasLimit > record.sponsorship.gasLimit || BigInt(call.gasPrice) !== BigInt(record.sponsorship.gasPrice)
+      call.gasLimit > record.sponsorship.gasLimit
+      || BigInt(call.gasPrice) !== BigInt(record.sponsorship.gasPrice)
       || BigInt(call.fee) > BigInt(record.sponsorship.maxFee) || call.ttl !== record.sponsorship.ttl
     ))) {
     throw new ShortsError('errors.walletRequestMismatch');

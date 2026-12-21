@@ -27,7 +27,9 @@ const storageKey = ({ networkId, account, saleAddress }: SentVoteScope) => (
   `dao:sent-vote:v1:${JSON.stringify([networkId, account, saleAddress])}`
 );
 
-export const isSentFrom = (sent: SentVote, scope: SentVoteScope) => storageKey(sent) === storageKey(scope);
+export const isSentFrom = (sent: SentVote, scope: SentVoteScope) => (
+  storageKey(sent) === storageKey(scope)
+);
 
 export function getSentVote(scope: SentVoteScope): SentVote | undefined {
   try {

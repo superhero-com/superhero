@@ -83,14 +83,20 @@ function importKek(raw: Uint8Array): Promise<CryptoKey> {
 }
 
 /** Derive a KEK from a (high-entropy) passphrase via Argon2id. */
-export async function kekFromPassphrase(passphrase: string, params: Argon2idKdf): Promise<CryptoKey> {
+export async function kekFromPassphrase(
+  passphrase: string,
+  params: Argon2idKdf,
+): Promise<CryptoKey> {
   const raw = argon2id(utf8(passphrase), fromB64(params.salt), {
     m: params.m, t: params.t, p: params.p, dkLen: 32,
   });
   return importKek(raw);
 }
 
-/** Derive a KEK from a HIGH-ENTROPY secret (recovery code bytes, or a WebAuthn PRF output) via HKDF. */
+/**
+ * Derive a KEK from a HIGH-ENTROPY secret (recovery code bytes, or a WebAuthn PRF output)
+ * via HKDF.
+ */
 export async function kekFromHighEntropy(secret: Uint8Array, params: HkdfKdf): Promise<CryptoKey> {
   const raw = hkdf(sha256, secret, fromB64(params.salt), utf8(params.info), 32);
   return importKek(raw);
@@ -102,7 +108,12 @@ function wrapAad(factorId: string, type: FactorType): string {
 }
 
 /** Wrap the DEK under a KEK (AES-256-GCM), binding the factor id+type as AAD. */
-export async function wrapDek(dek: CryptoKey, kek: CryptoKey, factorId: string, type: FactorType): Promise<SealedBox> {
+export async function wrapDek(
+  dek: CryptoKey,
+  kek: CryptoKey,
+  factorId: string,
+  type: FactorType,
+): Promise<SealedBox> {
   const iv = crypto.getRandomValues(new Uint8Array(WRAP_IV_BYTES));
   const aad = wrapAad(factorId, type);
   const wrapped = new Uint8Array(await crypto.subtle.wrapKey('raw', dek, kek, {

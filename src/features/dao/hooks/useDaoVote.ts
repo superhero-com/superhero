@@ -47,7 +47,9 @@ export function useDaoVote({
     : earlierVotes?.votes.find(({ id, address }) => id === voteId && address === voteAddress);
   const fromEarlierDao = !!earlierVote;
   const applied = earlierVote?.applied ?? (listed && entry[0]);
-  const voteTimeout = earlierVote ? earlierVotes?.voteTimeout : dao.state && Number(dao.state.vote_timeout);
+  const voteTimeout = earlierVote
+    ? earlierVotes?.voteTimeout
+    : dao.state && Number(dao.state.vote_timeout);
   const tokenSupply = dao.tokenSupply ?? earlierVotes?.tokenSupply;
 
   // Status, tally and the account's options, computed with the contract's own pass rules
@@ -136,7 +138,10 @@ export function useDaoVote({
   // tokens can come back from the votes of a DAO that was replaced.
   const findInSale = useCallback(async (signer: AeSdkBase) => {
     const sale = await initFallBack(signer, tokenSaleAddress);
-    const [currentDao, token] = await Promise.all([sale.checkAndGetDAO(), sale.tokenContractInstance()]);
+    const [currentDao, token] = await Promise.all([
+      sale.checkAndGetDAO(),
+      sale.tokenContractInstance(),
+    ]);
     const inDao = (await currentDao.state()).votes.get(voteId)?.[1] === voteAddress;
     if (!inDao || voteState?.token !== token.$options.address) throw new Error(VOTE_NOT_LISTED);
     return { currentDao, token };

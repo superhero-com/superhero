@@ -27,7 +27,9 @@ const DirectReplies = ({
     }) as any,
     getNextPageParam: (lastPage: any) => {
       const meta = lastPage?.meta;
-      if (meta?.currentPage && meta?.totalPages && meta.currentPage < meta.totalPages) return meta.currentPage + 1;
+      if (meta?.currentPage && meta?.totalPages && meta.currentPage < meta.totalPages) {
+        return meta.currentPage + 1;
+      }
       return undefined;
     },
     initialPageParam: 1,

@@ -2,12 +2,26 @@ import { CONFIG } from '@/config';
 import { encryptUploadPart, uploadHash, UploadEncryption } from '@/features/shorts/shorts-direct-upload';
 import { MediaRole, imageRequest, ImageRequestError } from './api';
 
-interface Upload { id: string; status: string; cid: string | null; partSize: number; parts: number[]; expiresAt: number; error?: string }
+interface Upload {
+  id: string; status: string; cid: string | null; partSize: number; parts: number[];
+  expiresAt: number; error?: string;
+}
 interface Permission { url: string; method: 'PUT'; headers: Record<string, string>; expiresAt: number }
 
 /** Reuse the Shorts encrypted direct-upload protocol; API requests contain JSON only. */
-export async function uploadProfileImage(file: Blob, role: MediaRole, address: string, token: string, checkWallet: () => void, progress: (message: string) => void, signal?: AbortSignal, onPart?: (done: number, total: number) => void) {
-  const request = <T, >(path: string, body?: unknown, session?: string) => imageRequest<T>(path, body, session, signal);
+export async function uploadProfileImage(
+  file: Blob,
+  role: MediaRole,
+  address: string,
+  token: string,
+  checkWallet: () => void,
+  progress: (message: string) => void,
+  signal?: AbortSignal,
+  onPart?: (done: number, total: number) => void,
+) {
+  const request = <T, >(path: string, body?: unknown, session?: string) => (
+    imageRequest<T>(path, body, session, signal)
+  );
   const check = () => { signal?.throwIfAborted(); checkWallet(); };
   check();
   const sha256 = await uploadHash(await file.arrayBuffer());
@@ -27,7 +41,9 @@ export async function uploadProfileImage(file: Blob, role: MediaRole, address: s
   check();
   if (!upload) {
     upload = await request<Upload>('/uploads', { role, bytes: file.size, sha256 }, token);
-    try { localStorage.setItem(key, JSON.stringify({ id: upload.id, bytes: file.size, sha256 })); } catch { /* Uploading still works when local storage is unavailable. */ }
+    try {
+      localStorage.setItem(key, JSON.stringify({ id: upload.id, bytes: file.size, sha256 }));
+    } catch { /* Uploading still works when local storage is unavailable. */ }
   }
   if (upload.partSize !== 1024 * 1024) throw new Error('Invalid image upload configuration.');
   if (upload.status === 'uploading') {
@@ -64,7 +80,9 @@ export async function uploadProfileImage(file: Blob, role: MediaRole, address: s
             credentials: 'omit',
             redirect: 'error',
             referrerPolicy: 'no-referrer',
-            signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(60000)]) : AbortSignal.timeout(60000),
+            signal: signal
+              ? AbortSignal.any([signal, AbortSignal.timeout(60000)])
+              : AbortSignal.timeout(60000),
           });
           // eslint-disable-next-line no-await-in-loop
           await response.body?.cancel();

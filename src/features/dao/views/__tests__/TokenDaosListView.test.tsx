@@ -59,7 +59,9 @@ const ensureReplacement = vi.fn();
 const { SDK } = vi.hoisted(() => ({ SDK: { api: {}, _resolveAccount: () => ({ address: '' }) } }));
 
 vi.mock('@/@components/Address/AddressAvatarWithChainName', () => ({
-  AddressAvatarWithChainName: ({ address }: { address: string }) => <span>{address.slice(0, 8)}</span>,
+  AddressAvatarWithChainName: ({ address }: { address: string }) => (
+    <span>{address.slice(0, 8)}</span>
+  ),
 }));
 vi.mock('@/features/shared/components', () => ({ LivePriceFormatter: () => <span>9,306 AE</span> }));
 vi.mock('@/components/ConnectWalletButton', () => ({
@@ -113,7 +115,12 @@ vi.mock('@/features/dao/hooks/useDaoVotes', () => ({
     currentBlockHeight: 150,
   }),
   useEarlierDaoVotes: () => ({
-    replaced: false, votes: [], missingCount: 0, isError: false, currentBlockHeight: 150, ...mockEarlier,
+    replaced: false,
+    votes: [],
+    missingCount: 0,
+    isError: false,
+    currentBlockHeight: 150,
+    ...mockEarlier,
   }),
 }));
 vi.mock('@/api/generated', () => ({

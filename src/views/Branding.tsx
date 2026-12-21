@@ -1,4 +1,4 @@
-/* eslint-disable max-len, react/no-unescaped-entities */
+/* eslint-disable react/no-unescaped-entities */
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';

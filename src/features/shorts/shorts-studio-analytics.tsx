@@ -151,7 +151,12 @@ const Sources = ({ p }: { p: Performance }) => {
             <span>{sourceLabel(row.source)}</span>
             {row.suppressed ? <small>{t('analytics.notEnoughData')}</small> : (
               <>
-                <meter min={0} max={maximum} value={row.views || 0} aria-label={sourceLabel(row.source)} />
+                <meter
+                  min={0}
+                  max={maximum}
+                  value={row.views || 0}
+                  aria-label={sourceLabel(row.source)}
+                />
                 <b>{formatNumber(row.views || 0)}</b>
               </>
             )}
@@ -165,7 +170,8 @@ const Sources = ({ p }: { p: Performance }) => {
 };
 const TopShorts = ({ s, p }: { s: State; p: Performance }) => {
   const { t } = useTranslation('shorts');
-  const videos = [...(p.topShorts ?? s.dashboard?.shorts ?? [])].filter((v) => p.videos[v.id]?.views > 0)
+  const videos = [...(p.topShorts ?? s.dashboard?.shorts ?? [])]
+    .filter((v) => p.videos[v.id]?.views > 0)
     .sort((a, b) => p.videos[b.id].views - p.videos[a.id].views).slice(0, 5);
   return (
     <section className="ss-panel ss-top-shorts">

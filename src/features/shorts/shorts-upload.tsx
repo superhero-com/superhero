@@ -46,7 +46,10 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
     !title.trim() && 'title', !selectedTopic && 'topic', !rights && 'rights',
   ].filter(Boolean);
   const spokenLanguage = (code: string) => t(languages.includes(code) && code !== 'und' ? `languages.${code}` : 'upload.noSpokenLanguage');
-  const inputKey = JSON.stringify([revision, file?.name, file?.size, file?.lastModified, title.trim(), description.trim(), selectedTopic, language, captions, synthetic, sponsored, rights]);
+  const inputKey = JSON.stringify([
+    revision, file?.name, file?.size, file?.lastModified, title.trim(), description.trim(),
+    selectedTopic, language, captions, synthetic, sponsored, rights,
+  ]);
   const publishing = !!s.uploadPublication;
   const verifying = !publishing && s.busy && s.walletPending && !s.uploadStage;
   const preparing = !publishing && s.busy && !!s.uploadStage;
@@ -80,13 +83,27 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
   if (step === 1 && !s.actor) nextLabel = t('upload.connectToContinue');
   if (publishing) nextLabel = t('upload.publish');
   else if (s.busy) nextLabel = t('upload.wait');
-  const disabled = s.busy || publishing || (step > 0 && s.restoringCreatorSession) || !canContinue || (step > 0 && missingDetails.length > 0);
+  const disabled = s.busy || publishing || (step > 0 && s.restoringCreatorSession)
+    || !canContinue || (step > 0 && missingDetails.length > 0);
   const { setUploadDraft } = s;
   useEffect(() => {
     setUploadDraft({
-      step, revision, file, title, description, topic, language, captions, synthetic, sponsored, rights,
+      step,
+      revision,
+      file,
+      title,
+      description,
+      topic,
+      language,
+      captions,
+      synthetic,
+      sponsored,
+      rights,
     });
-  }, [step, revision, file, title, description, topic, language, captions, synthetic, sponsored, rights, setUploadDraft]);
+  }, [
+    step, revision, file, title, description, topic, language, captions, synthetic, sponsored,
+    rights, setUploadDraft,
+  ]);
   useEffect(() => {
     if (!file) { setPreview(''); return undefined; }
     const url = URL.createObjectURL(file); setPreview(url);
@@ -189,7 +206,11 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
               <div className="su-process-icon"><ScanEye size={36} aria-hidden="true" /></div>
               <div role="status">
                 <strong>{uploading ? t('upload.uploaded', { percent: s.uploadProgress }) : phaseTitles[phase]}</strong>
-                <progress aria-label={phaseTitles[phase]} max={100} value={uploading ? s.uploadProgress : undefined} />
+                <progress
+                  aria-label={phaseTitles[phase]}
+                  max={100}
+                  value={uploading ? s.uploadProgress : undefined}
+                />
               </div>
               <ol>
                 {[t('upload.checkFile'), t('upload.uploadPrivately'), t('upload.prepareVideo')].map((label, index) => (
@@ -221,8 +242,14 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
                   className={`su-dropzone ${dragging ? 'dragging' : ''} ${file ? 'has-file' : ''}`}
                   role="region"
                   aria-label={t('upload.dropzone')}
-                  onDragOver={(event) => { event.preventDefault(); if (canChoose) setDragging(true); }}
-                  onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false); }}
+                  onDragOver={(event) => {
+                    event.preventDefault(); if (canChoose) setDragging(true);
+                  }}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+                      setDragging(false);
+                    }
+                  }}
                   onDrop={drop}
                 >
                   <input
@@ -303,7 +330,9 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
                     </span>
                     <select id="short-topic" value={selectedTopic} onChange={(event) => setTopic(event.target.value)} required>
                       <option value="" disabled>{t('upload.chooseTopic')}</option>
-                      {topics.map((value) => <option key={value} value={value}>{topicLabel(value)}</option>)}
+                      {topics.map((value) => (
+                        <option key={value} value={value}>{topicLabel(value)}</option>
+                      ))}
                     </select>
                   </label>
                   <label className="su-field" htmlFor="short-language">
@@ -360,7 +389,11 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
               {step === 2 && (
                 <UploadReview
                   video={{
-                    title: title.trim(), description: description.trim(), topic: selectedTopic, synthetic, sponsored,
+                    title: title.trim(),
+                    description: description.trim(),
+                    topic: selectedTopic,
+                    synthetic,
+                    sponsored,
                   }}
                   busy={s.busy || publishing}
                   onEdit={() => go(1)}
@@ -421,10 +454,15 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
                   aria-label={t('upload.previewVideo')}
                   onLoadedMetadata={(event) => {
                     const media = event.currentTarget;
-                    if (!Number.isFinite(media.duration) || media.duration < 2 || media.duration > 60) {
+                    if (!Number.isFinite(media.duration) || media.duration < 2
+                      || media.duration > 60) {
                       setFileError('upload.badDuration'); setInfo(undefined); return;
                     }
-                    setInfo({ duration: media.duration, width: media.videoWidth, height: media.videoHeight });
+                    setInfo({
+                      duration: media.duration,
+                      width: media.videoWidth,
+                      height: media.videoHeight,
+                    });
                   }}
                   onError={() => {
                     setPreviewUnavailable(true); setInfo(undefined);

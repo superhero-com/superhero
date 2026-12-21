@@ -59,7 +59,11 @@ async function toWrappedFactor(dek: CryptoKey, e: FactorEnrollment): Promise<Wra
 }
 
 /** Create a fresh vault: fresh DEK, seal the mnemonic, wrap the DEK under `first`. */
-export async function createVault(mnemonic: string, first: FactorEnrollment, now: number): Promise<VaultRecord> {
+export async function createVault(
+  mnemonic: string,
+  first: FactorEnrollment,
+  now: number,
+): Promise<VaultRecord> {
   const dek = await generateDek();
   return {
     v: 1,
@@ -92,7 +96,11 @@ export async function unlockVault(
 }
 
 /** Add a factor to the OR-set. Requires the already-unlocked DEK. */
-export async function addFactor(record: VaultRecord, dek: CryptoKey, e: FactorEnrollment): Promise<VaultRecord> {
+export async function addFactor(
+  record: VaultRecord,
+  dek: CryptoKey,
+  e: FactorEnrollment,
+): Promise<VaultRecord> {
   if (record.factors.some((f) => f.id === e.id)) throw new Error(`vault: factor ${e.id} already exists`);
   return { ...record, factors: [...record.factors, await toWrappedFactor(dek, e)] };
 }

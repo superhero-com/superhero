@@ -95,7 +95,10 @@ const DexTokenHeader = ({
                     {fiat != null && Number.isFinite(Number(fiat)) && (
                     <span className="token-fiat">
                       ≈
-                      <FiatPriceFormatter fiatPrice={Decimal.from(fiat)} currencySymbol={currentCurrencyInfo.symbol} />
+                      <FiatPriceFormatter
+                        fiatPrice={Decimal.from(fiat)}
+                        currencySymbol={currentCurrencyInfo.symbol}
+                      />
                     </span>
                     )}
                     {hasChange && (

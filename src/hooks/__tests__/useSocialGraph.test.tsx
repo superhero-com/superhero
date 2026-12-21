@@ -20,15 +20,27 @@ const mockInitialize = vi.fn();
 const mockNetwork = vi.fn();
 const mockCounts = vi.fn();
 let activeAccount = 'ak_viewer';
-const socket = vi.hoisted(() => ({ updates: new Set<(event: any) => void>(), connections: new Set<() => void>() }));
+const socket = vi.hoisted(() => ({
+  updates: new Set<(event: any) => void>(),
+  connections: new Set<() => void>(),
+}));
 vi.mock('../../libs/WebSocketClient', () => ({
   default: {
-    subscribeForSocialGraphUpdates: (fn: any) => { socket.updates.add(fn); return () => socket.updates.delete(fn); },
-    subscribeForConnection: (fn: any) => { socket.connections.add(fn); return () => socket.connections.delete(fn); },
+    subscribeForSocialGraphUpdates: (fn: any) => {
+      socket.updates.add(fn);
+      return () => socket.updates.delete(fn);
+    },
+    subscribeForConnection: (fn: any) => {
+      socket.connections.add(fn);
+      return () => socket.connections.delete(fn);
+    },
   },
 }));
 const notifications = vi.hoisted(() => ({
-  notifySubmitted: vi.fn(), notifyConfirmed: vi.fn(), notifyError: vi.fn(), dismissNotification: vi.fn(),
+  notifySubmitted: vi.fn(),
+  notifyConfirmed: vi.fn(),
+  notifyError: vi.fn(),
+  dismissNotification: vi.fn(),
 }));
 vi.mock('../../features/transaction-notification', () => ({
   useTransactionNotification: () => notifications,
@@ -278,7 +290,9 @@ describe('useSocialGraph — a confirmed write is not undone by a lagging index'
     mockGetConfig.mockReturnValue(new Promise((resolve) => { resolveConfig = resolve; }));
     mockCounts.mockReturnValue(new Promise((resolve) => { resolveCounts = resolve; }));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
     const { result, unmount } = renderHook(() => useSocialGraphCounts('ak_target'), { wrapper });
     expect(result.current.countsStatus).toBe('loading');
     expect(mockCounts).not.toHaveBeenCalled();
@@ -295,7 +309,9 @@ describe('useSocialGraph — a confirmed write is not undone by a lagging index'
     const failing = failure === 'configuration' ? mockGetConfig : mockCounts;
     failing.mockRejectedValue(new Error('Temporarily unavailable'));
     const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
-    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
     const { result, unmount } = renderHook(() => useSocialGraphCounts('ak_target'), { wrapper });
     await waitFor(() => expect(result.current.countsStatus).toBe('error'));
     if (failure === 'configuration') expect(mockCounts).not.toHaveBeenCalled();
@@ -335,7 +351,9 @@ describe('useSocialGraph — a confirmed write is not undone by a lagging index'
     });
     mockGetRelationship.mockResolvedValue({ ...NOT_FOLLOWING, a_follows_b: true });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
     const { result, unmount } = renderHook(() => ({ action: useSocialGraph('ak_target'), counts: useSocialGraphCounts('ak_target') }), { wrapper });
     await waitFor(() => expect(result.current.counts.data?.followers).toBe(1));
     await waitFor(() => expect(result.current.action.isFollowing).toBe(true));

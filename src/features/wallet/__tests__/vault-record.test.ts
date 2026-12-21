@@ -63,7 +63,11 @@ describe('VaultRecord — multi-factor OR-set', () => {
     expect(record.factors).toHaveLength(2);
 
     const viaPass = await unlockVault(record, p.id, await kekFromPassphrase('pw', p.kdf as Argon2idKdf));
-    const viaCode = await unlockVault(record, rec.id, await kekFromHighEntropy(code, rec.kdf as HkdfKdf));
+    const viaCode = await unlockVault(
+      record,
+      rec.id,
+      await kekFromHighEntropy(code, rec.kdf as HkdfKdf),
+    );
     expect(viaPass.mnemonic).toBe(MNEMONIC);
     expect(viaCode.mnemonic).toBe(MNEMONIC);
   });

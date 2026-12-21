@@ -73,7 +73,11 @@ export function readLegacy(keep: (value: PendingTransaction) => boolean = () => 
     const entries = Object.entries(xChanges);
     const retained = entries.filter(([account, value]) => include(parseXChange(account, value)));
     if (entries.length !== retained.length || !retained.length) {
-      edit(LEGACY_X_LINK_CHANGES_STORAGE_KEY, xRaw, retained.length ? JSON.stringify(Object.fromEntries(retained)) : null);
+      edit(
+        LEGACY_X_LINK_CHANGES_STORAGE_KEY,
+        xRaw,
+        retained.length ? JSON.stringify(Object.fromEntries(retained)) : null,
+      );
     }
   } else edit(LEGACY_X_LINK_CHANGES_STORAGE_KEY, xRaw, null);
 
@@ -82,7 +86,11 @@ export function readLegacy(keep: (value: PendingTransaction) => boolean = () => 
   if (Array.isArray(entries)) {
     const retained = entries.filter(include);
     if (entries.length !== retained.length || !retained.length) {
-      edit(PENDING_TRANSACTIONS_STORAGE_KEY, raw, retained.length ? JSON.stringify(retained) : null);
+      edit(
+        PENDING_TRANSACTIONS_STORAGE_KEY,
+        raw,
+        retained.length ? JSON.stringify(retained) : null,
+      );
     }
   } else edit(PENDING_TRANSACTIONS_STORAGE_KEY, raw, null);
   return records;

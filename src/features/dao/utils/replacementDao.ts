@@ -11,9 +11,9 @@ const asContract = (account: string) => account.replace(/^ak_/, 'ct_') as Encode
 const NO_BUYER = 'ak_11111111111111111111111111111111273Yts';
 
 /**
- * Whether a passed vote in `current` could hand the sale to this contract: the checks `apply_vote_subject` and
- * the sale's `set_beneficiary` abort on. Without them the fee is paid for a vote that can't be
- * applied. Rejects when the node could not be asked.
+ * Whether a passed vote in `current` could hand the sale to this contract: the checks
+ * `apply_vote_subject` and the sale's `set_beneficiary` abort on. Without them the fee is paid
+ * for a vote that can't be applied. Rejects when the node could not be asked.
  */
 export async function canReplaceDao(
   current: DAO,
@@ -38,7 +38,8 @@ export async function canReplaceDao(
       && newManagement.decodedResult === management;
   } catch (error) {
     // The chain did answer: no such contract, or one without these entrypoints.
-    if (error instanceof ContractError || (error as { statusCode?: number })?.statusCode === 404) return false;
+    if (error instanceof ContractError
+      || (error as { statusCode?: number })?.statusCode === 404) return false;
     throw error;
   }
 }

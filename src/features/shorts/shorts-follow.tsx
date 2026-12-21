@@ -70,7 +70,9 @@ export const ShortsFollow = ({ address, iconOnly = false, onWalletPending }: {
           type="button"
           onClick={() => {
             client.invalidateQueries({ queryKey: ['SocialGraphService.getConfig', ...socialGraphScope()] });
-            client.invalidateQueries({ queryKey: relationshipKey(graph.viewer, address, graph.config?.contract_address) });
+            client.invalidateQueries({
+              queryKey: relationshipKey(graph.viewer, address, graph.config?.contract_address),
+            });
           }}
         >
           {t('shorts:common.tryAgain')}

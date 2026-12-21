@@ -16,7 +16,7 @@ export interface DetectedLink {
 const URL_REGEX = /https?:\/\/[^\s<>"{}|\\^`[\]]+/g;
 
 const YOUTUBE_PATTERNS = [
-  /(?:youtube\.com\/watch\?(?:.*&)?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+  /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/,
 ];
 
 function extractYouTubeId(url: string): string | null {
@@ -27,7 +27,9 @@ function extractYouTubeId(url: string): string | null {
 }
 
 function extractSpotify(url: string): { spotifyType: string; spotifyId: string } | null {
-  const m = url.match(/open\.spotify\.com\/(track|album|playlist|artist|episode|show)\/([A-Za-z0-9]+)/);
+  const m = url.match(
+    /open\.spotify\.com\/(track|album|playlist|artist|episode|show)\/([A-Za-z0-9]+)/,
+  );
   if (m) return { spotifyType: m[1], spotifyId: m[2] };
   return null;
 }

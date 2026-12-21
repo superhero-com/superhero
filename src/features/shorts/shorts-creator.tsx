@@ -33,7 +33,9 @@ export const ShortsCreator = ({
   const { data } = useQuery<AccountAggregate>({
     queryKey: ['AccountsService.getAccount', address],
     // The generated DTO predates the account links/profile aggregate used by profiles.
-    queryFn: async () => await AccountsService.getAccount({ address }) as unknown as AccountAggregate,
+    queryFn: async () => (
+      await AccountsService.getAccount({ address }) as unknown as AccountAggregate
+    ),
     enabled,
     staleTime: 10_000,
     retry: 1,

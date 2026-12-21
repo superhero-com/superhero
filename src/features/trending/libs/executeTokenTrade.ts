@@ -37,7 +37,11 @@ export class TradeSellNotStartedError extends Error {
 async function snapshot(contract: TradeContract) {
   const { hash } = await contract.$options.onNode.getTopHeader();
   if (!hash || !/^(mh|kh)_/.test(hash)) throw new Error('Current chain state is unavailable. Try again.');
-  return { top: hash as Encoded.KeyBlockHash | Encoded.MicroBlockHash, callStatic: true, omitUnknown: true } as const;
+  return {
+    top: hash as Encoded.KeyBlockHash | Encoded.MicroBlockHash,
+    callStatic: true,
+    omitUnknown: true,
+  } as const;
 }
 
 async function resolveTradeToken(sale: BondingCurveTokenSale, order: SubmittedTokenOrder) {
@@ -81,7 +85,13 @@ async function submitPrepared(
   assertCurrent();
   const { confirmation, onSigning, submit } = submission;
   const callOptions = {
-    ...options, onNode, onAccount, callStatic: false, gasLimit, omitUnknown: true, tradeConfirmation: confirmation,
+    ...options,
+    onNode,
+    onAccount,
+    callStatic: false,
+    gasLimit,
+    omitUnknown: true,
+    tradeConfirmation: confirmation,
   };
   onSigning(confirmation);
   return submit(

@@ -88,9 +88,17 @@ export const ProfileImageProvider = ({ children }: { children: ReactNode }) => {
       let cid: string | null = null;
       if (file) {
         setMessage('Uploading your image…');
-        cid = await uploadProfileImage(file, role, address!, auth.token, assertCurrent, (progress) => {
-          assertCurrent(); setMessage(progress);
-        }, controller.signal);
+        cid = await uploadProfileImage(
+          file,
+          role,
+          address!,
+          auth.token,
+          assertCurrent,
+          (progress) => {
+            assertCurrent(); setMessage(progress);
+          },
+          controller.signal,
+        );
       }
       assertCurrent();
       const claim = await imageRequest<{ id: string; nonce: number; message?: string }>(

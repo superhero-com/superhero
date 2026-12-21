@@ -12,7 +12,8 @@ import type { Short } from './types';
  */
 export function useShortsSocial(feed: Short[], viewer: string, watchFollowing = false) {
   const policy = useSocialGraphConfig();
-  const creators = [...new Set(feed.map((short) => short.creator))].filter((creator) => creator !== viewer);
+  const creators = [...new Set(feed.map((short) => short.creator))]
+    .filter((creator) => creator !== viewer);
   const contract = policy.data?.contract_address;
   const [revision, setRevision] = useState(0);
   const [network] = socialGraphScope();
@@ -30,7 +31,9 @@ export function useShortsSocial(feed: Short[], viewer: string, watchFollowing = 
   const queries = useQueries({
     queries: creators.map((creator) => ({
       queryKey: relationshipKey(viewer, creator, contract),
-      queryFn: () => withSocialGraphTimeout(SocialGraphService.getSocialGraphRelationship({ from: viewer, to: creator })),
+      queryFn: () => withSocialGraphTimeout(
+        SocialGraphService.getSocialGraphRelationship({ from: viewer, to: creator }),
+      ),
       enabled: !!viewer && !!contract,
       staleTime: 15_000,
       // A newly indexed Following candidate may have a fresh negative result

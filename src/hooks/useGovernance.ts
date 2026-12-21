@@ -10,6 +10,8 @@ import GOVERNANCE_POLL_ACI from '../api/GovernancePollACI.json';
 import { track } from '../lib/journey';
 import { pinSigner } from '../utils/pinSigner';
 
+type VoteParams = { pollAddress: Encoded.ContractAddress; option: number };
+
 // One request serves a poll's details and its results.
 const pollOverview = (id?: Encoded.ContractAddress) => ({
   queryKey: ['governance', 'poll', id],
@@ -109,7 +111,9 @@ export const useGovernance = () => {
       data,
       isPending,
       error: queries.find((query) => query.error)?.error ?? null,
-      refetch: () => Promise.all(queries.filter((query) => query.error).map((query) => query.refetch())),
+      refetch: () => Promise.all(
+        queries.filter((query) => query.error).map((query) => query.refetch()),
+      ),
     };
   };
 
@@ -161,7 +165,9 @@ export const useGovernance = () => {
   const useDelegators = () => useQuery({
     queryKey: ['governance', 'delegators', activeAccount],
     enabled: !!activeAccount,
-    queryFn: async () => (await GovernanceApi.getDelegatedPower(activeAccount)).flattenedDelegationTree,
+    queryFn: async () => (
+      (await GovernanceApi.getDelegatedPower(activeAccount)).flattenedDelegationTree
+    ),
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
@@ -174,7 +180,9 @@ export const useGovernance = () => {
           ? ['governance', 'poll', pollAddress]
           : ['governance', 'delegation'],
       });
-    }).catch(() => { /* Normal query refresh recovers if the indexer is temporarily unavailable. */ });
+    }).catch(() => {
+      /* Normal query refresh recovers if the indexer is temporarily unavailable. */
+    });
   };
 
   // A read started before the transaction was mined would bring the old value back if it finished
@@ -186,7 +194,7 @@ export const useGovernance = () => {
 
   // Submit vote mutation
   const useSubmitVote = () => useMutation({
-    mutationFn: async ({ pollAddress, option }: { pollAddress: Encoded.ContractAddress; option: number }) => {
+    mutationFn: async ({ pollAddress, option }: VoteParams) => {
       if (!activeAccount) throw new Error('No wallet connected');
       const signer = pinSigner(sdk, activeAccount);
 

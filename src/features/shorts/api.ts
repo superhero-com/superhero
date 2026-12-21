@@ -13,7 +13,12 @@ export class ShortsApiError extends Error {
     this.name = 'ShortsApiError';
   }
 }
-export async function request<T>(path: string, body?: unknown, token?: string, options?: { keepalive?: boolean; timeout?: number; signal?: AbortSignal }): Promise<T> {
+export async function request<T>(
+  path: string,
+  body?: unknown,
+  token?: string,
+  options?: { keepalive?: boolean; timeout?: number; signal?: AbortSignal },
+): Promise<T> {
   const form = body instanceof FormData;
   const response = await fetch(`${SHORTS_API}/api/shorts${path}`, {
     method: body === undefined ? 'GET' : 'POST',

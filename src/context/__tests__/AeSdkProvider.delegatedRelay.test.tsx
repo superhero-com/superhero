@@ -381,7 +381,8 @@ describe('AeSdkProvider signing', () => {
           signing = watch(account.signTransaction(UNSIGNED_TX, { signal: caller.signal }));
         });
         fireEvent.click(screen.getByRole('button', { name: 'Confirm in Wallet' }));
-        expect(String(vi.mocked(window.open).mock.calls[0][0])).toMatch(/^superhero:\/\/sign-transaction/);
+        expect(String(vi.mocked(window.open).mock.calls[0][0]))
+          .toMatch(/^superhero:\/\/sign-transaction/);
 
         act(() => caller.abort(new Error('Trade cancelled')));
         await advance(SIGNING_TIMEOUT_MS);

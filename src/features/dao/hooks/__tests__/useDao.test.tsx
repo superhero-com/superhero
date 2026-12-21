@@ -181,7 +181,9 @@ describe('useDao', () => {
       ak_first: new Promise((resolve) => { finishFirst = resolve; }),
       ak_second: new Promise((resolve) => { finishSecond = resolve; }),
     };
-    const switchTo = (account: string) => act(async () => { getDefaultStore().set(activeAccountAtom, account); });
+    const switchTo = (account: string) => act(async () => {
+      getDefaultStore().set(activeAccountAtom, account);
+    });
     await switchTo('ak_first');
     const { result } = renderDao();
     await waitFor(() => expect(result.current.loaded).toBe(false));

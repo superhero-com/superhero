@@ -34,7 +34,9 @@ const selectVideo = (duration = 8, labels = { file: 'Video file', preview: 'Prev
   });
   const video = screen.getByLabelText(labels.preview);
   Object.defineProperties(video, {
-    duration: { configurable: true, value: duration }, videoWidth: { value: 720 }, videoHeight: { value: 1280 },
+    duration: { configurable: true, value: duration },
+    videoWidth: { value: 720 },
+    videoHeight: { value: 1280 },
   });
   fireEvent.loadedMetadata(video);
 };
@@ -52,7 +54,9 @@ beforeEach(() => {
 
 describe('Free three-step upload', () => {
   it('waits for upload limits before accepting a picker or dropped file after reload', () => {
-    const view = render(<ShortsUpload s={state({ uploadMaxBytes: 0, uploadLimitLabel: undefined })} />);
+    const view = render(
+      <ShortsUpload s={state({ uploadMaxBytes: 0, uploadLimitLabel: undefined })} />,
+    );
     expect(screen.getByLabelText('Video file')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Choose video' })).toBeDisabled();
     const files = [new File(['owned media'], 'owned.mp4', { type: 'video/mp4' })];
@@ -201,7 +205,9 @@ describe('Free three-step upload', () => {
   );
 
   it('keeps Review, preview and footer mounted during upload, publication, failure and completion', () => {
-    const view = (overrides: Partial<State> = {}) => <MemoryRouter><ShortsUpload s={state(overrides)} /></MemoryRouter>;
+    const view = (overrides: Partial<State> = {}) => (
+      <MemoryRouter><ShortsUpload s={state(overrides)} /></MemoryRouter>
+    );
     const { rerender } = render(view()); details();
     fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
     const preview = screen.getByLabelText('Preview your video');

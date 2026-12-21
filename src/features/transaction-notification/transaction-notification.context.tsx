@@ -1,5 +1,6 @@
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
+  type Dispatch, type SetStateAction,
 } from 'react';
 import { isTransactionMined } from '@/utils/apiRead';
 
@@ -28,7 +29,14 @@ export const TxPayloadType = {
 
 export type TxPayload =
   | { type: typeof TxPayloadType.Tip; id: string; account: string }
-  | { type: typeof TxPayloadType.ShortsAction; id: string; pendingTitle: string; pendingMessage: string; confirmedTitle: string; wallet: boolean }
+  | {
+    type: typeof TxPayloadType.ShortsAction;
+    id: string;
+    pendingTitle: string;
+    pendingMessage: string;
+    confirmedTitle: string;
+    wallet: boolean;
+  }
   | {
     type: typeof TxPayloadType.BuyToken | typeof TxPayloadType.SellToken;
     tokenName: string;
@@ -52,11 +60,30 @@ export type TxPayload =
   | { type: typeof TxPayloadType.CreatePost; content: string }
   | { type: typeof TxPayloadType.CreateComment; postId: string }
   | { type: typeof TxPayloadType.ClaimChainName; name: string; step?: 'wallet' | 'queued' | 'preclaim' | 'claim' | 'update' | 'transfer' }
-  | { type: typeof TxPayloadType.SwapToken; tokenInSymbol: string; tokenOutSymbol: string; amountIn: string; amountOut: string }
+  | {
+    type: typeof TxPayloadType.SwapToken;
+    tokenInSymbol: string;
+    tokenOutSymbol: string;
+    amountIn: string;
+    amountOut: string;
+  }
   | { type: typeof TxPayloadType.WrapToken; amount: string }
   | { type: typeof TxPayloadType.UnwrapToken; amount: string }
-  | { type: typeof TxPayloadType.AddLiquidity; tokenASymbol: string; tokenBSymbol: string; amountA: string; amountB: string; lpTokensEstimate?: string }
-  | { type: typeof TxPayloadType.RemoveLiquidity; tokenASymbol: string; tokenBSymbol: string; liquidityPct: string; lpAmount: string }
+  | {
+    type: typeof TxPayloadType.AddLiquidity;
+    tokenASymbol: string;
+    tokenBSymbol: string;
+    amountA: string;
+    amountB: string;
+    lpTokensEstimate?: string;
+  }
+  | {
+    type: typeof TxPayloadType.RemoveLiquidity;
+    tokenASymbol: string;
+    tokenBSymbol: string;
+    liquidityPct: string;
+    lpAmount: string;
+  }
   | { type: typeof TxPayloadType.SocialGraph; action: 'follow' | 'unfollow' | 'block' | 'unblock'; targetAddress: string }
   | { type: typeof TxPayloadType.UpdateProfile; fields: Array<'bio' | 'website' | 'chain_name' | 'avatar' | 'cover'> }
   // No handle carried: the claim's `value` may be the X user id rather than the
@@ -152,9 +179,15 @@ export const TransactionNotificationProvider: React.FC<{
     }
   }, []);
 
-  useEffect(() => () => { clearPollInterval(); clearDismissTimer(); }, [clearDismissTimer, clearPollInterval]);
+  useEffect(() => () => {
+    clearPollInterval();
+    clearDismissTimer();
+  }, [clearDismissTimer, clearPollInterval]);
 
-  const showNotification = useCallback((state: NotificationState, operation?: NotificationOperation) => {
+  const showNotification = useCallback((
+    state: NotificationState,
+    operation?: NotificationOperation,
+  ) => {
     clearDismissTimer();
     clearPollInterval();
     owner.current = operation;
@@ -176,7 +209,10 @@ export const TransactionNotificationProvider: React.FC<{
     if (matchesNotification(operation)) dismissNotification();
   }, [dismissNotification, matchesNotification]);
 
-  const dismissInactiveNotificationOperation = useCallback((networkId: string, account?: string) => {
+  const dismissInactiveNotificationOperation = useCallback((
+    networkId: string,
+    account?: string,
+  ) => {
     const { current } = owner;
     if (current && (current.networkId !== networkId || current.account !== account)) {
       dismissNotification();
@@ -192,7 +228,10 @@ export const TransactionNotificationProvider: React.FC<{
     }, ms);
   }, [clearDismissTimer]);
 
-  const beginNotificationOperation = useCallback((operation: NotificationOperation, payload: TxPayload) => {
+  const beginNotificationOperation = useCallback((
+    operation: NotificationOperation,
+    payload: TxPayload,
+  ) => {
     showNotification({ status: 'submitted', payload }, operation);
   }, [showNotification]);
 
@@ -204,7 +243,8 @@ export const TransactionNotificationProvider: React.FC<{
   const notifyPending = useCallback((payload: TxPayload, operation?: NotificationOperation) => {
     const { current } = owner;
     if (operation && (!ownerVisible.current || !current || !sameOperation(current, operation)
-      || current.step !== operation.step || (current.hash && current.hash !== operation.hash))) return;
+      || current.step !== operation.step
+      || (current.hash && current.hash !== operation.hash))) return;
     showNotification({ status: 'pending', payload, txHash: operation?.hash ?? '' }, operation);
   }, [showNotification]);
 
@@ -242,7 +282,11 @@ export const TransactionNotificationProvider: React.FC<{
     [notifyConfirmed, showNotification],
   );
 
-  const notifyError = useCallback((message: string, payload?: TxPayload, operation?: NotificationOperation) => {
+  const notifyError = useCallback((
+    message: string,
+    payload?: TxPayload,
+    operation?: NotificationOperation,
+  ) => {
     if (operation && !matchesNotification(operation)) return;
     showNotification({ status: 'error', message, ...(payload ? { payload } : {}) }, operation);
     scheduleAutoDismiss(ERROR_DISMISS_MS);

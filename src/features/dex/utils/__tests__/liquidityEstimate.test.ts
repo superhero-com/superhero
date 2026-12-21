@@ -3,7 +3,9 @@ import {
   formatLiquidityValue, linkedDeposit, liquidityEstimate, referenceRatio,
 } from '../liquidityEstimate';
 
-const pool = { reserveA: 1000n * 10n ** 18n, reserveB: 2000n * 10n ** 6n, totalSupply: 100n * 10n ** 18n };
+const pool = {
+  reserveA: 1000n * 10n ** 18n, reserveB: 2000n * 10n ** 6n, totalSupply: 100n * 10n ** 18n,
+};
 
 describe('liquidity estimates', () => {
   it('uses token decimals and estimates the share after the deposit', () => {

@@ -26,7 +26,11 @@ const token: DexTokenDto = {
   price,
   summary: { address, total_volume: price, change: { '24h': period, '7d': period, '30d': period } },
 };
-const setup = (overrides = {}) => render(<MemoryRouter><DexTokenHeader address={address} token={token} onRetry={vi.fn()} {...overrides} /></MemoryRouter>);
+const setup = (overrides = {}) => render(
+  <MemoryRouter>
+    <DexTokenHeader address={address} token={token} onRetry={vi.fn()} {...overrides} />
+  </MemoryRouter>,
+);
 
 describe('DeFi token header', () => {
   it('shows the full contract and keeps every existing action destination', () => {

@@ -96,7 +96,8 @@ export const ShortsComments = ({
   useEffect(() => {
     if (publishedComment === lastPublished.current) return;
     lastPublished.current = publishedComment;
-    if (!publishedComment || publishedComment.videoId !== id || publishedComment.author !== actor) return;
+    if (!publishedComment || publishedComment.videoId !== id
+      || publishedComment.author !== actor) return;
     target.current = publishedComment; lookupAttempts.current = 0;
     setText(''); setExpanded(false); setSubmitFailed(false);
     setReload((value) => value + 1);
@@ -108,20 +109,24 @@ export const ShortsComments = ({
     const { current } = generation;
     pending.current?.abort(); pending.current = controller;
     setLoading(true); setError(''); setPage(undefined);
-    loadCommentPage(id, AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]), target.current)
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
+    loadCommentPage(id, signal, target.current)
       .then((result) => {
         if (generation.current !== current || controller.signal.aborted) return;
         setPage(result);
         if (!target.current) return;
         const match = result.items.find((item) => matchesPublishedComment(item, target.current!));
-        if (match) { setHighlighted(match.id); target.current = undefined; } else if (lookupAttempts.current < 5) {
+        if (match) {
+          setHighlighted(match.id); target.current = undefined;
+        } else if (lookupAttempts.current < 5) {
           lookupAttempts.current += 1;
           retry = setTimeout(() => setReload((value) => value + 1), 2000);
         } else setError({ key: 'comments.publishedReload' });
       })
       .catch((reason) => {
         if (controller.signal.aborted) return;
-        if (reason instanceof ShortsApiError && reason.status === 409 && lookupAttempts.current < 5) {
+        if (reason instanceof ShortsApiError && reason.status === 409
+          && lookupAttempts.current < 5) {
           lookupAttempts.current += 1;
           retry = setTimeout(() => setReload((value) => value + 1), 1000);
         } else setError(errorText(reason, 'comments.unavailable'));
@@ -134,7 +139,8 @@ export const ShortsComments = ({
     if (!highlighted || !posted.current || !list.current) return;
     const container = list.current;
     container.scrollTo({
-      top: container.scrollTop + posted.current.getBoundingClientRect().top - container.getBoundingClientRect().top - 12,
+      top: container.scrollTop + posted.current.getBoundingClientRect().top
+        - container.getBoundingClientRect().top - 12,
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
     posted.current.focus({ preventScroll: true });
@@ -225,7 +231,9 @@ export const ShortsComments = ({
               {comments.map((comment) => (
                 <li key={comment.id} ref={comment.id === highlighted ? posted : undefined} tabIndex={-1} className={comment.id === highlighted ? 'is-new-comment' : undefined}>
                   <article className="sh-comment">
-                    <ShortsCreator address={comment.author} compact><ShortsCommentTime height={comment.height} /></ShortsCreator>
+                    <ShortsCreator address={comment.author} compact>
+                      <ShortsCommentTime height={comment.height} />
+                    </ShortsCreator>
                     {(comment.author === creator || comment.author === actor) && (
                       <div className="sh-comment-badges">
                         {comment.author === creator && <span>{t('comments.creator')}</span>}

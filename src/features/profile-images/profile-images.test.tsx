@@ -17,7 +17,10 @@ const mocks = vi.hoisted(() => ({
     activeAccount: 'ak_alice', current: { current: 'ak_alice' }, signAddressLink: vi.fn(), authenticate: vi.fn(),
   },
   notifications: {
-    notifySubmitted: vi.fn(), notifyPending: vi.fn(), notifyConfirmed: vi.fn(), notifyError: vi.fn(),
+    notifySubmitted: vi.fn(),
+    notifyPending: vi.fn(),
+    notifyConfirmed: vi.fn(),
+    notifyError: vi.fn(),
   },
 }));
 vi.mock('./api', async (original) => ({ ...await original<typeof import('./api')>(), imageRequest: mocks.request }));
@@ -150,7 +153,8 @@ describe('recoverable profile changes', () => {
     });
     fireEvent.click(screen.getByText('Resume'));
     await waitFor(() => expect(screen.getByTestId('pending').textContent).toBe(''));
-    expect(localStorage.length).toBe(0); expect(mocks.notifications.notifyConfirmed).toHaveBeenCalledOnce();
+    expect(localStorage.length).toBe(0);
+    expect(mocks.notifications.notifyConfirmed).toHaveBeenCalledOnce();
     expect(mocks.sign).toHaveBeenCalledWith('ak_alice', mocks.wallet.signAddressLink, {
       action: 'link', principal: 'ak_alice', provider: 'avatar', value: `ipfs_superhero_images_${cid}`, nonce: 4,
     });
@@ -204,7 +208,13 @@ describe('recoverable profile changes', () => {
     const { client, rerender } = mount();
     await waitFor(() => expect(mocks.request).toHaveBeenCalledOnce());
     mocks.wallet.activeAccount = 'ak_bob'; mocks.wallet.current.current = 'ak_bob';
-    rerender(<QueryClientProvider client={client}><ProfileImageProvider><Controls /></ProfileImageProvider></QueryClientProvider>);
+    rerender(
+      <QueryClientProvider client={client}>
+        <ProfileImageProvider>
+          <Controls />
+        </ProfileImageProvider>
+      </QueryClientProvider>,
+    );
     await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(otherId));
     finish({ id, role: 'avatar', status: 'confirmed' });
     await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(otherId));
@@ -223,7 +233,13 @@ describe('recoverable profile changes', () => {
     await waitFor(() => expect(finish).toBeTypeOf('function'));
     mocks.wallet.activeAccount = 'ak_bob';
     mocks.wallet.current.current = 'ak_bob';
-    rerender(<QueryClientProvider client={client}><ProfileImageProvider><Controls /></ProfileImageProvider></QueryClientProvider>);
+    rerender(
+      <QueryClientProvider client={client}>
+        <ProfileImageProvider>
+          <Controls />
+        </ProfileImageProvider>
+      </QueryClientProvider>,
+    );
     const signatureCount = mocks.sign.mock.calls.length;
     const pendingCount = mocks.notifications.notifyPending.mock.calls.length;
     await act(async () => {

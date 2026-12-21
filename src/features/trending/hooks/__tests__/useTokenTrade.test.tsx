@@ -36,7 +36,12 @@ const walletSdk = {
   getBalance: async () => '100000000000000000000',
 };
 const staticSdk = { ...walletSdk, _accounts: { current: {} } };
-let context: { sdk: typeof walletSdk; aeSdk: typeof walletSdk; staticAeSdk: typeof walletSdk; activeAccount: string };
+let context: {
+  sdk: typeof walletSdk;
+  aeSdk: typeof walletSdk;
+  staticAeSdk: typeof walletSdk;
+  activeAccount: string;
+};
 
 vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => context }));
 vi.mock('../../libs/tokenTradeContract', () => ({
@@ -67,7 +72,9 @@ describe('useTokenTrade', () => {
     context = {
       sdk: walletSdk, aeSdk: walletSdk, staticAeSdk: staticSdk, activeAccount: ACCOUNT,
     };
-    mocks.setupContract.mockImplementation(async (sdk, market) => ({ sdk, address: market.sale_address }));
+    mocks.setupContract.mockImplementation(async (sdk, market) => ({
+      sdk, address: market.sale_address,
+    }));
     mocks.setupSigning.mockImplementation(async (sdk, address, cached) => (
       cached?.sdk === sdk && cached.address === address ? cached : { sdk, address }
     ));
@@ -94,7 +101,9 @@ describe('useTokenTrade', () => {
     });
     expect(mocks.execute).toHaveBeenCalledWith(
       { sdk: signingSdk, address: token.sale_address },
-      expect.objectContaining({ account: ACCOUNT, saleAddress: token.sale_address, tokenAmount: 25000000000000000000n }),
+      expect.objectContaining({
+        account: ACCOUNT, saleAddress: token.sale_address, tokenAmount: 25000000000000000000n,
+      }),
       expect.any(Function),
       expect.any(Function),
       expect.any(Function),
@@ -105,12 +114,16 @@ describe('useTokenTrade', () => {
   it('loads the wallet SDK sale when the connection becomes active', async () => {
     context = { ...context, sdk: staticSdk };
     const { rerender } = renderHook(() => useTokenTrade({ token }), { wrapper });
-    await waitFor(() => expect(mocks.setupContract).toHaveBeenCalledWith(staticSdk, token, ACCOUNT));
+    await waitFor(() => (
+      expect(mocks.setupContract).toHaveBeenCalledWith(staticSdk, token, ACCOUNT)
+    ));
 
     context = { ...context, sdk: walletSdk };
     rerender();
 
-    await waitFor(() => expect(mocks.setupContract).toHaveBeenLastCalledWith(walletSdk, token, ACCOUNT));
+    await waitFor(() => (
+      expect(mocks.setupContract).toHaveBeenLastCalledWith(walletSdk, token, ACCOUNT)
+    ));
   });
 
   it('reads the AE balance again when the wallet balance changes', async () => {

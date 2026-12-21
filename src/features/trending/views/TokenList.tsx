@@ -329,7 +329,9 @@ const TokenList = () => {
 
   const collectionOptions = useMemo((): SelectOptions<string> => [
     { title: t('tokenList.collectionAll'), value: 'all' },
-    ...activeFactoryCollections.map((c: any) => ({ title: collectionLabel(c.name), value: c.name })),
+    ...activeFactoryCollections.map((c: any) => ({
+      title: collectionLabel(c.name), value: c.name,
+    })),
   ], [t, activeFactoryCollections]);
 
   const getFallbackSubtitle = useCallback((tab: SearchTab) => {

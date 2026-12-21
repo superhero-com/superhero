@@ -29,13 +29,17 @@ export function usePostImages() {
     try {
       if (selected.current.length + files.length + otherCount > MAX_POST_IMAGES) throw new Error('Attach up to four images per post.');
       files.forEach(validatePostImage);
-      selected.current = [...selected.current, ...files.map((file) => ({ id: crypto.randomUUID(), file, preview: URL.createObjectURL(file) }))];
+      selected.current = [...selected.current, ...files.map((file) => ({
+        id: crypto.randomUUID(), file, preview: URL.createObjectURL(file),
+      }))];
       setImages([...selected.current]);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not open this image.'); }
   };
   const remove = (id: string) => {
     if (operation.current) return;
-    selected.current.filter((item) => item.id === id).forEach((item) => URL.revokeObjectURL(item.preview));
+    selected.current
+      .filter((item) => item.id === id)
+      .forEach((item) => URL.revokeObjectURL(item.preview));
     selected.current = selected.current.filter((item) => item.id !== id);
     setImages([...selected.current]); setError('');
   };
@@ -53,7 +57,8 @@ export function usePostImages() {
       const session = await authenticate(); check();
       const cids: string[] = [];
       const batch = [...selected.current];
-      // eslint-disable-next-line no-restricted-syntax -- Upload sequentially within the server admission limit.
+      // Upload sequentially within the server admission limit.
+      // eslint-disable-next-line no-restricted-syntax
       for (const [index, item] of batch.entries()) {
         check();
         const label = `Image ${index + 1} of ${batch.length}`;

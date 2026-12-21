@@ -316,7 +316,9 @@ it('preserves the prior unsigned intent on duplicate attempts from another mount
 
 it('never shows the previous wallet action when storage fails after an account switch', async () => {
   const hook = renderHook(() => useShortsWalletTransactions(options()));
-  await act(async () => { await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending); });
+  await act(async () => {
+    await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending);
+  });
   await waitFor(() => expect(hook.result.current.action?.tx).toBeTruthy());
   const previous = saved();
   mocks.storageUnavailable = true;
@@ -332,8 +334,12 @@ it('never shows the previous wallet action when storage fails after an account s
 it('rechecks retained confirmations and reports a reorganization without resubmission', async () => {
   const onConfirmed = vi.fn();
   const onUnconfirmed = vi.fn();
-  const hook = renderHook(() => useShortsWalletTransactions({ ...options(onConfirmed), onUnconfirmed }));
-  await act(async () => { await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending); });
+  const hook = renderHook(
+    () => useShortsWalletTransactions({ ...options(onConfirmed), onUnconfirmed }),
+  );
+  await act(async () => {
+    await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending);
+  });
   mocks.status = 'mined';
   act(() => hook.result.current.check());
   await waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce());
@@ -380,7 +386,9 @@ it('rejects changed unsigned payment details before invoking the external signer
   const original = mocks.call.getMockImplementation()!;
   mocks.call.mockImplementation((context, method, args, callOptions) => original(context, method, args, { ...callOptions, amount: '1' }));
   const hook = renderHook(() => useShortsWalletTransactions(options()));
-  await act(async () => { await expect(execute(hook)).rejects.toThrow(/wallet request does not match/); });
+  await act(async () => {
+    await expect(execute(hook)).rejects.toThrow(/wallet request does not match/);
+  });
   expect(mocks.sign).not.toHaveBeenCalled();
   expect(mocks.sent).not.toHaveBeenCalled();
   expect(saved()).toBeUndefined();
@@ -388,7 +396,9 @@ it('rejects changed unsigned payment details before invoking the external signer
 
 it('reconciles a confirmed journal quietly after reload without removing its recovery record', async () => {
   const hook = renderHook(() => useShortsWalletTransactions(options()));
-  await act(async () => { await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending); });
+  await act(async () => {
+    await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending);
+  });
   mocks.status = 'confirmed';
   act(() => hook.result.current.check());
   await waitFor(() => expect(hook.result.current.observation?.status).toBe('confirmed'));
@@ -412,7 +422,9 @@ it('reconciles a confirmed journal quietly after reload without removing its rec
 
 it('announces a restored pending action when it later confirms', async () => {
   const hook = renderHook(() => useShortsWalletTransactions(options()));
-  await act(async () => { await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending); });
+  await act(async () => {
+    await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending);
+  });
   hook.unmount();
   const restored = renderHook(() => useShortsWalletTransactions(options()));
   await waitFor(() => expect(restored.result.current.observation?.status).toBe('unknown'));
@@ -425,7 +437,9 @@ it('announces a restored pending action when it later confirms', async () => {
 
 it('announces a reorg and reconfirmation after silently restoring an old confirmation', async () => {
   const hook = renderHook(() => useShortsWalletTransactions(options()));
-  await act(async () => { await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending); });
+  await act(async () => {
+    await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending);
+  });
   hook.unmount();
   mocks.status = 'confirmed';
   const restored = renderHook(() => useShortsWalletTransactions(options()));
@@ -445,7 +459,9 @@ it('announces a reorg and reconfirmation after silently restoring an old confirm
 it('completes on mining, stays quiet at depth three and allows the next explicit action', async () => {
   const onConfirmed = vi.fn();
   const hook = renderHook(() => useShortsWalletTransactions(options(onConfirmed)));
-  await act(async () => { await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending); });
+  await act(async () => {
+    await expect(execute(hook)).rejects.toBeInstanceOf(WalletActionPending);
+  });
   mocks.status = 'mined';
   act(() => hook.result.current.check());
   await waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce());
@@ -462,6 +478,8 @@ it('completes on mining, stays quiet at depth three and allows the next explicit
   await waitFor(() => expect(restored.result.current.observation?.status).toBe('confirmed'));
   expect(onConfirmed).not.toHaveBeenCalled();
   mocks.status = 'mined';
-  await act(async () => { await expect(execute(restored)).rejects.toBeInstanceOf(WalletActionPending); });
+  await act(async () => {
+    await expect(execute(restored)).rejects.toBeInstanceOf(WalletActionPending);
+  });
   expect(mocks.sign).toHaveBeenCalledTimes(2);
 });

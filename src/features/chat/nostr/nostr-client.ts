@@ -201,7 +201,9 @@ export class NostrClient {
             // The pool closes normally after EOSE. A rejected REQ must not be
             // presented as an empty, successfully synchronized inbox.
             if (!events.length && reasons.every(({ reason }) => reason !== 'closed automatically on eose')) {
-              reject(new RelayPublishError(reasons.map(({ url, reason }) => ({ relay: url, reason }))));
+              reject(new RelayPublishError(
+                reasons.map(({ url, reason }) => ({ relay: url, reason })),
+              ));
             } else resolve(events);
           },
         };

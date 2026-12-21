@@ -59,7 +59,10 @@ export const useAccountBalances = (
     setBalance((prev) => (prev[account] === exact ? prev : { ...prev, [account]: exact }));
   }, [setBalance]);
 
-  const loadAex9DataFromMdw = useCallback(async (url: string, items: any[] = []): Promise<any[]> => {
+  const loadAex9DataFromMdw = useCallback(async (
+    url: string,
+    items: any[] = [],
+  ): Promise<any[]> => {
     try {
       // Check if url is already a full URL (absolute) or a relative path
       const fetchUrl = url.startsWith('http://') || url.startsWith('https://')

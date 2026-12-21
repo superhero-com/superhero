@@ -47,6 +47,11 @@ describe('DeFi token header', () => {
     expect(screen.getByText(/\+0.00%/)).toHaveTextContent('24h');
     expect(screen.getByText('€')).toBeInTheDocument();
   });
+  it('shows how far a falling price fell', () => {
+    const change = { ...token.summary!.change, '24h': { ...period, percentage: '-5.25' } };
+    setup({ token: { ...token, summary: { ...token.summary, change } } });
+    expect(screen.getByText(/^-5\.25%/)).toHaveTextContent('24h');
+  });
   it('distinguishes unavailable prices from zero and does not invent missing fiat or change', () => {
     const { unmount } = setup({ token: { ...token, price: { ae: null }, summary: null } });
     expect(screen.getByText('AE price unavailable')).toBeInTheDocument();

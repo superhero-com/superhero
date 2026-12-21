@@ -19,8 +19,18 @@ export const selectedCurrencyAtom = atomWithStorage<CurrencyCode>('wallet:curren
 export const tokenBalancesAtom = atomWithStorage<TokenBalance[]>('wallet:tokenBalances', [], safeLocalJSONStorage);
 export const tokenPricesAtom = atomWithStorage<Record<string, string>>('wallet:tokenPrices', {}, safeLocalJSONStorage);
 export const cookiesConsentAtom = atomWithStorage<Record<string, boolean>>('wallet:cookiesConsent', {}, safeLocalJSONStorage);
+/** An account's balance of one AEX-9 token. */
+export interface Aex9Balance {
+  contract_id: string;
+  /** In the token's smallest unit, every digit kept. */
+  amount: string;
+  decimals: number;
+  token_name?: string;
+  token_symbol?: string;
+}
+
 /** In-memory only — full AEX-9 lists can exceed localStorage quota when paginated from MDW. */
-export const aex9BalancesAtom = atom<Record<string, any[]>>({});
+export const aex9BalancesAtom = atom<Record<string, Aex9Balance[]>>({});
 
 // Non-persisted wallet state
 export const profileAtom = atom<Record<string, any>>({});

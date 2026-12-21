@@ -1,3 +1,5 @@
+import BigNumber from 'bignumber.js';
+
 // Generic formatter used across the app (cards, leaderboards, etc.)
 export function formatNumber(num: number | string | undefined, decimals = 2) {
   const n = Number(num);
@@ -66,4 +68,22 @@ export function toOptionalFiniteNumber(value: unknown): number | null {
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
+}
+
+const Percent = BigNumber.clone({
+  ROUNDING_MODE: BigNumber.ROUND_HALF_UP,
+  FORMAT: { decimalSeparator: '.', groupSeparator: ',', groupSize: 3 },
+});
+
+/**
+ * A percentage change that starts with its sign, like "+3.10%", so callers can colour it by that.
+ * Null unless `value` is a finite number.
+ */
+export function formatSignedPercent(value: unknown): string | null {
+  if (toOptionalFiniteNumber(value) === null) return null;
+  // Number() turns 1.004999999999999999 into 1.005, which rounds up, and Decimal multiplies an
+  // exponent out digit by digit, which takes seconds for 1e-300000.
+  const percent = new Percent(String(value).trim());
+  if (!percent.isFinite()) return null;
+  return `${percent.isNegative() ? '-' : '+'}${percent.abs().toFormat(2)}%`;
 }

@@ -15,10 +15,11 @@ vi.mock('@/hooks/useModal', () => ({ useModal: () => ({ openModal }) }));
 vi.mock('@/components/AddressAvatar', () => ({ default: () => null }));
 vi.mock('@/hooks/useChainName', () => ({ useChainName: () => ({ chainName: 'writer.chain' }) }));
 
+const IMAGE = `ipfs:superhero:images:bafy${'d'.repeat(55)}`;
 const article = {
-  id: 'free-to-read',
+  id: '1_v3',
   title: 'Free to read, paid by tips',
-  body: 'Intro paragraph.\n\n## Why\n\nSee [docs](https://docs.example/a) and [bad](javascript:alert(1)).\n\n<script>alert(1)</script>\n\n![pic](http://insecure.example/p.png)',
+  body: `Intro paragraph.\n\n## Why\n\nSee [docs](https://docs.example/a) and [bad](javascript:alert(1)).\n\n<script>alert(1)</script>\n\n![pic](http://insecure.example/p.png)\n\n![kept](${IMAGE})`,
   author_address: 'ak_2maRHR7dpLyGUe7YLXyVKEc116SJe4zpQCQNTmUvmFpJhd1gs3',
   published_at: '2026-12-07T09:30:00.000Z',
   post_id: '1_v3',
@@ -41,20 +42,20 @@ beforeEach(() => {
   changeLanguage('en');
   openModal.mockReset();
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
-    String(input).endsWith('/api/articles/free-to-read')
+    String(input).endsWith('/api/articles/1_v3')
       ? new Response(JSON.stringify(article), { status: 200 })
       : new Response('{}', { status: 404 }))));
 });
 
 describe('ArticleReader', () => {
   it('opens at the top of the page', async () => {
-    renderAt('/articles/free-to-read');
+    renderAt('/articles/1_v3');
     expect(await screen.findByRole('heading', { level: 1, name: article.title })).toBeInTheDocument();
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
   });
 
   it('renders the article with safe Markdown only', async () => {
-    const { container } = renderAt('/articles/free-to-read');
+    const { container } = renderAt('/articles/1_v3');
     expect(await screen.findByRole('heading', { level: 1, name: article.title })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Why' })).toBeInTheDocument();
     expect(screen.getByText('writer.chain')).toBeInTheDocument();
@@ -66,11 +67,14 @@ describe('ArticleReader', () => {
     expect(screen.queryByRole('link', { name: 'bad' })).not.toBeInTheDocument();
     expect(container.querySelector('.article-reader__body script')).toBeNull();
     expect(screen.queryByText(/<script>/)).not.toBeInTheDocument();
-    expect(container.querySelector('.article-reader__body img')).toBeNull();
+    // Only article image references render; any other image source is dropped.
+    const images = container.querySelectorAll('.article-reader__body img');
+    expect(images).toHaveLength(1);
+    expect(images[0].getAttribute('src')).toMatch(new RegExp(`/images/bafy${'d'.repeat(55)}/image\\.webp$`));
   });
 
   it('tips the writer on the post that shared the article and links to its replies', async () => {
-    renderAt('/articles/free-to-read');
+    renderAt('/articles/1_v3');
     expect(await screen.findByText('Liked it? Tip the writer directly. 100% goes to them, no middleman.'))
       .toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Tip the writer' }));

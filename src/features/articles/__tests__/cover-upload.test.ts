@@ -12,14 +12,13 @@ vi.mock('@/features/profile-images/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/profile-images/api')>();
   return { ...actual, imageRequest: mocks.request };
 });
-vi.mock('../config', () => ({ ARTICLES_DEMO: false }));
 
 const CID = `bafy${'a'.repeat(55)}`;
 const session = { address: 'ak_writer', token: 'session-token' };
 
 async function run() {
-  const { uploadArticleCover } = await import('../cover-upload');
-  return uploadArticleCover(new Blob(['x']), {
+  const { uploadArticleImage } = await import('../cover-upload');
+  return uploadArticleImage(new Blob(['x']), {
     authenticate: async () => session as never,
     isCurrent: () => true,
     onProgress: () => {},
@@ -27,7 +26,7 @@ async function run() {
   });
 }
 
-describe('uploadArticleCover', () => {
+describe('uploadArticleImage', () => {
   beforeEach(() => {
     mocks.upload.mockReset().mockResolvedValue(CID);
     mocks.request.mockReset().mockResolvedValue({ media: [`ipfs:superhero:images:${CID}`] });
@@ -47,10 +46,10 @@ describe('uploadArticleCover', () => {
     );
   });
 
-  it('keeps the cover with /attachments so cleanup does not remove it', async () => {
-    const url = await run();
+  it('keeps the image with /attachments and returns its IPFS reference for the document', async () => {
+    const reference = await run();
     expect(mocks.request).toHaveBeenCalledWith('/attachments', { cids: [CID] }, session.token, expect.any(AbortSignal));
-    expect(url).toMatch(/^https:/);
+    expect(reference).toBe(`ipfs:superhero:images:${CID}`);
   });
 
   it('fails when the API does not keep the cover', async () => {

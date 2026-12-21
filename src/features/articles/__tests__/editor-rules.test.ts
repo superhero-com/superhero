@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   coverDimensionsError, coverFileError, TITLE_MAX, validateArticle,
 } from '../editor-rules';
-import { articleShareText } from '../share-post';
+import { articleFromPost } from '../api';
 
 describe('article editor rules', () => {
   it('needs a title for a draft and a body to publish', () => {
@@ -26,7 +26,17 @@ describe('article editor rules', () => {
     expect(coverDimensionsError(1200, 628)).toBeNull();
   });
 
-  it('shares the title and the article link, which the feed turns into a card', () => {
-    expect(articleShareText(' Hello ', 'hello-1', 'https://superhero.com')).toBe('Hello\n\nhttps://superhero.com/articles/hello-1');
+  it('reads an article card from a post that carries the document reference', () => {
+    const reference = `ipfs:superhero:articles:bafy${'a'.repeat(55)}`;
+    const cover = `ipfs:superhero:images:bafy${'c'.repeat(55)}`;
+    const post = {
+      id: '12_v3', content: 'Hello\n\nFirst lines', sender_address: 'ak_w', created_at: '2026-12-21T00:00:00.000Z',
+    };
+    expect(articleFromPost({ ...post, media: [reference, cover] })).toMatchObject({
+      id: '12_v3', postId: '12_v3', title: 'Hello', excerpt: 'First lines', cover, reference, authorAddress: 'ak_w',
+    });
+    expect(articleFromPost({ ...post, id: '15_v3', media: [reference, 'article-edit:12_v3'] })).toMatchObject({ id: '12_v3', postId: '15_v3' });
+    expect(articleFromPost({ ...post, media: [cover] })).toBeNull();
+    expect(articleFromPost({ ...post, media: ['ipfs:superhero:articles:nope'] })).toBeNull();
   });
 });

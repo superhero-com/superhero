@@ -17,7 +17,7 @@ vi.mock('@/features/profile-images/useImageSession', () => ({
   useImageSession: () => ({ authenticate: vi.fn(), activeAccount: 'ak_writer', current: { current: 'ak_writer' } }),
 }));
 vi.mock('@/features/profile-images/crop', () => ({ exportImageCrop: mocks.exportCrop }));
-vi.mock('../cover-upload', () => ({ uploadArticleCover: mocks.upload }));
+vi.mock('../cover-upload', () => ({ uploadArticleImage: mocks.upload }));
 vi.mock('react-easy-crop', async () => {
   const { useEffect } = await import('react');
   type CropperProps = { onCropAreaChange: (p: unknown, a: unknown) => void };
@@ -31,6 +31,8 @@ vi.mock('react-easy-crop', async () => {
   };
   return { default: Cropper };
 });
+
+const COVER = `ipfs:superhero:images:bafy${'c'.repeat(55)}`;
 
 const file = (name: string, type: string, size = 2048) => {
   const value = new File(['x'], name, { type });
@@ -78,7 +80,7 @@ describe('CoverField', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('at least 600 pixels wide');
   });
 
-  it('crops, shows upload progress, then hands back the uploaded URL', async () => {
+  it('crops, shows upload progress, then hands back the image reference', async () => {
     let report: (progress: CoverProgress) => void = () => {};
     let finish: (url: string) => void = () => {};
     mocks.upload.mockImplementation((_blob, options) => new Promise((resolve) => {
@@ -100,8 +102,8 @@ describe('CoverField', () => {
     expect(screen.getByRole('progressbar', { name: 'Cover upload' })).toHaveAttribute('aria-valuenow', '45');
     expect(screen.getByText('Uploading cover, 45%')).toBeInTheDocument();
     expect(onBusy).toHaveBeenLastCalledWith(true);
-    await act(async () => finish('https://images.example/cover.webp'));
-    expect(onChange).toHaveBeenCalledWith('https://images.example/cover.webp');
+    await act(async () => finish(COVER));
+    expect(onChange).toHaveBeenCalledWith(COVER);
     expect(onBusy).toHaveBeenLastCalledWith(false);
   });
 
@@ -118,8 +120,8 @@ describe('CoverField', () => {
 
   it('replaces or removes an uploaded cover', () => {
     const onChange = vi.fn();
-    render(<CoverField value="https://images.example/cover.webp" onChange={onChange} />);
-    expect(screen.getByRole('img', { name: 'Article cover' })).toHaveAttribute('src', 'https://images.example/cover.webp');
+    render(<CoverField value={COVER} onChange={onChange} />);
+    expect(screen.getByRole('img', { name: 'Article cover' }).getAttribute('src')).toMatch(new RegExp(`/images/bafy${'c'.repeat(55)}/image\\.webp$`));
     expect(screen.getByRole('button', { name: 'Replace' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     expect(onChange).toHaveBeenCalledWith(null);

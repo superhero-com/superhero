@@ -6,6 +6,7 @@ import { useDex } from '../../../hooks';
 import { CONFIG } from '../../../config';
 import { fromAettos, subSlippage, toAettos } from '../../../libs/dex';
 import { Decimal } from '../../../libs/decimal';
+import { formatPriceImpact } from '../../../libs/swapUtils';
 import { RouteInfo } from '../types/dex';
 
 interface Props {
@@ -47,7 +48,7 @@ const SwapInfoDisplay = ({
     return Decimal.from(fromAettos(amount, decimals ?? 18)).prettify(4);
   };
   const impact = routeInfo.priceImpact;
-  const shownImpact = impact == null ? '—' : `${Math.abs(impact) < 0.01 ? '<0.01' : impact.toFixed(2)}%`;
+  const shownImpact = impact == null ? '—' : formatPriceImpact(impact);
   return (
     <div className="swap-quote">
       <div className="swap-quote__rate">

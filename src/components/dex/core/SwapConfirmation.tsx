@@ -1,5 +1,6 @@
 /* eslint-disable */
 import * as Dialog from '@radix-ui/react-dialog';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DexTokenDto } from '../../../api/generated';
 import {
@@ -7,6 +8,7 @@ import {
 } from '../../../libs/dex';
 import Spinner from '../../Spinner';
 import { Decimal } from '@/libs/decimal';
+import { formatPriceImpact } from '@/libs/swapUtils';
 import { RouteInfo } from '../types/dex';
 import SwapRouteInfo from './SwapRouteInfo';
 
@@ -46,6 +48,7 @@ export default function SwapConfirmation({
   swapStep = null,
 }: SwapConfirmationProps) {
   const { t } = useTranslation();
+  const warningId = useId();
   if (!tokenIn || !tokenOut) return null;
 
   const minReceivedText = (() => {
@@ -62,6 +65,9 @@ export default function SwapConfirmation({
 
   const rate = Number(amountOut || 0) / Math.max(Number(amountIn || 0) || 1, 1);
   const inverseRate = Number(amountIn || 0) / Math.max(Number(amountOut || 0) || 1, 1);
+  // The quote's impact is negative for a trade that moves the price: judge it by its size.
+  const impact = priceImpactPct == null ? null : Math.abs(priceImpactPct);
+  const highImpact = impact != null && impact > 10;
 
   return (
     <Dialog.Root open={show} onOpenChange={onClose}>
@@ -114,11 +120,11 @@ export default function SwapConfirmation({
               <span>{t('dex.swapConfirmation.inverse')}</span>
               <span className="text-white">1 {tokenOut.symbol} = {Decimal.from(inverseRate).prettify()} {tokenIn.symbol}</span>
             </div>
-            {priceImpactPct != null && (
+            {impact != null && (
               <div className="flex justify-between text-white/60">
                 <span>{t('dex.priceImpact')}</span>
-                <span className={`font-semibold ${priceImpactPct > 10 ? 'text-red-400' : priceImpactPct > 5 ? 'text-[#ffb86b]' : 'text-green-400'}`}>
-                  {Decimal.from(priceImpactPct).prettify()}%
+                <span className={`font-semibold ${impact > 10 ? 'text-red-400' : impact > 5 ? 'text-[#ffb86b]' : 'text-green-400'}`}>
+                  {formatPriceImpact(impact)}
                 </span>
               </div>
             )}
@@ -151,8 +157,8 @@ export default function SwapConfirmation({
           </div>
 
           {/* High Price Impact Warning */}
-          {priceImpactPct != null && priceImpactPct > 10 && (
-            <div className="text-red-400 text-[12px] bg-red-400/10 border border-red-400/20 rounded-xl p-3 mb-3 flex items-start gap-2">
+          {highImpact && (
+            <div id={warningId} className="text-red-400 text-[12px] bg-red-400/10 border border-red-400/20 rounded-xl p-3 mb-3 flex items-start gap-2">
               <span className="shrink-0">⚠️</span>
               <span className="opacity-90">{t('dex.swapConfirmation.highPriceImpactWarning')}</span>
             </div>
@@ -172,6 +178,7 @@ export default function SwapConfirmation({
             <button
               onClick={onConfirm}
               disabled={loading}
+              aria-describedby={highImpact ? warningId : undefined}
               className={`flex-[2] px-4 py-2.5 rounded-xl border-none text-white text-sm font-bold transition-all duration-200 flex items-center justify-center gap-2 ${
                 loading
                   ? 'bg-white/10 cursor-not-allowed'

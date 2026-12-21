@@ -6,6 +6,7 @@ import {
   ratioWithDecimals,
   getReceivedTokensForPairReserves,
   getPriceImpactForRoute,
+  formatPriceImpact,
 } from '../../libs/swapUtils';
 
 describe('swapUtils ported tests', () => {
@@ -50,6 +51,14 @@ describe('swapUtils ported tests', () => {
   it('getPriceImpactForRoute matches known cases', () => {
     const pairs = [[['a', 2000000n], ['b', 1000n]]].map(toPair);
     expect(getPriceImpactForRoute(pairs as any, 'a', 10000n)).toBeCloseTo(-0.4975124378109453);
+  });
+
+  it('formatPriceImpact shows the size of the impact to two decimals', () => {
+    expect(formatPriceImpact(-20)).toBe('20.00%');
+    expect(formatPriceImpact(-6.542056074766355)).toBe('6.54%');
+    expect(formatPriceImpact(-0.0999)).toBe('0.10%');
+    expect(formatPriceImpact(-0.004)).toBe('<0.01%');
+    expect(formatPriceImpact(0)).toBe('0.00%');
   });
 });
 

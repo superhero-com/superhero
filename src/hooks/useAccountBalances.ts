@@ -15,6 +15,8 @@ const ACCOUNT_DATA_TTL_MS = 30_000;
 const accountLoadRequests = new Map<string, Promise<void>>();
 const accountLastLoadedAt = new Map<string, number>();
 
+const isWae = (balance: Aex9Balance) => balance.contract_id === CONFIG.DEX_WAE;
+
 /** Base units as digits. The middleware sends null when the token's `balance()` gives `None`. */
 function readAmount(amount: unknown): string | undefined {
   if (amount == null) return '0';
@@ -89,56 +91,56 @@ export const useAccountBalances = (
     url: string,
     items: Aex9Balance[] = [],
   ): Promise<Aex9Balance[]> => {
-    try {
-      // Check if url is already a full URL (absolute) or a relative path
-      const fetchUrl = url.startsWith('http://') || url.startsWith('https://')
-        ? url
-        : `${CONFIG.MIDDLEWARE_URL}${url}`;
-      const response = await fetch(fetchUrl);
+    // Check if url is already a full URL (absolute) or a relative path
+    const fetchUrl = url.startsWith('http://') || url.startsWith('https://')
+      ? url
+      : `${CONFIG.MIDDLEWARE_URL}${url}`;
+    const response = await fetch(fetchUrl);
 
-      if (!response.ok) {
-        console.warn(`Failed to fetch AEX9 balances: ${response.status} ${response.statusText}`);
-        return items;
-      }
-
-      const data = await response.json();
-      const loaded = items.concat(
-        (data.data || []).flatMap((row: unknown) => toAex9Balance(row) ?? []),
-      );
-
-      if (data.next) {
-        return loadAex9DataFromMdw(data.next, loaded);
-      }
-      return loaded;
-    } catch (error) {
-      console.error('Error loading AEX9 balances:', error);
-      return items;
+    if (!response.ok) {
+      throw new Error(`Failed to fetch AEX9 balances: ${response.status} ${response.statusText}`);
     }
+
+    const data = await response.json();
+    const loaded = items.concat(
+      (data.data || []).flatMap((row: unknown) => toAex9Balance(row) ?? []),
+    );
+
+    if (data.next) {
+      return loadAex9DataFromMdw(data.next, loaded);
+    }
+    return loaded;
   }, []);
 
+  /** Stores the account's token balances. If the middleware fails, updates only WAE and throws. */
   const loadAccountAex9Balances = useCallback(async (): Promise<Aex9Balance[]> => {
     const account = selectedAccountRef.current;
     if (!account) return [];
     // Amounts past 2^53 (most 18-decimal balances) only survive JSON as strings.
     const url = `/v2/aex9/account-balances/${account}?limit=100&int-as-string=true`;
+    const readWae = async (): Promise<Aex9Balance> => ({
+      contract_id: CONFIG.DEX_WAE,
+      amount: (await getTokenBalance(sdkRef.current, CONFIG.DEX_WAE, account)).toString(),
+      decimals: 18,
+      token_name: 'Wrapped AE',
+      token_symbol: 'WAE',
+    });
 
-    const balances = await loadAex9DataFromMdw(url, []);
-
-    // Check if WAE is already in the middleware response
-    const hasWae = balances.some((b) => b.contract_id === CONFIG.DEX_WAE);
+    let listed: Aex9Balance[];
+    try {
+      listed = await loadAex9DataFromMdw(url, []);
+    } catch (error) {
+      // Part of a list would show missing tokens as 0, so keep the last full one; WAE is on chain.
+      const wae = await readWae();
+      setAex9Balances((prev) => ({
+        ...prev, [account]: [...(prev[account] ?? []).filter((b) => !isWae(b)), wae],
+      }));
+      throw error;
+    }
 
     // Only fetch WAE separately if it's not in the middleware response
     // This eliminates an unnecessary blockchain call when WAE is already present
-    if (!hasWae) {
-      const waeBalances = await getTokenBalance(sdkRef.current, CONFIG.DEX_WAE, account);
-      balances.push({
-        contract_id: CONFIG.DEX_WAE,
-        amount: waeBalances.toString(),
-        decimals: 18,
-        token_name: 'Wrapped AE',
-        token_symbol: 'WAE',
-      });
-    }
+    const balances = listed.some(isWae) ? listed : [...listed, await readWae()];
 
     setAex9Balances((prev) => ({
       ...prev, [account]: balances,
@@ -168,7 +170,14 @@ export const useAccountBalances = (
 
     const request = (async () => {
       await getAccountBalance();
-      await loadAccountAex9Balances();
+      try {
+        await loadAccountAex9Balances();
+      } catch (error) {
+        // AE and WAE are fresh, so the wrap form still works; the rest is read again next time.
+        console.warn('Kept the last token balances:', error);
+        accountLastLoadedAt.delete(account);
+        return;
+      }
       accountLastLoadedAt.set(account, Date.now());
     })();
 

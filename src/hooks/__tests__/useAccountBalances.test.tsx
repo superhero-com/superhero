@@ -27,11 +27,15 @@ const freshAccount = () => {
   return `ak_balances${accounts}`;
 };
 
-/** AE on the node, AEX-9 rows on the middleware (in pages) and WAE in its contract. */
+/**
+ * AE on the node, AEX-9 rows on the middleware (in pages) and WAE in its contract.
+ * `failingPage` is the index of the page the middleware answers 503 for, per account.
+ */
 function fakeChain({
   ae = {} as Record<string, string>,
   tokenPages = {} as Record<string, TokenRow[][]>,
   wae = {} as Record<string, bigint>,
+  failingPage = {} as Record<string, number>,
 } = {}) {
   const sdk = {
     getContext: () => ({}),
@@ -52,6 +56,7 @@ function fakeChain({
     const account = url.pathname.split('/').pop()!;
     const pages = tokenPages[account] ?? [[]];
     const page = Number(url.searchParams.get('page') ?? 0);
+    if (failingPage[account] === page) return middlewareResponse({ error: 'timeout' }, input, 503);
     url.searchParams.set('page', String(page + 1));
     const base = new URL(CONFIG.MIDDLEWARE_URL).pathname.replace(/\/$/, '');
     const next = page + 1 < pages.length ? `${url.pathname.slice(base.length)}${url.search}` : null;
@@ -59,7 +64,7 @@ function fakeChain({
   });
   vi.stubGlobal('fetch', middleware);
   return {
-    sdk, ae, wae, waeReads, middleware,
+    sdk, ae, tokenPages, wae, failingPage, waeReads, middleware,
   };
 }
 
@@ -179,6 +184,42 @@ describe('token balances', () => {
       wae('4'),
     ]));
     expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the last full list, with WAE read from the chain, when a later page fails', async () => {
+    const account = freshAccount();
+    const chain = fakeChain({
+      tokenPages: { [account]: [[row('ct_one', 1n)], [row('ct_two', 2n), row(CONFIG.DEX_WAE, 3n)]] },
+    });
+    const { result } = renderBalances(account, chain);
+    await waitFor(() => expect(result.current.aex9Balances).toHaveLength(3));
+
+    chain.tokenPages[account] = [[row('ct_one', 10n)], [row('ct_two', 20n), row(CONFIG.DEX_WAE, 30n)]];
+    chain.failingPage[account] = 1;
+    chain.wae[account] = 7n;
+    await act(() => result.current.loadAccountData({ force: true }));
+    expect(result.current.aex9Balances).toEqual([listed('ct_one', '1'), listed('ct_two', '2'), wae('7')]);
+
+    // Nothing is fresh, so the next load reads the middleware again.
+    delete chain.failingPage[account];
+    await act(() => result.current.loadAccountData());
+    expect(result.current.aex9Balances).toEqual([
+      listed('ct_one', '10'), listed('ct_two', '20'), listed(CONFIG.DEX_WAE, '30'),
+    ]);
+  });
+
+  it('reports the gap, and still reads WAE from the chain, when the first page fails', async () => {
+    const account = freshAccount();
+    const chain = fakeChain({
+      tokenPages: { [account]: [[row('ct_one', 1n)]] },
+      wae: { [account]: 5n },
+      failingPage: { [account]: 0 },
+    });
+    const { result } = renderBalances(account, chain);
+    await waitFor(() => expect(result.current.aex9Balances).toEqual([wae('5')]));
+
+    await expect(act(() => result.current.loadAccountAex9Balances())).rejects.toThrow('503');
+    expect(result.current.aex9Balances).toEqual([wae('5')]);
   });
 
   it('lists a WAE balance of zero when the account holds none', async () => {

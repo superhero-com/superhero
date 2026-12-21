@@ -38,6 +38,7 @@ let accounts = 0;
 /** Base units per contract; null as the middleware sends it when `balance()` gives `None`. */
 let held: Record<string, Record<string, bigint | null>>;
 let pairsDown: boolean;
+let balancesDown: boolean;
 
 function serveNetwork(input: RequestInfo | URL) {
   const url = new URL(String(input));
@@ -46,6 +47,8 @@ function serveNetwork(input: RequestInfo | URL) {
     return Response.json({ items: PAIRS, meta: { totalPages: 1 } });
   }
   if (url.href.startsWith(`${CONFIG.MIDDLEWARE_URL}/v2/aex9/account-balances/`)) {
+    // As when the middleware's per-token balance calls run out of time.
+    if (balancesDown) return middlewareResponse({ error: 'timeout' }, url.href, 503);
     const account = url.pathname.split('/').pop()!;
     const rows = Object.entries(held[account] ?? {})
       .map(([contract, amount]) => ({ contract_id: contract, amount, decimals: 18 }));
@@ -78,6 +81,7 @@ beforeEach(() => {
   OpenAPI.BASE = API;
   held = {};
   pairsDown = false;
+  balancesDown = false;
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => serveNetwork(input)));
 });
 
@@ -157,6 +161,19 @@ describe('liquidity positions', () => {
     expect(result.current.error).toBeTruthy();
     expect(result.current.loading).toBe(false);
     expect(result.current.positions).toHaveLength(1);
+  });
+
+  it('keeps the positions it has when the middleware cannot list the balances', async () => {
+    // WAE is then read from its contract, which this test does not fake.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const account = signIn({ ct_pairAB: 500n });
+    const { result } = openPool(account);
+    await waitFor(() => expect(result.current.positions).toHaveLength(1));
+
+    balancesDown = true;
+    await act(() => result.current.refreshPositions());
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.positions.map(({ balance }) => balance)).toEqual(['500']);
   });
 
   it('loads nothing without a signed-in account', async () => {

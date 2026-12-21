@@ -324,7 +324,7 @@ export const AddressAvatarWithChainName = memo(({
                           className="flex justify-between items-center py-0.5"
                         >
                           <span className="font-medium max-w-[150px] overflow-hidden text-ellipsis">
-                            {token.symbol || token.token_symbol || token.token_name || t('common.views.tokenSummary.unknown')}
+                            {token.token_symbol || token.token_name || t('common.views.tokenSummary.unknown')}
                           </span>
                           <span className="font-mono text-xs">{balance}</span>
                         </div>

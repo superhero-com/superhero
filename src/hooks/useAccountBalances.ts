@@ -3,7 +3,9 @@ import {
   useEffect, useMemo, useCallback, useRef,
 } from 'react';
 import { toAe } from '@aeternity/aepp-sdk';
-import { aex9BalancesAtom, balanceAtom, chainNamesAtom } from '../atoms/walletAtoms';
+import {
+  aex9BalancesAtom, balanceAtom, chainNamesAtom, type Aex9Balance,
+} from '../atoms/walletAtoms';
 import { useAeSdk } from './useAeSdk';
 import { Decimal } from '../libs/decimal';
 import { CONFIG } from '../config';
@@ -12,6 +14,30 @@ import { getTokenBalance } from '../libs/dex';
 const ACCOUNT_DATA_TTL_MS = 30_000;
 const accountLoadRequests = new Map<string, Promise<void>>();
 const accountLastLoadedAt = new Map<string, number>();
+
+/** Base units as digits. The middleware sends null when the token's `balance()` gives `None`. */
+function readAmount(amount: unknown): string | undefined {
+  if (amount == null) return '0';
+  if (typeof amount === 'string' && /^\d+$/.test(amount)) return amount;
+  if (typeof amount === 'number' && Number.isSafeInteger(amount) && amount >= 0) return String(amount);
+  return undefined;
+}
+
+/** A middleware balance row, whose integers `int-as-string` made strings, decimals included. */
+const toAex9Balance = (row: any): Aex9Balance | undefined => {
+  const amount = readAmount(row.amount);
+  if (amount === undefined) {
+    console.warn('Skipping an AEX-9 balance whose amount is not an integer:', row);
+    return undefined;
+  }
+  return {
+    contract_id: row.contract_id,
+    amount,
+    decimals: Number(row.decimals),
+    token_name: row.token_name,
+    token_symbol: row.token_symbol,
+  };
+};
 
 interface UseAccountBalancesOptions {
   enabled?: boolean;
@@ -61,8 +87,8 @@ export const useAccountBalances = (
 
   const loadAex9DataFromMdw = useCallback(async (
     url: string,
-    items: any[] = [],
-  ): Promise<any[]> => {
+    items: Aex9Balance[] = [],
+  ): Promise<Aex9Balance[]> => {
     try {
       // Check if url is already a full URL (absolute) or a relative path
       const fetchUrl = url.startsWith('http://') || url.startsWith('https://')
@@ -76,21 +102,25 @@ export const useAccountBalances = (
       }
 
       const data = await response.json();
+      const loaded = items.concat(
+        (data.data || []).flatMap((row: unknown) => toAex9Balance(row) ?? []),
+      );
 
       if (data.next) {
-        return loadAex9DataFromMdw(data.next, items.concat(data.data || []));
+        return loadAex9DataFromMdw(data.next, loaded);
       }
-      return items.concat(data.data || []);
+      return loaded;
     } catch (error) {
       console.error('Error loading AEX9 balances:', error);
       return items;
     }
   }, []);
 
-  const loadAccountAex9Balances = useCallback(async () => {
+  const loadAccountAex9Balances = useCallback(async (): Promise<Aex9Balance[]> => {
     const account = selectedAccountRef.current;
     if (!account) return [];
-    const url = `/v2/aex9/account-balances/${account}?limit=100`;
+    // Amounts past 2^53 (most 18-decimal balances) only survive JSON as strings.
+    const url = `/v2/aex9/account-balances/${account}?limit=100&int-as-string=true`;
 
     const balances = await loadAex9DataFromMdw(url, []);
 
@@ -105,8 +135,8 @@ export const useAccountBalances = (
         contract_id: CONFIG.DEX_WAE,
         amount: waeBalances.toString(),
         decimals: 18,
-        name: 'Wrapped AE',
-        symbol: 'WAE',
+        token_name: 'Wrapped AE',
+        token_symbol: 'WAE',
       });
     }
 

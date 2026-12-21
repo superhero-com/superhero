@@ -56,13 +56,13 @@ export function useLiquidityPositions(): PoolListState & {
     const accountLiquidities: Record<string, LiquidityPosition> = {};
     pairs.forEach((pair) => {
       // this should get from user balances.
-      const balance = accountAex9Balances.find((b) => b.contract_id === pair.address)?.amount || 0;
-      if (balance && balance > 0n) {
+      const amount = accountAex9Balances.find((b) => b.contract_id === pair.address)?.amount;
+      if (amount && BigInt(amount) > 0n) {
         accountLiquidities[pair.address] = {
           pair,
           token0: pair.token0.address,
           token1: pair.token1.address,
-          balance: balance.toString(),
+          balance: amount,
         };
       }
     });

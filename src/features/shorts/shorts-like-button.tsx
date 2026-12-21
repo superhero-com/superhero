@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Heart } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { freeLikeNetworkLabel, type ShortsPricing } from './shorts-pricing';
 
 export const ShortsLikeButton = ({
@@ -8,8 +9,9 @@ export const ShortsLikeButton = ({
   count: number; liked: boolean; disabled: boolean; onLike: () => void;
   pricing?: ShortsPricing;
 }) => {
+  const { t } = useTranslation('shorts');
   const payment = freeLikeNetworkLabel(pricing);
-  const availableLabel = payment ? 'Like' : 'Likes temporarily unavailable';
+  const availableLabel = t(payment ? 'like.like' : 'like.unavailable');
   const previous = useRef({ count, liked });
   const [motion, setMotion] = useState({ from: count, to: count, celebrate: false });
   useEffect(() => {
@@ -24,8 +26,8 @@ export const ShortsLikeButton = ({
         <button
           type="button"
           className={`sv-action-button ${liked ? 'is-liked' : ''} ${motion.celebrate ? 'sv-like-pop' : ''}`}
-          aria-label={liked ? 'Liked' : availableLabel}
-          title={liked ? 'Liked' : availableLabel}
+          aria-label={liked ? t('like.liked') : availableLabel}
+          title={liked ? t('like.liked') : availableLabel}
           aria-pressed={liked}
           disabled={disabled || liked || !payment}
           onClick={onLike}
@@ -40,11 +42,7 @@ export const ShortsLikeButton = ({
         )}
       </div>
       <strong className="sv-like-count" role="status" aria-live="polite" aria-atomic="true">
-        <span className="sv-sr-only">
-          {count}
-          {' '}
-          {count === 1 ? 'Like' : 'Likes'}
-        </span>
+        <span className="sv-sr-only">{t('like.count', { count })}</span>
         <span
           key={count}
           className={`sv-like-digits ${changing ? 'is-changing' : ''} ${motion.from > count ? 'is-decreasing' : ''}`}

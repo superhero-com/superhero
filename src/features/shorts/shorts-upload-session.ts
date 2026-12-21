@@ -2,6 +2,7 @@ import { ShortsApiError } from './api';
 import { retryAfterMs } from './request-retry';
 import type { Short } from './types';
 import type { UploadSource } from './shorts-upload-policy';
+import { ShortsError } from './shorts-text';
 
 export interface UploadSession {
   requestKey?: string;
@@ -112,7 +113,7 @@ export async function transferUpload(initial: UploadSession, file: Blob, options
       while (index < count && current.parts.includes(index)) index += 1;
       if (current.complete || index === count) {
         const finished = await options.finish();
-        if (finished.status === 'uploading') throw new Error('The upload was not accepted. Please retry.');
+        if (finished.status === 'uploading') throw new ShortsError('errors.uploadNotAccepted');
         return finished;
       }
       const offset = index * partSize;
@@ -139,11 +140,11 @@ export async function waitForPreparedShort(initial: UploadSession, options: {
   for (;;) {
     options.signal.throwIfAborted();
     options.assertCurrent();
-    if (session.id !== options.uploadId) throw new Error('Upload status did not match your video. Please refresh Studio.');
+    if (session.id !== options.uploadId) throw new ShortsError('errors.uploadStatusMismatch');
     if (session.status === 'ready' && session.complete && session.video?.id === initial.id) return session.video;
-    if (session.status === 'failed') throw new Error(session.error || 'We could not prepare this video. Please try again.');
-    if (!['queued', 'processing'].includes(session.status)) throw new Error('Your upload has not finished. Please try again.');
-    if (Date.now() >= deadline) throw new Error('Your video is saved and is still being prepared. You can return to this upload to continue.');
+    if (session.status === 'failed') throw new ShortsError('errors.prepareFailed', undefined, session.error);
+    if (!['queued', 'processing'].includes(session.status)) throw new ShortsError('errors.uploadUnfinished');
+    if (Date.now() >= deadline) throw new ShortsError('errors.stillPreparing');
     options.onStatus(session.status);
     // Retry only status reads. Preparation and publication remain explicit actions.
     // eslint-disable-next-line no-await-in-loop

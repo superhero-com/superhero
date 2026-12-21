@@ -1,5 +1,16 @@
 {
   "common": {
+    "shorts": {
+      "tipNetwork": "Connect your wallet to the Shorts network",
+      "tipOwn": "You cannot tip your own Short",
+      "tipQueueFull": "Wait for your earlier tips to finish indexing",
+      "tipCreatorChanged": "Short creator changed. Reload the video before tipping.",
+      "tipMissingHash": "The wallet did not return a transaction hash. Check your wallet before sending the tip again.",
+      "tipFailed": "The tip transaction failed",
+      "tipUnconfirmed": "The tip is still awaiting confirmation. Check its transaction before sending again.",
+      "invalidUploadPermission": "Invalid upload permission. Please try again.",
+      "fileChanged": "The selected video changed. Choose the original file to resume."
+    },
     "addressCopied": "Address copied",
     "addressCopyFailed": "Could not copy the address.",
     "graphCheckUnavailable": "Could not check this action. Try again before signing.",
@@ -1430,7 +1441,8 @@
       "superheroId": "SuperheroID",
       "chat": "Chat",
       "articles": "Articles",
-      "account": "Account"
+      "account": "Account",
+      "shorts": "Shorts"
     },
     "transactionNotification": {
       "fieldBio": "bio",

@@ -190,7 +190,7 @@ describe('bounded Shorts feed window', () => {
     const f = fixture(); await f.feed.refresh();
     f.page.mockRejectedValueOnce(new Error('offline')); await f.feed.more(true);
     expect(f.snapshot.items).toEqual(batch(0)); expect(f.snapshot.next).toBe('20');
-    expect(f.snapshot.error).toContain('try again');
+    expect(f.snapshot.error).toEqual({ key: 'errors.feedUpdateFailed' });
     await f.feed.more(true); expect(f.page).toHaveBeenCalledTimes(2);
     await f.feed.more(); expect(f.snapshot.error).toBe(''); expect(f.snapshot.items).toHaveLength(40);
     expect(f.page.mock.calls[2][0]).toBe('20');

@@ -1,3 +1,5 @@
+import i18n from '@/i18n';
+
 const Placeholder = ({ shape = 'line' }: { shape?: 'line' | 'label' | 'value' | 'button' | 'thumbnail' | 'chart' }) => (
   <span className={`ss-skeleton ss-skeleton--${shape}`} />
 );
@@ -65,7 +67,7 @@ const ListSkeleton = ({ thumbnails = false }: { thumbnails?: boolean }) => (
   </div>
 );
 
-export const StudioSkeleton = ({ page = 'overview', label = 'Loading your Studio…' }: { page?: string; label?: string }) => (
+export const StudioSkeleton = ({ page = 'overview', label = i18n.t('shorts:studio.loading') }: { page?: string; label?: string }) => (
   <div className="ss-loading" role="status">
     <span className="ss-loading-label">{label}</span>
     <div aria-hidden="true">

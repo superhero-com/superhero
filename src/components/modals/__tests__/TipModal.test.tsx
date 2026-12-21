@@ -3,8 +3,12 @@ import {
   fireEvent, render, screen, waitFor,
 } from '@testing-library/react';
 import {
-  beforeEach, describe, expect, it, vi,
+  afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { changeLanguage } from '@/i18n';
+import { ShortsApiError } from '@/features/shorts/api';
+import shortsRu from '@/features/shorts/locales/ru.json';
+import ru from '@/locales/ru.json';
 
 import TipModal from '../TipModal';
 import { CONFIG } from '../../../config';
@@ -108,6 +112,8 @@ describe('TipModal', () => {
     mockShortSummary.mockResolvedValue({ creator: 'ak_receiver' });
     mockNodeInfo.mockResolvedValue({ nodeNetworkId: CONFIG.NETWORK });
   });
+
+  afterEach(() => changeLanguage('en'));
 
   it.each(['1', '10', '100'])('uses the selected %s AE preset only after Send tip is clicked', async (amount) => {
     render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} short={{ network: CONFIG.NETWORK, contract: 'ct_short', id: 'short-123' }} />);
@@ -294,6 +300,22 @@ describe('TipModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
     await waitFor(() => expect(notify.notifyError).toHaveBeenCalledOnce());
     expect(mockSpend).not.toHaveBeenCalled();
+    expect(mockTrackShortTip).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['API failure', () => mockShortSummary.mockRejectedValueOnce(new ShortsApiError('Short not found', 404)), shortsRu.errors.api.notFound],
+    ['missing transaction hash', () => mockSpend.mockResolvedValueOnce({}), ru.common.shorts.tipMissingHash],
+  ])('reports a Short tip %s in the selected language', async (_reason, fail, message) => {
+    fail();
+    await changeLanguage('ru');
+    const target = { network: CONFIG.NETWORK, contract: 'ct_short', id: 'short-123' };
+    render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} short={target} />);
+    fireEvent.change(screen.getByPlaceholderText('0.0'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: ru.common.modals.tip.sendTip }));
+
+    await waitFor(() => expect(notify.notifyError).toHaveBeenCalledWith(message, expect.anything()));
+    expect(screen.getByText(message)).toBeInTheDocument();
     expect(mockTrackShortTip).not.toHaveBeenCalled();
   });
 });

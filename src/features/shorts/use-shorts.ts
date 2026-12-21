@@ -1,6 +1,7 @@
 import {
   useCallback, useEffect, useRef, useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAtom } from 'jotai';
 import { useModal } from '@/hooks/useModal';
@@ -24,7 +25,7 @@ import type { PublishedComment } from './shorts-comment-page';
 import { request, SHORTS_API, ShortsApiError } from './api';
 import { hashUploadFile, uploadDirectPart, uploadHash } from './shorts-direct-upload';
 import {
-  ORIGINAL_UPLOAD_MAX_BYTES, readSavedUpload, uploadCapability, uploadSelectionLimit, uploadSizeLabel, uploadSourceSnapshot, validateUploadSession,
+  ORIGINAL_UPLOAD_MAX_BYTES, readSavedUpload, uploadCapability, uploadSelectionLimit, uploadSizeText, uploadSourceSnapshot, validateUploadSession,
 } from './shorts-upload-policy';
 import { verifyShortsRelease, type ShortsRelease } from './shorts-release';
 import { createShortsRefresh, subscribeShortsUpdates } from './shorts-updates';
@@ -37,8 +38,13 @@ import {
 import type {
   Config, Dashboard, Review, Short, Performance, UploadDraft, StudioContentPage, StudioVideo,
 } from './types';
+import {
+  errorText, ShortsError, showText, type ShortsText,
+} from './shorts-text';
 
 export function useShorts() {
+  // The text returned below follows the app language.
+  useTranslation('shorts');
   const { activeAccount, sdk, signMessage } = useAeSdk();
   const { connectWallet, connectWalletForAction } = useWalletConnect();
   const { openModal } = useModal();
@@ -60,7 +66,7 @@ export function useShorts() {
     navigate({ search: params.toString() }, { replace: true });
   };
   const [performance, setPerformance] = useState<Performance>();
-  const [performanceError, setPerformanceError] = useState('');
+  const [performanceError, setPerformanceError] = useState<ShortsText>('');
   const [performanceRevision, setPerformanceRevision] = useState(0);
   const performanceScope = useRef('');
   const [claimReview, setClaimReview] = useState(false);
@@ -70,13 +76,13 @@ export function useShorts() {
   const videoId = section === 'video' ? location.pathname.split('/')[4] : undefined;
   const [topic, setTopic] = useState('All');
   const [config, setConfig] = useState<Config>();
-  const [configError, setConfigError] = useState('');
-  const [releaseError, setReleaseError] = useState('');
+  const [configError, setConfigError] = useState<ShortsText>('');
+  const [releaseError, setReleaseError] = useState<ShortsText>('');
   const [paymentRelease, setPaymentRelease] = useState<ShortsRelease>();
   const [tipRelease, setTipRelease] = useState<ShortsRelease>();
   const connectionOnly = config?.creatorAccess === 'connected-wallet';
   const [creatorConnecting, setCreatorConnecting] = useState(false);
-  const [creatorConnectionError, setCreatorConnectionError] = useState('');
+  const [creatorConnectionError, setCreatorConnectionError] = useState<ShortsText>('');
   const creatorScope = JSON.stringify([actor, config?.network, config?.contract, config?.creatorAccess]);
   const currentCreatorScope = useRef(creatorScope);
   currentCreatorScope.current = creatorScope;
@@ -92,7 +98,7 @@ export function useShorts() {
   const currentLogin = useRef(login);
   currentLogin.current = login;
   const [feed, setFeed] = useState<Short[]>([]);
-  const [feedError, setFeedError] = useState('');
+  const [feedError, setFeedError] = useState<ShortsText>('');
   const [feedWindow, setFeedWindow] = useState<FeedSnapshot>();
   const feedPager = useRef<{ key: string; window: ShortsFeedWindow } | undefined>(undefined);
   const sharedId = tab === 'feed' ? new URLSearchParams(location.search).get('short') : null;
@@ -123,11 +129,11 @@ export function useShorts() {
   useEffect(() => { setFeed([]); }, [feedSource]);
   const [dashboard, setDashboard] = useState<Dashboard>();
   const [dashboardScope, setDashboardScope] = useState('');
-  const [dashboardError, setDashboardError] = useState('');
+  const [dashboardError, setDashboardError] = useState<ShortsText>('');
   const studioReadScope = JSON.stringify([actor, config?.network, config?.contract, config?.bytecodeHash]);
   const studioContent = useShortsStudioRead<StudioContentPage>(
     config?.studioPaging && tab === 'studio' && section === 'content'
-      ? `/studio/content?${studioContentQuery(location.search, days)}` : undefined,
+      ? `/studio/content?${studioContentQuery(location.search, days, config.topics)}` : undefined,
     token,
     studioReadScope,
     performanceRevision,
@@ -169,7 +175,7 @@ export function useShorts() {
   const uploadRequest = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => { uploadRequest.current?.abort(); }, [creatorScope]);
   const [walletPending, setWalletPending] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<ShortsText>('');
   const [messageTone, setMessageTone] = useState<'info' | 'success' | 'error'>('info');
   const setTab = (value: string) => {
     setMessage('');
@@ -225,14 +231,14 @@ export function useShorts() {
     const gen = generation.current;
     try {
       const c = await request<Config>('/config', undefined, undefined, { timeout: 20000 }).catch((error) => {
-        if (gen === generation.current) setConfigError('Studio settings couldn’t load. Check your connection and try again.');
+        if (gen === generation.current) setConfigError({ key: 'errors.settingsLoadFailed' });
         throw error;
       });
       if (gen !== generation.current) return;
       setConfigError('');
-      let verificationError = '';
+      let verificationError: ShortsText = '';
       const payment = await verifyShortsRelease(c).catch((error) => {
-        verificationError = error instanceof Error ? error.message : 'Shorts release verification failed. Please try again.';
+        verificationError = errorText(error, 'errors.releaseCheckFailed');
         return undefined;
       });
       if (gen !== generation.current || currentFeedSource.current !== feedSource) return;
@@ -281,7 +287,7 @@ export function useShorts() {
       } catch (error) {
         if (error instanceof ShortsApiError && error.status === 401) {
           setLogin((current) => (current?.token === token ? undefined : current));
-          if (c.creatorAccess === 'connected-wallet') setCreatorConnectionError('Studio couldn’t load your account. Please try again.');
+          if (c.creatorAccess === 'connected-wallet') setCreatorConnectionError({ key: 'errors.studioAccountFailed' });
         }
         throw error;
       }
@@ -296,11 +302,11 @@ export function useShorts() {
       setReview(r); setDashboardError('');
     } catch (error) {
       if (gen === generation.current && tab === 'feed') {
-        setFeedError('Check your connection and try again.');
+        setFeedError({ key: 'errors.checkConnection' });
         if (sharedId) setSharedResult(undefined);
       }
       if (gen === generation.current && currentAddress.current === actor && token) {
-        setDashboardError('Your account couldn’t be updated. Check your connection and try again.');
+        setDashboardError({ key: 'errors.accountUpdateFailed' });
       }
       throw error;
     }
@@ -312,7 +318,7 @@ export function useShorts() {
       try { await refresh(); } catch (error) {
         if (!disposed && tab !== 'feed') {
           setMessageTone('error');
-          setMessage(error instanceof Error ? error.message : 'Shorts could not be updated.');
+          setMessage(errorText(error, 'errors.updateFailed'));
         }
       }
       if (!disposed) setPerformanceRevision((value) => value + 1);
@@ -342,7 +348,7 @@ export function useShorts() {
     if (!token || tab === 'feed') return undefined;
     request<Performance>(`/performance?days=${days}${videoId ? `&short=${encodeURIComponent(videoId)}` : ''}`, undefined, token)
       .then((value) => { if (!cancelled) { setPerformance(value); setPerformanceError(''); } })
-      .catch((error) => { if (!cancelled) setPerformanceError(error.message); });
+      .catch((error) => { if (!cancelled) setPerformanceError(errorText(error)); });
     return () => { cancelled = true; };
   }, [days, token, tab, videoId, performanceRevision]);
   const walletRecovery = useShortsWalletTransactions({
@@ -427,8 +433,8 @@ export function useShorts() {
       id: `${measurementSession.slice(0, 20)}-${id}-${new Date().toISOString().slice(0, 10)}`, seconds: Math.min(60, seconds), session: measurementSession, token: playbackToken, source: new URLSearchParams(location.search).has('short') ? 'shared' : personal.preferences.mode,
     });
   }, [personal.preferences.mode, location.search, getDelivery, measurementSession]);
-  const perform = async (fn: () => Promise<unknown>, success: string, {
-    backgroundRefresh = false, refreshAfter = true, transactionNotification = false, pending = 'Updating…',
+  const perform = async (fn: () => Promise<unknown>, success: ShortsText, {
+    backgroundRefresh = false, refreshAfter = true, transactionNotification = false, pending = { key: 'messages.updating' } as ShortsText,
   } = {}) => {
     if (actionLock.current) return false;
     actionLock.current = true; setBusy(true); setMessage(transactionNotification ? '' : pending); setMessageTone('info');
@@ -441,7 +447,7 @@ export function useShorts() {
       setPerformanceRevision((value) => value + 1);
       if (!refreshAfter) return true;
       const updating = refresh().catch(() => {
-        if (currentAddress.current === actor) setMessage(`${success} Refresh to see the latest state.`);
+        if (currentAddress.current === actor) setMessage({ key: 'messages.refreshToSee', values: { message: success } });
       });
       if (!backgroundRefresh) await updating;
       return true;
@@ -456,8 +462,7 @@ export function useShorts() {
       }
       setMessageTone(pendingAction ? 'info' : 'error');
       if (e instanceof PublicationReviewPending) setPerformanceRevision((value) => value + 1);
-      const detail = e instanceof Error ? e.message : 'Please try again.';
-      setMessage(transactionNotification && e instanceof WalletActionPending ? '' : detail);
+      setMessage(transactionNotification && e instanceof WalletActionPending ? '' : errorText(e));
       return false;
     } finally { actionLock.current = false; setBusy(false); }
   };
@@ -467,16 +472,16 @@ export function useShorts() {
       || session.expiresAt <= Date.now() || session.api !== SHORTS_API
       || session.network !== config?.network || session.network !== CONFIG.NETWORK
       || session.contract !== config?.contract
-      || (session.kind === 'connected-wallet' && !connectionOnly)) throw new Error('Studio is still connecting to your wallet. Please try again.');
+      || (session.kind === 'connected-wallet' && !connectionOnly)) throw new ShortsError('errors.studioConnecting');
     return session.token;
   };
   const checkNetwork = async () => {
     const { release } = await verifyShortsRelease(config!);
     if (CONFIG.NETWORK !== release.network || config?.network !== release.network
       || (await sdk.getNodeInfo()).nodeNetworkId !== release.network) {
-      throw new Error(`Switch your wallet to æternity ${release.network === 'ae_uat' ? 'testnet' : 'mainnet'} before continuing.`);
+      throw new ShortsError(release.network === 'ae_uat' ? 'errors.switchToTestnet' : 'errors.switchToMainnet');
     }
-    if (!actor || currentAddress.current !== actor) throw new Error('Wallet changed. Reconnect and try again.');
+    if (!actor || currentAddress.current !== actor) throw new ShortsError('errors.walletChangedReconnect');
   };
   const transact = async (
     method: WalletMethod,
@@ -488,7 +493,7 @@ export function useShorts() {
     setWalletPending(true);
     try {
       await checkNetwork();
-      if (sdk.address !== actor || currentAddress.current !== actor) throw new Error('Wallet signer does not match the connected account.');
+      if (sdk.address !== actor || currentAddress.current !== actor) throw new ShortsError('errors.signerMismatch');
       setMessage('');
       return await walletRecovery.run(
         sdk,
@@ -513,7 +518,7 @@ export function useShorts() {
         return true;
       });
     } catch (error) {
-      if (currentCreatorScope.current === scope) setCreatorConnectionError(error instanceof Error ? error.message : 'Studio could not connect. Please try again.');
+      if (currentCreatorScope.current === scope) setCreatorConnectionError(errorText(error, 'errors.studioConnectFailed'));
       throw error;
     } finally { if (currentCreatorScope.current === scope) setCreatorConnecting(false); }
   }, [actor, config?.network, config?.contract, creatorScope, setLogin]);
@@ -528,13 +533,13 @@ export function useShorts() {
     try {
       await checkNetwork();
       const c = await request<CreatorChallenge>('/auth/challenge', { address: actor });
-      if (currentCreatorScope.current !== creatorScope) throw new Error('Wallet changed during verification.');
+      if (currentCreatorScope.current !== creatorScope) throw new ShortsError('errors.walletChangedVerifying');
       const signature = await signMessage(verifyCreatorChallenge(c, actor, config!.contract));
-      if (currentCreatorScope.current !== creatorScope) throw new Error('Wallet changed during verification.');
+      if (currentCreatorScope.current !== creatorScope) throw new ShortsError('errors.walletChangedVerifying');
       const next = await request<CreatorLogin>('/auth/verify', { id: c.id, signature });
       if (currentCreatorScope.current !== creatorScope || next.address !== actor) {
         revokeCreatorSession({ ...next, api: SHORTS_API });
-        throw new Error('Wallet changed during verification.');
+        throw new ShortsError('errors.walletChangedVerifying');
       }
       const session = {
         ...next, api: SHORTS_API, network: CONFIG.NETWORK, contract: config!.contract,
@@ -547,7 +552,7 @@ export function useShorts() {
   const signIn = () => perform(async () => {
     if (!actor) { openModal({ name: 'connect-wallet' }); return; }
     await ensureCreatorSession();
-  }, actor ? 'Creator access ready. Your connected wallet is unchanged.' : 'Choose a wallet using Superhero’s connect dialog.');
+  }, actor ? { key: 'messages.creatorReady' } : { key: 'messages.chooseWallet' });
   const connectForLike = (selected = like) => perform(async () => {
     if (actor || !selected) return;
     const intent = { short: selected, address: undefined as string | undefined };
@@ -558,6 +563,7 @@ export function useShorts() {
       const connected = await connectWalletForAction();
       if (likeAfterConnect.current !== intent) return;
       if (!connected) {
+        // isWalletCancellation matches this text, so it stays in English.
         throw new Error('Wallet connection cancelled.');
       }
       intent.address = connected;
@@ -574,11 +580,11 @@ export function useShorts() {
   const savedUpload = resumeStorageKey ? readSavedUpload(resumeStorageKey) : undefined;
   const pendingCreation = resumeStorageKey ? readUploadCreation(resumeStorageKey) : undefined;
   const uploadMaxBytes = currentUploadCapability ? Math.max(uploadSelectionLimit(currentUploadCapability.maxBytes, savedUpload), pendingCreation?.source.bytes || 0) : 0;
-  const uploadLimitLabel = currentUploadCapability ? uploadSizeLabel(currentUploadCapability.maxBytes) : undefined;
+  const uploadLimitLabel = currentUploadCapability ? showText(uploadSizeText(currentUploadCapability.maxBytes)) : undefined;
   const prepareUpload = async (data: FormData, key: string) => {
     const file = data.get('file') as File;
-    if (!currentUploadCapability) throw new Error('Upload settings are unavailable. Please reload.');
-    if (!file?.size || file.size > ORIGINAL_UPLOAD_MAX_BYTES) throw new Error('Choose a video within the supported upload limit.');
+    if (!currentUploadCapability) throw new ShortsError('errors.uploadSettingsUnavailable');
+    if (!file?.size || file.size > ORIGINAL_UPLOAD_MAX_BYTES) throw new ShortsError('errors.fileOutsideLimit');
     if (!token) await ensureCreatorSession();
     uploadRequest.current?.abort();
     const controller = new AbortController();
@@ -586,7 +592,7 @@ export function useShorts() {
     const scope = creatorScope;
     const uploadAuth = () => {
       controller.signal.throwIfAborted();
-      if (currentCreatorScope.current !== scope) throw new Error('Wallet changed. Reopen your upload to continue.');
+      if (currentCreatorScope.current !== scope) throw new ShortsError('errors.walletChangedUpload');
       return requireLogin();
     };
     const options = { signal: controller.signal, timeout: 15000 };
@@ -608,11 +614,11 @@ export function useShorts() {
     const saved = readSavedUpload(storageKey);
     let pending = readUploadCreation(storageKey, true);
     if (pending?.fingerprint !== fingerprint) pending = undefined;
-    if (pending && (pending.source.bytes !== metadata.bytes || pending.source.sha256 !== metadata.sha256)) throw new Error('The pending upload does not match this file. Start a new upload to continue.');
+    if (pending && (pending.source.bytes !== metadata.bytes || pending.source.sha256 !== metadata.sha256)) throw new ShortsError('errors.pendingUploadMismatch');
     const expire = () => {
       localStorage.removeItem(uploadCreationKey(storageKey));
       localStorage.removeItem(storageKey);
-      throw new Error('Your previous upload expired. Submit again to start a new upload.');
+      throw new ShortsError('errors.previousUploadExpired');
     };
     if (saved?.fingerprint === fingerprint) {
       try {
@@ -632,7 +638,7 @@ export function useShorts() {
       }
     }
     if (!resume) {
-      if (!pending && file.size > currentUploadCapability.maxBytes) throw new Error(`New uploads are limited to ${uploadSizeLabel(currentUploadCapability.maxBytes)}. To resume a saved file, keep its original upload details.`);
+      if (!pending && file.size > currentUploadCapability.maxBytes) throw new ShortsError('errors.uploadLimit', { limit: uploadSizeText(currentUploadCapability.maxBytes) });
       if (!pending && currentUploadCapability.creation === 'request-key-v1') {
         pending = {
           key: crypto.randomUUID(),
@@ -678,13 +684,13 @@ export function useShorts() {
     });
     setUploadProgress(100);
     setUploadStage('processing');
-    setMessage('Upload received. Preparing your video for playback…');
+    setMessage({ key: 'messages.uploadReceived' });
     const prepared = await waitForPreparedShort(job, {
       uploadId: resume.id,
       read: () => recoverUpload(readStatus, recovery),
       assertCurrent: uploadAuth,
       signal: controller.signal,
-      onStatus: (status) => setMessage(status === 'queued' ? 'Your upload is saved. Waiting to prepare your video…' : 'Preparing your video for playback…'),
+      onStatus: (status) => setMessage(status === 'queued' ? { key: 'messages.uploadQueued' } : { key: 'messages.preparingVideo' }),
     });
     uploadAuth();
     setPreparedUpload({ video: prepared, key });
@@ -697,7 +703,7 @@ export function useShorts() {
     uploadRequest.current?.abort(); uploadRequest.current = controller;
     const auth = () => {
       controller.signal.throwIfAborted();
-      if (currentCreatorScope.current !== scope) throw new Error('Wallet changed. Reopen your Short to continue.');
+      if (currentCreatorScope.current !== scope) throw new ShortsError('errors.walletChangedShort');
       return requireLogin();
     };
     try {
@@ -706,7 +712,7 @@ export function useShorts() {
         submit: () => request<Short>(`/${id}/publish`, {}, auth(), { signal: controller.signal, timeout: 30000 }),
         assertCurrent: auth,
         signal: controller.signal,
-        onWaiting: () => setMessage('Publishing your Short. You can safely return to it in Studio while confirmation completes.'),
+        onWaiting: () => setMessage({ key: 'messages.publishingWait' }),
       });
     } finally { if (uploadRequest.current === controller) uploadRequest.current = undefined; }
   };
@@ -728,11 +734,11 @@ export function useShorts() {
         setUploadPublication((current) => (current?.shortId === deliveryId ? { ...current, status: status[progress] } : current));
         if (progress === 'registered' || progress === 'published') {
           setMessageTone('success');
-          setMessage(progress === 'published' ? 'Your Short is live.' : 'Your Short is registered.');
+          setMessage(progress === 'published' ? { key: 'messages.shortLive' } : { key: 'messages.shortRegistered' });
         }
         if (progress === 'published') { setPerformanceRevision((value) => value + 1); return; }
         if (progress === 'failed') {
-          setMessageTone('error'); setMessage('Publication failed. Your draft is saved in Studio.');
+          setMessageTone('error'); setMessage({ key: 'errors.publicationFailedDraft' });
           return;
         }
       } catch (error) {
@@ -764,18 +770,18 @@ export function useShorts() {
       if (currentAddress.current === actor) setUploadPublication({ shortId: short?.id, status: error instanceof PublicationReviewPending ? 'reviewing' : 'error' });
       throw error;
     } finally { setUploadReconnecting(false); setUploadStage(undefined); setUploadProgress(undefined); }
-  }, 'Your Short is registered.', { backgroundRefresh: true, pending: 'Uploading your Short' });
-  const publish = (id: string) => perform(() => completePublication(id), 'Your Short is registered.', { backgroundRefresh: true, pending: 'Publishing your Short' });
+  }, { key: 'messages.shortRegistered' }, { backgroundRefresh: true, pending: { key: 'messages.uploadingShort' } });
+  const publish = (id: string) => perform(() => completePublication(id), { key: 'messages.shortRegistered' }, { backgroundRefresh: true, pending: { key: 'messages.publishingShort' } });
   const confirmLike = (selected = like) => perform(async () => {
-    if (!selected) throw new Error('Choose a Short to Like.');
+    if (!selected) throw new ShortsError('errors.chooseShortToLike');
     setLike(selected); setLikePhase('signing');
     try {
-      if (selected.creator === actor) throw new Error('You cannot Like your own Short.');
+      if (selected.creator === actor) throw new ShortsError('errors.ownShortLike');
       if (selected.liked || currentFeed.current.find((item) => item.id === selected.id)?.liked) {
-        throw new Error('You already liked this Short.');
+        throw new ShortsError('errors.alreadyLiked');
       }
       if (!paymentRelease || config?.likeSponsorship?.authorization !== 'signed-like'
-        || !config.likeSponsorship.enabled) throw new Error('Likes are temporarily unavailable. Please try again shortly.');
+        || !config.likeSponsorship.enabled) throw new ShortsError('errors.likesUnavailable');
       await transact('like', [selected.id], '0');
     } catch (error) {
       if (currentAddress.current === actor) {
@@ -784,7 +790,7 @@ export function useShorts() {
       }
       throw error;
     }
-  }, 'Like sent.', { backgroundRefresh: true, transactionNotification: true });
+  }, { key: 'messages.likeSent' }, { backgroundRefresh: true, transactionNotification: true });
   const continueLike = useRef(confirmLike);
   continueLike.current = confirmLike;
   useEffect(() => {
@@ -807,20 +813,20 @@ export function useShorts() {
       try {
         if (!await connectWalletForAction()) throw new Error('Wallet connection cancelled.');
       } finally { setWalletPending(false); }
-    }, 'Wallet connected.', { backgroundRefresh: true }),
+    }, { key: 'messages.walletConnected' }, { backgroundRefresh: true }),
     addComment: (text: string) => perform(async () => {
-      if (!commentShort || !actor) throw new Error('Connect your wallet to comment.');
+      if (!commentShort || !actor) throw new ShortsError('errors.connectToComment');
       const author = await request<{ nextSequence: string }>(`/comments/authors/${encodeURIComponent(actor)}`);
       await transact('add_comment', [commentShort.id], '0', undefined, { text, sequence: author.nextSequence });
-    }, 'Comment published.', { backgroundRefresh: true, transactionNotification: true }),
+    }, { key: 'messages.commentPublished' }, { backgroundRefresh: true, transactionNotification: true }),
     paymentRelease,
     tipRelease,
     measurementSession,
     authenticated,
     restoringCreatorSession: !!actor && ((!config && !configError) || creatorConnecting || (connectionOnly && !authenticated && !creatorConnectionError)),
-    configError,
-    releaseError,
-    creatorConnectionError,
+    configError: showText(configError),
+    releaseError: showText(releaseError),
+    creatorConnectionError: showText(creatorConnectionError),
     signIn,
     connectForLike,
     isOperator: authenticated && actor === config?.operator && login?.kind !== 'connected-wallet',
@@ -831,9 +837,9 @@ export function useShorts() {
     days,
     setDays,
     performance,
-    performanceError,
+    performanceError: showText(performanceError),
     refreshPerformance: () => setPerformanceRevision((value) => value + 1),
-    dashboardError,
+    dashboardError: showText(dashboardError),
     personal,
     social,
     connectWallet,
@@ -844,10 +850,10 @@ export function useShorts() {
     setTopic,
     config,
     feed: visibleFeed,
-    feedError,
+    feedError: showText(feedError),
     retryFeed: () => refresh().catch(() => undefined),
     feedReady: !!config && (sharedId ? sharedResult?.id === sharedId : !config.catalogPaging || !!feedWindow?.ready),
-    feedWindow: config?.catalogPaging && !sharedId ? feedWindow : undefined,
+    feedWindow: config?.catalogPaging && !sharedId && feedWindow ? { ...feedWindow, error: showText(feedWindow.error) } : undefined,
     loadMoreFeed: (automatic = false) => feedPager.current?.window.more(automatic),
     restartFeed: () => feedPager.current?.window.restart(),
     focusFeed: (id: string) => feedPager.current?.window.focus(id),
@@ -881,17 +887,18 @@ export function useShorts() {
           localStorage.removeItem(resumeStorageKey);
           localStorage.removeItem(uploadCreationKey(resumeStorageKey));
         }
-      } catch { setMessage('Could not clear upload recovery. Allow browser storage and try again.'); setMessageTone('error'); return; }
+      } catch { setMessage({ key: 'errors.recoveryNotCleared' }); setMessageTone('error'); return; }
       setUploadDraft(undefined); setPreparedUpload(undefined);
       setUploadPublication(undefined); setMessage('');
       setUploadProgress(undefined); setUploadStage(undefined); setUploadEpoch((value) => value + 1);
     },
     uploadStage,
     walletPending,
-    message,
+    message: showText(message),
+    messageText: message,
     messageTone,
-    refreshNow: () => perform(refresh, 'Account updated. Performance refresh requested.', {
-      pending: 'Refreshing your Studio', refreshAfter: false,
+    refreshNow: () => perform(refresh, { key: 'messages.accountUpdated' }, {
+      pending: { key: 'messages.refreshingStudio' }, refreshAfter: false,
     }),
     clearMessage: () => setMessage(''),
     like,
@@ -899,19 +906,19 @@ export function useShorts() {
     startLike: (selected: Short) => (actor ? confirmLike(selected) : connectForLike(selected)),
     setLike: (value?: Short) => { setLike(value); if (value) setMessage(''); },
     confirmLike,
-    claim: () => perform(async () => { await transact('claim', []); setClaimReview(false); }, 'Rewards claimed to your wallet.', { transactionNotification: true }),
+    claim: () => perform(async () => { await transact('claim', []); setClaimReview(false); }, { key: 'messages.rewardsClaimed' }, { transactionNotification: true }),
     claimPrevious: () => perform(() => {
-      if (!config?.previousContract) throw new Error('No earlier reward contract is configured.');
+      if (!config?.previousContract) throw new ShortsError('errors.noEarlierContract');
       return transact('claim', [], '0', config.previousContract);
-    }, 'Earlier rewards claimed to your wallet.', { transactionNotification: true }),
-    claimReward: (contract: string) => perform(() => transact('claim', [], '0', contract), 'Earlier rewards claimed to your wallet.', { transactionNotification: true }),
-    rescan: (id: string) => perform(() => request(`/${id}/scan`, {}, requireLogin()), 'Community-guidelines status updated.', { pending: 'Checking community guidelines' }),
+    }, { key: 'messages.earlierRewardsClaimed' }, { transactionNotification: true }),
+    claimReward: (contract: string) => perform(() => transact('claim', [], '0', contract), { key: 'messages.earlierRewardsClaimed' }, { transactionNotification: true }),
+    rescan: (id: string) => perform(() => request(`/${id}/scan`, {}, requireLogin()), { key: 'messages.guidelinesUpdated' }, { pending: { key: 'messages.checkingGuidelines' } }),
     moderate: (id: string, approved: boolean, reason: string, reviewedTopic: string, visualConfirmed = false) => perform(
       () => request(`/review/${id}`, {
         approved, reason, topic: reviewedTopic, visualConfirmed,
       }, requireLogin()),
-      approved ? 'Approved for the feed.' : 'Excluded from the feed.',
-      { pending: 'Saving your review' },
+      approved ? { key: 'messages.approved' } : { key: 'messages.excluded' },
+      { pending: { key: 'messages.savingReview' } },
     ),
     reviewClip: (id: string) => perform(async () => {
       const scope = creatorScope;
@@ -923,21 +930,21 @@ export function useShorts() {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
           cache: 'no-store',
         });
-        if (!response.ok) throw new Error('Preview unavailable. Sign in as the creator or operator.');
+        if (!response.ok) throw new ShortsError('errors.previewSignIn');
         if (!/^(video\/|application\/octet-stream)/i.test(response.headers.get('Content-Type') || '')) {
-          throw new Error('The preview service didn’t return a video. Please try again.');
+          throw new ShortsError('errors.previewNotVideo');
         }
         const media = await response.blob();
         controller.signal.throwIfAborted();
-        if (currentCreatorScope.current !== scope) throw new Error('Wallet changed. Reopen your Short to preview it.');
+        if (currentCreatorScope.current !== scope) throw new ShortsError('errors.walletChangedPreview');
         requireLogin();
         setPreview({ id, url: URL.createObjectURL(media) });
       } finally { if (previewRequest.current === controller) previewRequest.current = undefined; }
-    }, 'Private review preview loaded.', { pending: 'Loading private preview' }),
-    appeal: (id: string, explanation: string) => perform(() => request(`/${id}/appeal`, { message: explanation }, requireLogin()), 'Your request for another feed review has been submitted.', { pending: 'Submitting your review request' }),
+    }, { key: 'messages.previewLoaded' }, { pending: { key: 'messages.loadingPreview' } }),
+    appeal: (id: string, explanation: string) => perform(() => request(`/${id}/appeal`, { message: explanation }, requireLogin()), { key: 'messages.appealSubmitted' }, { pending: { key: 'messages.submittingAppeal' } }),
     report: (id: string, reportId: string, reason: string, detail: string) => perform(async () => {
       await request(`/${id}/report`, { id: reportId, reason, detail });
       personal.update({ hidden: [...personal.preferences.hidden, id] });
-    }, 'Report submitted. This Short is now hidden from your feed.', { pending: 'Submitting your report' }),
+    }, { key: 'messages.reportSubmitted' }, { pending: { key: 'messages.submittingReport' } }),
   };
 }

@@ -1,3 +1,5 @@
+import { act, renderHook } from '@testing-library/react';
+import { useTranslation } from 'react-i18next';
 import {
   afterEach, describe, expect, it, vi,
 } from 'vitest';
@@ -5,6 +7,8 @@ import i18n, { changeLanguage, SUPPORTED_LANGUAGES, toSupportedLanguage } from '
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.doUnmock('../features/shorts/locales/ru.json');
+  vi.doUnmock('../features/shorts/locales/zh.json');
   await changeLanguage('en');
 });
 
@@ -32,6 +36,72 @@ describe('supported interface languages', () => {
     expect(document.documentElement.lang).toBe('zh');
     expect(document.documentElement.dir).toBe('ltr');
     expect(localStorage.getItem('lng')).toBe('zh');
+  });
+
+  it('loads the Shorts copy with its route, then follows language changes', async () => {
+    vi.resetModules();
+    const fresh = await import('../i18n');
+    await fresh.changeLanguage('en');
+    expect(fresh.default.hasResourceBundle('en', 'shorts')).toBe(false);
+    // Tips and uploads report from other pages too.
+    expect(fresh.default.t('common:shorts.tipFailed')).toBe('The tip transaction failed');
+    await fresh.loadRouteCopy('shorts');
+    const deactivate = fresh.activateRouteCopy('shorts');
+    expect(fresh.default.t('shorts:viewer.nextShort')).toBe('Next Short');
+    expect(fresh.default.hasResourceBundle('ru', 'shorts')).toBe(false);
+    const slower = fresh.changeLanguage('ru');
+    await fresh.changeLanguage('en');
+    await slower;
+    expect(fresh.default.language).toBe('en');
+    await fresh.changeLanguage('ru');
+    expect(fresh.default.t('shorts:viewer.nextShort')).toBe('Следующее видео');
+    deactivate();
+  });
+
+  it('loads English Shorts copy when the selected locale fails to load', async () => {
+    vi.resetModules();
+    vi.doMock('../features/shorts/locales/ru.json', () => { throw new Error('Chunk blocked'); });
+    const fresh = await import('../i18n');
+    await fresh.changeLanguage('ru');
+
+    await fresh.loadRouteCopy('shorts');
+
+    expect(fresh.default.t('shorts:viewer.nextShort')).toBe('Next Short');
+    expect(fresh.default.language).toBe('ru');
+  });
+
+  it.each([false, true])('waits for held copy only when Shorts is active (%s)', async (active) => {
+    vi.resetModules();
+    let releaseCopy!: () => void;
+    const heldCopy = new Promise<void>((resolve) => { releaseCopy = resolve; });
+    vi.doMock('../features/shorts/locales/zh.json', async (importOriginal) => {
+      await heldCopy;
+      return importOriginal();
+    });
+    const fresh = await import('../i18n');
+    await fresh.changeLanguage('en');
+    await fresh.loadRouteCopy('shorts');
+    const deactivate = fresh.activateRouteCopy('shorts');
+    if (!active) deactivate();
+
+    const switching = fresh.changeLanguage('zh');
+    try {
+      expect(fresh.default.language).toBe(active ? 'en' : 'zh');
+      const { result } = renderHook(() => useTranslation('shorts', { i18n: fresh.default }));
+      expect(result.current.t('viewer.title')).toBe('Shorts');
+
+      await act(async () => {
+        releaseCopy();
+        await switching;
+        await vi.waitFor(() => expect(fresh.default.hasResourceBundle('zh', 'shorts')).toBe(true));
+      });
+
+      expect(fresh.default.language).toBe('zh');
+      expect(result.current.t('viewer.title')).toBe('短视频');
+    } finally {
+      releaseCopy();
+      deactivate();
+    }
   });
 
   it('keeps Russian chrome with English fallback for untranslated deeper strings', async () => {

@@ -1,13 +1,16 @@
 // @vitest-environment node
 import {
-  afterEach, expect, it, vi,
+  afterEach, beforeAll, expect, it, vi,
 } from 'vitest';
 import { createDecipheriv, randomBytes, webcrypto } from 'node:crypto';
+import { changeLanguage } from '@/i18n';
 import { request, ShortsApiError } from '../api';
 import { encryptUploadPart, uploadDirectPart, uploadHash } from '../shorts-direct-upload';
 
 vi.mock('../api', async (original) => ({ ...await original<typeof import('../api')>(), request: vi.fn() }));
 vi.stubGlobal('crypto', webcrypto);
+// Without a DOM the language comes from the system locale.
+beforeAll(() => changeLanguage('en'));
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.stubGlobal('crypto', webcrypto); });
 async function fixture() {
   const plain = new Blob(['original video bytes']);

@@ -44,7 +44,7 @@ it('loads only the active video and refreshes the count when returning from comm
 it.each([['0', '0'], ['1250', '1.3K']])('shows the real count %s with a compact visible label', async (count, label) => {
   vi.mocked(request).mockResolvedValue({ comments: count });
   render(<ShortsCommentButton id="one" active onClick={vi.fn()} />);
-  expect(await screen.findByLabelText(`${BigInt(count).toLocaleString()} comments`)).toHaveTextContent(label);
+  expect(await screen.findByLabelText(`${BigInt(count).toLocaleString('en')} comments`)).toHaveTextContent(label);
 });
 
 it('does not show a false zero or a previous video’s count when a request fails', async () => {

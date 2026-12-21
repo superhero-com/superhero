@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { useEffect, useRef } from 'react';
 import { useAtomValue } from 'jotai';
 import { useQueryClient } from '@tanstack/react-query';
@@ -47,9 +48,9 @@ export const ShortsTipSync = () => {
       if (tx.account !== live.current.account || tx.meta.network !== CONFIG.NETWORK
         || !canAnnounce(tx.txHash)) return;
       const payload: TxPayload = { type: TxPayloadType.Tip, id: tx.txHash, account: tx.account };
-      if (outcome === 'failed') live.current.notification.notifyError('The tip transaction failed', payload);
+      if (outcome === 'failed') live.current.notification.notifyError(i18n.t('common:shorts.tipFailed'), payload);
       else if (outcome === 'timed_out' && tx.step === 'sent') {
-        live.current.notification.notifyError('The tip is still awaiting confirmation. Check its transaction before sending again.', payload);
+        live.current.notification.notifyError(i18n.t('common:shorts.tipUnconfirmed'), payload);
       }
     });
     refresh();

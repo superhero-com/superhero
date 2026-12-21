@@ -67,3 +67,14 @@ test('fading the Shorts bars preserves the video frame and scroll snap height', 
   expect(await frame.boundingBox()).toEqual(initialFrame);
   expect(await feed.evaluate((el) => el.clientHeight)).toBe(initialHeight);
 });
+
+test('a click on the video timeline seeks to the point it fills in Arabic', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => { document.documentElement.dir = 'rtl'; });
+  const scrubber = page.getByRole('slider');
+  const { width, height } = (await scrubber.boundingBox())!;
+  await scrubber.click({ position: { x: width * 0.25, y: height / 2 } });
+  const value = Number(await scrubber.inputValue());
+  expect(value).toBeGreaterThan(20);
+  expect(value).toBeLessThan(30);
+});

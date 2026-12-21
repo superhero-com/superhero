@@ -19,63 +19,69 @@ import { StudioSkeleton } from './shorts-studio-skeleton';
 import {
   ShortsGuidelines, guidelinesStatus, publicationStatus,
 } from './shorts-guidelines';
+import {
+  formatDate, formatDecimal, formatNumber, languageLabel, topicLabel,
+} from './shorts-format';
 import './shorts-studio.css';
 
 type State = ReturnType<typeof useShorts>;
-const DataError = ({ message, retry }: { message: string; retry: () => void }) => (
-  <div className="ss-panel ss-data-error" role="alert">
-    <div>
-      <h2>Couldn’t update this section</h2>
-      <p>{message}</p>
+const DataError = ({ message, retry }: { message: string; retry: () => void }) => {
+  const { t } = useTranslation('shorts');
+  return (
+    <div className="ss-panel ss-data-error" role="alert">
+      <div>
+        <h2>{t('studio.sectionFailed')}</h2>
+        <p>{message}</p>
+      </div>
+      <button type="button" onClick={retry}>{t('common.tryAgain')}</button>
     </div>
-    <button type="button" onClick={retry}>Try again</button>
-  </div>
-);
-const SafetyReceipt = ({ safety, busy, retry }: { safety?: VisualSafety; busy: boolean; retry: () => void }) => (
-  <section className="ss-safety">
-    <h3>Visual content inspection</h3>
-    <span className={`ss-pill ${safety?.status || 'pending'}`}>
-      {({
-        no_flags: 'No sampled flags', review: 'Needs visual review', blocked: 'Feed excluded', error: 'Scan incomplete',
-      }[safety?.status || 'error'])}
-    </span>
-    <p>{safety?.reason || 'This video must be scanned before feed inclusion.'}</p>
-    {safety?.frameCount && <p>{`${safety.frameCount} frames · ${safety.sampling} · highest NSFW score ${((safety.maxNsfwScore || 0) * 100).toFixed(1)}%`}</p>}
-    {!!safety?.labels?.length && <p>{`Visual topic suggestions: ${safety.labels.map((label) => label.topic).join(', ')}`}</p>}
-    <small>Automated checks approve clean scans. Flagged or failed checks keep the video private.</small>
-    <div className="ss-action-row"><button type="button" disabled={busy} onClick={retry}>Rescan video</button></div>
-    {!!safety?.frames?.length && (
+  );
+};
+const score = (value: number) => formatNumber(value * 100, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const topicList = (labels: { topic: string }[]) => labels.map((label) => topicLabel(label.topic)).join(', ');
+const SafetyReceipt = ({ safety, busy, retry }: { safety?: VisualSafety; busy: boolean; retry: () => void }) => {
+  const { t } = useTranslation('shorts');
+  return (
+    <section className="ss-safety">
+      <h3>{t('review.safety.title')}</h3>
+      <span className={`ss-pill ${safety?.status || 'pending'}`}>{t(`review.safety.status.${safety?.status || 'error'}`)}</span>
+      <p>{safety?.reason || t('review.safety.notScanned')}</p>
+      {safety?.frameCount && <p>{t('review.safety.summary', { count: safety.frameCount, sampling: safety.sampling, score: score(safety.maxNsfwScore || 0) })}</p>}
+      {!!safety?.labels?.length && <p>{t('review.safety.suggestions', { topics: topicList(safety.labels) })}</p>}
+      <small>{t('review.safety.note')}</small>
+      <div className="ss-action-row"><button type="button" disabled={busy} onClick={retry}>{t('review.safety.rescan')}</button></div>
+      {!!safety?.frames?.length && (
       <details>
-        <summary>{`Frame evidence (${safety.frameCount})`}</summary>
+        <summary>{t('review.safety.evidence', { number: safety.frameCount })}</summary>
         <div className="ss-frame-evidence ss-table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Time</th>
-                <th>NSFW score</th>
-                <th>Visual labels</th>
+                <th>{t('review.safety.time')}</th>
+                <th>{t('review.safety.score')}</th>
+                <th>{t('review.safety.labels')}</th>
               </tr>
             </thead>
             <tbody>
               {safety.frames.filter((frame, index, all) => all.findIndex((other) => other.at === frame.at && other.sha256 === frame.sha256) === index).map((frame) => (
                 <tr key={`${frame.at}-${frame.sha256}`}>
-                  <td>{`${frame.at.toFixed(2)}s`}</td>
-                  <td>{`${(frame.nsfwScore * 100).toFixed(1)}%`}</td>
-                  <td>{frame.labels.map((label) => label.topic).join(', ')}</td>
+                  <td>{t('units.seconds', { value: formatNumber(frame.at, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</td>
+                  <td>{`${score(frame.nsfwScore)}%`}</td>
+                  <td>{topicList(frame.labels)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p>{`Policy: ${safety.policy}`}</p>
+        <p>{t('review.safety.policy', { policy: safety.policy })}</p>
         <code className="sh-address">{safety.evidenceHash}</code>
       </details>
-    )}
-  </section>
-);
-export const shortDate = (n: number) => (n ? new Date(n).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' }) : 'Not activated');
-const number = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+      )}
+    </section>
+  );
+};
 const NextSteps = ({ s }: { s: State }) => {
+  const { t } = useTranslation('shorts');
   const videos = s.dashboard!.shorts;
   const drafts = s.dashboard!.library?.draft ?? videos.filter((v) => publicationStatus(v) === 'draft').length;
   const restrictedVideos = videos.filter((v) => publicationStatus(v) !== 'withdrawn' && guidelinesStatus(v) === 'ineligible');
@@ -83,13 +89,13 @@ const NextSteps = ({ s }: { s: State }) => {
   const firstRestricted = s.dashboard!.library?.firstRestricted ?? restrictedVideos[0]?.id;
   return (
     <section className="ss-panel ss-next-steps">
-      <h2>Next steps</h2>
+      <h2>{t('studio.nextSteps')}</h2>
       {drafts > 0 && (
       <Link to="/shorts/studio/content?status=draft">
         <Clapperboard size={19} />
         <span>
-          <b>{`${drafts} draft${drafts === 1 ? '' : 's'} to revisit`}</b>
-          <small>Preview and publish when you’re ready.</small>
+          <b>{t('studio.drafts', { count: drafts })}</b>
+          <small>{t('studio.draftsText')}</small>
         </span>
         <ArrowUpRight size={16} />
       </Link>
@@ -98,8 +104,8 @@ const NextSteps = ({ s }: { s: State }) => {
       <Link to={`/shorts/studio/video/${encodeURIComponent(firstRestricted!)}`}>
         <ShieldCheck size={19} />
         <span>
-          <b>{`${restricted} Short${restricted === 1 ? '' : 's'} with a feed restriction`}</b>
-          <small>Check the reason and request another review.</small>
+          <b>{t('studio.restricted', { count: restricted })}</b>
+          <small>{t('studio.restrictedText')}</small>
         </span>
         <ArrowUpRight size={16} />
       </Link>
@@ -107,8 +113,8 @@ const NextSteps = ({ s }: { s: State }) => {
       <Link to="/shorts/studio/upload">
         <Plus size={19} />
         <span>
-          <b>{(s.dashboard!.library?.all ?? videos.length) ? 'Create your next Short' : 'Share your first Short'}</b>
-          <small>Superhero covers hosting. Bring your idea.</small>
+          <b>{t((s.dashboard!.library?.all ?? videos.length) ? 'studio.createNext' : 'studio.createFirst')}</b>
+          <small>{t('studio.createText')}</small>
         </span>
         <ArrowUpRight size={16} />
       </Link>
@@ -116,83 +122,69 @@ const NextSteps = ({ s }: { s: State }) => {
   );
 };
 const VideoDetail = ({ s }: { s: State }) => {
+  const { t } = useTranslation('shorts');
   const [appeal, setAppeal] = useState('');
   const [params] = useSearchParams();
   const panel = params.get('panel') === 'analytics' ? 'analytics' : 'details';
   const remote = s.config?.studioPaging ? s.studioVideo : undefined;
   const video = remote ? remote.data?.video : s.dashboard?.shorts.find((v) => v.id === s.videoId);
   if (remote?.error) return <DataError message={remote.error} retry={remote.retry} />;
-  if (!video && (remote?.loading || s.busy || !s.dashboard)) return <StudioSkeleton page="video" label="Loading your Short…" />;
-  if (!video) return <div className="ss-panel">This Short is not in your creator account.</div>;
+  if (!video && (remote?.loading || s.busy || !s.dashboard)) return <StudioSkeleton page="video" label={t('video.loading')} />;
+  if (!video) return <div className="ss-panel">{t('video.notYours')}</div>;
   return (
     <>
-      <Link className="ss-text-link" to="/shorts/studio/content">← All content</Link>
+      <Link className="ss-text-link" to="/shorts/studio/content">{t('video.allContent')}</Link>
       <div className="ss-video-context">
         {video.status === 'active' ? <img src={shortsMediaUrl(video.id, 'poster.jpg')} alt="" /> : <span className="ss-thumbnail"><Clapperboard size={22} /></span>}
         <div>
-          <h2>{video.title}</h2>
-          <small>{`${video.topic} · ${number(video.duration)} seconds`}</small>
+          <h2><bdi>{video.title}</bdi></h2>
+          <small>{`${topicLabel(video.topic)} · ${t('video.duration', { value: formatDecimal(video.duration) })}`}</small>
         </div>
-        <span className={`ss-pill ${publicationStatus(video)}`}>{{ published: 'Published', draft: 'Draft', withdrawn: 'Withdrawn' }[publicationStatus(video)]}</span>
+        <span className={`ss-pill ${publicationStatus(video)}`}>{t(`common.${publicationStatus(video)}`)}</span>
       </div>
-      <nav className="ss-section-tabs ss-video-tabs" aria-label="Short sections">
-        {['details', 'analytics'].map((value) => <Link key={value} to={{ search: `?panel=${value}` }} aria-current={panel === value ? 'page' : undefined}>{value[0].toUpperCase() + value.slice(1)}</Link>)}
+      <nav className="ss-section-tabs ss-video-tabs" aria-label={t('video.sections')}>
+        {['details', 'analytics'].map((value) => <Link key={value} to={{ search: `?panel=${value}` }} aria-current={panel === value ? 'page' : undefined}>{t(`video.tabs.${value}`)}</Link>)}
       </nav>
       {panel === 'details' && (
       <>
         <ShortsJourney video={video} busy={s.busy} publish={() => s.publish(video.id)} />
         <section className="ss-panel ss-video-detail">
           <div>
-            <h2>Video details</h2>
-            <p>{video.description || 'No description added.'}</p>
+            <h2>{t('video.title')}</h2>
+            <p>{video.description || t('video.noDescription')}</p>
             <p>
-              {video.topic}
-              {' '}
-              ·
-              {' '}
-              {video.language || 'Language unspecified'}
-              {' '}
-              ·
-              {' '}
-              {number(video.duration)}
-              {' '}
-              seconds ·
-              {' '}
-              {number(video.bytes / 1e6)}
-              {' '}
-              MB
+              {[
+                topicLabel(video.topic),
+                languageLabel(video.language),
+                t('video.duration', { value: formatDecimal(video.duration) }),
+                t('units.megabytes', { value: formatDecimal(video.bytes / 1e6) }),
+              ].join(' · ')}
             </p>
             <ShortsGuidelines video={video} />
             <div className="ss-action-row">
-              <button type="button" disabled={s.busy} onClick={() => s.reviewClip(video.id)}>Load private preview</button>
+              <button type="button" disabled={s.busy} onClick={() => s.reviewClip(video.id)}>{t('video.loadPreview')}</button>
             </div>
             <details>
-              <summary>Storage details</summary>
-              <p>Published content CID</p>
+              <summary>{t('video.storage')}</summary>
+              <p>{t('video.cid')}</p>
               <code>{video.cid}</code>
             </details>
-            <small>
-              This CID identifies the immutable content published for your Short.
-              Upload a new revision to change the video or its captions.
-            </small>
+            <small>{t('video.cidNote')}</small>
           </div>
           {s.preview?.id === video.id && <video src={s.preview.url} controls playsInline className="ss-upload-preview"><track kind="captions" /></video>}
         </section>
         {guidelinesStatus(video) === 'ineligible' && (
         <section className="ss-panel">
-          <h2>Request another review</h2>
+          <h2>{t('video.appealTitle')}</h2>
           {video.appeal?.status === 'pending' ? (
-            <p>
-              Your appeal is awaiting review:
-              {video.appeal.message}
-            </p>
+            <p>{t('video.appealPending', { message: video.appeal.message })}</p>
           ) : (
             <form onSubmit={(e) => { e.preventDefault(); s.appeal(video.id, appeal); }}>
               <label htmlFor="short-appeal">
-                Explain your appeal
+                {t('video.appealLabel')}
                 <textarea id="short-appeal" value={appeal} minLength={10} maxLength={1000} required onChange={(e) => setAppeal(e.target.value)} />
               </label>
-              <button type="submit" disabled={s.busy} className="primary">Submit appeal</button>
+              <button type="submit" disabled={s.busy} className="primary">{t('video.appealSubmit')}</button>
             </form>
           )}
         </section>
@@ -204,68 +196,40 @@ const VideoDetail = ({ s }: { s: State }) => {
   );
 };
 const ReviewQueue = ({ s }: { s: State }) => {
+  const { t } = useTranslation('shorts');
+  const status = (value: string) => t(`review.status.${value}`, { defaultValue: value });
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [reviewTopics, setReviewTopics] = useState<Record<string, string>>({});
   const [visualConfirmed, setVisualConfirmed] = useState<Record<string, boolean>>({});
   return (
     <section className="ss-panel">
-      <h2>Moderation queue</h2>
-      <p>Review feed eligibility using the actual video, rights, disclosures and reports. These decisions control visibility in the feed.</p>
+      <h2>{t('review.title')}</h2>
+      <p>{t('review.text')}</p>
       {s.review.map((v) => (
         <article className="ss-review-item" key={v.id}>
-          <span className={`ss-pill ${v.moderation}`}>{v.moderation}</span>
-          <h3>{v.title}</h3>
-          <p>
-            {v.topic}
-            {' '}
-            ·
-            {' '}
-            {v.reports}
-            {' '}
-            reports
-          </p>
+          <span className={`ss-pill ${v.moderation}`}>{status(v.moderation)}</span>
+          <h3><bdi>{v.title}</bdi></h3>
+          <p>{`${topicLabel(v.topic)} · ${t('review.reports', { count: v.reports })}`}</p>
           <p>{v.classification?.reason}</p>
           <SafetyReceipt safety={v.safety} busy={s.busy} retry={() => s.rescan(v.id)} />
           <p>
-            {v.description}
-            {' '}
-            ·
-            {' '}
-            {v.language || 'Language unspecified'}
-            {' '}
-            ·
-            {' '}
-            {v.synthetic ? 'AI-altered media' : 'No AI disclosure'}
-            {' '}
-            ·
-            {' '}
-            {v.sponsored ? 'Sponsored' : 'No sponsorship disclosure'}
+            {[
+              v.description,
+              languageLabel(v.language),
+              t(v.synthetic ? 'review.aiMedia' : 'review.noAi'),
+              t(v.sponsored ? 'common.sponsored' : 'review.noSponsorship'),
+            ].join(' · ')}
           </p>
           <label htmlFor={`review-topic-${v.id}`}>
-            Reviewed topic
-            <select id={`review-topic-${v.id}`} value={reviewTopics[v.id] || v.reviewedTopic || v.topic} onChange={(event) => setReviewTopics({ ...reviewTopics, [v.id]: event.target.value })}>{s.config?.topics.filter((t) => t !== 'All').map((t) => <option key={t}>{t}</option>)}</select>
+            {t('review.topic')}
+            <select id={`review-topic-${v.id}`} value={reviewTopics[v.id] || v.reviewedTopic || v.topic} onChange={(event) => setReviewTopics({ ...reviewTopics, [v.id]: event.target.value })}>{s.config?.topics.filter((topic) => topic !== 'All').map((topic) => <option key={topic} value={topic}>{topicLabel(topic)}</option>)}</select>
           </label>
           {v.reviewHistory?.length ? (
             <details>
-              <summary>
-                Decision history (
-                {v.reviewHistory.length}
-                )
-              </summary>
+              <summary>{t('review.history', { number: v.reviewHistory.length })}</summary>
               {v.reviewHistory.map((r) => (
                 <p key={`${r.at}-${r.operator}-${r.approved}`}>
-                  {shortDate(r.at)}
-                  {' '}
-                  ·
-                  {' '}
-                  {r.approved ? 'Approved' : 'Restricted'}
-                  {' '}
-                  ·
-                  {' '}
-                  {r.topic}
-                  :
-                  {' '}
-                  {r.reason}
+                  {`${formatDate(r.at)} · ${t(r.approved ? 'review.approved' : 'review.restricted')} · ${topicLabel(r.topic)}: ${r.reason}`}
                   <span className="sh-address">{r.operator}</span>
                 </p>
               ))}
@@ -274,25 +238,20 @@ const ReviewQueue = ({ s }: { s: State }) => {
           {v.reportDetails?.map((r) => (
             <p key={r.id}>
               <b>
-                {r.reason}
+                {t(`report.reasons.${r.reason}`, { defaultValue: r.reason })}
                 :
               </b>
               {' '}
-              {r.detail || 'No additional details'}
+              {r.detail || t('review.noDetails')}
             </p>
           ))}
           {v.appeal && (
-          <div className="sh-notice">
-            Appeal (
-            {v.appeal.status}
-            ):
-            {v.appeal.message}
-          </div>
+          <div className="sh-notice">{t('review.appeal', { status: status(v.appeal.status), message: v.appeal.message })}</div>
           )}
-          <button type="button" disabled={s.busy} onClick={() => s.reviewClip(v.id)}>Load private preview</button>
+          <button type="button" disabled={s.busy} onClick={() => s.reviewClip(v.id)}>{t('video.loadPreview')}</button>
           {s.preview?.id === v.id && <video className="ss-upload-preview" src={s.preview.url} controls playsInline><track kind="captions" /></video>}
           <label htmlFor={`reason-${v.id}`}>
-            Decision reason
+            {t('review.reason')}
             <textarea id={`reason-${v.id}`} maxLength={1000} value={reasons[v.id] || ''} onChange={(e) => setReasons({ ...reasons, [v.id]: e.target.value })} />
           </label>
           <div className="ss-action-row">
@@ -300,33 +259,33 @@ const ReviewQueue = ({ s }: { s: State }) => {
             <label>
               <input type="checkbox" checked={!!visualConfirmed[v.id]} onChange={(event) => setVisualConfirmed({ ...visualConfirmed, [v.id]: event.target.checked })} />
               {' '}
-              I reviewed the full video and the flagged timestamps.
+              {t('review.confirmVisual')}
             </label>
             )}
-            <button type="button" className="primary" disabled={s.busy || !reasons[v.id]?.trim() || !v.safety || ['error', 'blocked'].includes(v.safety.status) || (v.safety.status === 'review' && !visualConfirmed[v.id])} onClick={() => s.moderate(v.id, true, reasons[v.id], reviewTopics[v.id] || v.reviewedTopic || v.topic, visualConfirmed[v.id])}>Approve</button>
-            <button type="button" disabled={s.busy || !reasons[v.id]?.trim()} onClick={() => s.moderate(v.id, false, reasons[v.id], reviewTopics[v.id] || v.reviewedTopic || v.topic)}>Restrict</button>
+            <button type="button" className="primary" disabled={s.busy || !reasons[v.id]?.trim() || !v.safety || ['error', 'blocked'].includes(v.safety.status) || (v.safety.status === 'review' && !visualConfirmed[v.id])} onClick={() => s.moderate(v.id, true, reasons[v.id], reviewTopics[v.id] || v.reviewedTopic || v.topic, visualConfirmed[v.id])}>{t('review.approve')}</button>
+            <button type="button" disabled={s.busy || !reasons[v.id]?.trim()} onClick={() => s.moderate(v.id, false, reasons[v.id], reviewTopics[v.id] || v.reviewedTopic || v.topic)}>{t('review.restrict')}</button>
           </div>
         </article>
       ))}
     </section>
   );
 };
+const pages = ['overview', 'content', 'analytics', 'upload', 'video', 'review'];
 export const ShortsStudio = ({ s }: { s: State }) => {
-  const { t } = useTranslation('social');
+  const { t } = useTranslation('shorts');
+  const { t: tSocial } = useTranslation('social');
   const page = s.section;
   const [params] = useSearchParams();
   useLayoutEffect(() => {
     if (window.scrollY || window.scrollX) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [page, s.videoId]);
   const accessError = s.configError || (s.actor && !s.authenticated ? s.releaseError : '');
-  const signInLabel = s.creatorConnectionError ? 'Try again' : 'Open Studio';
+  const signInLabel = t(s.creatorConnectionError ? 'common.tryAgain' : 'studio.open');
   const loading = page !== 'upload' && !accessError && (s.restoringCreatorSession || (s.authenticated && !s.dashboard && !s.dashboardError));
   const index = page === 'video' && s.config?.studioPaging ? s.studioVideo.data?.index : s.dashboard?.index;
   if (page === 'revenue') return <Navigate to="/shorts/studio" replace />;
-  const titles: Record<string, string> = {
-    overview: 'Overview', content: 'Content', analytics: 'Analytics', upload: 'Create a Short', video: 'Short details', review: 'Review & safety',
-  };
-  if (page === 'video') titles.video = { analytics: 'Short analytics' }[params.get('panel') || ''] || 'Short details';
+  const known = pages.includes(page);
+  const title = page === 'video' && params.get('panel') === 'analytics' ? 'videoAnalytics' : page;
   return (
     <div className={`ss-layout ss-page-${page}`}>
       <aside className="ss-sidebar">
@@ -334,31 +293,31 @@ export const ShortsStudio = ({ s }: { s: State }) => {
           <img src="/logo.png" alt="" />
           <span>
             superhero
-            <small>CREATOR STUDIO</small>
+            <small>{t('studio.brand')}</small>
           </span>
         </Link>
         <Link className="ss-back" to="/shorts">
           <ArrowLeft size={16} />
           {' '}
-          Back to Shorts
+          {t('common.backToShorts')}
         </Link>
-        <nav aria-label="Creator Studio">
+        <nav aria-label={t('studio.nav')}>
           {[
-            ['', 'Overview', LayoutDashboard], ['/content', 'Content', Clapperboard], ['/analytics', 'Analytics', BarChart3], ['/upload', 'Create Short', Plus], ...(s.isOperator ? [['/review', 'Moderation', ShieldCheck]] : []),
+            ['', 'studio.titles.overview', LayoutDashboard], ['/content', 'studio.titles.content', Clapperboard], ['/analytics', 'studio.titles.analytics', BarChart3], ['/upload', 'common.createShort', Plus], ...(s.isOperator ? [['/review', 'studio.titles.moderation', ShieldCheck]] : []),
           ].map(([path, label, Icon]) => {
             const Glyph = Icon as typeof Plus; return (
               <NavLink key={String(path)} onClick={s.clearMessage} end to={`/shorts/studio${path}`} className={({ isActive }) => (isActive || (path === '/content' && page === 'video') ? 'selected' : '')}>
                 <Glyph size={19} />
-                {String(label)}
+                {t(String(label))}
               </NavLink>
             );
           })}
           <Link to="/articles/new">
             <PenLine size={19} />
-            {t('articles.editor.studioLink')}
+            {tSocial('articles.editor.studioLink')}
           </Link>
         </nav>
-        <section className="ss-sidebar-account" aria-label="Your Superhero wallet">
+        <section className="ss-sidebar-account" aria-label={t('studio.walletLabel')}>
           <HeaderWalletButton />
         </section>
       </aside>
@@ -366,17 +325,17 @@ export const ShortsStudio = ({ s }: { s: State }) => {
         {page !== 'upload' && (
         <header className="ss-header">
           <div>
-            <h1>{titles[page] || 'Creator Studio'}</h1>
+            <h1>{t(known ? `studio.titles.${title}` : 'studio.nav')}</h1>
           </div>
           <div className="ss-header-actions">
             {['overview', 'content'].includes(page) && (
             <Link className="ss-button primary" to="/shorts/studio/upload">
               <Plus size={17} />
-              Create Short
+              {t('common.createShort')}
             </Link>
             )}
             {(s.authenticated || s.restoringCreatorSession) && (
-            <button type="button" className="ss-refresh" disabled={s.busy || loading} onClick={s.refreshNow} aria-label="Refresh Studio" title="Refresh Studio">
+            <button type="button" className="ss-refresh" disabled={s.busy || loading} onClick={s.refreshNow} aria-label={t('studio.refresh')} title={t('studio.refresh')}>
               <RefreshCw size={19} aria-hidden="true" />
             </button>
             )}
@@ -386,29 +345,29 @@ export const ShortsStudio = ({ s }: { s: State }) => {
         {accessError && (
         <div className="ss-panel ss-data-error" role="alert">
           <div>
-            <h2>Studio is temporarily unavailable</h2>
+            <h2>{t('studio.unavailable')}</h2>
             <p>{accessError}</p>
           </div>
-          <button type="button" disabled={s.busy} onClick={s.refreshNow}>Try again</button>
+          <button type="button" disabled={s.busy} onClick={s.refreshNow}>{t('common.tryAgain')}</button>
         </div>
         )}
         {!accessError && !s.authenticated && !s.restoringCreatorSession && page !== 'upload' ? (
           <div className="ss-welcome ss-panel">
             <BarChart3 size={45} />
-            <h2>{page === 'content' ? 'Your content, all in one place' : 'Welcome to your creator space'}</h2>
-            <p>{page === 'content' ? 'Find your uploads, check their status and manage each Short.' : 'See your latest Shorts and audience activity here.'}</p>
+            <h2>{t(page === 'content' ? 'studio.welcomeContentTitle' : 'studio.welcomeTitle')}</h2>
+            <p>{t(page === 'content' ? 'studio.welcomeContentText' : 'studio.welcomeText')}</p>
             {s.actor ? (
               <>
-                {s.config?.creatorAccess === 'signed-session' && <p className="ss-access-note">Your wallet is connected. Approve a sign-in message to open your private Studio. This does not send a transaction or charge a fee.</p>}
+                {s.config?.creatorAccess === 'signed-session' && <p className="ss-access-note">{t('studio.signInNote')}</p>}
                 {s.creatorConnectionError && <small role="alert">{s.creatorConnectionError}</small>}
-                <button type="button" className="primary" disabled={s.busy} onClick={s.signIn}>{s.walletPending ? 'Waiting for wallet…' : signInLabel}</button>
+                <button type="button" className="primary" disabled={s.busy} onClick={s.signIn}>{s.walletPending ? t('studio.waitingForWallet') : signInLabel}</button>
               </>
-            ) : <button type="button" className="primary" disabled={s.busy} onClick={s.signIn}>Connect wallet</button>}
+            ) : <button type="button" className="primary" disabled={s.busy} onClick={s.signIn}>{t('common.connectWallet')}</button>}
           </div>
         ) : null}
         {s.authenticated && s.dashboardError && !accessError && page !== 'upload' && <DataError message={s.dashboardError} retry={s.refreshNow} />}
-        {s.authenticated && index?.stale && page !== 'upload' && page !== 'content' && <p className="ss-measurement-note" role="status">Publication status and Likes are catching up with the network.</p>}
-        {loading && <StudioSkeleton page={page} label={s.restoringCreatorSession ? 'Opening your Studio…' : 'Loading your Studio…'} />}
+        {s.authenticated && index?.stale && page !== 'upload' && page !== 'content' && <p className="ss-measurement-note" role="status">{t('common.indexCatchingUp')}</p>}
+        {loading && <StudioSkeleton page={page} label={t(s.restoringCreatorSession ? 'studio.opening' : 'studio.loading')} />}
         {page === 'upload' && <ShortsUpload key={s.uploadEpoch} s={s} />}
         {s.authenticated && s.dashboard && !loading && (
           <>
@@ -424,11 +383,11 @@ export const ShortsStudio = ({ s }: { s: State }) => {
             {page === 'content' && <Content s={s} />}
             {page === 'analytics' && <Analytics s={s} />}
             {page === 'video' && <VideoDetail s={s} />}
-            {page === 'review' && (s.isOperator ? <ReviewQueue s={s} /> : <p>Operator sign-in is required for moderation.</p>)}
-            {!Object.keys(titles).includes(page) && (
+            {page === 'review' && (s.isOperator ? <ReviewQueue s={s} /> : <p>{t('studio.operatorOnly')}</p>)}
+            {!known && (
             <div className="ss-panel">
-              <h2>Page not found</h2>
-              <Link to="/shorts/studio">Return to Overview</Link>
+              <h2>{t('studio.notFound')}</h2>
+              <Link to="/shorts/studio">{t('studio.returnToOverview')}</Link>
             </div>
             )}
           </>

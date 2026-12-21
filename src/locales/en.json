@@ -147,7 +147,6 @@
       "openSettings": "open-settings",
       "menu": "Menu",
       "openMenu": "Open Menu",
-      "closeMenu": "Close menu",
       "buyAe": "Buy AE",
       "balance": "Balance",
       "bio": "Bio",
@@ -1442,7 +1441,38 @@
       "chat": "Chat",
       "articles": "Articles",
       "account": "Account",
-      "shorts": "Shorts"
+      "shorts": "Shorts",
+      "menu": "Menu",
+      "openMenu": "Open menu",
+      "language": "Language"
+    },
+    "accounts": {
+      "account": "Account",
+      "title": "Accounts",
+      "switchTo": "Switch to",
+      "tapToSwitch": "Tap an account to switch. All of them come from the same recovery phrase.",
+      "externalWallet": "This account is connected from your wallet app. Add or switch accounts there.",
+      "add": "Add an account",
+      "addTitle": "Add an account",
+      "addBody": "The new account comes from your recovery phrase, so your backup already covers it. You confirm it is you once.",
+      "addConfirm": "Add account",
+      "adding": "Adding…",
+      "keysStay": "Keys stay on this device. Superhero never sees them.",
+      "export": "Export recovery phrase",
+      "exportTitle": "Recovery phrase",
+      "exportWarning": "Anyone with these words can take every account in this wallet. Never share them.",
+      "exportBody": "One phrase covers every account in this wallet. Write it down and keep it offline.",
+      "reveal": "Show phrase",
+      "copyPhrase": "Copy phrase",
+      "copied": "Copied",
+      "hidePhrase": "Hide phrase",
+      "logoutOf": "Log out of {{name}}",
+      "logoutTitle": "Log out of {{name}}?",
+      "removeBody": "This takes the account off this device. Nothing is deleted: adding an account brings it back from your recovery phrase.",
+      "removeConfirm": "Remove from this device",
+      "logoutAll": "Log out of all accounts",
+      "logoutBody": "You sign out on this device. Your wallet is not erased, so you can sign back in any time.",
+      "exportFirst": "Back up the recovery phrase first"
     },
     "transactionNotification": {
       "fieldBio": "bio",
@@ -3140,7 +3170,6 @@
       "roiNotMeaningful": "Not meaningful: the portfolio was worth almost nothing at the start of this period."
     },
     "performanceTimeframe": {
-      "closeMenu": "Close timeframe menu"
     },
     "tokenLineChart": {
       "alt": "Token Line Chart"

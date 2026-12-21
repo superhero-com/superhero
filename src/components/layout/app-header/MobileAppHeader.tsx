@@ -1,36 +1,26 @@
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
-} from '@/components/ui/ae-dropdown-menu';
 import { DEFAULT_PAST_TIMEFRAME } from '@/utils/constants';
 import { formatNumber } from '@/utils/number';
 import { TRENDING_ENABLED } from '@/config';
 import { useQuery } from '@tanstack/react-query';
-import { Gift, LogOut, User } from 'lucide-react';
-import React, { useMemo } from 'react';
+import { Gift, Menu } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import AddressAvatar from '../../AddressAvatar';
-import LanguageSwitcher from '../LanguageSwitcher';
+import MobileMenuDrawer from './MobileMenuDrawer';
 import Favicon from '../../../svg/favicon.svg?react';
 import { HeaderLogo } from '../../../icons';
 import { NotificationBell } from '../../../features/notifications';
 import { TokensService } from '../../../api/generated/services/TokensService';
 import { toTokenLookupParam } from '../../../utils/address';
 import { useAeSdk } from '../../../hooks/useAeSdk';
-import { useWalletConnect } from '../../../hooks/useWalletConnect';
 
 const MobileAppHeader = () => {
   const { t } = useTranslation('common');
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const { activeAccount } = useAeSdk();
-  const { disconnectWallet } = useWalletConnect();
-
-  const handleLogout = async () => {
-    await disconnectWallet();
-    window.location.reload();
-  };
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const tokenPathMatch = useMemo(() => pathname.match(/^\/trends\/tokens\/([^/?#]+)/i), [pathname]);
   const tokenNameParam = useMemo(() => {
@@ -132,6 +122,16 @@ const MobileAppHeader = () => {
           </>
         ) : (
           <>
+            <button
+              type="button"
+              className="flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg border-0 bg-transparent text-[var(--standard-font-color)] transition-colors duration-200 hover:bg-white/10 cursor-pointer"
+              onClick={() => setMenuOpen(true)}
+              aria-label={t('nav.openMenu')}
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+            >
+              <Menu className="h-6 w-6" aria-hidden="true" />
+            </button>
             <Link
               to="/"
               className="text-[var(--standard-font-color)] flex items-center min-h-[44px] min-w-[44px] no-underline hover:no-underline"
@@ -141,7 +141,6 @@ const MobileAppHeader = () => {
               <HeaderLogo className="hidden min-[400px]:block h-7 w-auto" />
               <Favicon className="min-[400px]:hidden h-7 w-7" aria-hidden="true" />
             </Link>
-            <LanguageSwitcher variant="compact" side="bottom" align="start" />
             <div className="flex-grow" />
             {TRENDING_ENABLED && (
               <Link
@@ -154,30 +153,7 @@ const MobileAppHeader = () => {
               </Link>
             )}
             <NotificationBell />
-            {activeAccount ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    className="flex items-center justify-center min-h-[44px] min-w-[44px] rounded-full border border-white/10 bg-white/5 transition-colors duration-200 hover:bg-white/10 cursor-pointer"
-                    aria-label={t('aria.viewProfile')}
-                  >
-                    <AddressAvatar address={activeAccount} size={28} />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" sideOffset={8} className="min-w-[180px] z-[1101]">
-                  <DropdownMenuItem onClick={() => navigate(`/users/${activeAccount}`)}>
-                    <User className="mr-2 h-4 w-4" />
-                    {t('labels.profile')}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator className="my-2" />
-                  <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
-                    <LogOut className="mr-2 h-4 w-4" />
-                    {t('buttons.disconnect')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
+            {!activeAccount && (
               <ConnectWalletButton
                 variant="dex"
                 label={t('buttons.connectWalletDex')}
@@ -190,6 +166,7 @@ const MobileAppHeader = () => {
                 className="h-11 min-w-0 max-w-[150px] shrink rounded-full px-3 text-[11px] font-semibold leading-none whitespace-nowrap overflow-hidden text-ellipsis normal-case tracking-normal"
               />
             )}
+            <MobileMenuDrawer open={menuOpen} onOpenChange={setMenuOpen} />
           </>
         )}
       </div>

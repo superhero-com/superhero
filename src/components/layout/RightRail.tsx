@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { Gift } from 'lucide-react';
+import { TRENDING_ENABLED } from '@/config';
 import { useTranslation } from 'react-i18next';
 import { usePointerHighlight } from '@/hooks/usePointerHighlight';
 import WalletOverviewCard from '@/components/wallet/WalletOverviewCard';
@@ -8,6 +10,7 @@ import QuickActionsCard from '@/components/layout/QuickActionsCard';
 import GetAeButton from '@/components/layout/GetAeButton';
 import TopTradersCard from '@/components/layout/TopTradersCard';
 import RewardsOnboarding from '@/components/onboarding/RewardsOnboarding';
+import { REFER_EARN_ITEM } from '@/components/layout/app-header/navigationItems';
 import { useCurrencies } from '@/hooks/useCurrencies';
 import { useAccountBalances } from '../../hooks/useAccountBalances';
 import { useAeSdk } from '../../hooks/useAeSdk';
@@ -95,11 +98,27 @@ const RightRail = ({
 
   return (
     <div id="right-rail-root" className={railClassName}>
-      {isSocialHomeFeed ? (
-        <div className="rail-card rail-search-card" {...highlight}>
-          <FeedRailSearch />
+      {/* Search on the home feed, with the gift next to it; the gift alone elsewhere. */}
+      {(isSocialHomeFeed || TRENDING_ENABLED) && (
+        <div className="flex items-start justify-end gap-2">
+          {isSocialHomeFeed && (
+            <div className="rail-card rail-search-card min-w-0 flex-1" {...highlight}>
+              <FeedRailSearch />
+            </div>
+          )}
+          {TRENDING_ENABLED && (
+            <Link
+              to={REFER_EARN_ITEM.path!}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-solid border-white/15 text-[var(--standard-font-color)] no-underline transition-colors hover:bg-white/10 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5d88ff]"
+              style={{ textDecoration: 'none' }}
+              aria-label={t('nav.earnRewards')}
+              title={t('nav.earnRewards')}
+            >
+              <Gift className="h-5 w-5" aria-hidden="true" />
+            </Link>
+          )}
         </div>
-      ) : null}
+      )}
 
       {/* Onboarding nudge — placed below the search bar so users can continue account setup. */}
       <RewardsOnboarding variant="rail" />

@@ -85,7 +85,6 @@
       "openSettings": "open-settings",
       "menu": "菜单",
       "openMenu": "打开菜单",
-      "closeMenu": "关闭菜单",
       "buyAe": "购买 AE",
       "balance": "余额",
       "bio": "简介",
@@ -1374,7 +1373,38 @@
       "chat": "聊天",
       "articles": "文章",
       "account": "账户",
-      "shorts": "短视频"
+      "shorts": "短视频",
+      "menu": "菜单",
+      "openMenu": "打开菜单",
+      "language": "语言"
+    },
+    "accounts": {
+      "account": "账户",
+      "title": "账户",
+      "switchTo": "切换到",
+      "tapToSwitch": "点击账户即可切换。它们都来自同一个助记词。",
+      "externalWallet": "此账户通过你的钱包应用连接。请在应用中添加或切换账户。",
+      "add": "添加账户",
+      "addTitle": "添加账户",
+      "addBody": "新账户由你的助记词派生，现有备份已覆盖它。你只需确认一次身份。",
+      "addConfirm": "添加账户",
+      "adding": "正在添加…",
+      "keysStay": "密钥只保存在此设备上。Superhero 永远看不到。",
+      "export": "导出助记词",
+      "exportTitle": "助记词",
+      "exportWarning": "任何拥有这些单词的人都能拿走此钱包中的所有账户。切勿分享。",
+      "exportBody": "一个助记词覆盖此钱包中的所有账户。请抄写下来并离线保存。",
+      "reveal": "显示助记词",
+      "copyPhrase": "复制助记词",
+      "copied": "已复制",
+      "hidePhrase": "隐藏助记词",
+      "logoutOf": "退出 {{name}}",
+      "logoutTitle": "退出 {{name}}？",
+      "removeBody": "这会把该账户从此设备移除。不会删除任何内容：添加账户即可从助记词恢复它。",
+      "removeConfirm": "从此设备移除",
+      "logoutAll": "退出所有账户",
+      "logoutBody": "你将在此设备上退出。钱包不会被清除，随时可以重新登录。",
+      "exportFirst": "先备份助记词"
     },
     "transactionNotification": {
       "fieldBio": "简介",
@@ -3032,7 +3062,6 @@
       "allPosts": "所有帖子"
     },
     "performanceTimeframe": {
-      "closeMenu": "关闭时间范围菜单"
     },
     "tokenLineChart": {
       "alt": "代币折线图"

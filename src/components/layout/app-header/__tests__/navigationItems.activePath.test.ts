@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   getActiveNavigationPath,
-  getMobileMoreNavigationItems,
+  getSecondaryNavigationItems,
   getNavigationItems,
 } from '../navigationItems';
 
@@ -28,7 +28,7 @@ describe('getActiveNavigationPath', () => {
       expect.objectContaining({ id: 'governance', labelKey: 'nav.governance', path: '/voting' }),
     ];
     expect(items.filter(({ id }) => ['dao', 'governance'].includes(id))).toEqual(expected);
-    const mobileItems = getMobileMoreNavigationItems();
+    const mobileItems = getSecondaryNavigationItems();
     expect(mobileItems.filter(({ id }) => ['dao', 'governance'].includes(id))).toEqual(expected);
     expect(getActiveNavigationPath('/trends/dao/ct_sale', mobileItems)).toBe('/trends/daos');
   });
@@ -37,7 +37,7 @@ describe('getActiveNavigationPath', () => {
     expect(getActiveNavigationPath('/votingsomething', items)).toBeUndefined();
   });
 
-  it('marks the mobile "More" menu on the governance polls', () => {
-    expect(getActiveNavigationPath('/voting', getMobileMoreNavigationItems())).toBe('/voting');
+  it('marks the menu second group on the governance polls', () => {
+    expect(getActiveNavigationPath('/voting', getSecondaryNavigationItems())).toBe('/voting');
   });
 });

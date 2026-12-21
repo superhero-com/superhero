@@ -1,8 +1,7 @@
 import {
   useEffect, useMemo, useRef, useState,
 } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Menu } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSetAtom } from 'jotai';
 import AddressAvatar from '../../AddressAvatar';
@@ -13,7 +12,6 @@ import AppNavigationItemAction from './AppNavigationItemAction';
 import {
   getActiveNavigationPath,
   getMobileFooterNavigationItems,
-  getMobileMoreNavigationItems,
 } from './navigationItems';
 import {
   profileEditModalFlowAtom,
@@ -34,23 +32,13 @@ const MobileAppFooter = () => {
     () => getMobileFooterNavigationItems(activeAccount, pwaMode),
     [activeAccount, pwaMode],
   );
-  const moreItems = useMemo(() => getMobileMoreNavigationItems(), []);
   const footerRef = useRef<HTMLDivElement>(null);
-  const moreMenuRef = useRef<HTMLDivElement>(null);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
-  const [isMoreOpen, setIsMoreOpen] = useState(false);
 
   const activeNavPath = useMemo(
     () => getActiveNavigationPath(pathname, navigationItems),
     [navigationItems, pathname],
   );
-
-  const activeMorePath = useMemo(
-    () => getActiveNavigationPath(pathname, moreItems),
-    [moreItems, pathname],
-  );
-
-  const isMoreActive = Boolean(activeMorePath);
 
   useEffect(() => {
     const footer = footerRef.current;
@@ -80,38 +68,8 @@ const MobileAppFooter = () => {
     return () => viewport.removeEventListener('resize', handleResize);
   }, []);
 
-  useEffect(() => {
-    if (!isMoreOpen) return undefined;
-
-    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
-      if (!moreMenuRef.current?.contains(event.target as Node)) {
-        setIsMoreOpen(false);
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsMoreOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('touchstart', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('touchstart', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isMoreOpen]);
-
-  useEffect(() => {
-    setIsMoreOpen(false);
-  }, [pathname]);
-
-  // Balance the two tabs before Shorts with the three after it when Chat is present.
-  const columns = pwaMode ? 'grid-cols-[3fr_3fr_repeat(4,2fr)]' : 'grid-cols-5';
+  // Every other page is in the menu (☰ in the top bar), so the bar holds the tabs only.
+  const columns = navigationItems.length >= 5 ? 'grid-cols-5' : 'grid-cols-4';
   const labelSize = pwaMode ? 'text-[clamp(9.5px,2.75vw,11px)] tracking-tight' : 'text-[11px]';
   const labelClassName = `${labelSize} font-medium leading-none whitespace-nowrap rtl:whitespace-normal rtl:h-[1em] rtl:leading-[1.1]`;
   const baseItemClassName = 'no-gradient-text flex min-w-0 flex-col items-center justify-center gap-1 rounded-2xl py-2 text-center transition-colors duration-200';
@@ -186,56 +144,6 @@ const MobileAppFooter = () => {
           );
         })}
 
-        {moreItems.length > 0 && (
-          <div ref={moreMenuRef} className="relative flex min-w-0">
-            {isMoreOpen && (
-              <div
-                className="absolute bottom-[calc(100%+12px)] right-0 z-[1101] min-w-[180px] rounded-xl border bg-card/95 p-1 text-card-foreground shadow-card backdrop-blur-card"
-                style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
-                role="menu"
-                aria-label={t('common.layout.moreOptions')}
-              >
-                {moreItems.map((item) => {
-                  if (!item.path) return null;
-                  const Icon = item.icon;
-                  const isActive = item.path === activeMorePath;
-
-                  return (
-                    <Link
-                      key={item.id}
-                      to={item.path}
-                      className={`flex min-h-[var(--mobile-footer-height)] w-full items-center gap-2 rounded-lg px-3 py-2 text-sm no-underline transition-colors justify-center ${
-                        isActive
-                          ? 'bg-white/10 text-[var(--standard-font-color)]'
-                          : 'text-card-foreground hover:bg-accent hover:text-accent-foreground'
-                      }`}
-                      aria-current={isActive ? 'page' : undefined}
-                      role="menuitem"
-                      onClick={() => setIsMoreOpen(false)}
-                    >
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{t(item.labelKey, { ns: 'common' })}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-
-            <button
-              type="button"
-              className={`${baseItemClassName} ${getItemStateClassName(isMoreActive || isMoreOpen)} w-full border-0 cursor-pointer`}
-              aria-label={t('common.layout.moreOptions')}
-              aria-haspopup="menu"
-              aria-expanded={isMoreOpen}
-              onClick={() => setIsMoreOpen((open) => !open)}
-            >
-              <Menu className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-              <span className={labelClassName}>
-                {t('common.layout.more')}
-              </span>
-            </button>
-          </div>
-        )}
       </nav>
     </div>
   );

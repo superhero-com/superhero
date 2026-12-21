@@ -204,6 +204,8 @@ const WalletSignPrompt = () => {
   else if (context?.kind === 'message') heading = 'Sign this message';
   else if (context?.kind === 'chat-session') heading = 'Unlock chat';
   else if (context?.kind === 'nostr-link') heading = 'Link your chat identity';
+  else if (context?.kind === 'add-account') heading = 'Add an account';
+  else if (context?.kind === 'export-phrase') heading = 'Show your recovery phrase';
 
   // What the approval actually grants. The default is a one-shot signature; the
   // chat kinds are NOT, and saying so is the whole point of naming them.
@@ -216,6 +218,12 @@ const WalletSignPrompt = () => {
   } else if (context?.kind === 'nostr-link') {
     grantDescription = 'This derives the chat identity that signs your one-time link proof. '
       + 'It is held for the rest of this flow, then dropped.';
+  } else if (context?.kind === 'add-account') {
+    grantDescription = 'This works out the address of your next account from your recovery phrase. '
+      + 'Nothing is signed and nothing stays unlocked.';
+  } else if (context?.kind === 'export-phrase') {
+    grantDescription = 'Your recovery phrase is shown on this screen only. '
+      + 'Anyone with these words can take every account in this wallet.';
   }
 
   // A partial recovery code can only fail, so it never becomes submittable.
@@ -233,6 +241,8 @@ const WalletSignPrompt = () => {
   if (isSignatureContext(context)) submitLabel = 'Approve & sign';
   else if (context?.kind === 'chat-session') submitLabel = 'Approve & unlock';
   else if (context?.kind === 'nostr-link') submitLabel = 'Approve & link';
+  else if (context?.kind === 'add-account') submitLabel = 'Approve & add';
+  else if (context?.kind === 'export-phrase') submitLabel = 'Approve & show';
 
   const submitSecret = () => runUnlock(
     () => (mode === 'recovery' ? recoveryUnlockProvider(secret) : passphraseUnlockProvider(secret)),

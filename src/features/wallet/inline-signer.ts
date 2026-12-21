@@ -47,7 +47,11 @@ export type SigningContext =
    */
   | { kind: 'chat-session'; idleMinutes: number }
   /** Not a signature either: deriving the identity that signs the link proof. */
-  | { kind: 'nostr-link' };
+  | { kind: 'nostr-link' }
+  /** Not a signature: deriving the next account's public address. */
+  | { kind: 'add-account' }
+  /** Not a signature: showing the recovery phrase so the user can back it up. */
+  | { kind: 'export-phrase' };
 
 /**
  * Performs user-verification and returns the KEK for one of the vault's factors.

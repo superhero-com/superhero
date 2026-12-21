@@ -1,31 +1,30 @@
-import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from '@/components/ui/ae-dropdown-menu';
+import { AccountLine, useAccountName } from '@/components/accounts/AccountLine';
+import { useDeviceAccounts } from '@/features/wallet/useDeviceAccounts';
+import { LogOut, Plus, Users } from 'lucide-react';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useAccount } from '../../../hooks';
 import { useAeSdk } from '../../../hooks/useAeSdk';
-import { useWalletConnect } from '../../../hooks/useWalletConnect';
+import { useModal } from '../../../hooks/useModal';
 import { IconThreeDots } from '../../../icons';
 
+/**
+ * Your account at the bottom of the sidebar: avatar, name and address, plus a
+ * ⋯ menu to switch accounts, add one or log out. No balance here on purpose.
+ */
 const HeaderWalletButton = () => {
   const { t } = useTranslation('common');
   const { activeAccount } = useAeSdk();
-  const { disconnectWallet } = useWalletConnect();
-  const { decimalBalance } = useAccount();
+  const { openModal } = useModal();
+  const { accounts, isDeviceWallet, switchTo } = useDeviceAccounts();
   const navigate = useNavigate();
-  const handleLogout = async () => {
-    await disconnectWallet();
-    window.location.reload();
-  };
-  const handleProfileClick = () => {
-    if (activeAccount) {
-      navigate(`/users/${activeAccount}`);
-    }
-  };
+  const activeLabel = accounts.find((a) => a.address === activeAccount)?.label;
+  const activeName = useAccountName(activeAccount || '', activeLabel);
 
   // If not connected, show the connect button. ConnectWalletButton owns the
   // standalone gate: in an installed PWA it opens the inline onboarding flow,
@@ -46,74 +45,80 @@ const HeaderWalletButton = () => {
     );
   }
 
-  // If connected, show user info with clickable avatar and separate menu button
+  const others = accounts.filter((a) => a.address !== activeAccount);
+  const openAccounts = (initialView: 'list' | 'add' | 'logout') => openModal({
+    name: 'accounts',
+    props: { initialView },
+  });
+
   return (
-    <div className="inline-flex items-center gap-3 max-w-full">
+    <div className="flex w-full items-center gap-2">
       <button
         type="button"
-        onClick={handleProfileClick}
-        className="cursor-pointer hover:opacity-80 transition-opacity rounded-lg px-1 py-0.5 hover:bg-white/5 max-w-[210px] overflow-hidden"
+        onClick={() => navigate(`/users/${activeAccount}`)}
+        className="min-w-0 flex-1 cursor-pointer rounded-xl border-0 bg-transparent p-2 transition-colors hover:bg-white/[0.06]"
         aria-label={t('aria.viewProfile')}
       >
-        <AddressAvatarWithChainName
-          key={activeAccount}
-          isHoverEnabled={false}
-          address={activeAccount}
-          size={36}
-          showBalance={false}
-          showAddressAndChainName={false}
-          showPrimaryOnly
-          contentClassName="px-2 pb-0 max-w-[160px] overflow-hidden"
-          className="w-full max-w-[210px]"
-        />
+        <AccountLine address={activeAccount} label={activeLabel} />
       </button>
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            className="p-1.5 rounded-lg border border-solid border-white/30 hover:bg-white/10 hover:border-white/40 active:bg-white/15 transition-colors cursor-pointer flex items-center justify-center min-w-[36px] min-h-[36px]"
+            className="flex min-h-[36px] min-w-[36px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-solid border-white/30 p-1.5 transition-colors hover:border-white/40 hover:bg-white/10 active:bg-white/15"
             style={{ borderWidth: '1px' }}
             aria-label={t('aria.accountMenu')}
           >
-            <IconThreeDots className="w-5 h-5 text-[var(--standard-font-color)]" />
+            <IconThreeDots className="h-5 w-5 text-[var(--standard-font-color)]" />
           </button>
         </DropdownMenuTrigger>
 
         <DropdownMenuContent
-          className="min-w-[320px] max-w-[360px] p-4 z-[1101]"
-          align="center"
+          className="z-[1101] w-[340px] max-w-[calc(100vw-24px)] border-white/10 bg-gray-900 p-2 shadow-2xl backdrop-blur-none"
+          align="start"
           side="top"
           sideOffset={8}
         >
-          <AddressAvatarWithChainName
-            key={activeAccount}
-            isHoverEnabled={false}
-            address={activeAccount}
-            size={40}
-            showAddressAndChainName
-            contentClassName="px-3 pb-2"
-          />
-
-          <DropdownMenuSeparator className="my-3" />
-
-          <div className="flex justify-between items-center p-3 bg-muted/50 rounded-lg mb-3">
-            <span className="text-sm text-muted-foreground">
-              {t('labels.balance')}
-              :
-            </span>
-            <span className="font-semibold text-foreground font-mono">
-              {decimalBalance.prettify()}
-              {' '}
-              AE
-            </span>
+          <div className="px-2 py-2">
+            <AccountLine address={activeAccount} label={activeLabel} size={40} active />
           </div>
 
+          {others.length > 0 && (
+            <>
+              <DropdownMenuSeparator className="my-1" />
+              <DropdownMenuLabel className="px-2 text-xs font-medium text-[var(--light-font-color)]">
+                {t('accounts.switchTo')}
+              </DropdownMenuLabel>
+              {others.map((account) => (
+                <DropdownMenuItem
+                  key={account.address}
+                  className="cursor-pointer rounded-lg px-2 py-2"
+                  onSelect={() => { switchTo(account.address); }}
+                >
+                  <AccountLine address={account.address} label={account.label} size={32} />
+                </DropdownMenuItem>
+              ))}
+            </>
+          )}
+
+          <DropdownMenuSeparator className="my-1" />
+          <DropdownMenuItem className="cursor-pointer rounded-lg px-2 py-2" onSelect={() => openAccounts('list')}>
+            <Users className="mr-2 h-4 w-4" />
+            {t('accounts.title')}
+          </DropdownMenuItem>
+          {isDeviceWallet && (
+            <DropdownMenuItem className="cursor-pointer rounded-lg px-2 py-2" onSelect={() => openAccounts('add')}>
+              <Plus className="mr-2 h-4 w-4" />
+              {t('accounts.add')}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
-            onClick={handleLogout}
-            className="w-full justify-center text-destructive hover:text-destructive-foreground hover:bg-destructive"
+            className="cursor-pointer rounded-lg px-2 py-2 text-destructive focus:text-destructive"
+            onSelect={() => openAccounts('logout')}
           >
-            {t('buttons.disconnect')}
+            <LogOut className="mr-2 h-4 w-4" />
+            {t('accounts.logoutOf', { name: activeName })}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

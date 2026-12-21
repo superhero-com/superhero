@@ -3,9 +3,8 @@ import {
 } from 'vitest';
 import {
   getMobileFooterNavigationItems,
+  getMobileMenuNavigationItems,
   getNavigationItems,
-  getAppNavigationItems,
-  getMobileMoreNavigationItems,
 } from '../navigationItems';
 
 /**
@@ -58,14 +57,20 @@ describe('chat navigation', () => {
   });
 
   it('shows Chat in the desktop sidebar, linking to the in-app chat', () => {
-    const chat = getAppNavigationItems('ak_test').find((item) => item.id === 'chat');
+    const chat = getNavigationItems().find((item) => item.id === 'chat');
     expect(ids(getNavigationItems())).toContain('chat');
     expect(chat?.path).toBe('/chat');
     expect(chat?.isExternal).toBeFalsy();
   });
 
-  it('keeps Chat out of the mobile "More" menu', () => {
-    expect(ids(getMobileMoreNavigationItems())).not.toContain('chat');
+  it('gates Chat in the mobile menu the same way as the tab bar', () => {
+    const all = (pwa?: boolean) => {
+      const { primary, secondary } = getMobileMenuNavigationItems(pwa);
+      return ids([...primary, ...secondary]);
+    };
+    expect(all(true)).toContain('chat');
+    expect(all(false)).not.toContain('chat');
+    expect(all()).not.toContain('chat');
   });
 });
 

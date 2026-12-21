@@ -20,10 +20,9 @@ const SHORTS_ITEMS: NavigationItem[] = SHORTS_ENABLED
     id: 'shorts', labelKey: 'nav.shorts', path: '/shorts', icon: Clapperboard,
   }] : [];
 
-// Desktop sidebar only, next to Shorts.
-const ARTICLES_ITEMS: NavigationItem[] = [{
+const ARTICLES_ITEM: NavigationItem = {
   id: 'articles', labelKey: 'nav.articles', path: '/articles', icon: Newspaper,
-}];
+};
 
 const HOME_ITEM: NavigationItem = {
   id: 'home',
@@ -61,7 +60,7 @@ const GOVERNANCE_ITEM: NavigationItem = {
   icon: Vote,
 };
 
-const REFER_EARN_ITEM: NavigationItem = {
+export const REFER_EARN_ITEM: NavigationItem = {
   id: 'refer-earn',
   labelKey: 'nav.earnRewards',
   path: '/trends/invite',
@@ -82,59 +81,65 @@ const GET_AE_ITEM: NavigationItem = {
   icon: Landmark,
 };
 
-export const getNavigationItems = (): NavigationItem[] => [
+const accountItem = (activeAccount?: string | null): NavigationItem => ({
+  id: 'account',
+  labelKey: 'labels.profile',
+  path: activeAccount ? `/users/${activeAccount}` : undefined,
+  icon: User,
+});
+
+const compact = (items: (NavigationItem | false)[]) => items.filter(Boolean) as NavigationItem[];
+
+/**
+ * The tab pages, in tab bar order. Every menu (desktop sidebar and the mobile
+ * menu) starts with them, so the menu and the tab bar read the same way.
+ *
+ * `withChat` is false only on mobile in a browser tab: Chat keeps its key in
+ * client storage, which a tab cannot hold durably (see the PWA tests).
+ */
+export const getPrimaryNavigationItems = (withChat = true): NavigationItem[] => compact([
   HOME_ITEM,
-  ...SHORTS_ITEMS,
-  ...ARTICLES_ITEMS,
   TRENDING_ENABLED && EXPLORE_ITEM,
+  ...SHORTS_ITEMS,
+  withChat && CHAT_ITEM,
+]);
+
+/** Every other page, after a divider, in the same order on every surface. */
+export const getSecondaryNavigationItems = (): NavigationItem[] => compact([
+  ARTICLES_ITEM,
   DEFI_ITEM,
   TRENDING_ENABLED && DAO_ITEM,
   TRENDING_ENABLED && GOVERNANCE_ITEM,
-  CHAT_ITEM,
+  GET_AE_ITEM,
   TRENDING_ENABLED && REFER_EARN_ITEM,
-].filter(Boolean) as NavigationItem[];
+]);
 
-export const getAppNavigationItems = (activeAccount?: string | null): NavigationItem[] => [
-  ...getNavigationItems(),
-  {
-    id: 'account',
-    labelKey: 'nav.superheroId',
-    path: activeAccount ? `/users/${activeAccount}` : undefined,
-    icon: User,
-  },
+/** Desktop sidebar: the tab pages, then the rest. */
+export const getNavigationItems = (): NavigationItem[] => [
+  ...getPrimaryNavigationItems(true),
+  ...getSecondaryNavigationItems(),
 ];
 
 /**
- * Items rendered directly in the mobile footer bar. DeFi, DAO and Governance are moved
- * into the "More" dropdown to keep the bar compact on small screens.
+ * Items rendered directly in the mobile tab bar: the tab pages, then Profile.
+ * Every other page is in the mobile menu (`getMobileMenuNavigationItems`).
  *
  * In PWA standalone mode, the Chat item is always shown.
- * In browser mode, Chat may be omitted to prioritize other actions.
+ * In browser mode, Chat is left out (no durable key storage in a tab).
  */
 export const getMobileFooterNavigationItems = (
   activeAccount?: string | null,
   pwaMode?: boolean,
 ): NavigationItem[] => [
-  HOME_ITEM,
-  ...(TRENDING_ENABLED ? [EXPLORE_ITEM] : []),
-  ...SHORTS_ITEMS,
-  ...(pwaMode ? [CHAT_ITEM] : []),
-  {
-    id: 'account',
-    labelKey: 'nav.superheroId',
-    path: activeAccount ? `/users/${activeAccount}` : undefined,
-    icon: User,
-  },
+  ...getPrimaryNavigationItems(Boolean(pwaMode)),
+  accountItem(activeAccount),
 ];
 
-/**
- * Items shown inside the mobile "More" dropdown.
- */
-export const getMobileMoreNavigationItems = (): NavigationItem[] => [
-  DEFI_ITEM,
-  ...(TRENDING_ENABLED ? [DAO_ITEM, GOVERNANCE_ITEM] : []),
-  GET_AE_ITEM,
-];
+/** The mobile menu: the tab pages first, then every other page. */
+export const getMobileMenuNavigationItems = (pwaMode?: boolean) => ({
+  primary: getPrimaryNavigationItems(Boolean(pwaMode)),
+  secondary: getSecondaryNavigationItems(),
+});
 
 const isUnderPath = (pathname: string, path: string) => (path === '/'
   ? pathname === '/'

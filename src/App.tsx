@@ -64,6 +64,9 @@ const ReceiveModal = React.lazy(
 const FollowConnectionsModal = React.lazy(
   () => import('./features/social/components/FollowConnectionsModal'),
 );
+const AccountsModal = React.lazy(
+  () => import('./components/accounts/AccountsModal'),
+);
 
 const ShortsWalletSync = SHORTS_ENABLED
   ? React.lazy(() => import('./features/shorts/shorts-wallet-sync')) : null;
@@ -245,6 +248,7 @@ const App = () => {
                 send: SendModal,
                 receive: ReceiveModal,
                 'follow-connections': FollowConnectionsModal,
+                accounts: AccountsModal,
               }}
             />
           </Suspense>

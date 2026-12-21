@@ -2340,6 +2340,12 @@
       "empty": "暂无回复。来分享你的想法吧。"
     },
     "postLayout": {
+      "like": "点赞帖子",
+      "unlike": "取消点赞",
+      "liked": "已点赞",
+      "unliked": "已取消点赞",
+      "likeFailed": "无法更新点赞状态。",
+      "likeUnconfirmed": "确认时间超出预期，请检查钱包。",
       "mentionedTrends": "提及的趋势",
       "reply": "回复",
       "replies": "{{count}} 条回复"

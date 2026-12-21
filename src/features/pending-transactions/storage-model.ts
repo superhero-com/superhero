@@ -1,6 +1,7 @@
 export const PENDING_TRANSACTION_TIMEOUT_MS = 20 * 60_000;
 
 const KINDS = [
+  'timeline_like',
   'link_x', 'unlink_x', 'create_token', 'create_post', 'create_comment', 'tip_post', 'tip_short', 'trade',
 ] as const;
 

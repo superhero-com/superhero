@@ -24,11 +24,13 @@ export const TxPayloadType = {
   UnlinkX: 'unlink_x',
   SocialGraph: 'social_graph',
   ShortsAction: 'shorts_action',
+  TimelineLike: 'timeline_like',
   Tip: 'tip',
 } as const;
 
 export type TxPayload =
   | { type: typeof TxPayloadType.Tip; id: string; account: string }
+  | { type: typeof TxPayloadType.TimelineLike; id: string; account: string; like: boolean }
   | {
     type: typeof TxPayloadType.ShortsAction;
     id: string;

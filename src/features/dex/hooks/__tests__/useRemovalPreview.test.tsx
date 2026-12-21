@@ -15,14 +15,19 @@ const pool = {
   pairAddress: 'ct_pair', reserveA: 100n, reserveB: 200n, totalSupply: 10n,
 };
 let client: QueryClient;
-const Wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+const Wrapper = ({ children }: PropsWithChildren) => (
+  <QueryClientProvider client={client}>{children}</QueryClientProvider>
+);
 afterEach(() => { client?.clear(); mocks.getPair.mockReset(); });
 
 describe('removal reserve reads', () => {
   it('requires a connected account and does not reuse the previous pair during a change', async () => {
     client = new QueryClient();
     mocks.getPair.mockResolvedValueOnce(pool);
-    const { result, rerender } = renderHook((props) => useRemovalPreview(props.position, props.connected), { initialProps: { position, connected: false }, wrapper: Wrapper });
+    const { result, rerender } = renderHook(
+      (props) => useRemovalPreview(props.position, props.connected),
+      { initialProps: { position, connected: false }, wrapper: Wrapper },
+    );
     expect(result.current.status).toBe('idle');
     expect(mocks.getPair).not.toHaveBeenCalled();
     rerender({ position, connected: true });

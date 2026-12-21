@@ -833,8 +833,8 @@ const WalletOnboarding = ({
           style={{
             paddingTop: 'env(safe-area-inset-top, 0px)',
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-            // Native-feel: kill the iOS grey tap flash, stop the rubber-band/pull-to-refresh
-            // that reveals the page behind, and (touch-manipulation) drop the 300ms double-tap delay.
+            // Native-feel: kill the iOS grey tap flash, stop the rubber-band/pull-to-refresh that
+            // reveals the page behind, and (touch-manipulation) drop the 300ms double-tap delay.
             WebkitTapHighlightColor: 'transparent',
             overscrollBehavior: 'contain',
           }}
@@ -1170,7 +1170,9 @@ const WalletOnboarding = ({
                         autoCorrect="off"
                         spellCheck={false}
                         onChange={(e) => setVerifyIn(
-                          (prev) => (n === 0 ? [e.target.value, prev[1]] : [prev[0], e.target.value]),
+                          (prev) => (
+                            n === 0 ? [e.target.value, prev[1]] : [prev[0], e.target.value]
+                          ),
                         )}
                       />
                     </div>
@@ -1312,9 +1314,10 @@ const WalletOnboarding = ({
                   <IconChip icon={Fingerprint} />
                   <h2 className={heading}>Unlock with this device</h2>
                   <p className={description}>
-                    Add your device&apos;s own security as a second way to unlock — so you don&apos;t
-                    type your passphrase for every signature. We can&apos;t tell which sensor your
-                    device uses; the device decides (Face ID, Touch ID, fingerprint, or your passcode).
+                    Add your device&apos;s own security as a second way to unlock — so you
+                    don&apos;t type your passphrase for every signature. We can&apos;t tell
+                    which sensor your device uses; the device decides (Face ID, Touch ID,
+                    fingerprint, or your passcode).
                   </p>
                   {deviceUnlockAvailable ? (
                     <PrimaryButton className="mb-3" disabled={busy} onClick={enrollDeviceUnlock}>
@@ -1373,7 +1376,9 @@ const WalletOnboarding = ({
                     <span>I&apos;ve saved my recovery code somewhere safe.</span>
                   </label>
                   <ErrorNote error={error} />
-                  <PrimaryButton disabled={!recoverySaved} onClick={finish}>Finish setup</PrimaryButton>
+                  <PrimaryButton disabled={!recoverySaved} onClick={finish}>
+                    Finish setup
+                  </PrimaryButton>
                 </AeCard>
                 )}
 

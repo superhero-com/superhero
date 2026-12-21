@@ -20,7 +20,10 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
 const options = { mode: 'auto' as const, shouldPlay: () => true };
-const display = () => frame(performance.now(), { width: 480, height: 854 } as VideoFrameCallbackMetadata);
+const display = () => frame(
+  performance.now(),
+  { width: 480, height: 854 } as VideoFrameCallbackMetadata,
+);
 it('does not collect or send for preloads or disabled measurement; revocation cancels in-flight work', async () => {
   const view = renderHook(
     ({ active, enabled }) => useShortsQoe(video, 'one', {
@@ -68,7 +71,8 @@ it('stops collecting after ten minutes and labels browsers without frame callbac
   await act(async () => { vi.advanceTimersByTime(200); video.current.dispatchEvent(new Event('playing')); vi.advanceTimersByTime(599800); });
   expect(send.mock.calls[0][2].method).toBe('playing');
   const count = send.mock.calls.length;
-  await act(async () => { vi.advanceTimersByTime(60000); }); expect(send).toHaveBeenCalledTimes(count);
+  await act(async () => { vi.advanceTimersByTime(60000); });
+  expect(send).toHaveBeenCalledTimes(count);
   view.unmount();
 });
 

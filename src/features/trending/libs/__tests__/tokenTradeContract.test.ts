@@ -34,7 +34,9 @@ describe('token contract setup', () => {
   });
 
   it('allows read-only setup when the visitor has no connected account', async () => {
-    const sale = { contract: { $options: {} }, bondingCurveContract: vi.fn(async () => ({ instance: {} })) };
+    const sale = {
+      contract: { $options: {} }, bondingCurveContract: vi.fn(async () => ({ instance: {} })),
+    };
     initialize.mockResolvedValue(sale);
     const sdk = { get address() { throw new Error('No account'); } } as any;
     await expect(setupContractInstance(sdk, { sale_address: 'ct_a' } as any)).resolves.toBe(sale);
@@ -45,7 +47,9 @@ describe('token contract setup', () => {
     const firstSigner = { address: 'ak_a' };
     let signer = firstSigner;
     const sdk = { api: {}, _resolveAccount: () => signer } as any;
-    const contract = () => ({ $options: { onAccount: undefined as typeof firstSigner | undefined } });
+    const contract = () => ({
+      $options: { onAccount: undefined as typeof firstSigner | undefined },
+    });
     const cached = { address: 'ct_a', aeSdk: sdk, contract: contract() };
     const replacement = { address: 'ct_a', aeSdk: sdk, contract: contract() };
     initialize.mockResolvedValueOnce(cached).mockResolvedValueOnce(replacement);

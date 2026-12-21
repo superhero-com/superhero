@@ -21,7 +21,9 @@ export function rankShorts(feed: Short[], prefs: Preferences, topic = 'All', fol
       + (Number.isFinite(s.engagement?.score) ? Math.max(0, Math.min(1, s.engagement!.score)) : 0.5)
       + 0.5 / (1 + Math.max(0, now - (s.createdAt || 0)) / (3 * 86400000)) : 0)
     + (topic !== 'All' && s.topic === topic ? 8 : 0);
-  const sorted = [...eligible].sort((a, b) => score(b) - score(a) || (b.createdAt || 0) - (a.createdAt || 0) || a.id.localeCompare(b.id));
+  const sorted = [...eligible].sort((a, b) => (
+    score(b) - score(a) || (b.createdAt || 0) - (a.createdAt || 0) || a.id.localeCompare(b.id)
+  ));
   // Never use payments or wallet balances as ranking inputs.
   const diverse: Short[] = [];
   while (sorted.length) {
@@ -72,12 +74,17 @@ export function useShortsPreferences() {
     try {
       // Retain legacy bookmark data without exposing it as a feed or control.
       const legacy = JSON.parse(localStorage.getItem(key) || '{}');
-      localStorage.setItem(key, JSON.stringify({ ...(Array.isArray(legacy?.saved) ? { saved: legacy.saved } : {}), ...next }));
+      localStorage.setItem(key, JSON.stringify({
+        ...(Array.isArray(legacy?.saved) ? { saved: legacy.saved } : {}),
+        ...next,
+      }));
     } catch { /* This session still works when storage is unavailable. */ }
     return next;
   });
   const toggle = (field: 'topics', value: string) => update({
-    [field]: preferences[field].includes(value) ? preferences[field].filter((v) => v !== value) : [...preferences[field], value].slice(-1000),
+    [field]: preferences[field].includes(value)
+      ? preferences[field].filter((v) => v !== value)
+      : [...preferences[field], value].slice(-1000),
   });
   return { preferences, update, toggle };
 }

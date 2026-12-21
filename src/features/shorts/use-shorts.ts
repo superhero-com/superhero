@@ -9,7 +9,8 @@ import { useAeSdk } from '@/hooks/useAeSdk';
 import { useWalletConnect } from '@/hooks/useWalletConnect';
 import { CONFIG } from '@/config';
 import {
-  creatorSessionAtom, openConnectedCreatorSession, revokeCreatorSession, verifyCreatorChallenge, type CreatorChallenge, type CreatorLogin,
+  creatorSessionAtom, openConnectedCreatorSession, revokeCreatorSession, verifyCreatorChallenge,
+  type CreatorChallenge, type CreatorLogin,
 } from './shorts-wallet-session';
 import { useShortsPreferences, rankShorts } from './shorts-preferences';
 import { PublicationReviewPending, publicationProgress, publishAndWait } from './shorts-publication-session';
@@ -25,7 +26,8 @@ import type { PublishedComment } from './shorts-comment-page';
 import { request, SHORTS_API, ShortsApiError } from './api';
 import { hashUploadFile, uploadDirectPart, uploadHash } from './shorts-direct-upload';
 import {
-  ORIGINAL_UPLOAD_MAX_BYTES, readSavedUpload, uploadCapability, uploadSelectionLimit, uploadSizeText, uploadSourceSnapshot, validateUploadSession,
+  ORIGINAL_UPLOAD_MAX_BYTES, readSavedUpload, uploadCapability, uploadSelectionLimit,
+  uploadSizeText, uploadSourceSnapshot, validateUploadSession,
 } from './shorts-upload-policy';
 import { verifyShortsRelease, type ShortsRelease } from './shorts-release';
 import { createShortsRefresh, subscribeShortsUpdates } from './shorts-updates';
@@ -83,7 +85,9 @@ export function useShorts() {
   const connectionOnly = config?.creatorAccess === 'connected-wallet';
   const [creatorConnecting, setCreatorConnecting] = useState(false);
   const [creatorConnectionError, setCreatorConnectionError] = useState<ShortsText>('');
-  const creatorScope = JSON.stringify([actor, config?.network, config?.contract, config?.creatorAccess]);
+  const creatorScope = JSON.stringify([
+    actor, config?.network, config?.contract, config?.creatorAccess,
+  ]);
   const currentCreatorScope = useRef(creatorScope);
   currentCreatorScope.current = creatorScope;
   useEffect(() => {
@@ -130,7 +134,9 @@ export function useShorts() {
   const [dashboard, setDashboard] = useState<Dashboard>();
   const [dashboardScope, setDashboardScope] = useState('');
   const [dashboardError, setDashboardError] = useState<ShortsText>('');
-  const studioReadScope = JSON.stringify([actor, config?.network, config?.contract, config?.bytecodeHash]);
+  const studioReadScope = JSON.stringify([
+    actor, config?.network, config?.contract, config?.bytecodeHash,
+  ]);
   const studioContent = useShortsStudioRead<StudioContentPage>(
     config?.studioPaging && tab === 'studio' && section === 'content'
       ? `/studio/content?${studioContentQuery(location.search, days, config.topics)}` : undefined,
@@ -158,7 +164,13 @@ export function useShorts() {
     3000,
   );
   const currentStudioVideo = studioVideo.data && studioPublication.data?.id === videoId
-    ? { ...studioVideo, data: { ...studioVideo.data, video: { ...studioVideo.data.video, ...studioPublication.data } } }
+    ? {
+      ...studioVideo,
+      data: {
+        ...studioVideo.data,
+        video: { ...studioVideo.data.video, ...studioPublication.data },
+      },
+    }
     : studioVideo;
   const [review, setReview] = useState<Review[]>([]);
   const [preview, setPreview] = useState<{ id: string; url: string }>();
@@ -192,7 +204,9 @@ export function useShorts() {
     const changedAccount = !!previousActor.current && previousActor.current !== actor;
     previousActor.current = actor;
     confirmedLikes.current.clear();
-    setFeed((items) => items.map((item) => ({ ...item, liked: false, mine: item.creator === actor })));
+    setFeed((items) => items.map((item) => ({
+      ...item, liked: false, mine: item.creator === actor,
+    })));
     setSharedResult(undefined);
     setLogin((current) => (current?.address === actor ? current : undefined));
     setCreatorConnecting(false); setCreatorConnectionError('');
@@ -244,7 +258,9 @@ export function useShorts() {
       if (gen !== generation.current || currentFeedSource.current !== feedSource) return;
       setReleaseError(verificationError);
       if (c.catalogPaging && tab === 'feed' && !sharedId) {
-        const key = JSON.stringify([SHORTS_API, actor, c.network, c.contract, c.bytecodeHash, feedSource]);
+        const key = JSON.stringify([
+          SHORTS_API, actor, c.network, c.contract, c.bytecodeHash, feedSource,
+        ]);
         if (feedPager.current?.key !== key || feedPager.current.window.stopped) {
           feedPager.current?.window.stop();
           const path = followingMode ? '/feed/following' : '/feed';
@@ -274,7 +290,8 @@ export function useShorts() {
         c.catalogPaging ? feedPager.current?.window.refresh().then(() => undefined)
           : request<Short[]>(`?address=${encodeURIComponent(actor)}&topic=${encodeURIComponent(topic)}`),
         sharedId ? request<Short>(`/shared/${encodeURIComponent(sharedId)}?address=${encodeURIComponent(actor)}`).catch((error) => {
-          if (error instanceof ShortsApiError && [403, 404, 410].includes(error.status)) return undefined;
+          if (error instanceof ShortsApiError
+            && [403, 404, 410].includes(error.status)) return undefined;
           throw error;
         }) : undefined,
       ]);
@@ -295,10 +312,19 @@ export function useShorts() {
       setFeedError('');
       setConfig(c);
       setTipRelease(payment?.release);
-      setPaymentRelease(payment?.freeLikes && c.likeSponsorship?.enabled === true ? { ...payment.release, likeFeeAetto: payment.policy.likeFeeAetto, treasuryBps: payment.policy.treasuryBps } : undefined);
+      setPaymentRelease(payment?.freeLikes && c.likeSponsorship?.enabled === true
+        ? {
+          ...payment.release,
+          likeFeeAetto: payment.policy.likeFeeAetto,
+          treasuryBps: payment.policy.treasuryBps,
+        }
+        : undefined);
       if (f) setFeed(f.map(withConfirmedLike));
-      setSharedResult(sharedId ? { id: sharedId, video: shared ? withConfirmedLike(shared) : undefined } : undefined);
-      setDashboard(d); setDashboardScope(JSON.stringify([actor, c.network, c.contract, c.bytecodeHash, token]));
+      setSharedResult(sharedId
+        ? { id: sharedId, video: shared ? withConfirmedLike(shared) : undefined }
+        : undefined);
+      setDashboard(d);
+      setDashboardScope(JSON.stringify([actor, c.network, c.contract, c.bytecodeHash, token]));
       setReview(r); setDashboardError('');
     } catch (error) {
       if (gen === generation.current && tab === 'feed') {
@@ -310,7 +336,10 @@ export function useShorts() {
       }
       throw error;
     }
-  }, [actor, topic, token, sharedId, setLogin, login?.kind, tab, days, withConfirmedLike, followingMode, feedSource]);
+  }, [
+    actor, topic, token, sharedId, setLogin, login?.kind, tab, days, withConfirmedLike,
+    followingMode, feedSource,
+  ]);
   useEffect(() => {
     let disposed = false;
     const queued = createShortsRefresh(async () => {
@@ -325,7 +354,8 @@ export function useShorts() {
     });
     queued.schedule();
     const stopUpdates = config?.realtime
-      ? subscribeShortsUpdates(SHORTS_API, config.network, config.contract, queued.schedule) : undefined;
+      ? subscribeShortsUpdates(SHORTS_API, config.network, config.contract, queued.schedule)
+      : undefined;
     const resume = () => { if (document.visibilityState !== 'hidden') queued.schedule(); };
     window.addEventListener('online', resume);
     document.addEventListener('visibilitychange', resume);
@@ -377,8 +407,14 @@ export function useShorts() {
           const count = latest.likes + (latest.liked ? 0 : 1);
           confirmedLikes.current.set(id, { count, until: Date.now() + 120000 });
           generation.current += 1;
-          setFeed((items) => items.map((item) => (item.id === id ? { ...item, likes: count, liked: true } : item)));
-          setSharedResult((current) => (current?.video?.id === id ? { ...current, video: { ...current.video, likes: count, liked: true } } : current));
+          setFeed((items) => items.map((item) => (
+            item.id === id ? { ...item, likes: count, liked: true } : item
+          )));
+          setSharedResult((current) => (
+            current?.video?.id === id
+              ? { ...current, video: { ...current.video, likes: count, liked: true } }
+              : current
+          ));
         }
       }
       setPerformanceRevision((value) => value + 1);
@@ -404,9 +440,15 @@ export function useShorts() {
       },
       (id, counters) => {
         feedPager.current?.window.updatePlayback(id, counters);
-        const update = (item: Short) => (item.id === id ? { ...item, views: counters.views, engagement: counters.engagement } : item);
+        const update = (item: Short) => (
+          item.id === id
+            ? { ...item, views: counters.views, engagement: counters.engagement }
+            : item
+        );
         setFeed((items) => items.map(update));
-        setSharedResult((current) => (current?.video?.id === id ? { ...current, video: update(current.video) } : current));
+        setSharedResult((current) => (
+          current?.video?.id === id ? { ...current, video: update(current.video) } : current
+        ));
       },
     );
     delivery.current = sender;
@@ -453,8 +495,11 @@ export function useShorts() {
       return true;
     } catch (e) {
       if (currentAddress.current !== actor) return false;
-      if (e instanceof ShortsApiError && e.status === 401) { setLogin(undefined); setDashboard(undefined); setReview([]); }
-      const pendingAction = e instanceof WalletActionPending || e instanceof PublicationReviewPending;
+      if (e instanceof ShortsApiError && e.status === 401) {
+        setLogin(undefined); setDashboard(undefined); setReview([]);
+      }
+      const pendingAction = e instanceof WalletActionPending
+        || e instanceof PublicationReviewPending;
       if (!pendingAction && !(e instanceof ShortsApiError) && isWalletCancellation(e)) {
         setMessageTone('info');
         setMessage('');
@@ -579,8 +624,15 @@ export function useShorts() {
   const resumeStorageKey = config && actor ? uploadResumeKey(SHORTS_API, config.network, config.contract, actor) : '';
   const savedUpload = resumeStorageKey ? readSavedUpload(resumeStorageKey) : undefined;
   const pendingCreation = resumeStorageKey ? readUploadCreation(resumeStorageKey) : undefined;
-  const uploadMaxBytes = currentUploadCapability ? Math.max(uploadSelectionLimit(currentUploadCapability.maxBytes, savedUpload), pendingCreation?.source.bytes || 0) : 0;
-  const uploadLimitLabel = currentUploadCapability ? showText(uploadSizeText(currentUploadCapability.maxBytes)) : undefined;
+  const uploadMaxBytes = currentUploadCapability
+    ? Math.max(
+      uploadSelectionLimit(currentUploadCapability.maxBytes, savedUpload),
+      pendingCreation?.source.bytes || 0,
+    )
+    : 0;
+  const uploadLimitLabel = currentUploadCapability
+    ? showText(uploadSizeText(currentUploadCapability.maxBytes))
+    : undefined;
   const prepareUpload = async (data: FormData, key: string) => {
     const file = data.get('file') as File;
     if (!currentUploadCapability) throw new ShortsError('errors.uploadSettingsUnavailable');
@@ -644,7 +696,10 @@ export function useShorts() {
           key: crypto.randomUUID(),
           fingerprint,
           source: {
-            bytes: metadata.bytes, sha256: metadata.sha256, maxBytes: currentUploadCapability.maxBytes, format: currentUploadCapability.format,
+            bytes: metadata.bytes,
+            sha256: metadata.sha256,
+            maxBytes: currentUploadCapability.maxBytes,
+            format: currentUploadCapability.format,
           },
           expectedFormat: currentUploadCapability.format,
         };
@@ -664,7 +719,10 @@ export function useShorts() {
     validateUploadSession(resume, metadata);
     try {
       localStorage.setItem(storageKey, JSON.stringify({
-        id: resume.id, expires: resume.expires, fingerprint, source: uploadSourceSnapshot(resume.source),
+        id: resume.id,
+        expires: resume.expires,
+        fingerprint,
+        source: uploadSourceSnapshot(resume.source),
       }));
     } catch { /* Uploading still works without persisted resume. */ }
     const { id } = resume;
@@ -678,7 +736,9 @@ export function useShorts() {
     const job = await transferUpload(resume, file, {
       ...recovery,
       read: readStatus,
-      send: (index, part) => uploadDirectPart(id, index, part, { token: uploadAuth, signal: controller.signal }),
+      send: (index, part) => uploadDirectPart(id, index, part, {
+        token: uploadAuth, signal: controller.signal,
+      }),
       finish: () => request<UploadSession>(`/uploads/${id}/finish`, {}, uploadAuth(), options),
       progress: setUploadProgress,
     });
@@ -716,7 +776,8 @@ export function useShorts() {
       });
     } finally { if (uploadRequest.current === controller) uploadRequest.current = undefined; }
   };
-  // Verification of the mined transaction releases the form. Public delivery still follows the journal.
+  // Verification of the mined transaction releases the form.
+  // Public delivery still follows the journal.
   const deliveryId = uploadPublication && ['reviewing', 'registered', 'rechecking'].includes(uploadPublication.status)
     ? uploadPublication.shortId : undefined;
   useEffect(() => {
@@ -726,12 +787,15 @@ export function useShorts() {
     const checkDelivery = async () => {
       try {
         const video = await request<Short>(`/${deliveryId}/publication`, undefined, token, { signal: controller.signal, timeout: 15000 });
-        if (controller.signal.aborted || currentCreatorScope.current !== creatorScope || video.id !== deliveryId) return;
+        if (controller.signal.aborted || currentCreatorScope.current !== creatorScope
+          || video.id !== deliveryId) return;
         const progress = publicationProgress(video);
         const status = {
           published: 'published', registered: 'registered', failed: 'error', waiting: 'rechecking', reviewing: 'reviewing',
         } as const;
-        setUploadPublication((current) => (current?.shortId === deliveryId ? { ...current, status: status[progress] } : current));
+        setUploadPublication((current) => (
+          current?.shortId === deliveryId ? { ...current, status: status[progress] } : current
+        ));
         if (progress === 'registered' || progress === 'published') {
           setMessageTone('success');
           setMessage(progress === 'published' ? { key: 'messages.shortLive' } : { key: 'messages.shortRegistered' });
@@ -769,7 +833,9 @@ export function useShorts() {
     } catch (error) {
       if (currentAddress.current === actor) setUploadPublication({ shortId: short?.id, status: error instanceof PublicationReviewPending ? 'reviewing' : 'error' });
       throw error;
-    } finally { setUploadReconnecting(false); setUploadStage(undefined); setUploadProgress(undefined); }
+    } finally {
+      setUploadReconnecting(false); setUploadStage(undefined); setUploadProgress(undefined);
+    }
   }, { key: 'messages.shortRegistered' }, { backgroundRefresh: true, pending: { key: 'messages.uploadingShort' } });
   const publish = (id: string) => perform(() => completePublication(id), { key: 'messages.shortRegistered' }, { backgroundRefresh: true, pending: { key: 'messages.publishingShort' } });
   const confirmLike = (selected = like) => perform(async () => {
@@ -823,7 +889,8 @@ export function useShorts() {
     tipRelease,
     measurementSession,
     authenticated,
-    restoringCreatorSession: !!actor && ((!config && !configError) || creatorConnecting || (connectionOnly && !authenticated && !creatorConnectionError)),
+    restoringCreatorSession: !!actor && ((!config && !configError) || creatorConnecting
+      || (connectionOnly && !authenticated && !creatorConnectionError)),
     configError: showText(configError),
     releaseError: showText(releaseError),
     creatorConnectionError: showText(creatorConnectionError),
@@ -852,14 +919,20 @@ export function useShorts() {
     feed: visibleFeed,
     feedError: showText(feedError),
     retryFeed: () => refresh().catch(() => undefined),
-    feedReady: !!config && (sharedId ? sharedResult?.id === sharedId : !config.catalogPaging || !!feedWindow?.ready),
-    feedWindow: config?.catalogPaging && !sharedId && feedWindow ? { ...feedWindow, error: showText(feedWindow.error) } : undefined,
+    feedReady: !!config && (sharedId
+      ? sharedResult?.id === sharedId
+      : !config.catalogPaging || !!feedWindow?.ready),
+    feedWindow: config?.catalogPaging && !sharedId && feedWindow
+      ? { ...feedWindow, error: showText(feedWindow.error) }
+      : undefined,
     loadMoreFeed: (automatic = false) => feedPager.current?.window.more(automatic),
     restartFeed: () => feedPager.current?.window.restart(),
     focusFeed: (id: string) => feedPager.current?.window.focus(id),
     shared: !!sharedId,
     dashboard: authenticated && dashboard?.account.address === actor
-      && dashboardScope === JSON.stringify([actor, config?.network, config?.contract, config?.bytecodeHash, token])
+      && dashboardScope === JSON.stringify([
+        actor, config?.network, config?.contract, config?.bytecodeHash, token,
+      ])
       && (!config?.studioPaging || dashboard.period?.days === days) ? dashboard : undefined,
     studioContent,
     studioVideo: currentStudioVideo,
@@ -913,7 +986,13 @@ export function useShorts() {
     }, { key: 'messages.earlierRewardsClaimed' }, { transactionNotification: true }),
     claimReward: (contract: string) => perform(() => transact('claim', [], '0', contract), { key: 'messages.earlierRewardsClaimed' }, { transactionNotification: true }),
     rescan: (id: string) => perform(() => request(`/${id}/scan`, {}, requireLogin()), { key: 'messages.guidelinesUpdated' }, { pending: { key: 'messages.checkingGuidelines' } }),
-    moderate: (id: string, approved: boolean, reason: string, reviewedTopic: string, visualConfirmed = false) => perform(
+    moderate: (
+      id: string,
+      approved: boolean,
+      reason: string,
+      reviewedTopic: string,
+      visualConfirmed = false,
+    ) => perform(
       () => request(`/review/${id}`, {
         approved, reason, topic: reviewedTopic, visualConfirmed,
       }, requireLogin()),

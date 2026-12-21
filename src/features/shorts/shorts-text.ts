@@ -7,7 +7,9 @@ type ShortsCopy = {
   /** What the API said. It only writes English, so other languages show `key`. */
   english?: string;
 };
-/** Stored text is a key and its values: it follows a language change and compares equal after one. */
+/**
+ * Stored text is a key and its values: it follows a language change and compares equal after one.
+ */
 export type ShortsText = string | ShortsCopy;
 
 export function showText(text: ShortsText = ''): string {

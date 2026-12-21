@@ -18,7 +18,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { v4 as uuid } from 'uuid';
 import {
-  calculateProtocolTokenReward, formatTradeUnits, MAX_TRADE_INPUT_LENGTH, parseTradeUnits, quoteTokenTrade,
+  calculateProtocolTokenReward, formatTradeUnits, MAX_TRADE_INPUT_LENGTH, parseTradeUnits,
+  quoteTokenTrade,
 } from '../libs/exactTokenTradeQuote';
 import { executeSubmittedTrade, TradeQuoteChangedError, TradeSellNotStartedError } from '../libs/executeTokenTrade';
 import type { SubmittedTokenOrder, TradeConfirmation } from '../libs/submittedTokenOrder';
@@ -151,7 +152,9 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
   }), [input, sale, supply, decimals, isBuying, isTokenA, slippage]) || undefined;
   const visibleQuote = loadingTransaction ? pendingOrder?.order : quote;
   const quotedAe = visibleQuote ? formatTradeUnits(visibleQuote.quotedAe) : undefined;
-  const quotedTokens = visibleQuote ? formatTradeUnits(visibleQuote.tokenAmount, decimals) : undefined;
+  const quotedTokens = visibleQuote
+    ? formatTradeUnits(visibleQuote.tokenAmount, decimals)
+    : undefined;
   const quotedPay = isBuying ? quotedAe : quotedTokens;
   const quotedReceive = isBuying ? quotedTokens : quotedAe;
   const tokenAInput = isTokenA ? input : quotedPay;
@@ -293,7 +296,9 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
         store.set(submittedTradeOperationsAtom, (current) => ({
           ...current, [transaction.hash]: operation,
         }));
-        if (isActiveAccount()) notifyPending(payload(transaction.step, approvalAmount), notification);
+        if (isActiveAccount()) {
+          notifyPending(payload(transaction.step, approvalAmount), notification);
+        }
       }, cancellation.signal);
     } catch (error) {
       const message = error instanceof Error ? error.message : t('tradePanel.failed');
@@ -305,7 +310,9 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
       const isCurrent = isActiveAccount() && currentOwner.current === owner
         && store.get(tradeDraftAtom) === submittedDraft;
       if (error instanceof TradeTransactionPendingError) {
-        if (notification.hash !== error.transaction.hash) dismissNotificationOperation(notification);
+        if (notification.hash !== error.transaction.hash) {
+          dismissNotificationOperation(notification);
+        }
       } else if (error instanceof TradeTransactionRejectedError) {
         const rejection = t('tradePanel.rejected', { reason: error.reason });
         const submission = store.set(
@@ -337,12 +344,16 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
       context, isBuying, isTokenA: onPaySide, input: value,
     });
   };
-  const currentPrice = visibleQuote ? Decimal.from(formatTradeUnits(visibleQuote.currentPrice)) : Decimal.ZERO;
+  const currentPrice = visibleQuote
+    ? Decimal.from(formatTradeUnits(visibleQuote.currentPrice))
+    : Decimal.ZERO;
   const averageTokenPrice = visibleQuote
     ? Decimal.from(formatTradeUnits(visibleQuote.expectedAe)).div(quotedTokens || 0)
     : Decimal.from((isBuying ? token.price : token.sell_price) || 0);
   const priceChange = visibleQuote ? visibleQuote.nextPrice - visibleQuote.currentPrice : 0n;
-  const priceImpactDiff = Decimal.from(formatTradeUnits(priceChange < 0n ? -priceChange : priceChange));
+  const priceImpactDiff = Decimal.from(
+    formatTradeUnits(priceChange < 0n ? -priceChange : priceChange),
+  );
   const priceImpactPercent = currentPrice.isZero
     ? Decimal.ZERO : priceImpactDiff.div(currentPrice).mul(100);
   const protocolTokenReward = isBuying && visibleQuote

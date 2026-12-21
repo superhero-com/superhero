@@ -30,7 +30,13 @@ const position = {
   },
 } as LiquidityPosition;
 const base = () => ({
-  connected: true, positions: [position], loading: false, error: null, onRefresh: vi.fn(), onAdd: vi.fn(), onRemove: vi.fn(),
+  connected: true,
+  positions: [position],
+  loading: false,
+  error: null,
+  onRefresh: vi.fn(),
+  onAdd: vi.fn(),
+  onRemove: vi.fn(),
 });
 function mount(props = base()) {
   return render(<MemoryRouter><LiquidityPositionsPanel {...props} /></MemoryRouter>);
@@ -80,9 +86,17 @@ describe('liquidity positions', () => {
     const view = mount(props);
     expect(screen.queryByRole('article')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect wallet' })).toBeInTheDocument();
-    view.rerender(<MemoryRouter><LiquidityPositionsPanel {...props} connected positions={[]} loading /></MemoryRouter>);
+    view.rerender(
+      <MemoryRouter>
+        <LiquidityPositionsPanel {...props} connected positions={[]} loading />
+      </MemoryRouter>,
+    );
     expect(screen.getByText('Finding your positions…')).toBeInTheDocument();
-    view.rerender(<MemoryRouter><LiquidityPositionsPanel {...props} connected positions={[]} /></MemoryRouter>);
+    view.rerender(
+      <MemoryRouter>
+        <LiquidityPositionsPanel {...props} connected positions={[]} />
+      </MemoryRouter>,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Add liquidity' }));
     expect(props.onAdd).toHaveBeenCalledWith();
     view.rerender(<MemoryRouter><LiquidityPositionsPanel {...props} connected positions={[]} error="offline" /></MemoryRouter>);

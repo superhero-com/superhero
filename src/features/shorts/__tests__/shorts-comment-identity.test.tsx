@@ -43,7 +43,9 @@ it('prefers the chain name with no duplicate address badge in comments', () => {
 it('renders human time from the actual block timestamp and shares same-height requests', async () => {
   const now = Date.now();
   vi.spyOn(Date, 'now').mockReturnValue(now);
-  const fetchBlock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ height: 42, time: now - 120_000 })));
+  const fetchBlock = vi.fn().mockResolvedValue(
+    new Response(JSON.stringify({ height: 42, time: now - 120_000 })),
+  );
   vi.stubGlobal('fetch', fetchBlock);
   render(
     <>

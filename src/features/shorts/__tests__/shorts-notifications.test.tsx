@@ -5,7 +5,8 @@ import {
   afterEach, expect, it, vi,
 } from 'vitest';
 import {
-  TransactionNotificationBanner, TransactionNotificationProvider, TxPayloadType, useTransactionNotification,
+  TransactionNotificationBanner, TransactionNotificationProvider, TxPayloadType,
+  useTransactionNotification,
 } from '@/features/transaction-notification';
 import { changeLanguage } from '@/i18n';
 import en from '../locales/en.json';

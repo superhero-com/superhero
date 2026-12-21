@@ -132,7 +132,9 @@ const GovernanceVote = ({ pollId, setActiveTab }: GovernanceVoteProps) => {
                 {Object.entries(poll.pollState.vote_options).map(([key, label]) => {
                   const option = results.options.find((item) => item.value === Number(key));
                   // Governance is AE-weighted. Voter headcount is participation, not the result.
-                  const percentage = Number.isFinite(option?.percentageOfTotal) ? Math.max(0, Math.min(100, option!.percentageOfTotal)) : 0;
+                  const percentage = Number.isFinite(option?.percentageOfTotal)
+                    ? Math.max(0, Math.min(100, option!.percentageOfTotal))
+                    : 0;
                   return (
                     <div key={key}>
                       <div className="gov-result-label">

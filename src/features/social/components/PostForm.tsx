@@ -815,7 +815,9 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
                         }
                         if (e.key === 'ArrowUp') {
                           e.preventDefault();
-                          setMentionIndex((i) => (i - 1 + mentionItems.length) % mentionItems.length);
+                          setMentionIndex((i) => (
+                            (i - 1 + mentionItems.length) % mentionItems.length
+                          ));
                           return;
                         }
                         if (e.key === 'Enter' || e.key === 'Tab') {
@@ -936,7 +938,9 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
                     )}
                   </div>
 
-                  {showMediaFeatures && (postImages.error || postImages.progress || postImages.images.length > 0) && (
+                  {showMediaFeatures && (
+                    postImages.error || postImages.progress || postImages.images.length > 0
+                  ) && (
                   <div className="min-w-0 space-y-2 px-3 pb-3 pt-1">
                     {postImages.images.length > 0 && (
                       <div className="grid max-w-[440px] grid-cols-4 gap-2" aria-label={ts('images.selected')}>
@@ -1016,7 +1020,9 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
                       <AeButton
                         type="submit"
                         loading={isSubmitting}
-                        disabled={isSubmitting || !hasContent || (requiredHashtag ? requiredMissing : false)}
+                        disabled={
+                          isSubmitting || !hasContent || (requiredHashtag ? requiredMissing : false)
+                        }
                         className="post-composer__primary relative bg-[#1161FE] border-none text-white font-black px-6 py-3 rounded-full cursor-pointer transition-all duration-300 shadow-[0_10px_20px_rgba(0,0,0,0.25)] hover:bg-[#1161FE] hover:-translate-y-px disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none md:min-h-[44px] md:text-base"
                       >
                         {(() => {

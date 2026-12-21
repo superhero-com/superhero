@@ -107,7 +107,9 @@ const activeRoutes = new Set<RouteNamespace>();
 async function loadCopy(namespace: RouteNamespace, language: LanguageCode) {
   if (i18n.hasResourceBundle(language, namespace)) return;
   const { default: copy } = await ROUTE_COPY[namespace][language]();
-  if (!i18n.hasResourceBundle(language, namespace)) i18n.addResourceBundle(language, namespace, copy);
+  if (!i18n.hasResourceBundle(language, namespace)) {
+    i18n.addResourceBundle(language, namespace, copy);
+  }
 }
 
 export async function loadRouteCopy(namespace: RouteNamespace) {

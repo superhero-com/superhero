@@ -76,7 +76,9 @@ function unreachableNode() {
 
 function makeTerminal(node: ReturnType<typeof testNode>, outcome: Outcome) {
   if (outcome === 'expired') {
-    node.getStatus.mockResolvedValue({ networkId, syncing: false, topBlockHeight: transaction.ttl + 3 });
+    node.getStatus.mockResolvedValue({
+      networkId, syncing: false, topBlockHeight: transaction.ttl + 3,
+    });
     return;
   }
   node.getTransactionByHash.mockResolvedValue({ hash, blockHash: 'mh_block', blockHeight: 19 });

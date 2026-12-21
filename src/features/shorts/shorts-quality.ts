@@ -4,7 +4,9 @@ export type QualityLevel = {
 };
 export type QualityChoice = { key: string; index: number; label: string; size: number };
 export const qualityModes = ['auto', 'high', 'data-saver'] as const;
-export const isShortsQuality = (value: unknown): value is ShortsQuality => qualityModes.some((mode) => mode === value);
+export const isShortsQuality = (value: unknown): value is ShortsQuality => (
+  qualityModes.some((mode) => mode === value)
+);
 
 // Hls.js has already filtered these levels for the current MediaSource codecs.
 // Use real dimensions, never assume manifest order or a fixed 1080p ladder.
@@ -25,7 +27,11 @@ export function qualityChoices(levels: readonly QualityLevel[]): QualityChoice[]
     }];
   });
 }
-export function startupQuality(choices: readonly QualityChoice[], mode: ShortsQuality, active = true): number {
+export function startupQuality(
+  choices: readonly QualityChoice[],
+  mode: ShortsQuality,
+  active = true,
+): number {
   const sorted = [...choices].sort((a, b) => a.size - b.size || a.index - b.index);
   if (mode === 'high' && active) return sorted.at(-1)?.index ?? 0;
   if (mode === 'data-saver') return sorted.filter((choice) => choice.size <= 360).at(-1)?.index ?? sorted[0]?.index ?? 0;

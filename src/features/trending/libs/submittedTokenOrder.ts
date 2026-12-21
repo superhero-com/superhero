@@ -1,7 +1,8 @@
 import type { ExactTokenTradeQuote } from './exactTokenTradeQuote';
 import type { TradeTransactionScope } from './tradeTransactionRecovery';
 
-export interface SubmittedTokenOrder extends Readonly<TradeTransactionScope>, Readonly<ExactTokenTradeQuote> {
+export interface SubmittedTokenOrder
+  extends Readonly<TradeTransactionScope>, Readonly<ExactTokenTradeQuote> {
   readonly tokenAddress: string;
   readonly tokenName: string;
   readonly symbol: string;

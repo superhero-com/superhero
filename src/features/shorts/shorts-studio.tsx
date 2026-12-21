@@ -37,9 +37,13 @@ const DataError = ({ message, retry }: { message: string; retry: () => void }) =
     </div>
   );
 };
-const score = (value: number) => formatNumber(value * 100, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const score = (value: number) => (
+  formatNumber(value * 100, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+);
 const topicList = (labels: { topic: string }[]) => labels.map((label) => topicLabel(label.topic)).join(', ');
-const SafetyReceipt = ({ safety, busy, retry }: { safety?: VisualSafety; busy: boolean; retry: () => void }) => {
+const SafetyReceipt = ({
+  safety, busy, retry,
+}: { safety?: VisualSafety; busy: boolean; retry: () => void }) => {
   const { t } = useTranslation('shorts');
   return (
     <section className="ss-safety">
@@ -63,7 +67,9 @@ const SafetyReceipt = ({ safety, busy, retry }: { safety?: VisualSafety; busy: b
               </tr>
             </thead>
             <tbody>
-              {safety.frames.filter((frame, index, all) => all.findIndex((other) => other.at === frame.at && other.sha256 === frame.sha256) === index).map((frame) => (
+              {safety.frames.filter((frame, index, all) => all.findIndex((other) => (
+                other.at === frame.at && other.sha256 === frame.sha256
+              )) === index).map((frame) => (
                 <tr key={`${frame.at}-${frame.sha256}`}>
                   <td>{t('units.seconds', { value: formatNumber(frame.at, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}</td>
                   <td>{`${score(frame.nsfwScore)}%`}</td>

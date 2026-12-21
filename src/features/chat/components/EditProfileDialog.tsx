@@ -167,7 +167,10 @@ export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps
         </DialogContent>
       </Dialog>
 
-      <Dialog open={open && confirmOpen} onOpenChange={(o) => { if (!isSaving) setConfirmOpen(o); }}>
+      <Dialog
+        open={open && confirmOpen}
+        onOpenChange={(o) => { if (!isSaving) setConfirmOpen(o); }}
+      >
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Publish your æternity address?</DialogTitle>

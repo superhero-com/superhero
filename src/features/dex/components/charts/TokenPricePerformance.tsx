@@ -63,7 +63,9 @@ const TokenPricePerformance = ({
   const seriesRef = useRef<ISeriesApi<any> | null>(null);
   const touchHandlersCleanup = useRef<(() => void) | null>(null);
 
-  const [selectedTimeFrame, setSelectedTimeFrame] = useState<TimeFrame>(initialTimeFrame as TimeFrame);
+  const [selectedTimeFrame, setSelectedTimeFrame] = useState<TimeFrame>(
+    initialTimeFrame as TimeFrame,
+  );
   const [selectedChart, setSelectedChart] = useState<ChartType>(initialChart);
   const [loading, setLoading] = useState(false);
   // Tracks whether the currently selected timeframe actually has points to plot,

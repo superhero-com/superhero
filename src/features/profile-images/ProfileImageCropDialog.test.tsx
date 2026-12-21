@@ -66,7 +66,9 @@ describe('profile crop approval', () => {
 
   it('prevents a second submission while the image is being prepared', async () => {
     let finish!: (value: Blob) => void;
-    mocks.exportCrop.mockImplementation(() => new Promise<Blob>((resolve) => { finish = resolve; }));
+    mocks.exportCrop.mockImplementation(() => new Promise<Blob>((resolve) => {
+      finish = resolve;
+    }));
     const { onClose } = mount();
     const apply = screen.getByRole('button', { name: 'Apply' });
     fireEvent.click(apply); fireEvent.click(apply);

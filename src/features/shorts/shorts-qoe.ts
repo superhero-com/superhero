@@ -8,8 +8,10 @@ export type QualitySignal = { type: 'source' } | { type: 'blocked' } | { type: '
 export type QualitySnapshot = {
   version: 3; id: string; seq: number; mode: ShortsQuality; engine: 'mse' | 'native-hls';
   warm: boolean; origin: 'activation' | 'replacement'; method: 'frame' | 'playing'; elapsedMs: number; playingMs: number; startupMs: number;
-  width: number; height: number; stalls: number[]; stallMs: number; switches: number[]; switchMs: number;
-  switchCount: number; renditionMs: number[]; fatal: QualityFailure; totalFrames: number; droppedFrames: number;
+  width: number; height: number; stalls: number[]; stallMs: number;
+  switches: number[]; switchMs: number;
+  switchCount: number; renditionMs: number[]; fatal: QualityFailure;
+  totalFrames: number; droppedFrames: number;
   freezeMs: number | null; freezes: number[] | null;
 };
 type Settings = Pick<QualitySnapshot, 'mode' | 'engine' | 'warm' | 'method'> & { origin?: 'activation' | 'replacement' };
@@ -42,7 +44,12 @@ export class PlaybackQuality {
 
   private readonly presentation = new PresentationFreezes();
 
-  constructor(settings: Settings, expected: boolean, private now = () => performance.now(), id = crypto.randomUUID()) {
+  constructor(
+    settings: Settings,
+    expected: boolean,
+    private now = () => performance.now(),
+    id = crypto.randomUUID(),
+  ) {
     this.created = now(); this.at = this.created; this.expected = expected;
     this.state = {
       ...settings,
@@ -77,7 +84,9 @@ export class PlaybackQuality {
         this.playing += now - this.at;
         const { width, height } = this.state;
         const size = Math.max(Math.min(width, height), Math.max(width, height) * (9 / 16));
-        const tier = width ? [192, 361, 481, 721, 1081, 4096].findIndex((limit) => size <= limit) + 1 : 0;
+        const tier = width
+          ? [192, 361, 481, 721, 1081, 4096].findIndex((limit) => size <= limit) + 1
+          : 0;
         this.state.renditionMs[tier] += now - this.at;
       }
     }
@@ -100,14 +109,16 @@ export class PlaybackQuality {
   intent(playing: boolean) {
     const now = this.clock();
     if (!playing) {
-      this.endWait(now); this.presenting = false; this.switchAt = undefined; this.presentation.reset();
+      this.endWait(now); this.presenting = false;
+      this.switchAt = undefined; this.presentation.reset();
     }
     this.expected = playing;
   }
 
   wait() {
     const now = this.clock();
-    if (this.expected && !this.seeking && this.state.startupMs >= 0 && this.waitingAt === undefined) this.waitingAt = now;
+    if (this.expected && !this.seeking && this.state.startupMs >= 0
+      && this.waitingAt === undefined) this.waitingAt = now;
     this.presenting = false;
   }
 
@@ -133,8 +144,9 @@ export class PlaybackQuality {
     }
     this.presentation.frameRate(event.frameRate);
     if (this.expected && this.state.startupMs >= 0) {
-      if (event.width === this.state.width && event.height === this.state.height) this.switchAt = undefined;
-      else if (this.switchAt?.width !== event.width || this.switchAt?.height !== event.height) {
+      if (event.width === this.state.width && event.height === this.state.height) {
+        this.switchAt = undefined;
+      } else if (this.switchAt?.width !== event.width || this.switchAt?.height !== event.height) {
         this.switchAt = { at: this.switchAt?.at ?? now, width: event.width, height: event.height };
       }
     }
@@ -148,7 +160,8 @@ export class PlaybackQuality {
   ) {
     const now = this.clock();
     if (!width || !height || this.seeking) return;
-    const changed = this.state.width > 0 && (width !== this.state.width || height !== this.state.height);
+    const changed = this.state.width > 0
+      && (width !== this.state.width || height !== this.state.height);
     if (changed) {
       this.state.switchCount += 1;
       if (this.switchAt && (this.switchAt.width === undefined
@@ -177,13 +190,15 @@ export class PlaybackQuality {
   }
 
   frames(value: { totalVideoFrames: number; droppedVideoFrames: number }) {
-    if (![value.totalVideoFrames, value.droppedVideoFrames].every((n) => Number.isSafeInteger(n) && n >= 0)) return;
+    if (![value.totalVideoFrames, value.droppedVideoFrames]
+      .every((n) => Number.isSafeInteger(n) && n >= 0)) return;
     if (value.droppedVideoFrames > value.totalVideoFrames) return;
     if (this.previousFrames && this.expected && !this.seeking) {
       this.state.totalFrames += value.totalVideoFrames >= this.previousFrames.totalVideoFrames
         ? value.totalVideoFrames - this.previousFrames.totalVideoFrames : value.totalVideoFrames;
       this.state.droppedFrames += value.droppedVideoFrames >= this.previousFrames.droppedVideoFrames
-        ? value.droppedVideoFrames - this.previousFrames.droppedVideoFrames : value.droppedVideoFrames;
+        ? value.droppedVideoFrames - this.previousFrames.droppedVideoFrames
+        : value.droppedVideoFrames;
     }
     this.previousFrames = value;
   }

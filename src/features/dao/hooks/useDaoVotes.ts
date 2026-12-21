@@ -189,7 +189,9 @@ export function useEarlierDaoVotes(saleAddress?: string, originalDao?: string) {
   const { staticAeSdk } = useAeSdk();
   const { data: currentDao } = useQuery({
     queryKey: [...daoVotesQueryKey(saleAddress), 'dao'],
-    queryFn: async () => (await saleDao(staticAeSdk, saleAddress as Encoded.ContractAddress)).address,
+    queryFn: async () => (
+      (await saleDao(staticAeSdk, saleAddress as Encoded.ContractAddress)).address
+    ),
     enabled: !!staticAeSdk && !!originalDao && !!saleAddress?.startsWith('ct_'),
     staleTime: 60_000,
     retry: 1,

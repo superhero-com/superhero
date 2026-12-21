@@ -11,7 +11,10 @@ type FakeAeSdk = {
   address: string;
   _resolveAccount: () => {
     address: string;
-    signTransaction: (tx: Encoded.Transaction, options?: { tradeConfirmation?: TradeConfirmation }) => Promise<Encoded.Transaction>;
+    signTransaction: (
+      tx: Encoded.Transaction,
+      options?: { tradeConfirmation?: TradeConfirmation },
+    ) => Promise<Encoded.Transaction>;
   };
   api: any;
   getContext: (options: any) => any;

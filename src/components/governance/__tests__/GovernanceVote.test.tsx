@@ -50,7 +50,10 @@ const mockSubmit = vi.fn();
 let mockAccount: string | undefined;
 let mockMyVote: number | null | undefined;
 let mockPollError: Error | undefined;
-let mockResults: { options: { value: number; votes: number; percentageOfTotal: number; optionStake: string }[]; totalVotes: number } | undefined;
+let mockResults: {
+  options: { value: number; votes: number; percentageOfTotal: number; optionStake: string }[];
+  totalVotes: number;
+} | undefined;
 
 vi.mock('@/components/ConnectWalletButton', () => ({ ConnectWalletButton: () => <button type="button">Connect wallet</button> }));
 
@@ -139,7 +142,10 @@ describe('GovernanceVote ballot and weighted results', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'No' }));
     expect(mockSubmit).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
-    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith({ pollAddress: POLL_ADDRESS, option: 7 }));
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledWith({
+      pollAddress: POLL_ADDRESS,
+      option: 7,
+    }));
     expect(await screen.findByRole('status')).toHaveTextContent('Your vote is recorded');
   });
 

@@ -31,7 +31,9 @@ const LiquidityPositionCard = ({
   const { pair } = position;
   const values = liquidityPositionValues(position);
   const tokens = [pair.token0, pair.token1];
-  const explorer = CONFIG.EXPLORER_URL ? prepareExplorerUrl(pair.address, CONFIG.EXPLORER_URL) : undefined;
+  const explorer = CONFIG.EXPLORER_URL
+    ? prepareExplorerUrl(pair.address, CONFIG.EXPLORER_URL)
+    : undefined;
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = async () => {
     if (!await copyToClipboard(pair.address)) return;

@@ -19,7 +19,10 @@ export type PendingTransaction = {
 
 export type Order = { at: number; id: string };
 export type Tracked = { transaction: PendingTransaction; tracking: Order | null };
-export type Settlement = { outcome: PendingTransactionOutcome; result: Record<string, string | null> };
+export type Settlement = {
+  outcome: PendingTransactionOutcome;
+  result: Record<string, string | null>;
+};
 export type Operation = (
   | { type: 'track' | 'step'; record: Tracked }
   | { type: 'retire'; record: Tracked; settlement?: Settlement }
@@ -44,7 +47,9 @@ export const expired = (at: number) => Date.now() - at > PENDING_TRANSACTION_TIM
 export const isOrder = (order?: Order | null): order is Order => (
   Boolean(order && Number.isFinite(order.at) && typeof order.id === 'string' && order.id)
 );
-export const compare = (a: Order, b: Order) => a.at - b.at || Number(a.id > b.id) - Number(a.id < b.id);
+export const compare = (a: Order, b: Order) => (
+  a.at - b.at || Number(a.id > b.id) - Number(a.id < b.id)
+);
 export const trackedOrder = ({ tracking, transaction }: Tracked) => (
   tracking ?? { at: transaction.startedAt, id: `!${transaction.txHash}` }
 );

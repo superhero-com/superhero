@@ -90,11 +90,13 @@ export interface StudioCounts {
   restricted: number; firstRestricted?: string | null;
 }
 export interface StudioIndex {
-  height: number; syncedAt: number; stale: boolean; confirmationsRequired: number; confirmedHeight: number;
+  height: number; syncedAt: number; stale: boolean; confirmationsRequired: number;
+  confirmedHeight: number;
 }
 export interface StudioPeriod { days: number; start: number; end: number }
 export interface StudioContentPage {
-  items: Short[]; total: number; counts: StudioCounts; next?: string | null; previous?: string | null;
+  items: Short[]; total: number; counts: StudioCounts; next?: string | null;
+  previous?: string | null;
   index: StudioIndex; period: StudioPeriod;
 }
 export interface StudioVideo { video: Short; index: StudioIndex; period: StudioPeriod }
@@ -102,7 +104,9 @@ export interface Review {
   safety?: VisualSafety;
   reviewedTopic?: string;
   description?: string; language?: string; synthetic?: boolean; sponsored?: boolean;
-  reviewHistory?: { at: number; operator: string; reason: string; approved: boolean; topic: string }[];
+  reviewHistory?: {
+    at: number; operator: string; reason: string; approved: boolean; topic: string;
+  }[];
   reviewReason?: string;
   classification?: Classification;
   appeal?: { message: string; status: string };
@@ -116,7 +120,8 @@ export interface Review {
 }
 
 export interface PlaybackSummary {
-  views: number; reach: number; watchSeconds: number; watchHours: number; averageSeconds: number | null;
+  views: number; reach: number; watchSeconds: number; watchHours: number;
+  averageSeconds: number | null;
   completion: number | null; retention: { at: number; viewers: number }[];
 }
 export interface LedgerEntry {
@@ -135,18 +140,24 @@ export interface Performance {
   sources: { source: string; views: number | null; suppressed: boolean }[];
   finance: {
     truncated?: boolean;
-    series?: { at: number; earnedAe: string; paidLikes: number }[]; syncedAt: number; stale: boolean; message: string; confirmationsRequired: number; earned: string; paidLikes: number; pending: number; entries: LedgerEntry[] };
+    series?: { at: number; earnedAe: string; paidLikes: number }[];
+    syncedAt: number; stale: boolean; message: string; confirmationsRequired: number;
+    earned: string; paidLikes: number; pending: number; entries: LedgerEntry[];
+  };
   previousFinance: { earned: string; paidLikes: number };
 }
 export interface Classification {
-  status: string; model: string | null; topic: string; reason: string; evidenceHash: string; taxonomy: string; rubric: string;
+  status: string; model: string | null; topic: string; reason: string; evidenceHash: string;
+  taxonomy: string; rubric: string;
 }
 export interface VisualSafety {
   status: 'no_flags' | 'review' | 'blocked' | 'error';
   reason: string; checkedAt: number; frameCount?: number; sampling?: string;
   maxNsfwScore?: number; policy?: string; evidenceHash?: string;
   labels?: { topic: string; score: number }[];
-  frames?: { at: number; sha256: string; nsfwScore: number; labels: { topic: string; score: number }[] }[];
+  frames?: {
+    at: number; sha256: string; nsfwScore: number; labels: { topic: string; score: number }[];
+  }[];
 }
 
 // In-memory only; a first wallet connection preserves the guest draft.

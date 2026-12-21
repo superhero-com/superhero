@@ -124,7 +124,9 @@ export function useDao({ tokenSaleAddress }: UseDaoProps) {
     state,
     balance,
     tokenSupply,
-    userTokenBalance: accountBalance?.account === activeAccount ? accountBalance?.amount : undefined,
+    userTokenBalance: accountBalance?.account === activeAccount
+      ? accountBalance?.amount
+      : undefined,
     tokenMetaInfo,
     loaded,
     updateState,

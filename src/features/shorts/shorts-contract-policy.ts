@@ -29,7 +29,11 @@ const integer = (value: unknown, maximum?: bigint) => {
 };
 
 /** Validate mutable on-chain policy separately from the immutable release identity. */
-export function shortsContractPolicy(value: unknown, schema: 1 | 2, aciHash?: string): ShortsContractPolicy {
+export function shortsContractPolicy(
+  value: unknown,
+  schema: 1 | 2,
+  aciHash?: string,
+): ShortsContractPolicy {
   if (!Array.isArray(value) || value.length !== (schema === 2 ? 2 : 4)) {
     throw new ShortsError('errors.releaseCheckFailed', undefined, 'Invalid Shorts contract configuration');
   }
@@ -54,7 +58,8 @@ export function shortsContractPolicy(value: unknown, schema: 1 | 2, aciHash?: st
   const fields = ['operator', ...(serviceLimit ? [] : ['max_video_bytes']), 'max_comment_chars', 'max_comment_bytes',
     'comment_cooldown', 'publishing_enabled', 'likes_enabled', 'comments_enabled', ...(compact ? [] : economics)];
   if ((!compact && present.length !== economics.length)
-    || Object.keys(cfg).length !== fields.length || Object.keys(cfg).some((key) => !fields.includes(key))
+    || Object.keys(cfg).length !== fields.length
+    || Object.keys(cfg).some((key) => !fields.includes(key))
     || !isAddressValid(cfg.operator, Encoding.AccountAddress)
     || (!compact && !isAddressValid(cfg.treasury, Encoding.AccountAddress))
     || ['publishing_enabled', 'likes_enabled', 'comments_enabled'].some((key) => typeof cfg[key] !== 'boolean')) {
@@ -66,7 +71,9 @@ export function shortsContractPolicy(value: unknown, schema: 1 | 2, aciHash?: st
     treasury: compact ? null : cfg.treasury,
     likeFeeAetto: compact ? '0' : integer(cfg.like_fee),
     treasuryBps: compact ? 0 : Number(integer(cfg.treasury_bps, 10000n)),
-    maxVideoBytes: serviceLimit ? ORIGINAL_UPLOAD_MAX_BYTES : Number(integer(cfg.max_video_bytes, 100000000n)),
+    maxVideoBytes: serviceLimit
+      ? ORIGINAL_UPLOAD_MAX_BYTES
+      : Number(integer(cfg.max_video_bytes, 100000000n)),
     maxCommentChars: Number(integer(cfg.max_comment_chars, 280n)),
     maxCommentBytes: Number(integer(cfg.max_comment_bytes, 1120n)),
     commentCooldown: Number(integer(cfg.comment_cooldown, 10000n)),
@@ -74,7 +81,8 @@ export function shortsContractPolicy(value: unknown, schema: 1 | 2, aciHash?: st
     likesEnabled: cfg.likes_enabled,
     commentsEnabled: cfg.comments_enabled,
   };
-  if ((schema === 1 && BigInt(policy.likeFeeAetto) === 0n) || !policy.maxVideoBytes || !policy.maxCommentChars || !policy.maxCommentBytes) {
+  if ((schema === 1 && BigInt(policy.likeFeeAetto) === 0n) || !policy.maxVideoBytes
+    || !policy.maxCommentChars || !policy.maxCommentBytes) {
     throw new ShortsError('errors.releaseCheckFailed', undefined, 'Invalid Shorts contract limits');
   }
   return policy;

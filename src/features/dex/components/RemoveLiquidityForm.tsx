@@ -22,7 +22,9 @@ import './RemoveLiquidityForm.css';
 
 const AssetBadge = ({ address, symbol }: { address: string; symbol: string }) => <span className={`swap-asset-badge${address === CONFIG.DEX_WAE ? ' is-ae' : ''}`} aria-hidden="true">{address === CONFIG.DEX_WAE ? <img src={aeMark} alt="" /> : symbol.slice(0, 1)}</span>;
 
-const RemovalCard = ({ position, account }: { position: LiquidityPosition | null; account?: string }) => {
+type RemovalCardProps = { position: LiquidityPosition | null; account?: string };
+
+const RemovalCard = ({ position, account }: RemovalCardProps) => {
   const { t } = useTranslation('dex');
   const { clearSelection, onPositionUpdated } = usePool();
   const { slippagePct, deadlineMins } = useDex();
@@ -45,7 +47,9 @@ const RemovalCard = ({ position, account }: { position: LiquidityPosition | null
   const amount = removalAmount(position?.balance || '', percentage, mode === 'lp' ? custom : undefined);
   const tokens = position ? [position.pair.token0, position.pair.token1] : [];
   const outputs = tokens.map((token) => ({ ...token, symbol: token.address === CONFIG.DEX_WAE ? 'AE' : token.symbol }));
-  const estimate = position ? removalEstimate(amount.raw, quote.pool, [tokens[0].decimals, tokens[1].decimals], slippagePct) : null;
+  const estimate = position
+    ? removalEstimate(amount.raw, quote.pool, [tokens[0].decimals, tokens[1].decimals], slippagePct)
+    : null;
   const ready = !!account && amount.valid && quote.status === 'ready' && !!estimate && !loading;
   const closeSettings = () => { setSettings(false); settingsTrigger.current?.focus(); };
   const changeMode = (next: 'percent' | 'lp') => {

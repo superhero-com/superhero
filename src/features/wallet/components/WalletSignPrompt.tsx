@@ -73,7 +73,9 @@ type Mode = 'passphrase' | 'recovery';
  * decode; the fail-closed decision — whether the user is allowed to approve at
  * all — is made by the prompt, not here.
  */
-const SummaryBlock = ({ summary, nested = false, sponsored = false }: { summary: TxSummary; nested?: boolean; sponsored?: boolean }) => (
+const SummaryBlock = ({ summary, nested = false, sponsored = false }: {
+  summary: TxSummary; nested?: boolean; sponsored?: boolean;
+}) => (
   <div className={nested ? 'mt-2 rounded-lg border border-white/10 bg-white/[0.03] p-2.5' : ''}>
     <p className="text-sm font-medium mb-1">{summary.title}</p>
     {summary.effect && <p className="text-xs text-white/70 mb-2">{summary.effect}</p>}
@@ -297,16 +299,17 @@ const WalletSignPrompt = () => {
                     {summary && <SummaryBlock summary={summary} sponsored={context.kind === 'transaction' && context.innerTx === true} />}
                     {summary && context.kind === 'transaction' && context.innerTx === true && (
                       <p className="mt-2 text-xs text-white/70">
-                        This signature requires a fee sponsor. Your wallet still pays any AE sent with the call.
+                        This signature requires a fee sponsor. Your wallet still pays any AE sent
+                        with the call.
                       </p>
                     )}
                     {context.kind === 'transaction' && !summary && (
                       <div className="flex items-start gap-2 text-xs text-amber-300">
                         <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>
-                          This transaction could not be decoded, so its contents can&apos;t be shown —
-                          and it can&apos;t be approved here. Cancel it, and only retry from a source you
-                          trust.
+                          This transaction could not be decoded, so its contents can&apos;t be
+                          shown — and it can&apos;t be approved here. Cancel it, and only retry
+                          from a source you trust.
                         </span>
                       </div>
                     )}

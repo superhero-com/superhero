@@ -4,7 +4,10 @@ import {
 import { SuperheroApi } from '../backend';
 
 describe('SuperheroApi.listPopularPosts', () => {
-  const jsonBody = JSON.stringify({ items: [], meta: { currentPage: 1, totalPages: 1, totalItems: 0 } });
+  const jsonBody = JSON.stringify({
+    items: [],
+    meta: { currentPage: 1, totalPages: 1, totalItems: 0 },
+  });
 
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({

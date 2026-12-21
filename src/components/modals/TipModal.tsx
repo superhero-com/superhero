@@ -163,9 +163,10 @@ const TipModal = ({
         );
         const idV3 = postIdForKey ? normalizePostIdV3(postIdForKey) : null;
         if (idV3) {
-          // Read the cache value ONCE before any optimistic updates to ensure accurate expectedTotal calculation
-          // This prevents issues when multiple tips are sent rapidly - each tip calculates expectedTotal
-          // based on the actual backend value, not an optimistically updated value from a previous tip
+          // Read the cache value ONCE before any optimistic updates to ensure accurate
+          // expectedTotal calculation. This prevents issues when multiple tips are sent rapidly -
+          // each tip calculates expectedTotal based on the actual backend value, not an
+          // optimistically updated value from a previous tip.
           const currentCacheData = queryClient.getQueryData<{ totalTips?: string }>(
             ['post-tip-summary', idV3],
           );

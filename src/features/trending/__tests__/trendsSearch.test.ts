@@ -74,8 +74,12 @@ describe('trendsSearch api helpers', () => {
   });
 
   it('fetchFeedRailSearchItems requests the unified search and accounts endpoints with rail limit and trimmed term', async () => {
-    vi.mocked(SearchService.search).mockResolvedValueOnce({ tokens: [], accounts: [], posts: [] } as any);
-    vi.mocked(SuperheroApi.fetchJson).mockResolvedValueOnce({ items: [], meta: { totalItems: 0, totalPages: 0, currentPage: 1 } } as any);
+    vi.mocked(SearchService.search).mockResolvedValueOnce({
+      tokens: [], accounts: [], posts: [],
+    } as any);
+    vi.mocked(SuperheroApi.fetchJson).mockResolvedValueOnce({
+      items: [], meta: { totalItems: 0, totalPages: 0, currentPage: 1 },
+    } as any);
 
     await fetchFeedRailSearchItems('  hello  ');
 

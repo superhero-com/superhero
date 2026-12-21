@@ -52,7 +52,11 @@ async function setup() {
     const url = new URL(request.url!, 'http://127.0.0.1');
     const isPost = request.method === 'POST' && url.pathname === '/v3/transactions';
     if (isPost) post.savedBefore.push(getSentVote(scope)?.hash);
-    const { status = 200, body } = fake.request(request.method!, url, data ? JSON.parse(data) : null);
+    const { status = 200, body } = fake.request(
+      request.method!,
+      url,
+      data ? JSON.parse(data) : null,
+    );
     if (isPost && post.answer === 'reset') {
       request.socket.destroy();
       return;

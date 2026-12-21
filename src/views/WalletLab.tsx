@@ -80,7 +80,9 @@ const WalletLab = () => {
 
   const onImport = () => run('import mnemonic → create vault (incl. one Argon2id)', async () => {
     await store.clear();
-    const record = await importWallet(store, { mnemonic: mnemonic.trim(), passphrase, now: Date.now() });
+    const record = await importWallet(store, {
+      mnemonic: mnemonic.trim(), passphrase, now: Date.now(),
+    });
     say(`vault created · ${record.factors.length} factor(s) · addr[0]=${deriveAccount(mnemonic.trim(), 0).address}`);
     say(`addr[1]=${deriveAccount(mnemonic.trim(), 1).address}`);
   });
@@ -88,7 +90,10 @@ const WalletLab = () => {
   const onUnlockSign = () => run('unlock (passphrase) + sign a test message', async () => {
     const record = await loadOrThrow();
     const signer = createInlineWalletSigner({
-      address: deriveAccount(mnemonic.trim(), 0).address, index: 0, record, unlock: passphraseUnlockProvider(passphrase),
+      address: deriveAccount(mnemonic.trim(), 0).address,
+      index: 0,
+      record,
+      unlock: passphraseUnlockProvider(passphrase),
     });
     const sig = await signer.signMessage('superhero inline wallet lab');
     say(`signed · sig=${toHex(sig).slice(0, 32)}… (${sig.length}B) · addr=${signer.address}`);
@@ -112,7 +117,10 @@ const WalletLab = () => {
   const onUnlockPasskey = () => run('unlock via passkey (PRF) + sign', async () => {
     const record = await loadOrThrow();
     const signer = createInlineWalletSigner({
-      address: deriveAccount(mnemonic.trim(), 0).address, index: 0, record, unlock: passkeyUnlockProvider(),
+      address: deriveAccount(mnemonic.trim(), 0).address,
+      index: 0,
+      record,
+      unlock: passkeyUnlockProvider(),
     });
     const sig = await signer.signMessage('lab passkey sign');
     say(`passkey-unlocked sign ok · sig=${toHex(sig).slice(0, 32)}…`);

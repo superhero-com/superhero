@@ -293,7 +293,8 @@ describe('pending transaction persistence', () => {
     }));
 
     expect(show(store)).toEqual(['th_link', 'th_token', 'th_unlink']);
-    expect(JSON.parse(localStorage.getItem(store.PENDING_TRANSACTIONS_STORAGE_KEY)!)).toEqual([token]);
+    expect(JSON.parse(localStorage.getItem(store.PENDING_TRANSACTIONS_STORAGE_KEY)!))
+      .toEqual([token]);
     expect(localStorage.getItem(store.LEGACY_X_LINK_CHANGES_STORAGE_KEY)).toContain('th_unlink');
 
     const reloaded = await openTab();

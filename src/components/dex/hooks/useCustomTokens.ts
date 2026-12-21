@@ -47,7 +47,9 @@ export function useCustomTokens() {
   }, [setCustomTokens]);
 
   const removeCustomToken = useCallback((address: string) => {
-    setCustomTokens((prev) => (prev as DexTokenDto[] ?? []).filter((item) => item.address !== address));
+    setCustomTokens((prev) => (
+      (prev as DexTokenDto[] ?? []).filter((item) => item.address !== address)
+    ));
   }, [setCustomTokens]);
 
   return {

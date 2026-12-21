@@ -14,7 +14,9 @@ export const PostMediaGallery = ({ media }: { media: string[] }) => {
   const opener = useRef<HTMLButtonElement>(null);
   const urls = postMediaUrls(media).slice(0, MAX_POST_IMAGES);
   const images = urls.filter((url) => !isVideoUrl(url));
-  const move = (step: number) => setSelected((index) => ((index ?? 0) + step + images.length) % images.length);
+  const move = (step: number) => setSelected((index) => (
+    ((index ?? 0) + step + images.length) % images.length
+  ));
   if (!urls.length) return null;
   return (
     <div className="feed-post__media mt-3" role="presentation" onClick={(event) => event.stopPropagation()}>
@@ -25,7 +27,10 @@ export const PostMediaGallery = ({ media }: { media: string[] }) => {
           <button
             key={url}
             type="button"
-            onClick={(event) => { opener.current = event.currentTarget; setSelected(images.indexOf(url)); }}
+            onClick={(event) => {
+              opener.current = event.currentTarget;
+              setSelected(images.indexOf(url));
+            }}
             aria-label={t('social.images.open', { number: index + 1 })}
             className={`block min-w-0 overflow-hidden bg-black/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-400 ${urls.length === 3 && index === 0 ? 'row-span-2' : ''}`}
           >

@@ -154,7 +154,10 @@ export class InlineWalletSigner {
     }
   }
 
-  async signTransaction(tx: Encoded.Transaction, options?: SignOptions): Promise<Encoded.Transaction> {
+  async signTransaction(
+    tx: Encoded.Transaction,
+    options?: SignOptions,
+  ): Promise<Encoded.Transaction> {
     // Resolve once, so the network shown to the provider (WYSIWYS) is EXACTLY the
     // one handed to the SDK — even if a caller passes networkId: undefined.
     const networkId = options?.networkId ?? this.#networkId;

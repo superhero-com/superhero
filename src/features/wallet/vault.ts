@@ -84,7 +84,11 @@ export function generateDek(): Promise<CryptoKey> {
 const bs = (u: Uint8Array): BufferSource => u as unknown as BufferSource;
 
 /** AES-256-GCM-seal a UTF-8 string (the mnemonic) under the DEK. */
-export async function seal(plaintext: string, dek: CryptoKey, aad: string = VAULT_AAD): Promise<SealedBox> {
+export async function seal(
+  plaintext: string,
+  dek: CryptoKey,
+  aad: string = VAULT_AAD,
+): Promise<SealedBox> {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const ct = new Uint8Array(await crypto.subtle.encrypt(
     { name: ALG, iv, additionalData: bs(enc.encode(aad)) },
@@ -103,7 +107,11 @@ export async function seal(plaintext: string, dek: CryptoKey, aad: string = VAUL
  * fails closed before decrypt. Throws (GCM auth failure) if the DEK, IV,
  * ciphertext, or recorded AAD is wrong or tampered — no silent corruption path.
  */
-export async function unseal(box: SealedBox, dek: CryptoKey, expectedAad?: string): Promise<string> {
+export async function unseal(
+  box: SealedBox,
+  dek: CryptoKey,
+  expectedAad?: string,
+): Promise<string> {
   const alg = box.alg ?? ALG;
   const aad = box.aad ?? VAULT_AAD;
   if (expectedAad !== undefined && expectedAad !== aad) {

@@ -218,7 +218,9 @@ export function useAddLiquidity() {
   }
 
   // Remove liquidity function
-  async function executeRemoveLiquidity(params: RemoveLiquidityExecutionParams & { isFullRemoval?: boolean; rawBalance?: string }): Promise<string> {
+  async function executeRemoveLiquidity(
+    params: RemoveLiquidityExecutionParams & { isFullRemoval?: boolean; rawBalance?: string },
+  ): Promise<string> {
     if (!address) {
       throw new Error('Wallet not connected');
     }
@@ -276,7 +278,8 @@ export function useAddLiquidity() {
           throw new Error('Unable to get pair information');
         }
 
-        // Full removal: burn the live on-chain LP balance (the indexed one can lag) so none is left.
+        // Full removal: burn the live on-chain LP balance (the indexed one can lag)
+        // so none is left.
         if (params.isFullRemoval) {
           const onChainLp = await getTokenBalance(sdk, pairInfo.pairAddress, address);
           liquidityAmount = fullRemovalAmount(liquidityAmount, onChainLp);
@@ -329,7 +332,8 @@ export function useAddLiquidity() {
           throw new Error('Unable to get pair information');
         }
 
-        // Full removal: burn the live on-chain LP balance (the indexed one can lag) so none is left.
+        // Full removal: burn the live on-chain LP balance (the indexed one can lag)
+        // so none is left.
         if (params.isFullRemoval) {
           const onChainLp = await getTokenBalance(sdk, pairInfo.pairAddress, address);
           liquidityAmount = fullRemovalAmount(liquidityAmount, onChainLp);

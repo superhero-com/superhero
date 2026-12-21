@@ -1,4 +1,5 @@
-/* eslint-disable jsx-a11y/no-noninteractive-tabindex -- The scrollable feed needs keyboard focus. */
+/* eslint-disable jsx-a11y/no-noninteractive-tabindex --
+  The scrollable feed needs keyboard focus. */
 import {
   useCallback, useEffect, useLayoutEffect, useRef, useState,
 } from 'react';
@@ -39,7 +40,12 @@ type Props = {
   onTopic: (topic: string) => void;
   onLike: (short: Short) => void;
   onComments?: (short: Short) => void;
-  onReport: (id: string, reportId: string, reason: string, detail: string) => Promise<boolean | undefined> | void;
+  onReport: (
+    id: string,
+    reportId: string,
+    reason: string,
+    detail: string,
+  ) => Promise<boolean | undefined> | void;
   personal?: ReturnType<typeof useShortsPreferences>;
   social?: ReturnType<typeof useShortsSocial>;
   onConnect?: () => unknown;
@@ -112,7 +118,8 @@ const ShortPlayer = ({
       progress.current.resetPosition(video.current?.currentTime || 0);
     }
     const { seconds } = progress.current;
-    if (measurement.current.sent < 0 || seconds - measurement.current.sent >= 2 || (final && seconds > measurement.current.sent) || seconds >= short.duration * 0.95) {
+    if (measurement.current.sent < 0 || seconds - measurement.current.sent >= 2
+      || (final && seconds > measurement.current.sent) || seconds >= short.duration * 0.95) {
       if (measurement.current.sent === seconds) return;
       playbackRef.current(short.id, seconds, measurementToken.current);
       measurement.current.sent = seconds;
@@ -145,7 +152,8 @@ const ShortPlayer = ({
     measurement.current = { sent: -1, day: new Date().toISOString().slice(0, 10) };
     progress.current = new PlaybackProgress(short.duration);
     progress.current.resetPosition(video.current?.currentTime || 0);
-    playbackStarted.current = !!video.current && !video.current.paused && active && !covered && !document.hidden;
+    playbackStarted.current = !!video.current && !video.current.paused && active && !covered
+      && !document.hidden;
     if (measured && active) measure();
     // A new callback or feed refresh must not reset a running measurement.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -195,7 +203,10 @@ const ShortPlayer = ({
   }, [active, onMute, toggle, covered]);
   const updateTime = () => {
     const element = video.current!;
-    progress.current.sample(element.currentTime, active && !element.paused && !element.seeking && !document.hidden && !waiting);
+    progress.current.sample(
+      element.currentTime,
+      active && !element.paused && !element.seeking && !document.hidden && !waiting,
+    );
     setPosition(element.currentTime);
     if (active) measure();
   };
@@ -203,9 +214,14 @@ const ShortPlayer = ({
     const element = video.current;
     if (!element) return;
     const frame = element.closest('.sv-frame') as HTMLElement;
-    if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
-    else if (frame.requestFullscreen) await frame.requestFullscreen().catch(() => undefined);
-    else (element as HTMLVideoElement & { webkitEnterFullscreen?: () => void }).webkitEnterFullscreen?.();
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => undefined);
+    } else if (frame.requestFullscreen) {
+      await frame.requestFullscreen().catch(() => undefined);
+    } else {
+      (element as HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+        .webkitEnterFullscreen?.();
+    }
   };
   return (
     <div className={`sv-composition ${covered ? 'sv-composition--covered' : ''}`}>
@@ -227,7 +243,10 @@ const ShortPlayer = ({
                 setPaused(false); measure();
               }}
               onPause={() => {
-                progress.current.sample(video.current?.currentTime || 0, active && !document.hidden && !waiting);
+                progress.current.sample(
+                  video.current?.currentTime || 0,
+                  active && !document.hidden && !waiting,
+                );
                 setPaused(true); measure(true);
               }}
               onEnded={loop}
@@ -238,7 +257,9 @@ const ShortPlayer = ({
               onPlaying={(event) => {
                 progress.current.resetPosition(event.currentTarget.currentTime);
                 setHasFrame(true); setWaiting(false); setFailed(false);
-                if (active && !event.currentTarget.paused && !manuallyPaused.current) onBarsHiddenChange(true);
+                if (active && !event.currentTarget.paused && !manuallyPaused.current) {
+                  onBarsHiddenChange(true);
+                }
               }}
               onError={() => { if (warm) { setFailed(true); setWaiting(false); } }}
               onTimeUpdate={updateTime}
@@ -275,7 +296,10 @@ const ShortPlayer = ({
                   selection={hls.selection}
                   choices={hls.choices}
                   currentQuality={hls.currentQuality}
-                  onQuality={(mode) => { if (mode === quality) hls.resetQuality(); onQuality(mode); }}
+                  onQuality={(mode) => {
+                    if (mode === quality) hls.resetQuality();
+                    onQuality(mode);
+                  }}
                   onResolution={hls.selectLevel}
                   onDetails={onDetails}
                 />
@@ -320,7 +344,10 @@ const ShortPlayer = ({
                 value={Math.min(position, duration || 1)}
                 aria-valuetext={t('player.seekValue', { position: time(position), duration: time(duration) })}
                 style={{ '--progress': `${duration ? (position / duration) * 100 : 0}%` } as React.CSSProperties}
-                onChange={(event) => { if (video.current) video.current.currentTime = Number(event.target.value); setPosition(Number(event.target.value)); }}
+                onChange={(event) => {
+                  if (video.current) video.current.currentTime = Number(event.target.value);
+                  setPosition(Number(event.target.value));
+                }}
               />
               <span>
                 {time(position)}
@@ -334,11 +361,27 @@ const ShortPlayer = ({
         )}
       </div>
       <div className="sv-actions" role="group" aria-label={t('player.actions')}>
-        {!covered && <ShortsLikeButton pricing={pricing} count={short.likes} liked={short.liked} disabled={busy || short.mine} onLike={onLike} />}
+        {!covered && (
+          <ShortsLikeButton
+            pricing={pricing}
+            count={short.likes}
+            liked={short.liked}
+            disabled={busy || short.mine}
+            onLike={onLike}
+          />
+        )}
         {!covered && onComments && (
         <ShortsCommentButton id={short.id} active={active} onClick={onComments} />
         )}
-        {!covered && tipping && <ShortsTipButton target={{ ...tipping, id: short.id }} creator={short.creator} active={active} busy={busy} onConnect={onConnect} />}
+        {!covered && tipping && (
+          <ShortsTipButton
+            target={{ ...tipping, id: short.id }}
+            creator={short.creator}
+            active={active}
+            busy={busy}
+            onConnect={onConnect}
+          />
+        )}
         <div className="sv-action">
           <button type="button" className="sv-action-button" aria-label={t('player.copyLink')} title={t('player.share')} onClick={onShare}><Share2 size={23} /></button>
         </div>
@@ -360,7 +403,8 @@ type Notice = { key: string; undo?: { field: HideField; value: string } };
 
 export const ShortsViewer = ({
   feed: ranked, topics, topic, onTopic, onLike, onComments, onReport, onStudio, onUpload,
-  loadError, onRetry, busy, suspended, ready, personal, social, onConnect, onPlayback, measurementSession, shared = false, pagination, pricing, tipping,
+  loadError, onRetry, busy, suspended, ready, personal, social, onConnect, onPlayback,
+  measurementSession, shared = false, pagination, pricing, tipping,
 }: Props) => {
   const { t } = useTranslation('shorts');
   const networkLabel = freeLikeNetworkLabel(pricing);
@@ -371,7 +415,9 @@ export const ShortsViewer = ({
   const [muted, setMuted] = useState(true);
   const [localQuality, setLocalQuality] = useState<ShortsQuality>('auto');
   const quality = personal?.preferences.quality || localQuality;
-  const onQuality = (mode: ShortsQuality) => { setLocalQuality(mode); personal?.update({ quality: mode }); };
+  const onQuality = (mode: ShortsQuality) => {
+    setLocalQuality(mode); personal?.update({ quality: mode });
+  };
   const [details, setDetails] = useState<Short>();
   const [followPending, setFollowPending] = useState(false);
   const [filters, setFilters] = useState(false);
@@ -451,7 +497,8 @@ export const ShortsViewer = ({
   }, [feed.length]);
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || suspended || details || filters || reporting || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.defaultPrevented || suspended || details || filters || reporting
+        || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.target instanceof Element && event.target.closest('input,select,textarea,dialog,[role="menu"],[contenteditable="true"]')) return;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault(); navigate(index + (event.key === 'ArrowDown' ? 1 : -1));
@@ -473,6 +520,7 @@ export const ShortsViewer = ({
     url.searchParams.set('short', short.id);
     try { await navigator.clipboard.writeText(url.href); setNotice({ key: 'viewer.linkCopied' }); } catch { setNotice({ key: 'viewer.linkCopyFailed' }); }
   };
+  const feedLoading = !feed.length && !ready && !pagination?.error && !loadError;
   return (
     <div className="sv-viewer">
       <header className="sv-toolbar" inert={barsHidden && feed.length > 0 && !unavailable}>
@@ -507,7 +555,10 @@ export const ShortsViewer = ({
           onScroll={(event) => {
             const root = event.currentTarget;
             if (!root.clientHeight) return;
-            const next = Math.max(0, Math.min(feed.length - 1, Math.round(root.scrollTop / root.clientHeight)));
+            const next = Math.max(
+              0,
+              Math.min(feed.length - 1, Math.round(root.scrollTop / root.clientHeight)),
+            );
             setActiveId(feed[next]?.id || '');
           }}
           role="region"
@@ -527,7 +578,9 @@ export const ShortsViewer = ({
                   current={i === index}
                   barsHidden={barsHidden}
                   onBarsHiddenChange={setBarsHidden}
-                  active={i === index && !suspended && !details && !filters && !reporting && visible}
+                  active={
+                    i === index && !suspended && !details && !filters && !reporting && visible
+                  }
                   warm={visible && (i === index || (quality !== 'data-saver' && i === nextWarm))}
                   quality={quality}
                   onQuality={onQuality}
@@ -545,7 +598,7 @@ export const ShortsViewer = ({
             );
           })}
           {!unavailable && windowEnd < feed.length && <div aria-hidden="true" style={{ height: `${(feed.length - windowEnd) * 100}%` }} />}
-          {!feed.length && !ready && !pagination?.error && !loadError ? <ShortsPlayerSkeleton /> : (!feed.length || unavailable) && (
+          {feedLoading ? <ShortsPlayerSkeleton /> : (!feed.length || unavailable) && (
             <div className="sv-empty">
               <Clapperboard size={38} />
               <h2>{emptyTitle}</h2>
@@ -559,7 +612,8 @@ export const ShortsViewer = ({
             </div>
           )}
         </div>
-        {pagination && feed.length > 0 && index === feed.length - 1 && (pagination.next || pagination.error || pagination.loading) && (
+        {pagination && feed.length > 0 && index === feed.length - 1
+          && (pagination.next || pagination.error || pagination.loading) && (
           <div className="sv-page-status">
             {pagination.error && <span role="status">{pagination.error}</span>}
             <button type="button" disabled={pagination.loading} onClick={() => (pagination.next ? pagination.more() : pagination.restart())}>
@@ -663,7 +717,11 @@ export const ShortsViewer = ({
             <span className="sh-eyebrow">{t('details.eyebrow')}</span>
             <h2><bdi>{details.title}</bdi></h2>
             <ShortsCreator address={details.creator} />
-            <ShortsFollow key={details.creator} address={details.creator} onWalletPending={setFollowPending} />
+            <ShortsFollow
+              key={details.creator}
+              address={details.creator}
+              onWalletPending={setFollowPending}
+            />
             {details.description && <p>{details.description}</p>}
             <dl>
               <dt>{t('common.topic')}</dt>

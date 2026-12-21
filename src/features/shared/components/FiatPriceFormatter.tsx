@@ -19,7 +19,10 @@ const FiatPriceFormatter = ({
 }: FiatPriceFormatterProps) => (
   <div className={`inline-flex items-center ${className}`}>
     <div className={textClassName}>{currencySymbol}</div>
-    <FractionFormatter fractionalPrice={formatFractionalPrice(fiatPrice)} textClassName={textClassName} />
+    <FractionFormatter
+      fractionalPrice={formatFractionalPrice(fiatPrice)}
+      textClassName={textClassName}
+    />
   </div>
 );
 

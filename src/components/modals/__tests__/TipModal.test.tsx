@@ -268,7 +268,10 @@ describe('TipModal', () => {
     render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} payload="TIP_POST:post-123" />);
     fireEvent.change(screen.getByPlaceholderText('0.0'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
-    await waitFor(() => expect(notify.notifyError).toHaveBeenCalledWith(message, expect.anything()));
+    await waitFor(() => expect(notify.notifyError).toHaveBeenCalledWith(
+      message,
+      expect.anything(),
+    ));
     expect(notify.notifyConfirmed).not.toHaveBeenCalled();
     expect(queryClient.setQueryData).not.toHaveBeenCalled();
     expect(mockTrackPostTip).not.toHaveBeenCalled();
@@ -314,7 +317,10 @@ describe('TipModal', () => {
     fireEvent.change(screen.getByPlaceholderText('0.0'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: ru.common.modals.tip.sendTip }));
 
-    await waitFor(() => expect(notify.notifyError).toHaveBeenCalledWith(message, expect.anything()));
+    await waitFor(() => expect(notify.notifyError).toHaveBeenCalledWith(
+      message,
+      expect.anything(),
+    ));
     expect(screen.getByText(message)).toBeInTheDocument();
     expect(mockTrackShortTip).not.toHaveBeenCalled();
   });

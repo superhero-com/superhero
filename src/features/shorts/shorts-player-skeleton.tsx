@@ -41,7 +41,9 @@ export const ShortsPlayerSkeleton = () => {
   );
 };
 
-export const ShortsVideoLoading = ({ buffering, preparing }: { buffering: boolean; preparing: boolean }) => {
+export const ShortsVideoLoading = ({
+  buffering, preparing,
+}: { buffering: boolean; preparing: boolean }) => {
   const { t } = useTranslation('shorts');
   let label = t(buffering ? 'player.buffering' : 'player.loading');
   if (preparing) label = t('player.preparing');

@@ -40,7 +40,10 @@ function artifact(value: unknown): ArtifactIdentity {
     throw new ShortsError('errors.releaseCheckFailed', undefined, 'Invalid Shorts artifact identity.');
   }
   return {
-    compiler: v.compiler, sourceHash: v.sourceHash, bytecodeHash: v.bytecodeHash, aciHash: v.aciHash,
+    compiler: v.compiler,
+    sourceHash: v.sourceHash,
+    bytecodeHash: v.bytecodeHash,
+    aciHash: v.aciHash,
   };
 }
 function endpoint(value: string, origin: boolean) {
@@ -63,7 +66,8 @@ export function canonicalShortsRelease(value: unknown): ShortsRelease {
   const v = value as ShortsRelease;
   if (!v || ![1, 2].includes(v.schemaVersion) || !['ae_uat', 'ae_mainnet'].includes(v.network)
     || !isAddressValid(v.contract, Encoding.ContractAddress)
-    || !isAddressValid(v.operator, Encoding.AccountAddress) || !isAddressValid(v.treasury, Encoding.AccountAddress)
+    || !isAddressValid(v.operator, Encoding.AccountAddress)
+    || !isAddressValid(v.treasury, Encoding.AccountAddress)
     || !(v.previousContract === null || (v.previousContract !== v.contract
       && isAddressValid(v.previousContract, Encoding.ContractAddress)))
     || typeof v.likeFeeAetto !== 'string' || !/^(0|[1-9]\d{0,77})$/.test(v.likeFeeAetto)
@@ -80,11 +84,15 @@ export function canonicalShortsRelease(value: unknown): ShortsRelease {
   if (v.schemaVersion === 1 && (v.storage !== undefined || v.rewardContracts !== undefined)) {
     throw new ShortsError('errors.releaseCheckFailed', undefined, 'Invalid legacy release identity.');
   }
-  const storage = v.storage === undefined ? undefined : { contract: v.storage?.contract, sourceHash: v.storage?.sourceHash };
-  if (storage && (!isAddressValid(storage.contract, Encoding.ContractAddress) || !hexHash(storage.sourceHash))) {
+  const storage = v.storage === undefined
+    ? undefined
+    : { contract: v.storage?.contract, sourceHash: v.storage?.sourceHash };
+  if (storage && (!isAddressValid(storage.contract, Encoding.ContractAddress)
+    || !hexHash(storage.sourceHash))) {
     throw new ShortsError('errors.releaseCheckFailed', undefined, 'Invalid Shorts storage identity.');
   }
-  if (v.rewardContracts !== undefined && (!Array.isArray(v.rewardContracts) || v.rewardContracts.length > 16)) {
+  if (v.rewardContracts !== undefined
+    && (!Array.isArray(v.rewardContracts) || v.rewardContracts.length > 16)) {
     throw new ShortsError('errors.releaseCheckFailed', undefined, 'Invalid reward contracts.');
   }
   const seen = new Set([v.contract, v.previousContract]);
@@ -123,7 +131,9 @@ function publicPolicy(p: Config['policy'], aciHash: string) {
   const compact = p.treasury === null && p.likeFeeAetto === '0' && p.treasuryBps === 0;
   const policy = shortsContractPolicy([{
     operator: p.operator,
-    ...(compact ? {} : { treasury: p.treasury, like_fee: p.likeFeeAetto, treasury_bps: p.treasuryBps }),
+    ...(compact ? {} : {
+      treasury: p.treasury, like_fee: p.likeFeeAetto, treasury_bps: p.treasuryBps,
+    }),
     ...(aciHash === SERVICE_UPLOAD_ACI ? {} : { max_video_bytes: p.maxVideoBytes }),
     max_comment_chars: p.maxCommentChars,
     max_comment_bytes: p.maxCommentBytes,
@@ -142,23 +152,36 @@ export async function verifyShortsRelease(config: Config, expected: Trust = trus
     || release.node !== expected.node.replace(/\/$/, '') || release.middleware !== expected.middleware.replace(/\/$/, '')
     || (release.schemaVersion === 1 && (release.likeFeeAetto !== '100000000000000000' || release.treasuryBps !== 2000))) throw new ShortsError('errors.configurationUnsupported');
   const policy = release.schemaVersion === 2 ? publicPolicy(config.policy, release.aciHash)
-    : shortsContractPolicy([release.operator, release.treasury, release.likeFeeAetto, release.treasuryBps], 1);
+    : shortsContractPolicy([
+      release.operator, release.treasury, release.likeFeeAetto, release.treasuryBps,
+    ], 1);
   if (config.network !== release.network || config.contract !== release.contract
     || config.operator !== policy.operator || config.bytecodeHash !== release.bytecodeHash
     || config.likeFee !== shortsAe(policy.likeFeeAetto)
     || (config.previousContract || null) !== release.previousContract) throw new ShortsError('errors.releaseMismatch');
   const aci = await verifiedAci(config.aci, release.aciHash);
-  const functions = (aci as { contract?: { functions?: { name: string; payable: boolean; stateful: boolean; arguments: { type: unknown }[] }[] } }[])
+  type AciFunction = {
+    name: string; payable: boolean; stateful: boolean; arguments: { type: unknown }[];
+  };
+  const functions = (aci as { contract?: { functions?: AciFunction[] } }[])
     .flatMap((entry) => entry.contract?.functions || []);
   const like = functions.find((fn) => fn.name === 'like');
   const freeLikes = release.schemaVersion === 2 && policy.likeFeeAetto === '0'
     && !!like && like.payable === false && like.stateful === true
     && JSON.stringify(like.arguments.map((arg) => arg.type)) === JSON.stringify(['string', 'int'])
     && !functions.some((fn) => fn.name === 'paid_like');
-  const previousAci = release.previousArtifact ? await verifiedAci(config.previousAci, release.previousArtifact.aciHash) : undefined;
-  const rewardContracts = await Promise.all((release.rewardContracts || []).map(async (identity) => ({
-    ...identity, aci: await verifiedAci(config.rewardContracts?.find((item) => item.contract === identity.contract)?.aci, identity.aciHash),
-  })));
+  const previousAci = release.previousArtifact
+    ? await verifiedAci(config.previousAci, release.previousArtifact.aciHash)
+    : undefined;
+  const rewardContracts = await Promise.all(
+    (release.rewardContracts || []).map(async (identity) => ({
+      ...identity,
+      aci: await verifiedAci(
+        config.rewardContracts?.find((item) => item.contract === identity.contract)?.aci,
+        identity.aciHash,
+      ),
+    })),
+  );
   return {
     release, aci, previousAci, rewardContracts, policy, freeLikes,
   };
@@ -214,7 +237,10 @@ function releaseTransport(origin: string, signal: AbortSignal): HttpClient {
           }
         }
         return {
-          request, status: response.status, headers: createHttpHeaders(Object.fromEntries(response.headers)), bodyAsText: text,
+          request,
+          status: response.status,
+          headers: createHttpHeaders(Object.fromEntries(response.headers)),
+          bodyAsText: text,
         };
       } finally {
         await reader?.cancel().catch(() => undefined); reader?.releaseLock();
@@ -244,7 +270,9 @@ export async function verifyShortsWalletTarget(
     || amount !== '0') throw new ShortsError('errors.actionMismatch');
   assertCurrent();
   const deadline = new ShortsDeadline('errors.verificationTimedOut');
-  const node = new Node(release.node, { retryCount: 0, httpClient: releaseTransport(release.node, deadline.signal) });
+  const node = new Node(release.node, {
+    retryCount: 0, httpClient: releaseTransport(release.node, deadline.signal),
+  });
   const active = () => { deadline.signal.throwIfAborted(); assertCurrent(); };
   const verify = async () => {
     if ((await node.getStatus()).networkId !== release.network) throw new ShortsError('errors.nodeNetwork');

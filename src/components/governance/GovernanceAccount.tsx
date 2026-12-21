@@ -21,7 +21,8 @@ const GovernanceAccount = () => {
   const [address, setAddress] = useState(delegation || '');
   useEffect(() => { setAddress(delegation || ''); }, [delegation]);
   const pending = save.isPending || revoke.isPending;
-  const valid = isAddressValid(address.trim(), Encoding.AccountAddress) && address.trim() !== activeAccount;
+  const valid = isAddressValid(address.trim(), Encoding.AccountAddress)
+    && address.trim() !== activeAccount;
 
   return (
     <>
@@ -72,7 +73,15 @@ const GovernanceAccount = () => {
                   <code dir="ltr">{delegation}</code>
                 </div>
                 )}
-                <form onSubmit={(event) => { event.preventDefault(); if (valid && !pending) { revoke.reset(); save.mutate(address.trim() as Encoded.AccountAddress); } }}>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (valid && !pending) {
+                      revoke.reset();
+                      save.mutate(address.trim() as Encoded.AccountAddress);
+                    }
+                  }}
+                >
                   <label className="gov-field" htmlFor="governance-delegate">
                     <span>{t('account.delegateToAddress')}</span>
                     <input id="governance-delegate" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="ak_…" autoComplete="off" spellCheck={false} dir="ltr" />

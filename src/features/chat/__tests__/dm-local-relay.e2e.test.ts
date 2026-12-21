@@ -29,7 +29,9 @@ describe.skipIf(!process.env.DM_LOCAL_E2E)('two-account authenticated DM deliver
     clients.push(client);
     const received: string[] = [];
     const handler = new NostrEventHandler(identity, {
-      onDirectMessage: (event, text) => { if (event.pubkey !== keys.publicKey) received.push(text); },
+      onDirectMessage: (event, text) => {
+        if (event.pubkey !== keys.publicKey) received.push(text);
+      },
       onProfile: () => {},
       onReaction: () => {},
       onEventDeleted: () => {},

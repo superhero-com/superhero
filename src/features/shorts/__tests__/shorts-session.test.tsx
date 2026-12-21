@@ -32,7 +32,11 @@ vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
     activeAccount: mocks.actor,
     signMessage: mocks.sign,
-    sdk: { address: mocks.signer || mocks.actor, getNodeInfo: async () => ({ nodeNetworkId: mocks.network }), getContext: () => ({}) },
+    sdk: {
+      address: mocks.signer || mocks.actor,
+      getNodeInfo: async () => ({ nodeNetworkId: mocks.network }),
+      getContext: () => ({}),
+    },
   }),
 }));
 vi.mock('@/hooks/useModal', () => ({ useModal: () => ({ openModal: mocks.openModal }) }));
@@ -61,7 +65,10 @@ vi.mock('../use-shorts-social', () => ({
 // their own real-journal/signature tests in shorts-wallet-transactions.test.tsx.
 vi.mock('../use-shorts-wallet-transactions', () => ({
   WalletActionPending: class extends Error {},
-  useShortsWalletTransactions: (options: { actor: string; onConfirmed: (action: unknown) => void }) => ({
+  useShortsWalletTransactions: (options: {
+    actor: string;
+    onConfirmed: (action: unknown) => void;
+  }) => ({
     run: async (
       _sdk: unknown,
       method: string,
@@ -250,7 +257,8 @@ describe('paginated feed integration', () => {
       if (path.includes('/feed?') && path.includes('cursor=second')) return new Promise((resolve) => { finish = resolve; });
       return original(path, ...args);
     });
-    const hook = renderHook(useShorts); await waitFor(() => expect(hook.result.current.feed).toHaveLength(20));
+    const hook = renderHook(useShorts);
+    await waitFor(() => expect(hook.result.current.feed).toHaveLength(20));
     let pending: Promise<void> | undefined;
     act(() => { pending = hook.result.current.loadMoreFeed(); });
     await waitFor(() => expect(finish).toBeTypeOf('function'));
@@ -262,7 +270,8 @@ describe('paginated feed integration', () => {
 
   it('keeps Like confirmation feedback while background window state catches up', async () => {
     mocks.pathname = '/shorts'; pagedFeed();
-    const hook = renderHook(useShorts); await waitFor(() => expect(hook.result.current.feed).toHaveLength(20));
+    const hook = renderHook(useShorts);
+    await waitFor(() => expect(hook.result.current.feed).toHaveLength(20));
     act(() => hook.result.current.setLike(hook.result.current.feed[0]));
     await act(async () => { await hook.result.current.confirmLike(); });
     const liked = hook.result.current.feed.find((item) => item.id === 'paged-0')!;
@@ -280,7 +289,8 @@ describe('paginated feed integration', () => {
       if (offline && path.includes('cursor=second')) return Promise.reject(new Error('offline'));
       return original(path, ...args);
     });
-    const hook = renderHook(useShorts); await waitFor(() => expect(hook.result.current.feed).toHaveLength(20));
+    const hook = renderHook(useShorts);
+    await waitFor(() => expect(hook.result.current.feed).toHaveLength(20));
     await act(async () => { await hook.result.current.loadMoreFeed(); });
     expect(hook.result.current.feed).toHaveLength(20); expect(hook.result.current.feedWindow?.error).toContain('try again');
     offline = false; await act(async () => { await hook.result.current.loadMoreFeed(); });
@@ -294,7 +304,11 @@ describe('Global Following integration', () => {
     mocks.pathname = '/shorts'; mocks.followed = ['ak_other'];
     localStorage.setItem('superhero.shorts.preferences.v1', JSON.stringify({ mode: 'following' }));
     pagedFeed(); const original = mocks.request.getMockImplementation()!;
-    mocks.request.mockImplementation(async (path: string, body: { ids: string[] }, ...args: unknown[]) => {
+    mocks.request.mockImplementation(async (
+      path: string,
+      body: { ids: string[] },
+      ...args: unknown[]
+    ) => {
       if (path === '/config') return { ...await original(path, body, ...args), followingPaging: true };
       if (path.startsWith('/feed/following?')) {
         return { items: [{ ...clip, id: 'old-followed' }], next: null, revision };
@@ -471,7 +485,9 @@ describe('Shorts wallet session and recovery', () => {
   it('shows signing feedback until the wallet signs, then hides it', async () => {
     const { result } = await startLike(false);
     let finishTransaction!: () => void;
-    mocks.call.mockImplementationOnce(() => new Promise<void>((resolve) => { finishTransaction = resolve; }));
+    mocks.call.mockImplementationOnce(() => new Promise<void>((resolve) => {
+      finishTransaction = resolve;
+    }));
     let completion!: ReturnType<typeof result.current.startLike>;
     act(() => { completion = result.current.startLike(clip); });
     await waitFor(() => expect(mocks.call).toHaveBeenCalledOnce());
@@ -611,7 +627,9 @@ describe('Shorts wallet session and recovery', () => {
   it('keeps pending/rejected Likes unchanged and permits one deliberate successful retry', async () => {
     const { result } = await startLike(false);
     let rejectPayment: (error: Error) => void = () => undefined;
-    mocks.call.mockImplementationOnce(() => new Promise((_, reject) => { rejectPayment = reject; }));
+    mocks.call.mockImplementationOnce(() => new Promise((_, reject) => {
+      rejectPayment = reject;
+    }));
     let payment: Promise<unknown>;
     act(() => { payment = result.current.confirmLike(); });
     await waitFor(() => expect(mocks.call).toHaveBeenCalledOnce());
@@ -716,7 +734,10 @@ describe('Shorts wallet session and recovery', () => {
     await waitFor(() => expect(result.current.preparedUpload?.video.id).toBe('new-upload'));
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(result.current.uploadPublication?.status).toBe('published');
-    await act(async () => { finishRefresh({ ...dashboard, shorts: [prepared] }); await uploading; });
+    await act(async () => {
+      finishRefresh({ ...dashboard, shorts: [prepared] });
+      await uploading;
+    });
   });
 
   it('recovers a lost queue acknowledgement by polling the accepted job, without uploading or submitting twice', async () => {
@@ -831,7 +852,9 @@ describe('Shorts wallet session and recovery', () => {
     const short = { id: 'video', title: 'Owned clip' } as Parameters<typeof result.current.setLike>[0];
     act(() => result.current.setLike(short));
     mocks.call.mockRejectedValueOnce(new Error('Rejected by user'));
-    await act(async () => { await Promise.all([result.current.confirmLike(), result.current.confirmLike()]); });
+    await act(async () => {
+      await Promise.all([result.current.confirmLike(), result.current.confirmLike()]);
+    });
     expect(mocks.call).toHaveBeenCalledTimes(1);
     expect(result.current.like).toEqual(short);
     expect(result.current.walletPending).toBe(false);
@@ -879,7 +902,11 @@ describe('Shared links remain separate from the discovery feed', () => {
 
 const enableConnectedStudio = () => {
   const original = mocks.request.getMockImplementation()!;
-  mocks.request.mockImplementation(async (path: string, body?: { address?: string }, ...args: unknown[]) => {
+  mocks.request.mockImplementation(async (
+    path: string,
+    body?: { address?: string },
+    ...args: unknown[]
+  ) => {
     if (path === '/config') return { ...await original(path), creatorAccess: 'connected-wallet', uploads: undefined };
     if (path === '/auth/connect') {
       return {
@@ -1456,7 +1483,11 @@ describe('durable upload creation', () => {
     const original = mocks.request.getMockImplementation()!;
     let limits = capability; let accepted: Record<string, unknown> | undefined; let lose = true;
     const video = { ...clip, id: 'recovered', creator: 'ak_creator' };
-    mocks.request.mockImplementation(async (path: string, body?: Record<string, unknown>, ...args: unknown[]) => {
+    mocks.request.mockImplementation(async (
+      path: string,
+      body?: Record<string, unknown>,
+      ...args: unknown[]
+    ) => {
       if (path === '/config') return { ...await original(path), uploads: limits };
       if (path === '/uploads') {
         const key = Object.keys(localStorage).find((candidate) => candidate.endsWith('.creation.v1'))!;
@@ -1506,7 +1537,11 @@ describe('durable upload creation', () => {
     vi.stubGlobal('crypto', (await import('node:crypto')).webcrypto);
     const original = mocks.request.getMockImplementation()!;
     const keys: unknown[] = [];
-    mocks.request.mockImplementation(async (path: string, body?: Record<string, unknown>, ...args: unknown[]) => {
+    mocks.request.mockImplementation(async (
+      path: string,
+      body?: Record<string, unknown>,
+      ...args: unknown[]
+    ) => {
       if (path === '/config') return { ...await original(path), uploads: capability };
       if (path === '/uploads') {
         keys.push(body?.requestKey);
@@ -1527,7 +1562,11 @@ describe('durable upload creation', () => {
     vi.stubGlobal('crypto', (await import('node:crypto')).webcrypto);
     const original = mocks.request.getMockImplementation()!;
     const keys: unknown[] = [];
-    mocks.request.mockImplementation(async (path: string, body?: Record<string, unknown>, ...args: unknown[]) => {
+    mocks.request.mockImplementation(async (
+      path: string,
+      body?: Record<string, unknown>,
+      ...args: unknown[]
+    ) => {
       if (path === '/config') return { ...await original(path), uploads: capability };
       if (path === '/uploads') { keys.push(body?.requestKey); return { id: 'ignored-key' }; }
       return original(path, body, ...args);

@@ -75,7 +75,8 @@ describe('voteRules', () => {
       canRevoke: false, canWithdraw: true, canApply: false,
     });
     expect(voterActions({ ...closed, status: 'passed' }).canApply).toBe(true);
-    expect(voterActions({ ...closed, position: { ...position, withdrawn: true } }).canWithdraw).toBe(false);
+    expect(voterActions({ ...closed, position: { ...position, withdrawn: true } }).canWithdraw)
+      .toBe(false);
     expect(voterActions({ ...open, hasAccount: false }).canVote).toBe(false);
   });
 
@@ -97,7 +98,8 @@ describe('voteRules', () => {
       .toEqual({ kind: 'payout', account: AK, amountAettos: 15n * E18 });
     expect(summarizeSubject({ [VOTE_TYPE.VotePayout]: [AK] } as any).kind).toBe('payoutAll');
     expect(summarizeSubject({ [VOTE_TYPE.DeleteModerator]: [AK] } as any).kind).toBe('removeModerator');
-    expect(summarizeSubject({ [VOTE_TYPE.ChangeMinimumTokenThreshold]: [E18] } as any).tokenAmount).toBe(E18);
+    expect(summarizeSubject({ [VOTE_TYPE.ChangeMinimumTokenThreshold]: [E18] } as any).tokenAmount)
+      .toBe(E18);
     expect(summarizeSubject(undefined).kind).toBe('unknown');
   });
 });

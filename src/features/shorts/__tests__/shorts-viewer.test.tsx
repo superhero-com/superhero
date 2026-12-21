@@ -97,7 +97,9 @@ it('offers accessible pagination retry and a latest-feed action without replacin
   const pagination = {
     next: 'next-page', loading: false, error: 'Please try again.', more: vi.fn(), restart: vi.fn(), focus: vi.fn(),
   };
-  const view = render(<MemoryRouter><ShortsViewer {...props} pagination={pagination} /></MemoryRouter>);
+  const view = render(
+    <MemoryRouter><ShortsViewer {...props} pagination={pagination} /></MemoryRouter>,
+  );
   const video = view.container.querySelector('video');
   expect(pagination.more).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Try again' })); expect(pagination.more).toHaveBeenCalledOnce();
@@ -378,7 +380,9 @@ describe('Shared video content cover', () => {
 
   it('explains incomplete checks and resets the cover for a different shared video', () => {
     const props = { ...makeProps(), feed: [{ ...clips[0], contentWarning: 'unreviewed' as const }], shared: true };
-    const { container, rerender } = render(<MemoryRouter><ShortsViewer {...props} /></MemoryRouter>);
+    const { container, rerender } = render(
+      <MemoryRouter><ShortsViewer {...props} /></MemoryRouter>,
+    );
     expect(screen.getByRole('heading', { name: 'This video is under review' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'View video' }));
     expect(container.querySelector('video')).toBeInTheDocument();
@@ -486,7 +490,11 @@ describe('Long feed memory bounds', () => {
     expect(container.querySelector('article:not([inert])')).toHaveAttribute('data-short-id', 'short-39');
     expect(region.scrollTo).toHaveBeenLastCalledWith({ top: 700 * 19, behavior: 'instant' });
     vi.mocked(region.scrollTo).mockClear();
-    rerender(<MemoryRouter><ShortsViewer {...props} feed={[feed[39], ...next.slice(0, -1)]} /></MemoryRouter>);
+    rerender(
+      <MemoryRouter>
+        <ShortsViewer {...props} feed={[feed[39], ...next.slice(0, -1)]} />
+      </MemoryRouter>,
+    );
     expect(container.querySelector('[data-short-id="short-39"] video')).toBe(video);
     expect(region.scrollTo).not.toHaveBeenCalled();
   });
@@ -534,7 +542,9 @@ it('warms the next eligible clip within the window without loading a covered vid
 });
 
 it('shows Play immediately after pausing, before a source change can cancel the queued pause event', () => {
-  const view = render(<MemoryRouter><ShortsViewer {...makeProps()} feed={[clips[0]]} /></MemoryRouter>);
+  const view = render(
+    <MemoryRouter><ShortsViewer {...makeProps()} feed={[clips[0]]} /></MemoryRouter>,
+  );
   const video = view.container.querySelector('video')!;
   vi.spyOn(video, 'paused', 'get').mockReturnValue(false);
   fireEvent.play(video);

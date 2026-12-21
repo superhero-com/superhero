@@ -39,9 +39,13 @@ function market() {
   });
   const { contract } = chain.saleFor(chain.sdk);
   const node = chain.sdk.api;
-  const buy = (amount = budget, signal?: AbortSignal) => withTradeSubmissionLock(scope, (submit) => (
-    submit('buy', contract, 'buy', [count.toString()], { amount: amount.toString() }, () => {})
-  ), signal);
+  const buy = (amount = budget, signal?: AbortSignal) => withTradeSubmissionLock(
+    scope,
+    (submit) => (
+      submit('buy', contract, 'buy', [count.toString()], { amount: amount.toString() }, () => {})
+    ),
+    signal,
+  );
   return {
     buy, chain, contract, node,
   };
@@ -178,7 +182,10 @@ describe('trade transaction recovery', () => {
     const signature = chain.holdNextSignature();
     const trade = buy(budget, order.signal);
     await signature.requested;
-    expect(sign).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ signal: order.signal }));
+    expect(sign).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ signal: order.signal }),
+    );
 
     order.abort();
     await expect(trade).rejects.toThrow();
@@ -269,9 +276,13 @@ describe('trade transaction recovery', () => {
     const { node, status, transaction } = await unansweredTrade();
     expect(transaction.ttl).toBeGreaterThan(0);
     await expect(reconcileTradeTransaction(scope, node)).resolves.toMatchObject({ state: 'pending' });
-    status.mockResolvedValue({ networkId: scope.networkId, syncing: true, topBlockHeight: transaction.ttl + 10 });
+    status.mockResolvedValue({
+      networkId: scope.networkId, syncing: true, topBlockHeight: transaction.ttl + 10,
+    });
     await expect(reconcileTradeTransaction(scope, node)).resolves.toMatchObject({ state: 'pending' });
-    status.mockResolvedValue({ networkId: scope.networkId, syncing: false, topBlockHeight: transaction.ttl + 10 });
+    status.mockResolvedValue({
+      networkId: scope.networkId, syncing: false, topBlockHeight: transaction.ttl + 10,
+    });
     await expect(reconcileTradeTransaction(scope, node)).resolves.toEqual({
       state: 'expired', transaction,
     });
@@ -310,7 +321,9 @@ describe('trade transaction recovery', () => {
     if (nonce === 'unreadable') settledAccount.mockRejectedValue(new Error('Request timed out'));
     await expect(reconcileTradeTransaction(scope, node)).resolves.toMatchObject({ state: 'pending', transaction });
     expect(getPendingTradeTransaction(scope)).toEqual(transaction);
-    status.mockResolvedValue({ networkId: scope.networkId, syncing: false, topBlockHeight: transaction.ttl + 3 });
+    status.mockResolvedValue({
+      networkId: scope.networkId, syncing: false, topBlockHeight: transaction.ttl + 3,
+    });
     await expect(reconcileTradeTransaction(scope, node)).resolves.toMatchObject({ state: 'expired', transaction });
     expect(getPendingTradeTransaction(scope)).toBeUndefined();
   });

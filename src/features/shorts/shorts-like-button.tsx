@@ -16,7 +16,11 @@ export const ShortsLikeButton = ({
   const [motion, setMotion] = useState({ from: count, to: count, celebrate: false });
   useEffect(() => {
     if (previous.current.count === count && previous.current.liked === liked) return;
-    setMotion({ from: previous.current.count, to: count, celebrate: liked && !previous.current.liked });
+    setMotion({
+      from: previous.current.count,
+      to: count,
+      celebrate: liked && !previous.current.liked,
+    });
     previous.current = { count, liked };
   }, [count, liked]);
   const changing = motion.to === count && motion.from !== count;

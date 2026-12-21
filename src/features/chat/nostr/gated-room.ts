@@ -132,7 +132,10 @@ export class GatedRoomClient {
       // Share one connection between concurrent metadata/history/send calls.
       const relay = new Relay(this.url);
       this.relay = relay;
-      this.connecting = relay.connect({ timeout: 5000, abort: this.connectionAbort.signal }).then(() => {
+      this.connecting = relay.connect({
+        timeout: 5000,
+        abort: this.connectionAbort.signal,
+      }).then(() => {
         if (this.closed) {
           relay.close();
           throw new Error('Room connection is closed.');

@@ -55,7 +55,11 @@ async function verifiedUnlock(factor: WrappedFactor, kek: CryptoKey) {
   return { factorId: factor.id, kek };
 }
 
-async function passphraseEnrollment(passphrase: string, label: string, now: number): Promise<FactorEnrollment> {
+async function passphraseEnrollment(
+  passphrase: string,
+  label: string,
+  now: number,
+): Promise<FactorEnrollment> {
   const kdf: Argon2idKdf = { alg: 'argon2id', salt: b64rand(16), ...DEFAULT_ARGON2ID };
   return {
     id: crypto.randomUUID(), type: 'passphrase', label, createdAt: now, kdf, kek: await kekFromPassphrase(passphrase, kdf),

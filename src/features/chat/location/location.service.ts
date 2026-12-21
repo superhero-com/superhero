@@ -44,13 +44,21 @@ function hexToBytes(hex: string): Uint8Array {
   return arr;
 }
 
-async function encryptForRecipient(privKeyHex: string, recipientPubHex: string, text: string): Promise<string> {
+async function encryptForRecipient(
+  privKeyHex: string,
+  recipientPubHex: string,
+  text: string,
+): Promise<string> {
   const privBytes = hexToBytes(privKeyHex);
   const convKey = nip44.getConversationKey(privBytes, recipientPubHex);
   return nip44.encrypt(text, convKey);
 }
 
-async function decryptFromSender(privKeyHex: string, senderPubHex: string, ciphertext: string): Promise<string> {
+async function decryptFromSender(
+  privKeyHex: string,
+  senderPubHex: string,
+  ciphertext: string,
+): Promise<string> {
   const privBytes = hexToBytes(privKeyHex);
   const convKey = nip44.getConversationKey(privBytes, senderPubHex);
   return nip44.decrypt(ciphertext, convKey);

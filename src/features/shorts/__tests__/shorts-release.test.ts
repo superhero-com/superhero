@@ -10,8 +10,12 @@ import vector from './shorts-release-vector.fixture.json';
 beforeEach(() => { vi.stubGlobal('crypto', webcrypto); });
 
 it('matches the API canonical golden vector independent of receipt field order', async () => {
-  const input: Record<string, unknown> = Object.fromEntries(Object.entries(vector.release).reverse());
-  input.previousArtifact = Object.fromEntries(Object.entries(vector.release.previousArtifact).reverse());
+  const input: Record<string, unknown> = Object.fromEntries(
+    Object.entries(vector.release).reverse(),
+  );
+  input.previousArtifact = Object.fromEntries(
+    Object.entries(vector.release.previousArtifact).reverse(),
+  );
   input.transaction = 'receipt-metadata';
   expect(await shortsDigest(JSON.stringify(canonicalShortsRelease(input)))).toBe(vector.digest);
 });
@@ -120,7 +124,9 @@ it.each(['ae_uat', 'ae_mainnet'] as const)('the %s API release works without a b
   });
   await expect(verifyShortsRelease(config, { ...trust, network: network === 'ae_uat' ? 'ae_mainnet' : 'ae_uat' })).rejects.toThrow(/network/);
   await expect(verifyShortsRelease(config, { ...trust, node: 'https://unexpected.invalid' })).rejects.toThrow(/network/);
-  await expect(verifyShortsRelease({ ...config, aci: previousAci }, trust)).rejects.toThrow(/interface/);
+  await expect(verifyShortsRelease({ ...config, aci: previousAci }, trust)).rejects.toThrow(
+    /interface/,
+  );
   await expect(verifyShortsRelease({ ...config, previousAci: aci }, trust)).rejects.toThrow(
     /interface/,
   );

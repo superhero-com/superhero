@@ -48,7 +48,13 @@ function mount(owner = account) {
     <Provider store={store}>
       <QueryClientProvider client={client}>
         <ShortsTipSync />
-        <ShortsTipButton target={target} creator={creator} active busy={false} onConnect={connect} />
+        <ShortsTipButton
+          target={target}
+          creator={creator}
+          active
+          busy={false}
+          onConnect={connect}
+        />
       </QueryClientProvider>
     </Provider>,
   );

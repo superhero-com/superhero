@@ -40,7 +40,8 @@ describe('wallet lifecycle', () => {
     const old: Argon2idKdf = {
       alg: 'argon2id', salt: b64(crypto.getRandomValues(new Uint8Array(16))), m: 19456, t: 2, p: 1,
     };
-    expect(old.m).toBeLessThan(DEFAULT_ARGON2ID.m); // guard: these really are lower than today's default
+    // guard: these really are lower than today's default
+    expect(old.m).toBeLessThan(DEFAULT_ARGON2ID.m);
     const enrollment: FactorEnrollment = {
       id: crypto.randomUUID(),
       type: 'passphrase',

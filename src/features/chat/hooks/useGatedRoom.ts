@@ -228,7 +228,17 @@ export function useGatedRoom(
       client.close();
       clientRef.current = null;
     };
-  }, [saleAddress, identity, relayUrl, isPrivate, isUnlocked, readable, includeSystem, upsertEvent, attempt]);
+  }, [
+    saleAddress,
+    identity,
+    relayUrl,
+    isPrivate,
+    isUnlocked,
+    readable,
+    includeSystem,
+    upsertEvent,
+    attempt,
+  ]);
 
   const loadEarlier = useCallback(async () => {
     const client = clientRef.current;

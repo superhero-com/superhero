@@ -7,7 +7,8 @@ import { shortsQualityReport } from './shorts-media';
 import type { ShortsQuality } from './shorts-quality';
 
 export function useShortsQoe(video: RefObject<HTMLVideoElement | null>, id: string, options: {
-  active: boolean; enabled: boolean; mode: ShortsQuality; token: RefObject<string>; shouldPlay: () => boolean;
+  active: boolean; enabled: boolean; mode: ShortsQuality; token: RefObject<string>;
+  shouldPlay: () => boolean;
 }) {
   const current = useRef(options); current.current = options;
   const observer = useRef<((event: QualitySignal) => void) | undefined>(undefined);
@@ -22,7 +23,8 @@ export function useShortsQoe(video: RefObject<HTMLVideoElement | null>, id: stri
       method: frames ? 'frame' : 'playing',
     }, current.current.shouldPlay() && !document.hidden);
     let collecting = true; let sourceChanging = false;
-    let callback: number | undefined; let busy = false; let pending: { value: QualitySnapshot; token: string } | undefined;
+    let callback: number | undefined; let busy = false;
+    let pending: { value: QualitySnapshot; token: string } | undefined;
     const abort = new AbortController();
     const sampleFrames = () => {
       const quality = element.getVideoPlaybackQuality?.();
@@ -30,19 +32,22 @@ export function useShortsQoe(video: RefObject<HTMLVideoElement | null>, id: stri
     };
     sampleFrames();
     const send = () => {
-      if (busy || !pending || !current.current.enabled || !(pending.token || current.current.token.current)) return;
+      if (busy || !pending || !current.current.enabled
+        || !(pending.token || current.current.token.current)) return;
       const item = pending; pending = undefined; busy = true;
       shortsQualityReport(id, item.token || current.current.token.current, item.value, abort.signal)
         .catch(() => undefined).finally(() => { busy = false; send(); });
     };
     const flush = (final = false) => {
       if (!collecting || !current.current.enabled || (document.hidden && !final)) return;
-      sampleFrames(); const value = metrics.snapshot(final); pending = { value, token: current.current.token.current }; send();
+      sampleFrames(); const value = metrics.snapshot(final);
+      pending = { value, token: current.current.token.current }; send();
       if (value.elapsedMs === 600000 || value.seq >= 256) collecting = false;
     };
     const frame = () => {
       if (!collecting) return;
-      sampleFrames(); metrics.frame(element.videoWidth, element.videoHeight); sourceChanging = false;
+      sampleFrames(); metrics.frame(element.videoWidth, element.videoHeight);
+      sourceChanging = false;
     };
     const schedule = () => {
       if (!frames || !collecting || document.hidden) return;
@@ -54,15 +59,22 @@ export function useShortsQoe(video: RefObject<HTMLVideoElement | null>, id: stri
         sourceChanging = false; schedule();
       });
     };
-    const play = () => { if (collecting) { sampleFrames(); metrics.intent(current.current.shouldPlay() && !document.hidden); } };
+    const play = () => {
+      if (collecting) {
+        sampleFrames(); metrics.intent(current.current.shouldPlay() && !document.hidden);
+      }
+    };
     const pause = () => {
       if (!collecting || !element.paused) return;
-      if (sourceChanging && current.current.shouldPlay()) metrics.wait(); else metrics.intent(false);
+      if (sourceChanging && current.current.shouldPlay()) metrics.wait();
+      else metrics.intent(false);
     };
     const wait = () => { if (collecting) metrics.wait(); };
     const seek = () => { if (collecting) metrics.seek(true); };
     const seeked = () => { if (collecting) metrics.seek(false); };
-    const fallback = () => { if (!frames && !document.hidden && !element.paused && element.readyState >= 2) frame(); };
+    const fallback = () => {
+      if (!frames && !document.hidden && !element.paused && element.readyState >= 2) frame();
+    };
     const suspend = () => {
       flush(true); metrics.intent(false);
       if (callback !== undefined) element.cancelVideoFrameCallback(callback);
@@ -103,9 +115,18 @@ export function useShortsQoe(video: RefObject<HTMLVideoElement | null>, id: stri
       if (event.type === 'fatal') flush();
     };
     const listeners = {
-      play, pause, error, waiting: wait, stalled: wait, seeking: seek, seeked, playing: fallback, timeupdate: fallback,
+      play,
+      pause,
+      error,
+      waiting: wait,
+      stalled: wait,
+      seeking: seek,
+      seeked,
+      playing: fallback,
+      timeupdate: fallback,
     };
-    Object.entries(listeners).forEach(([name, listener]) => element.addEventListener(name, listener));
+    Object.entries(listeners)
+      .forEach(([name, listener]) => element.addEventListener(name, listener));
     document.addEventListener('visibilitychange', exit); window.addEventListener('pagehide', pagehide);
     const interval = setInterval(() => {
       flush();
@@ -117,7 +138,8 @@ export function useShortsQoe(video: RefObject<HTMLVideoElement | null>, id: stri
     return () => {
       flush(true); collecting = false; observer.current = undefined; clearInterval(interval);
       if (callback !== undefined) element.cancelVideoFrameCallback(callback);
-      Object.entries(listeners).forEach(([name, listener]) => element.removeEventListener(name, listener));
+      Object.entries(listeners)
+        .forEach(([name, listener]) => element.removeEventListener(name, listener));
       document.removeEventListener('visibilitychange', exit); window.removeEventListener('pagehide', pagehide);
       if (!current.current.enabled) { pending = undefined; abort.abort(); }
     };

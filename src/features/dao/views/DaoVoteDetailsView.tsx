@@ -132,7 +132,8 @@ const DaoVoteDetailsContent = ({
   if (summary.amountAettos != null && token.dao_balance) {
     const treasury = Number(token.dao_balance);
     if (treasury > 0) {
-      treasuryShare = Math.round((Number(summary.amountAettos) / treasury) * 100).toLocaleString(i18n.language);
+      treasuryShare = Math.round((Number(summary.amountAettos) / treasury) * 100)
+        .toLocaleString(i18n.language);
     }
   }
 

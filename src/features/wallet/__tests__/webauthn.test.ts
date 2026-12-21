@@ -14,7 +14,9 @@ import {
 } from '../factors';
 import { generateDek, seal, unseal } from '../vault';
 
-const prfResults = (first: ArrayBuffer | undefined, enabled = true) => ({ prf: { enabled, results: { first } } });
+const prfResults = (first: ArrayBuffer | undefined, enabled = true) => ({
+  prf: { enabled, results: { first } },
+});
 
 describe('WebAuthn PRF result gate (the only accepted proof)', () => {
   it('extracts a >=32-byte PRF output when results.first is present', () => {
@@ -51,7 +53,9 @@ describe('WebAuthn PRF result gate (the only accepted proof)', () => {
     const sealed = await seal(mnemonic, dek);
 
     // simulate the ceremony returning a stable 32-byte PRF output
-    const prfOutput = extractPrfOutput(prfResults(crypto.getRandomValues(new Uint8Array(32)).buffer));
+    const prfOutput = extractPrfOutput(
+      prfResults(crypto.getRandomValues(new Uint8Array(32)).buffer),
+    );
     const kdf: HkdfKdf = {
       alg: 'hkdf-sha256', salt: btoa('0123456789abcdef0123456789abcdef'), info: 'webauthn-prf',
     };

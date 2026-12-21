@@ -16,7 +16,9 @@ export function pinSigner<Sdk extends AeSdkBase>(sdk: Sdk, expectedAccount: stri
   const pinned: Partial<Record<PropertyKey, unknown>> = {
     address: account.address,
     getContext: (options = {}) => sdk.getContext({ onAccount: account, ...options }),
-    _resolveAccount: (other = account) => sdk._resolveAccount(other), // eslint-disable-line no-underscore-dangle
+    _resolveAccount: (other = account) => (
+      sdk._resolveAccount(other) // eslint-disable-line no-underscore-dangle
+    ),
   };
   return new Proxy(sdk, {
     get(target, key) {

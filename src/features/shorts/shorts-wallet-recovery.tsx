@@ -21,7 +21,8 @@ export const ShortsWalletRecovery = ({
 }) => {
   const { t, i18n: { language } } = useTranslation('shorts');
   const {
-    notificationState, notifySubmitted, notifyPending, notifyConfirmed, notifyError, dismissNotification,
+    notificationState, notifySubmitted, notifyPending, notifyConfirmed, notifyError,
+    dismissNotification,
   } = useTransactionNotification();
   const currentNotification = useRef(notificationState);
   currentNotification.current = notificationState;
@@ -34,7 +35,8 @@ export const ShortsWalletRecovery = ({
   const walletId = action && JSON.stringify(['shorts-wallet', action.api, action.network, action.address, action.contract, action.id]);
   const id = recovery.notificationActive === false ? undefined
     : walletId || (error ? JSON.stringify(['shorts-wallet-error', scope, error]) : undefined);
-  const walletScope = scope || JSON.stringify([action?.api, action?.network, action?.address, action?.contract]);
+  const walletScope = scope
+    || JSON.stringify([action?.api, action?.network, action?.address, action?.contract]);
   let outcome = '';
   if (observation?.neverSubmitted) outcome = 'notSent';
   else if (observation?.sponsorshipExpired) outcome = 'expired';
@@ -50,7 +52,9 @@ export const ShortsWalletRecovery = ({
   const messageShown = showText(message);
 
   useEffect(() => () => {
-    if (owned.current && ownsNotification(currentNotification.current, owned.current.id)) dismissNotification();
+    if (owned.current && ownsNotification(currentNotification.current, owned.current.id)) {
+      dismissNotification();
+    }
     announced.current = { wallet: '', message: '', language: '' };
     owned.current = undefined;
   }, [walletScope, dismissNotification]);
@@ -59,7 +63,9 @@ export const ShortsWalletRecovery = ({
     const messageChanged = messageKey !== announced.current.message;
     const walletChanged = walletKey !== announced.current.wallet;
     const languageChanged = language !== announced.current.language;
-    const visible = owned.current && ownsNotification(notificationState, owned.current.id) ? owned.current : undefined;
+    const visible = owned.current && ownsNotification(notificationState, owned.current.id)
+      ? owned.current
+      : undefined;
     let source: 'message' | 'wallet' = messageChanged && messageKey ? 'message' : 'wallet';
     if (!(messageChanged && messageKey) && !(walletChanged && walletKey)) {
       announced.current = { message: messageKey, wallet: walletKey, language };
@@ -89,7 +95,11 @@ export const ShortsWalletRecovery = ({
     else if (nextStatus === 'confirmed') notifyConfirmed(payload);
     else if (nextStatus === 'error') notifyError(isMessage ? messageShown : failure, payload);
     else notifyPending(payload);
-  }, [t, language, id, walletKey, messageKey, status, failure, messageShown, messageTone, label, confirmedTitle, notificationState, notifySubmitted, notifyPending, notifyConfirmed, notifyError, dismissNotification]);
+  }, [
+    t, language, id, walletKey, messageKey, status, failure, messageShown, messageTone, label,
+    confirmedTitle, notificationState, notifySubmitted, notifyPending, notifyConfirmed,
+    notifyError, dismissNotification,
+  ]);
 
   return null;
 };

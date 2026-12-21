@@ -59,7 +59,15 @@ const LiquidityPositionsPanel = ({
           </div>
           {error && <p className="positions-error" role="status">{t('positionsCard.refreshError')}</p>}
           <div className="positions-list" aria-busy={loading}>
-            {items.map((position) => <LiquidityPositionCard key={position.pair.address} position={position} selected={selectedPair === position.pair.address} onAdd={onAdd} onRemove={onRemove} />)}
+            {items.map((position) => (
+              <LiquidityPositionCard
+                key={position.pair.address}
+                position={position}
+                selected={selectedPair === position.pair.address}
+                onAdd={onAdd}
+                onRemove={onRemove}
+              />
+            ))}
           </div>
           <p className="positions-footnote">
             <Info aria-hidden="true" />

@@ -11,7 +11,13 @@ import type { Performance, Short } from '../types';
 
 vi.mock('@/components/layout/app-header/HeaderWalletButton', () => ({ default: () => <button type="button">Shared wallet</button> }));
 const summary = {
-  views: 4, reach: 2, watchSeconds: 12, watchHours: 12 / 3600, averageSeconds: 3, completion: 0, retention: [],
+  views: 4,
+  reach: 2,
+  watchSeconds: 12,
+  watchHours: 12 / 3600,
+  averageSeconds: 3,
+  completion: 0,
+  retention: [],
 };
 const performance: Performance = {
   days: 28,
@@ -115,7 +121,8 @@ describe('Creator Studio workflows', () => {
     }));
     expect(screen.getByText('Browser reach')).toBeVisible();
     expect(screen.getByText('Completion rate')).toBeVisible();
-    expect(screen.queryByText(/Paid Likes|Creator earnings|AVAILABLE TO CLAIM|Earlier rewards/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Paid Likes|Creator earnings|AVAILABLE TO CLAIM|Earlier rewards/i))
+      .not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Revenue|claim rewards/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Available rewards' })).not.toBeInTheDocument();
   });
@@ -331,7 +338,10 @@ describe('Paged creator library', () => {
   it('keeps creator totals visible while another filter loads without showing old rows', () => {
     const base = state('content');
     studio({
-      ...base, config, dashboard: { ...base.dashboard!, library: counts }, studioContent: { ...read, data: undefined, loading: true },
+      ...base,
+      config,
+      dashboard: { ...base.dashboard!, library: counts },
+      studioContent: { ...read, data: undefined, loading: true },
     }, '?status=withdrawn');
     expect(screen.getByRole('button', { name: 'All Shorts 121' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Withdrawn 40' })).toBeVisible();

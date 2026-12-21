@@ -106,8 +106,10 @@ test.describe('shared pending storage', () => {
     await page.evaluate(async (url) => {
       (await import(url)).removePendingTransaction('th_settled');
     }, STORE);
-    expect(await old.evaluate((key) => JSON.parse(localStorage.getItem(key)!).map(({ txHash }) => txHash), LEGACY))
-      .toEqual(['th_old_tab']);
+    expect(await old.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!).map(({ txHash }) => txHash),
+      LEGACY,
+    )).toEqual(['th_old_tab']);
     await page.close();
     await old.evaluate((key) => {
       localStorage.removeItem(key);
@@ -115,7 +117,10 @@ test.describe('shared pending storage', () => {
     }, LEGACY);
     const reloaded = await context.newPage();
     await reloaded.goto(SANDBOX);
-    const pending = await reloaded.evaluate(async (url) => (await import(url)).listPendingTransactions(), STORE);
+    const pending = await reloaded.evaluate(
+      async (url) => (await import(url)).listPendingTransactions(),
+      STORE,
+    );
     expect(pending).toEqual([]);
   });
 });

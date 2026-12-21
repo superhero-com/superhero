@@ -159,7 +159,9 @@ export const TokenTradeTab = ({
       {/* Chart */}
       <div className="mt-12">
         {(() => {
-          if (isLoading && !token?.sale_address) return <TokenCandlestickChartSkeleton boilerplate={isTokenPending} />;
+          if (isLoading && !token?.sale_address) {
+            return <TokenCandlestickChartSkeleton boilerplate={isTokenPending} />;
+          }
           if (token?.sale_address) {
             return <TokenCandlestickChart token={token} height={window.innerHeight * 0.4} className="w-full" noBackground />;
           }

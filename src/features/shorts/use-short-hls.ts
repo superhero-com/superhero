@@ -11,6 +11,9 @@ import {
 } from './shorts-quality';
 
 type Status = 'loading' | 'preparing' | 'ready' | 'error';
+type Controls = {
+  apply: () => void; buffer: () => void; select: (key: string) => void; reset: () => void;
+};
 
 export function useShortHls(
   video: RefObject<HTMLVideoElement | null>,
@@ -30,7 +33,7 @@ export function useShortHls(
   const active = options.active ?? true;
   const desired = useRef({ quality, active });
   desired.current = { quality, active };
-  const controls = useRef<{ apply:() => void; buffer: () => void; select: (key: string) => void; reset: () => void } | undefined>(undefined);
+  const controls = useRef<Controls | undefined>(undefined);
   const resume = useRef({ id, position: 0 });
   const manual = useRef({ id, key: '' });
   const [choices, setChoices] = useState<QualityChoice[]>([]);
@@ -53,7 +56,8 @@ export function useShortHls(
     let pending = false;
     let refreshes = 0;
     let preparedUntil = Date.now() + 240000;
-    let restorePosition = element.currentTime || (resume.current.id === id ? resume.current.position : 0);
+    let restorePosition = element.currentTime
+      || (resume.current.id === id ? resume.current.position : 0);
     if (manual.current.id !== id) manual.current = { id, key: '' };
     let manifest = '';
     let attached = false;
@@ -115,7 +119,9 @@ export function useShortHls(
     };
     const attachSource = () => {
       if (!manifest || controller.signal.aborted) return;
-      if (attached || element.currentTime > 0) restorePosition = Number.isFinite(element.currentTime) ? element.currentTime : 0;
+      if (attached || element.currentTime > 0) {
+        restorePosition = Number.isFinite(element.currentTime) ? element.currentTime : 0;
+      }
       attached = true;
       setStatus('loading'); setChoices([]); setSelection('');
       observe.current?.({ type: 'source' });
@@ -193,7 +199,8 @@ export function useShortHls(
         setChoices(available);
         const selected = available.find((choice) => choice.key === manual.current.key);
         manual.current.key = selected?.key || ''; setSelection(manual.current.key);
-        hls.startLevel = selected?.index ?? startupQuality(available, desired.current.quality, desired.current.active);
+        hls.startLevel = selected?.index
+          ?? startupQuality(available, desired.current.quality, desired.current.active);
         loadingLevel = hls.startLevel; buffer();
         hls.loadLevel = selected?.index ?? -1;
         hls.startLoad(restorePosition); ready();
@@ -224,7 +231,8 @@ export function useShortHls(
       });
       hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
         if (!hls || controller.signal.aborted) return;
-        const selected = qualityChoices(hls.levels || []).find((choice) => choice.index === data.level);
+        const selected = qualityChoices(hls.levels || [])
+          .find((choice) => choice.index === data.level);
         if (selected) setCurrentQuality(selected.label);
       });
       hls.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
@@ -268,10 +276,15 @@ export function useShortHls(
       },
       apply: () => {
         manual.current.key = ''; setSelection(''); buffer();
-        if (manifest && expiresAt <= Date.now() + 15000) { clearTimeout(timer); load(); } else attachSource();
+        if (manifest && expiresAt <= Date.now() + 15000) {
+          clearTimeout(timer); load();
+        } else {
+          attachSource();
+        }
       },
       select: (key: string) => {
-        const selected = hls && qualityChoices(hls.levels || []).find((choice) => choice.key === key);
+        const selected = hls
+          && qualityChoices(hls.levels || []).find((choice) => choice.key === key);
         if (!selected || !hls || controller.signal.aborted) return;
         manual.current.key = key; setSelection(key);
         // Switch at a fragment boundary; do not flush the currently playing frame.

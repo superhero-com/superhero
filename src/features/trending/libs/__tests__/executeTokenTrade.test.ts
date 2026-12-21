@@ -23,7 +23,13 @@ const SELL_MINIMUM = 22275000000000000n;
 type Settlement = { state: string } | undefined;
 type Settle = (transaction: unknown, signal?: AbortSignal) => Promise<Settlement>;
 const { submit, locked, settled } = vi.hoisted(() => ({
-  submit: vi.fn(async (step: unknown, contract: any, method: string, args: unknown[], options: unknown) => {
+  submit: vi.fn(async (
+    step: unknown,
+    contract: any,
+    method: string,
+    args: unknown[],
+    options: unknown,
+  ) => {
     await contract.$call(method, args, options);
     return { hash: `th_${method}`, step };
   }),
@@ -33,7 +39,10 @@ const { submit, locked, settled } = vi.hoisted(() => ({
 vi.mock('../tradeTransactionRecovery', async (importOriginal) => ({
   ...await importOriginal<typeof import('../tradeTransactionRecovery')>(),
   waitForTradeSettlement: settled,
-  withTradeSubmissionLock: async (_scope: unknown, run: (send: typeof submit) => Promise<unknown>) => {
+  withTradeSubmissionLock: async (
+    _scope: unknown,
+    run: (send: typeof submit) => Promise<unknown>,
+  ) => {
     locked();
     return run(submit);
   },
@@ -121,9 +130,14 @@ function fixture() {
     buyWithBudget(sale, count, cap, submission({ step: 'buy', order: fixtureOrder('buy', count, cap) }))
   );
   const sell = (count = SELL_COUNT, minimum = SELL_MINIMUM) => sellWithMinimumReturn(sale, count, minimum, submission({ step: 'sell', order: fixtureOrder('sell', count, minimum) }));
-  const approve = (count = SELL_COUNT) => ensureSellAllowance(sale, contract as any, count, (allowance) => submission({
-    step: 'approval', allowance, order: fixtureOrder('sell', count, SELL_MINIMUM),
-  }));
+  const approve = (count = SELL_COUNT) => ensureSellAllowance(
+    sale,
+    contract as any,
+    count,
+    (allowance) => submission({
+      step: 'approval', allowance, order: fixtureOrder('sell', count, SELL_MINIMUM),
+    }),
+  );
   const executeSell = (signal?: AbortSignal) => executeSubmittedTrade(
     sale,
     fixtureOrder('sell', SELL_COUNT, SELL_MINIMUM),
@@ -296,7 +310,9 @@ describe('bounded token trades', () => {
 
   it('asks for a new submission when another trade takes the sale after the approval', async () => {
     const f = fixture();
-    locked.mockImplementationOnce(() => {}).mockImplementationOnce(() => { throw new TradeMarketBusyError(); });
+    locked
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => { throw new TradeMarketBusyError(); });
     await expect(f.executeSell()).rejects.toThrow(/Submit again to sell/);
     expect(f.writes).toEqual(['create_allowance']);
   });

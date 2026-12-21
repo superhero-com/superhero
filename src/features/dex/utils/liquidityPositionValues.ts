@@ -13,7 +13,8 @@ export function liquidityPositionValues(position: LiquidityPosition) {
   const validShare = balance && supply && supply.gt(0) && balance.lte(supply);
   const pooled = (reserve: string, decimals: number) => {
     const raw = rawInteger(reserve);
-    if (!validShare || !raw || !Number.isInteger(decimals) || decimals < 0 || decimals > 255) return undefined;
+    if (!validShare || !raw || !Number.isInteger(decimals)
+      || decimals < 0 || decimals > 255) return undefined;
     return balance.times(raw).dividedToIntegerBy(supply).shiftedBy(-decimals).toFixed();
   };
   return {

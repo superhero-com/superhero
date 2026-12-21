@@ -2,8 +2,7 @@
   react/function-component-definition,
   no-use-before-define,
   react/no-unescaped-entities,
-  react/button-has-type,
-  max-len
+  react/button-has-type
 */
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';

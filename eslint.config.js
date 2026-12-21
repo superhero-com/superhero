@@ -137,11 +137,12 @@ export default [
       'jsx-a11y/label-has-associated-control': 'warn',
 
       // Developer-experience tweaks
-      'max-len': ['warn', {
+      'max-len': ['error', {
         code: 100,
         ignoreUrls: true,
         ignoreStrings: true,
         ignoreTemplateLiterals: true,
+        ignoreRegExpLiterals: true,
       }],
       'no-console': 'warn',
       'no-alert': 'warn',

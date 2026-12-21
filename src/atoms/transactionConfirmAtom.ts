@@ -14,4 +14,6 @@ interface CreateTokenDetails {
   estimatedTokens?: Decimal;
 }
 
-export const createTokenDetailsAtom = atom<CreateTokenDetails | null>(null as CreateTokenDetails | null);
+export const createTokenDetailsAtom = atom<CreateTokenDetails | null>(
+  null as CreateTokenDetails | null,
+);

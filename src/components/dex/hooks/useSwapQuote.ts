@@ -111,6 +111,25 @@ function calculateRouteAmount(
   };
 }
 
+type ReserveRoute = Array<{
+  token0: string;
+  token1: string;
+  liquidityInfo: { reserve0: string; reserve1: string };
+}>;
+
+/** A pair read from the chain, as a route hop from `tokenFrom` to `tokenTo`. */
+function onChainHop(
+  tokenFrom: string,
+  tokenTo: string,
+  { reserveA, reserveB }: { reserveA: bigint; reserveB: bigint },
+): ReserveRoute[number] {
+  return {
+    token0: tokenFrom,
+    token1: tokenTo,
+    liquidityInfo: { reserve0: reserveA.toString(), reserve1: reserveB.toString() },
+  };
+}
+
 function getFirstRouteHop(
   route: BackendRoutePair[],
   path: string[],
@@ -205,6 +224,8 @@ export function useSwapQuote() {
   ): Promise<{
     path: string[] | null;
     route?: BackendRoutePair[];
+    /** The reserves of a route found on chain, for its price impact. */
+    chainRoute?: ReserveRoute;
   }> => {
     if (isAeToWae(tokenIn, tokenOut)) {
       return { path: [CONFIG.DEX_WAE] };
@@ -245,14 +266,23 @@ export function useSwapQuote() {
       const { factory } = await initDexContracts(sdk);
       const direct = await fetchPairReserves(sdk, factory, tokenInAddr, tokenOutAddr);
       if (direct) {
-        return { path: [tokenInAddr, tokenOutAddr] };
+        return {
+          path: [tokenInAddr, tokenOutAddr],
+          chainRoute: [onChainHop(tokenInAddr, tokenOutAddr, direct)],
+        };
       }
 
       if (tokenInAddr !== CONFIG.DEX_WAE && tokenOutAddr !== CONFIG.DEX_WAE) {
         const legA = await fetchPairReserves(sdk, factory, tokenInAddr, CONFIG.DEX_WAE);
         const legB = await fetchPairReserves(sdk, factory, CONFIG.DEX_WAE, tokenOutAddr);
         if (legA && legB) {
-          return { path: [tokenInAddr, CONFIG.DEX_WAE, tokenOutAddr] };
+          return {
+            path: [tokenInAddr, CONFIG.DEX_WAE, tokenOutAddr],
+            chainRoute: [
+              onChainHop(tokenInAddr, CONFIG.DEX_WAE, legA),
+              onChainHop(CONFIG.DEX_WAE, tokenOutAddr, legB),
+            ],
+          };
         }
       }
       return { path: null };
@@ -303,7 +333,7 @@ export function useSwapQuote() {
         return result;
       }
 
-      const { path, route } = await buildBestPath(params.tokenIn, params.tokenOut);
+      const { path, route, chainRoute } = await buildBestPath(params.tokenIn, params.tokenOut);
 
       if (!path) throw new Error('No route found');
 
@@ -311,12 +341,7 @@ export function useSwapQuote() {
       let amountIn: string | undefined;
       let maxOut: string | undefined;
       let liquidityStatus: LiquidityStatus | undefined;
-      let currentRouteForPriceImpact:
-      Array<{
-        token0: string;
-        token1: string;
-        liquidityInfo: { reserve0: string; reserve1: string };
-      }> | undefined;
+      let currentRouteForPriceImpact: ReserveRoute | undefined = chainRoute;
 
       if (route?.length) {
         const routeResult = calculateRouteAmount(params, route);
@@ -386,7 +411,7 @@ export function useSwapQuote() {
         }
       }
 
-      // Compute price impact when backend provided reserves
+      // Compute price impact from the route's reserves, from the backend or the chain
       let priceImpact: number | undefined;
       try {
         if (currentRouteForPriceImpact && currentRouteForPriceImpact.length >= 1) {

@@ -96,4 +96,26 @@ describe('swap card controls', () => {
     expect(screen.getByText('1.2500 IN')).toBeInTheDocument();
     expect(screen.getByText('2.5000 OUT')).toBeInTheDocument();
   });
+
+  it('shows the price impact as the confirmation does, flagging one above 5%', () => {
+    const showImpact = (priceImpact: number) => render(
+      <SwapInfoDisplay
+        tokenIn={input}
+        tokenOut={output}
+        amountIn="1"
+        amountOut="2"
+        tokens={[input, output]}
+        onSettings={vi.fn()}
+        routeInfo={{ path: [input.address, output.address], priceImpact }}
+      />,
+    );
+    const { unmount } = showImpact(-20);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByText('20.00%')).toHaveClass('is-warning');
+    unmount();
+
+    showImpact(-0.004);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    expect(screen.getByText('<0.01%')).not.toHaveClass('is-warning');
+  });
 });

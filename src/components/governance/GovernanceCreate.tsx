@@ -18,6 +18,7 @@ import {
   type ContractMethodsBase,
 } from '@aeternity/aepp-sdk';
 import { initializeContractTyped } from '@/libs/initializeContractTyped';
+import { pinSigner } from '@/utils/pinSigner';
 
 type FormErrors = Partial<Record<'title' | 'description' | 'link' | 'options' | 'closeHeight', string>>;
 
@@ -146,6 +147,7 @@ export default function GovernanceCreate() {
 
     try {
       setSubmitting(true);
+      const signer = pinSigner(sdk, activeAccount);
 
       const createMetadata = {
         title: title.trim(),
@@ -165,7 +167,7 @@ export default function GovernanceCreate() {
       const pollKey = JSON.stringify([activeAccount, createMetadata, cleanedOpts, close_height ?? null]);
       if (deployedPoll.current?.key !== pollKey) {
         const pollBytecode = (BYTECODE_HASHES as any)['8.0.0']['Poll_Iris.aes'].bytecode as Encoded.ContractBytearray;
-        const pollContract = await initializeContractTyped<PollContractApi>(sdk, {
+        const pollContract = await initializeContractTyped<PollContractApi>(signer, {
           aci: POLL_ACI as any,
           bytecode: pollBytecode,
         });
@@ -179,7 +181,7 @@ export default function GovernanceCreate() {
 
       // Add to registry
       const registry = await initializeContractTyped<GovernanceRegistryContractApi>(
-        sdk,
+        signer,
         {
           aci: REGISTRY_WITH_EVENTS_ACI as any,
           address: CONFIG.GOVERNANCE_CONTRACT_ADDRESS,

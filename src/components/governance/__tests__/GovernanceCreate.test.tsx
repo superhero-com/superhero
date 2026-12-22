@@ -1,6 +1,8 @@
 import { AciContractCallEncoder } from '@aeternity/aepp-calldata';
 import { encode, Encoding } from '@aeternity/aepp-sdk';
-import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  act, fireEvent, render, screen, waitFor,
+} from '@testing-library/react';
 import {
   MemoryRouter, Route, Routes, useParams,
 } from 'react-router-dom';
@@ -18,6 +20,23 @@ const BLOCKS_PER_DAY = 480;
 const pollCalls = new AciContractCallEncoder(POLL_ACI as never);
 const registryCalls = new AciContractCallEncoder(REGISTRY_ACI as never);
 
+const wallet = {
+  // The account the page shows, and the one the wallet signs with. A switch in the wallet
+  // changes the second first.
+  activeAccount: 'ak_creator' as string | undefined,
+  signingAccount: 'ak_creator',
+};
+
+/** The parts of the SDK that pick the signer. Like the real one, looks the account up per call. */
+const walletSdk = {
+  _resolveAccount: (account = { address: wallet.signingAccount }) => account,
+  getContext: (options: { onAccount?: { address: string } } = {}) => ({
+    onAccount: { get address() { return wallet.signingAccount; } },
+    ...options,
+  }),
+};
+type WalletSdk = typeof walletSdk;
+
 /**
  * The poll contract and the governance registry as the chain takes them: each call is
  * encoded against the real ACI, so arguments the contracts cannot accept fail here too.
@@ -25,61 +44,76 @@ const registryCalls = new AciContractCallEncoder(REGISTRY_ACI as never);
 class GovernanceChain {
   polls: Array<{
     address: string;
+    signer: string;
     metadata: { title: string; description: string; link: string };
     options: Map<bigint, string>;
     closeHeight?: bigint;
   }> = [];
 
-  listed: Array<{ poll: string; isListed: boolean }> = [];
+  listed: Array<{ poll: string; isListed: boolean; signer: string }> = [];
 
   failListings = 0;
+
+  /** Deployments are mined once this resolves. */
+  mined = Promise.resolve();
 
   /** Every contract the form asked for, which it does before anything is signed. */
   opened: unknown[] = [];
 
-  initialize({ aci, bytecode, address }: { aci: unknown; bytecode?: string; address?: string }) {
+  initialize(
+    sdk: WalletSdk,
+    { aci, bytecode, address }: { aci: unknown; bytecode?: string; address?: string },
+  ) {
+    const { onAccount } = sdk.getContext();
     this.opened.push(aci);
     if (aci === POLL_ACI && bytecode?.startsWith('cb_')) {
-      return { init: async (...args: unknown[]) => this.deploy(args.slice(0, 3)) };
+      return {
+        init: async (...args: unknown[]) => {
+          const deployed = this.deploy(args.slice(0, 3), onAccount.address);
+          await this.mined;
+          return deployed;
+        },
+      };
     }
     if (aci === REGISTRY_ACI && address === CONFIG.GOVERNANCE_CONTRACT_ADDRESS) {
-      return { add_poll: async (...args: unknown[]) => this.list(args.slice(0, 2)) };
+      return {
+        add_poll: async (...args: unknown[]) => this.list(args.slice(0, 2), onAccount.address),
+      };
     }
     throw new Error('Not a governance contract');
   }
 
-  private deploy(args: unknown[]) {
+  private deploy(args: unknown[], signer: string) {
     const [metadata, options, closeHeight] = pollCalls
       .decodeCall('Poll', 'init', pollCalls.encodeCall('Poll', 'init', args)).args;
     const id = new Uint8Array(32).fill(this.polls.length + 1);
     const address = encode(id, Encoding.ContractAddress);
     this.polls.push({
-      address, metadata, options, closeHeight,
+      address, signer, metadata, options, closeHeight,
     });
     return { address };
   }
 
-  private list(args: unknown[]) {
+  private list(args: unknown[], signer: string) {
     const [poll, isListed] = registryCalls
       .decodeCall('Registry', 'add_poll', registryCalls.encodeCall('Registry', 'add_poll', args)).args;
     if (this.failListings > 0) {
       this.failListings -= 1;
       throw new Error('Transaction was rejected');
     }
-    this.listed.push({ poll, isListed });
+    this.listed.push({ poll, isListed, signer });
     return { decodedResult: this.listed.length };
   }
 }
 
 let chain: GovernanceChain;
-const wallet = { activeAccount: 'ak_creator' as string | undefined };
 
 vi.mock('@/libs/initializeContractTyped', () => ({
-  initializeContractTyped: async (_sdk: unknown, options: never) => chain.initialize(options),
+  initializeContractTyped: async (sdk: WalletSdk, options: never) => chain.initialize(sdk, options),
 }));
 vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
-    sdk: chain,
+    sdk: walletSdk,
     sdkInitialized: true,
     currentBlockHeight: HEIGHT,
     activeAccount: wallet.activeAccount,
@@ -117,15 +151,18 @@ function fillPoll(options = ['Yes', 'No']) {
 
 const create = () => fireEvent.click(screen.getByRole('button', { name: 'Create Poll' }));
 
+// The form logs the failure it then shows.
+const muteFailureLog = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+
 function listingFailsOnce() {
   chain.failListings = 1;
-  // The form logs the failure it then shows.
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+  muteFailureLog();
 }
 
 beforeEach(() => {
   chain = new GovernanceChain();
   wallet.activeAccount = 'ak_creator';
+  wallet.signingAccount = 'ak_creator';
 });
 
 describe('creating a governance poll', () => {
@@ -139,6 +176,7 @@ describe('creating a governance poll', () => {
     expect(screen.getByText(`Poll page ${address}`)).toBeInTheDocument();
     expect(chain.polls).toEqual([{
       address,
+      signer: 'ak_creator',
       metadata: {
         title: 'Raise the block reward',
         description: 'Should miners earn more?',
@@ -149,7 +187,7 @@ describe('creating a governance poll', () => {
       // Unless the creator picks another, a poll runs for about 30 days.
       closeHeight: BigInt(HEIGHT + 30 * BLOCKS_PER_DAY),
     }]);
-    expect(chain.listed).toEqual([{ poll: address, isListed: true }]);
+    expect(chain.listed).toEqual([{ poll: address, isListed: true, signer: 'ak_creator' }]);
   });
 
   it('can leave the poll out of the public list and never close it', async () => {
@@ -162,7 +200,7 @@ describe('creating a governance poll', () => {
 
     await screen.findByText(/Poll page/);
     expect(chain.polls[0].closeHeight).toBeUndefined();
-    expect(chain.listed).toEqual([{ poll: chain.polls[0].address, isListed: false }]);
+    expect(chain.listed).toEqual([{ poll: chain.polls[0].address, isListed: false, signer: 'ak_creator' }]);
   });
 
   it('numbers the options consecutively when one in the middle was cleared', async () => {
@@ -240,7 +278,7 @@ describe('creating a governance poll', () => {
     create();
     await screen.findByText(`Poll page ${chain.polls[0].address}`);
     expect(chain.polls).toHaveLength(1);
-    expect(chain.listed).toEqual([{ poll: chain.polls[0].address, isListed: true }]);
+    expect(chain.listed).toEqual([{ poll: chain.polls[0].address, isListed: true, signer: 'ak_creator' }]);
   });
 
   it('deploys a new poll when the creator changes it after a failed listing', async () => {
@@ -256,6 +294,33 @@ describe('creating a governance poll', () => {
     expect(screen.getByText(`Poll page ${chain.polls[1].address}`)).toBeInTheDocument();
     expect(chain.polls.map(({ metadata }) => metadata.title))
       .toEqual(['Raise the block reward', 'Raise the block reward by 10%']);
-    expect(chain.listed).toEqual([{ poll: chain.polls[1].address, isListed: true }]);
+    expect(chain.listed).toEqual([{ poll: chain.polls[1].address, isListed: true, signer: 'ak_creator' }]);
+  });
+
+  it('lists the poll from the account that deployed it when the wallet switches in between', async () => {
+    let mine!: () => void;
+    chain.mined = new Promise((resolve) => { mine = resolve; });
+    renderForm();
+    fillPoll();
+    create();
+    await waitFor(() => expect(chain.polls).toHaveLength(1));
+
+    wallet.signingAccount = 'ak_other';
+    await act(async () => mine());
+
+    await screen.findByText(`Poll page ${chain.polls[0].address}`);
+    expect(chain.polls[0].signer).toBe('ak_creator');
+    expect(chain.listed).toEqual([{ poll: chain.polls[0].address, isListed: true, signer: 'ak_creator' }]);
+  });
+
+  it('sends nothing when the wallet already signs for another account than the page shows', async () => {
+    muteFailureLog();
+    wallet.signingAccount = 'ak_other';
+    renderForm();
+    fillPoll();
+    create();
+
+    expect(await screen.findByText('Could not create your poll. Please try again.')).toBeInTheDocument();
+    expect(chain.opened).toEqual([]);
   });
 });

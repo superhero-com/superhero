@@ -88,8 +88,9 @@ export function connectErrorMessage(e: unknown): string {
 
 /**
  * The wallet signer shared by the notification feed and price alerts: wakes the
- * wallet session, then signs and locally verifies an intent message. Stable
- * identity, so effects depending on it do not re-run per render.
+ * wallet session if the account has one, then signs and locally verifies an
+ * intent message. Stable identity, so effects depending on it do not re-run per
+ * render.
  */
 export interface NotificationSigner {
   activeAccount: string | undefined;
@@ -173,7 +174,8 @@ export function useNotificationSigner(): NotificationSigner {
       }
     };
     assertStillActive();
-    await waitForWalletReconnectRef.current(address);
+    // Passkey and wallet app accounts have no session to wait for.
+    if (signsOverWalletSession()) await waitForWalletReconnectRef.current(address);
     // Again after the wait: addStaticAccount also selects the account, so it would
     // undo a switch made meanwhile.
     assertStillActive();
@@ -183,7 +185,7 @@ export function useNotificationSigner(): NotificationSigner {
       // Non-fatal: signing can still go through the active wallet session.
     }
     return signAndVerifyLinkMessage(address, signMessageRef.current, message);
-  }, []);
+  }, [signsOverWalletSession]);
 
   return { activeAccount, signNotificationMessage, signsOverWalletSession };
 }

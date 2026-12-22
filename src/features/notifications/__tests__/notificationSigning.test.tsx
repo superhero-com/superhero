@@ -11,6 +11,7 @@ import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import TokenPriceAlerts from '@/features/trending/components/TokenPriceAlerts';
+import { manifestForFirstAccount, saveManifest } from '@/features/wallet/manifest-store';
 import { NotificationsProvider } from '../NotificationsContext';
 import { useNotifications } from '../useNotifications';
 
@@ -29,6 +30,7 @@ const wallet = vi.hoisted(() => ({
   walletConnected: false,
   walletInfo: undefined as unknown,
   aeSdk: {} as unknown,
+  hosted: false,
 }));
 const signMessage = vi.fn();
 const connectWallet = vi.fn();
@@ -46,6 +48,10 @@ vi.mock('@/hooks', () => ({
     walletInfo: wallet.walletInfo,
   }),
 }));
+vi.mock('@/utils/constants', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/utils/constants')>(),
+  get IS_IN_WALLET() { return wallet.hosted; },
+}));
 vi.mock('socket.io-client', () => ({
   io: () => Object.assign(socket, {
     on: () => {}, connect: () => {}, disconnect: () => {}, io: { on: () => {} },
@@ -57,7 +63,8 @@ vi.mock('react-i18next', async (importOriginal) => ({
 }));
 
 /** Accepts only the last token it minted. */
-const server = { token: null as string | null, minted: 0 };
+const server = { token: null as string | null, minted: 0, alerts: [] as Array<{ id: number }> };
+const alertRequests: Array<{ method: string; body: any }> = [];
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -70,10 +77,44 @@ async function respond(input: RequestInfo | URL, init?: RequestInit): Promise<Re
     return json({ token: server.token, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString() });
   }
   if (path.endsWith('/vapid-public-key')) return json({ publicKey: null });
+  if (path.includes('/price-alerts') && init?.method !== undefined) {
+    const { method } = init;
+    const body = JSON.parse(String(init.body));
+    alertRequests.push({ method, body });
+    if (method === 'DELETE') {
+      server.alerts = server.alerts.filter(({ id }) => !path.endsWith(`/price-alerts/${id}`));
+      return new Response(null, { status: 204 });
+    }
+    const created = {
+      id: 7,
+      sale_address: body.sale_address,
+      symbol: 'T',
+      direction: body.direction,
+      target_ae: body.target_ae,
+      created_at: '',
+      triggered_at: null,
+    };
+    server.alerts.push(created);
+    return json(created, 201);
+  }
   const { Authorization } = (init?.headers ?? {}) as Record<string, string>;
   if (!server.token || Authorization !== `Bearer ${server.token}`) return json({}, 401);
+  if (path.includes('/price-alerts')) return json(server.alerts);
   return json(path.includes('unread-count') ? { count: 0 } : { items: [], nextCursor: null });
 }
+
+/** A session this browser still trusts but the server has dropped. */
+const seedExpiredSession = () => window.localStorage.setItem(
+  `sh:notif:session:${BASE}:${address}`,
+  JSON.stringify({ token: 'expired', expiresAt: Date.now() + 864e5 }),
+);
+
+const expectExpiredSessionTried = () => expect(fetch).toHaveBeenCalledWith(
+  expect.stringContaining('/feed?'),
+  expect.objectContaining({
+    headers: expect.objectContaining({ Authorization: 'Bearer expired' }),
+  }),
+);
 
 const settle = () => act(async () => {
   await new Promise((resolve) => { setTimeout(resolve, 20); });
@@ -107,16 +148,84 @@ const submitAlert = () => {
 beforeEach(() => {
   stubUint8Array();
   Object.assign(wallet, {
-    activeAccount: address, walletConnected: false, walletInfo: undefined, aeSdk: {},
+    activeAccount: address, walletConnected: false, walletInfo: undefined, aeSdk: {}, hosted: false,
   });
-  Object.assign(server, { token: null, minted: 0 });
+  Object.assign(server, { token: null, minted: 0, alerts: [] });
   socket.connected = false;
+  alertRequests.length = 0;
   signMessage.mockImplementation((message: string) => account.signMessage(message)
     .then((bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')));
   connectWallet.mockResolvedValue(address);
   addStaticAccount.mockImplementation((selected: string) => { wallet.activeAccount = selected; });
   vi.stubEnv('VITE_NOTIFICATIONS_API_URL', BASE);
   vi.stubGlobal('fetch', vi.fn(respond));
+});
+
+describe.each([
+  ['wallet app', () => {}],
+  ['passkey', () => saveManifest(manifestForFirstAccount(address))],
+  ['passkey beside a connected extension', () => {
+    saveManifest(manifestForFirstAccount(address));
+    useExtension({ connected: true });
+  }],
+])('%s login', (_name, logIn) => {
+  beforeEach(logIn);
+
+  it('turns on notifications with one signature and no wallet reconnect', async () => {
+    const { result } = renderHook(() => useNotifications());
+    await act(async () => { await result.current.connect(); });
+
+    expect(result.current).toMatchObject({ connected: true, error: null });
+    expect(signMessage).toHaveBeenCalledTimes(1);
+    expect(connectWallet).not.toHaveBeenCalled();
+  });
+
+  it('does not ask for a signature when the session expired before the page load', async () => {
+    seedExpiredSession();
+    const { result } = renderHook(() => useNotifications());
+    await settle();
+
+    expectExpiredSessionTried();
+    expect(signMessage).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ connected: false, connecting: false, error: null });
+
+    await act(async () => { await result.current.connect(); });
+    expect(result.current.connected).toBe(true);
+    expect(signMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask for a signature when the session expired before a tab return', async () => {
+    const { result } = renderHook(() => useNotifications());
+    await act(async () => { await result.current.connect(); });
+    signMessage.mockClear();
+    server.token = null;
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(result.current.connected).toBe(false));
+    await settle();
+    expect(signMessage).not.toHaveBeenCalled();
+    expect(result.current.error).toBeNull();
+
+    await act(async () => { await result.current.connect(); });
+    expect(result.current.connected).toBe(true);
+    expect(signMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds a price alert, then removes it', async () => {
+    render(priceAlerts(new QueryClient()));
+    submitAlert();
+    await screen.findByText('priceAlerts.saved');
+    expect(server.alerts).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'priceAlerts.connect' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'priceAlerts.remove' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'priceAlerts.remove' })).toBeNull());
+
+    expect(server.alerts).toEqual([]);
+    expect(alertRequests.map(({ method }) => method)).toEqual(['POST', 'DELETE']);
+    alertRequests.forEach(({ body }) => expect(body.signature).toMatch(/^[0-9a-f]{128}$/));
+    expect(connectWallet).not.toHaveBeenCalled();
+  });
 });
 
 describe('extension login', () => {
@@ -129,6 +238,16 @@ describe('extension login', () => {
     expect(connectWallet).toHaveBeenCalledTimes(1);
     expect(connectWallet.mock.invocationCallOrder[0])
       .toBeLessThan(signMessage.mock.invocationCallOrder[0]);
+  });
+
+  it.each([true, false])('renews an expired session by itself (connected: %s)', async (connected) => {
+    useExtension({ connected });
+    seedExpiredSession();
+    const { result } = renderHook(() => useNotifications());
+
+    await waitFor(() => expect(result.current.connected).toBe(true));
+    expectExpiredSessionTried();
+    expect(signMessage).toHaveBeenCalled();
   });
 });
 
@@ -147,7 +266,19 @@ const requests: Array<[string, () => () => void]> = [
   }],
 ];
 
-describe.each(requests)('an account switch while %s', (_name, request) => {
+const targets: Array<[string, () => void]> = [
+  ['another extension account', () => {}],
+  ['a passkey account', () => saveManifest(manifestForFirstAccount(otherAddress))],
+];
+
+describe.each(
+  requests.flatMap(([name, request]) => targets
+    .map(([target, addTarget]) => ({
+      name, target, request, addTarget,
+    }))),
+)('a switch to $target while $name', ({ request, addTarget }) => {
+  beforeEach(addTarget);
+
   const switchAccount = (rerender: () => void) => {
     wallet.activeAccount = otherAddress;
     rerender();
@@ -190,5 +321,16 @@ describe.each(requests)('an account switch while %s', (_name, request) => {
     await settle();
 
     expectNothingSigned();
+  });
+});
+
+it('does not link out to the wallet app from the wallet\'s own browser', async () => {
+  wallet.hosted = true;
+  const { result } = renderHook(() => useNotifications());
+  await act(async () => { await result.current.connect(); });
+
+  expect(signMessage).not.toHaveBeenCalled();
+  expect(result.current).toMatchObject({
+    connected: false, error: 'Connect your wallet first, then turn on notifications.',
   });
 });

@@ -12,9 +12,11 @@ import {
 
 import { middlewareResponse } from '@/__tests__/helpers/fakeMiddleware';
 import { sdkWrapper } from '@/__tests__/helpers/sdkWrapper';
+import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingSdk';
 import { OpenAPI } from '@/api/generated';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
 import { INVITATIONS_CONTRACT } from '@/utils/constants';
+import { AccountChangedError } from '@/utils/pinSigner';
 import CollectInvitationLinkCard from '../../components/Invitation/CollectInvitationLinkCard';
 import { useInvitations } from '../useInvitations';
 
@@ -36,11 +38,16 @@ const treasury = vi.hoisted(() => ({
   revokeInvitationCode: vi.fn(),
   getInvitationCode: vi.fn(),
   redeemInvitationCode: vi.fn(),
+  // What the app set the contract up with, which signs its calls.
+  sdk: undefined as unknown,
 }));
 
 vi.mock('bctsl-sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('bctsl-sdk')>()),
-  initCommunityFactory: vi.fn(async () => ({ affiliationTreasury: async () => treasury })),
+  initCommunityFactory: vi.fn(async (sdk: unknown) => {
+    treasury.sdk = sdk;
+    return { affiliationTreasury: async () => treasury };
+  }),
 }));
 // The signed-in account is all this hook reads from useAccount, which also loads balances.
 vi.mock('@/hooks/useAccount', () => ({
@@ -110,10 +117,10 @@ const revokeTx = (hash: string, invitee: string): MiddlewareTx => ({
 });
 
 /** The app around a page, signed in as `account`. The card reads invites through this node. */
-function appAt(url: string, account: string | undefined) {
+function appAt(url: string, account: string | undefined, sdk = createSigningSdk(account ?? '').sdk) {
   const store = createStore();
   store.set(activeAccountAtom, account);
-  const SdkWrapper = sdkWrapper({ getContext: () => ({}) }, {
+  const SdkWrapper = sdkWrapper(sdk, {
     store,
     context: {
       activeNetwork: { name: 'ae_mainnet', middlewareUrl: MIDDLEWARE },
@@ -421,5 +428,28 @@ describe('an invite link', () => {
 
     await act(() => vi.advanceTimersByTimeAsync(3_000));
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('is revoked by its sender only while the wallet stays on that account', async () => {
+    const { result } = openInvitations();
+    let secret = '';
+    await act(async () => {
+      [secret] = await result.current.generateInviteKeys(2.5);
+    });
+    const link = new URL(result.current.prepareInviteLink(secret));
+    const wallet = createSigningSdk(INVITER);
+    treasury.revokeInvitationCode.mockImplementation(async () => {
+      wallet.switchTo('ak_other');
+      await requestSignature(treasury.sdk);
+    });
+
+    render(<CollectInvitationLinkCard />, {
+      wrapper: appAt(`${link.pathname}${link.hash}`, INVITER, wallet.sdk),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke Invitation' }));
+
+    expect(await screen.findByText(new RegExp(new AccountChangedError().message)))
+      .toBeInTheDocument();
+    expect(wallet.prompts).toEqual([]);
   });
 });

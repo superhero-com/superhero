@@ -14,16 +14,24 @@ import {
   aettos, createFakeAffiliationTreasury, invitationNetwork, type FakeAffiliationTreasury,
 } from '@/__tests__/helpers/fakeAffiliationTreasury';
 import { sdkWrapper } from '@/__tests__/helpers/sdkWrapper';
+import { createSigningSdk, signAs } from '@/__tests__/helpers/signingSdk';
 import { OpenAPI } from '@/api/generated';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
 import InvitationList from '../InvitationList';
 import InviteAndEarnCard from '../InviteAndEarnCard';
 
-const chain = vi.hoisted(() => ({ treasury: undefined as FakeAffiliationTreasury | undefined }));
+const chain = vi.hoisted(() => ({
+  treasury: undefined as FakeAffiliationTreasury | undefined,
+  // What the app set the treasury up with, which signs its calls.
+  sdk: undefined as unknown,
+}));
 vi.mock('bctsl-sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('bctsl-sdk')>()),
-  initCommunityFactory: vi.fn(async () => ({
-    affiliationTreasury: async () => chain.treasury!.model,
+  initCommunityFactory: vi.fn(async (sdk: unknown) => ({
+    affiliationTreasury: async () => {
+      chain.sdk = sdk;
+      return chain.treasury!.model;
+    },
   })),
 }));
 
@@ -33,12 +41,15 @@ const OTHER = encode(new Uint8Array(32).fill(3), Encoding.AccountAddress);
 
 let store: ReturnType<typeof createStore>;
 let treasury: FakeAffiliationTreasury;
+let signer: ReturnType<typeof createSigningSdk>;
 let clipboard: string[];
 
 beforeEach(() => {
   store = createStore();
   store.set(activeAccountAtom, INVITER);
-  treasury = createFakeAffiliationTreasury({ caller: () => store.get(activeAccountAtom) });
+  signer = createSigningSdk(INVITER);
+  chain.sdk = signer.sdk;
+  treasury = createFakeAffiliationTreasury({ caller: () => signAs(chain.sdk) });
   chain.treasury = treasury;
   treasury.balances.set(INVITER, aettos('10'));
   OpenAPI.BASE = 'https://api.test';
@@ -65,8 +76,10 @@ async function invitesSentEarlier(count: number, ae = '1') {
 }
 
 function openPage(page: ReactNode) {
-  const wallet = { getBalance: async (address: string) => treasury.balanceOf(address).toString() };
-  const App = sdkWrapper(wallet, {
+  const sdk = Object.assign(signer.sdk, {
+    getBalance: async (address: string) => treasury.balanceOf(address).toString(),
+  });
+  const App = sdkWrapper(sdk, {
     store,
     context: { activeNetwork: { name: 'ae_mainnet', middlewareUrl: 'https://mdw.test/mdw' } },
   });
@@ -167,6 +180,24 @@ describe('the invitations list', () => {
     wallet.resume();
     await waitFor(() => expect(screen.getAllByText('revoked')).toHaveLength(4));
     expect(treasury.signed.filter(({ entrypoint }) => entrypoint === 'revoke_invitation_code')).toHaveLength(2);
+  });
+
+  it('asks for no signature when the wallet switches before the revoke reaches it', async () => {
+    await invitesSentEarlier(1);
+    openPage(<InvitationList />);
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    const askedBefore = [...signer.prompts];
+    const network = invitationNetwork(treasury);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      signer.switchTo(OTHER);
+      return network(input);
+    }));
+
+    fireEvent.click(revokeButtons()[0]);
+    expect(revokingButtons()).toHaveLength(2);
+
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    expect(signer.prompts).toEqual(askedBefore);
   });
 
   it('never shows the previous account\'s invites after the wallet switches', async () => {

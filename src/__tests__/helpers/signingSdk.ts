@@ -33,3 +33,9 @@ export function createSigningSdk(address: string) {
 export const requestSignature = (sdk: unknown) => (
   (sdk as ReturnType<typeof createSigningSdk>['sdk']).getContext().onAccount.signTransaction('tx_')
 );
+
+/** `requestSignature`, returning the account that signed. */
+export async function signAs(sdk: unknown): Promise<string> {
+  await requestSignature(sdk);
+  return (sdk as ReturnType<typeof createSigningSdk>['sdk']).getContext().onAccount.address;
+}

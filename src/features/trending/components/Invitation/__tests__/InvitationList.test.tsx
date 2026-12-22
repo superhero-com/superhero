@@ -1,0 +1,149 @@
+import { encode, Encoding, MemoryAccount } from '@aeternity/aepp-sdk';
+import {
+  fireEvent, render, screen, waitFor, within,
+} from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createStore } from 'jotai';
+import type { ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import {
+  beforeEach, describe, expect, it, vi,
+} from 'vitest';
+
+import {
+  aettos, createFakeAffiliationTreasury, invitationNetwork, type FakeAffiliationTreasury,
+} from '@/__tests__/helpers/fakeAffiliationTreasury';
+import { sdkWrapper } from '@/__tests__/helpers/sdkWrapper';
+import { OpenAPI } from '@/api/generated';
+import { activeAccountAtom } from '@/atoms/accountAtoms';
+import InvitationList from '../InvitationList';
+import InviteAndEarnCard from '../InviteAndEarnCard';
+
+const chain = vi.hoisted(() => ({ treasury: undefined as FakeAffiliationTreasury | undefined }));
+vi.mock('bctsl-sdk', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('bctsl-sdk')>()),
+  initCommunityFactory: vi.fn(async () => ({
+    affiliationTreasury: async () => chain.treasury!.model,
+  })),
+}));
+
+const INVITER = encode(new Uint8Array(32).fill(1), Encoding.AccountAddress);
+const FRIEND = encode(new Uint8Array(32).fill(2), Encoding.AccountAddress);
+
+let store: ReturnType<typeof createStore>;
+let treasury: FakeAffiliationTreasury;
+let clipboard: string[];
+
+beforeEach(() => {
+  store = createStore();
+  store.set(activeAccountAtom, INVITER);
+  treasury = createFakeAffiliationTreasury({ caller: () => store.get(activeAccountAtom) });
+  chain.treasury = treasury;
+  treasury.balances.set(INVITER, aettos('10'));
+  OpenAPI.BASE = 'https://api.test';
+  vi.stubGlobal('fetch', vi.fn(invitationNetwork(treasury)));
+  clipboard = [];
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text: string) => { clipboard.push(text); } },
+  });
+  // The SDK's Buffer values need the typed array prototype tweetnacl checks against.
+  vi.stubGlobal('Uint8Array', Object.getPrototypeOf(Buffer.prototype).constructor);
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+/** Invites the inviter funded in an earlier visit: on chain, with their links long shared. */
+async function invitesSentEarlier(count: number, ae = '1') {
+  const invites = Array.from({ length: count }, () => MemoryAccount.generate());
+  await treasury.model.registerInvitationCode(
+    invites.map(({ address }) => address),
+    10n ** 15n,
+    aettos(ae),
+  );
+  return invites;
+}
+
+function openPage(page: ReactNode) {
+  const wallet = { getBalance: async (address: string) => treasury.balanceOf(address).toString() };
+  const App = sdkWrapper(wallet, {
+    store,
+    context: { activeNetwork: { name: 'ae_mainnet', middlewareUrl: 'https://mdw.test/mdw' } },
+  });
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter><App>{page}</App></MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+// The list renders a desktop and a mobile layout for every invite; CSS shows one of them.
+const revokeButtons = () => screen.queryAllByRole('button', { name: 'Revoke' });
+const revokingButtons = () => screen.queryAllByRole('button', { name: /Revoking\.\.\.$/ });
+
+describe('the invitations list', () => {
+  it('revokes an unclaimed invite and returns its amount to the inviter', async () => {
+    const [first] = await invitesSentEarlier(2, '1.5');
+    const before = treasury.balanceOf(INVITER);
+    openPage(<InvitationList />);
+    await waitFor(() => expect(revokeButtons()).toHaveLength(4));
+
+    fireEvent.click(revokeButtons()[0]);
+
+    await waitFor(() => expect(screen.getAllByText('revoked')).toHaveLength(2));
+    expect(revokeButtons()).toHaveLength(2);
+    expect(treasury.signed.slice(-1)).toEqual([{ entrypoint: 'revoke_invitation_code', caller: INVITER }]);
+    expect(treasury.balanceOf(INVITER) - before).toBe(aettos('1.5'));
+    await expect(treasury.model.getInvitationCode(first.address)).rejects.toThrow('Key does not exist');
+  });
+
+  it('offers the revoke again when the user declines it in the wallet', async () => {
+    await invitesSentEarlier(1, '1.5');
+    const before = treasury.balanceOf(INVITER);
+    openPage(<InvitationList />);
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    treasury.declineNextSignature();
+
+    fireEvent.click(revokeButtons()[0]);
+    expect(revokingButtons()).toHaveLength(2);
+
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    revokeButtons().forEach((button) => expect(button).toBeEnabled());
+    expect(screen.getAllByText('created')).toHaveLength(2);
+    expect(treasury.balanceOf(INVITER)).toBe(before);
+    expect(treasury.signed.map(({ entrypoint }) => entrypoint)).toEqual(['register_invitation_code']);
+  });
+
+  it('shows a claimed invite with who claimed it, and nothing to revoke', async () => {
+    const [invite] = await invitesSentEarlier(1);
+    await treasury.model.redeemInvitationCode(invite.secretKey, FRIEND);
+    openPage(<InvitationList />);
+
+    expect(await screen.findAllByText('claimed')).toHaveLength(2);
+    expect(screen.getAllByTitle(FRIEND)).toHaveLength(2);
+    expect(revokeButtons()).toEqual([]);
+  });
+
+  it('copies the link of an invite created in this visit, which lets a friend claim it', async () => {
+    openPage(
+      <>
+        <InviteAndEarnCard />
+        <InvitationList />
+      </>,
+    );
+    fireEvent.change(screen.getByLabelText('Amount per invite (AE)'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: /generate invite links/i }));
+    const dialog = await screen.findByRole('dialog', { name: 'Copy Invite Links' });
+    const shown = (within(dialog).getByRole('textbox') as HTMLInputElement).value;
+    const close = within(dialog).getByRole('button', { name: 'Close' });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'I have copied the invitation links' }));
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getAllByTitle('Click to copy link')[0]);
+
+    await waitFor(() => expect(clipboard).toEqual([shown]));
+    const secret = new URL(shown).hash.replace('#invite_code=', '') as `sk_${string}`;
+    await treasury.model.redeemInvitationCode(secret, FRIEND);
+    expect(treasury.balanceOf(FRIEND)).toBe(aettos('2'));
+  });
+});

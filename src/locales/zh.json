@@ -271,7 +271,6 @@
       "invalidWalletSignature": "钱包未返回有效签名",
       "signatureVerificationFailed": "钱包签名本地验证失败",
       "invalidLinkRequest": "此关联请求出乎预期，因此未签名。",
-      "walletAccountMismatchX": "已连接的钱包账户与 X 验证地址不匹配",
       "bioRequiredToLink": "请先输入简介再进行关联",
       "siteRequiredToLink": "请先输入网站再进行关联",
       "preferredNameRequiredToLink": "请先选择首选名称再进行关联",

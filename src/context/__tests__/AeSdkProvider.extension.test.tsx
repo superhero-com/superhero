@@ -177,8 +177,6 @@ describe('AeSdkProvider with an extension', () => {
 
   describe('editing a profile after the extension moved to another account', () => {
     it('stays on that account when the profile is saved', async () => {
-      api.mockResolvedValueOnce(Response.json({ profile: {} }))
-        .mockResolvedValueOnce(Response.json({ challenge: 'profile-challenge' }));
       switchExtensionTo(second);
 
       await act(() => expect(profile.current.setProfile({ fullname: 'Hero', bio: '', avatarurl: '' }))
@@ -186,6 +184,26 @@ describe('AeSdkProvider with an extension', () => {
 
       expect(store.get(activeAccountAtom)).toBe(second.address);
       expect(request).not.toHaveBeenCalled();
+      expect(api).not.toHaveBeenCalled();
+    });
+
+    it('links the bio, then neither signs nor switches back for the website', async () => {
+      request.mockImplementation(async (_method, { message }) => ({
+        signature: Buffer.from(await first.signMessage(message)).toString('hex'),
+      }));
+      api.mockResolvedValueOnce(Response.json({ value: 'gm', nonce: 1, verification_token: 'token' }))
+        .mockResolvedValueOnce(Response.json({ txHash: 'th_bio' }));
+      // The edit form makes both calls from the render it was submitted in.
+      const { linkBio, linkSite } = profile.current;
+      await act(() => expect(linkBio({ bio: 'gm' })).resolves.toBe('th_bio'));
+      switchExtensionTo(second);
+
+      await act(() => expect(linkSite({ site: 'hero.example' }))
+        .rejects.toThrow(AccountChangedError));
+
+      expect(store.get(activeAccountAtom)).toBe(second.address);
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(api).toHaveBeenCalledTimes(2);
     });
   });
 });

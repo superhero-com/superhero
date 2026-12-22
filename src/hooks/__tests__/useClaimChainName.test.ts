@@ -105,7 +105,6 @@ describe('useClaimChainName', () => {
       addresses: () => [mockActiveAccount],
     };
     mockSignMessage.mockResolvedValue('abcd');
-    mockAddStaticAccount.mockResolvedValue(undefined);
     mockConnectWallet.mockResolvedValue(undefined);
     mockWalletConnected = true;
     mockWalletInfo = { id: 'wallet' };
@@ -195,7 +194,8 @@ describe('useClaimChainName', () => {
     });
 
     expect(mockCreateChainNameChallenge).toHaveBeenCalledWith('ak_test_active');
-    expect(mockAddStaticAccount).toHaveBeenCalledWith('ak_test_active');
+    // It would switch the app back from an account the user moved to meanwhile.
+    expect(mockAddStaticAccount).not.toHaveBeenCalled();
     expect(mockSignMessage).toHaveBeenCalledWith(
       'profile_chain_name_claim:ak_test_active:nonce-1:123456',
       'ak_test_active',

@@ -7,6 +7,7 @@ import type { AddressLinkSignRequest } from '@/atoms/txQueueAtoms';
 import { deriveSigner } from '@/features/wallet/derivation';
 import { useProfile } from '@/hooks/useProfile';
 import { buildAddressLinkMessage, type AddressLinkIntent } from '@/utils/addressLinkMessage';
+import { AccountChangedError } from '@/utils/pinSigner';
 
 const mockSubmitXAddressLink = vi.fn();
 const mockUnclaimXAddressLink = vi.fn();
@@ -30,6 +31,7 @@ const mockSignMessage = vi.fn();
 const mockSignAddressLink = vi.fn();
 const mockWalletSigner = vi.fn();
 const mockAddStaticAccount = vi.fn();
+const mockConnectWallet = vi.fn();
 const mockI18nT = vi.fn((key: string) => `translated:${key}`);
 
 // The BIP39 test mnemonic's first account, as in derivation.goldenvector.test.ts.
@@ -79,6 +81,7 @@ vi.mock('@/i18n', () => ({
 vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
     activeAccount: mockActiveAccount,
+    isActiveAccount: (address: string) => address === mockActiveAccount,
     sdk: {
       _accounts: { current: { [mockActiveAccount]: {} } },
       getContext: () => ({}),
@@ -95,7 +98,7 @@ vi.mock('@/hooks/useAeSdk', () => ({
 
 vi.mock('@/hooks/useWalletConnect', () => ({
   useWalletConnect: () => ({
-    connectWallet: vi.fn(),
+    connectWallet: mockConnectWallet,
     walletConnected: true,
   }),
 }));
@@ -262,6 +265,67 @@ describe('useProfile', () => {
 
     expect(mockIssueProfileChallenge).not.toHaveBeenCalled();
     expect(mockUpdateProfile).not.toHaveBeenCalled();
+  });
+
+  type Flow = (profile: ReturnType<typeof useProfile>) => Promise<unknown>;
+  it.each<[string, Flow]>([
+    ['completing an X link', (profile) => profile.completeXAddressLink(X_CLAIM)],
+    ['linking a bio', (profile) => profile.linkBio({ bio: 'hello bio' })],
+    ['linking a site', (profile) => profile.linkSite({ site: 'hero.example' })],
+    ['linking a name', (profile) => profile.linkPreferredAensName({ chainName: 'hero.chain' })],
+    ['unlinking X', (profile) => profile.unlinkXAccount()],
+    ['unlinking the bio', (profile) => profile.unlinkBio()],
+    ['unlinking the site', (profile) => profile.unlinkSite()],
+    ['unlinking the name', (profile) => profile.unlinkPreferredAensName()],
+  ])('refuses %s at once while another account is active', async (_name, run) => {
+    mockActiveAccount = 'ak_other';
+    const { result } = renderHook(() => useProfile(ADDRESS));
+
+    await expect(run(result.current)).rejects.toThrow(AccountChangedError);
+
+    expect(mockConnectWallet).not.toHaveBeenCalled();
+    expect(mockAddStaticAccount).not.toHaveBeenCalled();
+    [
+      mockClaimBioAddressLink, mockClaimSiteAddressLink, mockClaimPreferredAensNameAddressLink,
+      mockUnclaimXAddressLink, mockUnclaimBioAddressLink, mockUnclaimSiteAddressLink,
+      mockUnclaimPreferredAensNameAddressLink, mockSignAddressLink,
+    ].forEach((call) => expect(call).not.toHaveBeenCalled());
+  });
+
+  it('claims nothing when the wallet comes back on another account', async () => {
+    mockActiveAccount = '';
+    mockConnectWallet.mockImplementationOnce(async () => {
+      mockActiveAccount = 'ak_other';
+      return mockActiveAccount;
+    });
+    const { result } = renderHook(() => useProfile(ADDRESS));
+
+    await expect(result.current.linkBio({ bio: 'hello bio' })).rejects.toThrow(AccountChangedError);
+
+    expect(mockClaimBioAddressLink).not.toHaveBeenCalled();
+  });
+
+  it('says the wallet is not connected when the user declines to reconnect', async () => {
+    mockActiveAccount = '';
+    mockConnectWallet.mockResolvedValueOnce(null);
+    const { result } = renderHook(() => useProfile(ADDRESS));
+
+    await expect(result.current.linkBio({ bio: 'hello bio' }))
+      .rejects.toThrow('translated:common.messages.walletNotConnected');
+
+    expect(mockClaimBioAddressLink).not.toHaveBeenCalled();
+  });
+
+  it('reconnects a wallet that dropped out before it signs', async () => {
+    const account = mockActiveAccount;
+    mockActiveAccount = '';
+    mockConnectWallet.mockImplementationOnce(async () => {
+      mockActiveAccount = account;
+      return account;
+    });
+    const { result } = renderHook(() => useProfile(ADDRESS));
+
+    await expect(result.current.linkBio({ bio: 'hello bio' })).resolves.toBe('th_bio_link');
   });
 
   it('uses translated errors for missing X verification addresses', async () => {
@@ -454,7 +518,6 @@ describe('useProfile', () => {
     'address-link-prefaens-submit': mockSubmitPreferredAensNameAddressLink,
     'address-link-prefaens-unclaim': mockSubmitPreferredAensNameAddressLinkUnclaim,
   };
-  type Flow = (profile: ReturnType<typeof useProfile>) => Promise<unknown>;
   it.each<[string, Flow, AddressLinkIntent, AddressLinkSignRequest, string]>([
     ['completes an X link', (profile) => profile.completeXAddressLink(X_CLAIM), {
       action: 'link', principal: ADDRESS, provider: 'x', value: 'hero_x', nonce: 5,

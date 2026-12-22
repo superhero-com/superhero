@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingSdk';
 import { changeLanguage } from '@/i18n';
 import ArticleEditor from '../ArticleEditor';
 import type { Article } from '../types';
@@ -21,7 +22,15 @@ const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(),
 }));
 
-vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => ({ activeAccount: mocks.account, sdk: { id: 'sdk' } }) }));
+let wallet: ReturnType<typeof createSigningSdk>;
+
+vi.mock('@/hooks/useAeSdk', () => ({
+  useAeSdk: () => ({
+    activeAccount: mocks.account,
+    sdk: wallet.sdk,
+    isActiveAccount: (address: string) => address === mocks.account,
+  }),
+}));
 vi.mock('../use-article-session', () => ({
   useArticleSession: () => ({ authenticate: mocks.authenticate, activeAccount: mocks.account }),
 }));
@@ -84,6 +93,7 @@ beforeEach(() => {
   changeLanguage('en');
   vi.clearAllMocks();
   mocks.account = 'ak_writer';
+  wallet = createSigningSdk('ak_writer');
   const expiresAt = Date.now() + 60000;
   mocks.authenticate.mockResolvedValue({ token: 'session', address: 'ak_writer', expiresAt });
   mocks.fetchArticle.mockResolvedValue(stored);
@@ -172,7 +182,7 @@ describe('ArticleEditor', () => {
       'session',
       'ak_writer',
     );
-    expect(mocks.share).toHaveBeenCalledWith({ id: 'sdk' }, expect.stringMatching(/^Free to read\n\nhttp.*\/articles\/new-article$/));
+    expect(mocks.share).toHaveBeenCalledWith(expect.objectContaining({ address: 'ak_writer' }), expect.stringMatching(/^Free to read\n\nhttp.*\/articles\/new-article$/));
     expect(mocks.updateArticle).toHaveBeenCalledWith('new-article', { post_id: '901_v3' }, 'session', 'ak_writer');
     expect(screen.getByRole('link', { name: 'View article' })).toHaveAttribute('href', '/articles/new-article');
     expect(screen.getByRole('link', { name: 'View post' })).toHaveAttribute('href', '/post/901');
@@ -185,6 +195,46 @@ describe('ArticleEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Your article is published, but the post didn\'t go out.');
+  });
+
+  it('asks no other account to sign the sharing post when the wallet switches', async () => {
+    const create = mocks.createArticle.getMockImplementation()!;
+    mocks.createArticle.mockImplementation(async (input) => {
+      wallet.switchTo('ak_other');
+      return create(input);
+    });
+    mocks.share.mockImplementation(async (sdk) => { await requestSignature(sdk); return { postId: '901_v3' }; });
+    renderAt('/articles/new');
+    fill('Title', 'Body');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your article is published, but the post didn\'t go out.');
+    expect(wallet.prompts).toEqual([]);
+  });
+
+  it('does not publish while the wallet is on another account', async () => {
+    wallet.switchTo('ak_other');
+    renderAt('/articles/new');
+    fill('Title', 'Body');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your wallet is using another account.');
+    expect(mocks.createArticle).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the wallet switches', () => { wallet.switchTo('ak_other'); }],
+    // The SDK of an in-page or deep-link wallet still has the account then.
+    ['the user signs out', () => { mocks.account = undefined; }],
+  ])('does not publish when %s during the sign-in', async (_event, happen) => {
+    const session = await mocks.authenticate();
+    mocks.authenticate.mockImplementation(async () => { happen(); return session; });
+    renderAt('/articles/new');
+    fill('Title', 'Body');
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your wallet is using another account.');
+    expect(mocks.createArticle).not.toHaveBeenCalled();
   });
 
   it('prefills the edit form for the writer and saves changes without a new post', async () => {

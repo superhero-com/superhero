@@ -4,6 +4,7 @@ import { InvalidTxError } from '@aeternity/aepp-sdk';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { createSigningSdk } from '@/__tests__/helpers/signingSdk';
 import { ApiError } from '@/api/generated';
 import { CONFIG } from '@/config';
 import { changeLanguage } from '@/i18n';
@@ -35,7 +36,10 @@ vi.mock('@aeternity/aepp-sdk', async (original) => ({
 vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
     activeAccount: 'ak_viewer',
-    sdk: { getContext: () => ({}), getNodeInfo: async () => ({ nodeNetworkId: CONFIG.NETWORK }) },
+    isActiveAccount: () => true,
+    sdk: Object.assign(createSigningSdk('ak_viewer').sdk, {
+      getNodeInfo: async () => ({ nodeNetworkId: CONFIG.NETWORK }),
+    }),
   }),
 }));
 vi.mock('@/features/transaction-notification', () => ({

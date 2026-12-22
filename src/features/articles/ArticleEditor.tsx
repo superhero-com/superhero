@@ -16,6 +16,7 @@ import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { Head } from '@/seo/Head';
 import { copyToClipboard } from '@/utils/address';
+import { pinSigner } from '@/utils/pinSigner';
 import {
   ArticleNotFoundError, createArticle, deleteArticle, updateArticle,
 } from './api';
@@ -128,7 +129,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const { t } = useTranslation(['social', 'common']);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { sdk } = useAeSdk();
+  const { sdk, isActiveAccount } = useAeSdk();
   const { authenticate } = useArticleSession();
   const id = useId();
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -163,8 +164,12 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
     setFailure(''); setNotice('');
     setStep('saving');
     let saved = article;
+    const firstPublish = intent === 'publish' && !published;
     try {
       const session = await authenticate();
+      // Before the article goes live, which it should not without a wallet to sign its post. After
+      // the sign-in, as a switch or sign-out during it closes this form, but does not stop it.
+      const signer = firstPublish ? pinSigner(sdk, author, isActiveAccount) : undefined;
       const input = {
         title: title.trim(),
         body,
@@ -178,14 +183,14 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       queryClient.invalidateQueries({ queryKey: ['articles'] });
       queryClient.setQueryData(['article', saved.id], saved);
       // Only the first publish makes the sharing post; later saves just update the article.
-      if (intent === 'publish' && !published && !saved.postId) {
+      if (firstPublish && !saved.postId) {
         setStep('sharing');
-        const { postId } = await shareArticlePost(sdk, articleShareText(saved.title, saved.id));
+        const { postId } = await shareArticlePost(signer, articleShareText(saved.title, saved.id));
         saved = await updateArticle(saved.id, { post_id: postId }, session.token, author);
         setArticle(saved);
         queryClient.setQueryData(['article', saved.id], saved);
       }
-      if (intent === 'publish' && !published) {
+      if (firstPublish) {
         setDone(saved);
       } else {
         setNotice(t(published ? 'articles.editor.changesSaved' : 'articles.editor.draftSaved'));
@@ -193,14 +198,14 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : '';
-      const sharedFailed = intent === 'publish' && !published && saved?.status === 'published' && !saved.postId;
+      const sharedFailed = firstPublish && saved?.status === 'published' && !saved.postId;
       setFailure(sharedFailed ? t('articles.editor.shareError') : t('articles.editor.saveError', { message }));
     } finally {
       setStep(undefined);
       setConfirm(undefined);
     }
   }, [
-    article, authenticate, author, body, cover, initial,
+    article, authenticate, author, body, cover, initial, isActiveAccount,
     navigate, published, queryClient, sdk, t, title,
   ]);
 

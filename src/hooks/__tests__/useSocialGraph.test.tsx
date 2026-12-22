@@ -9,6 +9,7 @@ import {
 import {
   useSocialGraph, useSocialGraphCounts, graphCountsKey, relationshipKey,
 } from '../useSocialGraph';
+import { createSigningSdk, requestSignature } from '../../__tests__/helpers/signingSdk';
 import { ApiError } from '../../api/generated';
 import { UNLOCK_CANCELLED } from '../../features/wallet/unlock-broker';
 import { changeLanguage } from '../../i18n';
@@ -20,6 +21,7 @@ const mockInitialize = vi.fn();
 const mockNetwork = vi.fn();
 const mockCounts = vi.fn();
 let activeAccount = 'ak_viewer';
+let wallet: ReturnType<typeof createSigningSdk>;
 const socket = vi.hoisted(() => ({
   updates: new Set<(event: any) => void>(),
   connections: new Set<() => void>(),
@@ -76,10 +78,10 @@ vi.mock('@aeternity/aepp-sdk', async (original) => ({
 vi.mock('../useAeSdk', () => ({
   useAeSdk: () => ({
     activeAccount,
-    sdk: {
-      getContext: () => ({ selectedSigner: true }),
+    isActiveAccount: (address: string) => address === activeAccount,
+    sdk: Object.assign(wallet.sdk, {
       getNodeInfo: async () => ({ nodeNetworkId: await mockNetwork() }),
-    },
+    }),
     aeSdk: { getContext: () => { throw new Error('Wrong wallet SDK'); } },
   }),
 }));
@@ -126,6 +128,7 @@ describe('useSocialGraph — a confirmed write is not undone by a lagging index'
   beforeEach(async () => {
     vi.resetAllMocks();
     activeAccount = 'ak_viewer';
+    wallet = createSigningSdk('ak_viewer');
     await changeLanguage('en');
     mockGetConfig.mockResolvedValue({
       contract_address: 'ct_social', network_id: 'ae_mainnet', frozen: false, importing: false,
@@ -151,7 +154,8 @@ describe('useSocialGraph — a confirmed write is not undone by a lagging index'
 
     expect(contractMethods.follow).toHaveBeenCalledWith('ak_target');
     expect(mockInitialize).toHaveBeenCalledWith(expect.objectContaining({
-      selectedSigner: true, checkBalanceBeforeSigning: true,
+      onAccount: expect.objectContaining({ address: 'ak_viewer' }),
+      checkBalanceBeforeSigning: true,
     }));
     expect(mockGetConfig).toHaveBeenCalledTimes(2);
     expect(notifications.notifySubmitted).toHaveBeenCalledWith(expect.objectContaining({ action: 'follow' }));
@@ -165,6 +169,21 @@ describe('useSocialGraph — a confirmed write is not undone by a lagging index'
 
     // Still marked stale, so the next remount or focus reconverges on chain truth.
     expect(queryClient.getQueryState(RELATIONSHIP_KEY)?.isInvalidated).toBe(true);
+  });
+
+  it('signs nothing when the wallet switches during the checks', async () => {
+    mockPrecheck.mockImplementation(async () => { wallet.switchTo('ak_other'); return { ok: true }; });
+    mockInitialize.mockImplementation(async (context) => ({
+      ...contractMethods, follow: () => requestSignature({ getContext: () => context }),
+    }));
+    const { result } = renderSocialGraph();
+    await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
+
+    await act(async () => { await result.current.follow(); });
+
+    expect(wallet.prompts).toEqual([]);
+    expect(result.current.isFollowing).toBe(false);
+    expect(result.current.error?.message).toMatch(/^Your wallet is using another account/);
   });
 
   it('re-reads the relationship when the chain rejects the write', async () => {

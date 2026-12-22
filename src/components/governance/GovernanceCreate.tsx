@@ -1,5 +1,7 @@
 /* eslint-disable */
-import { useEffect, useMemo, useState } from 'react';
+import {
+  useEffect, useMemo, useRef, useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, Link } from 'react-router-dom';
 import {
@@ -16,6 +18,7 @@ import {
   type ContractMethodsBase,
 } from '@aeternity/aepp-sdk';
 import { initializeContractTyped } from '@/libs/initializeContractTyped';
+import { pinSigner } from '@/utils/pinSigner';
 
 type FormErrors = Partial<Record<'title' | 'description' | 'link' | 'options' | 'closeHeight', string>>;
 
@@ -54,6 +57,9 @@ export default function GovernanceCreate() {
   const [showForumHint, setShowForumHint] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  // A poll deployed by an attempt whose listing then failed. Retrying the same poll lists
+  // this one instead of paying to deploy a copy.
+  const deployedPoll = useRef<{ key: string; address: Encoded.ContractAddress } | null>(null);
 
   const height = currentBlockHeight || 0;
 
@@ -120,7 +126,7 @@ export default function GovernanceCreate() {
     if (t_val.length > 50) e.title = t('errors.titleTooLong');
     if (d.length === 0) e.description = t('errors.descriptionRequired');
     if (l.length === 0) e.link = t('errors.linkRequired');
-    if (!/^https?:\/\//i.test(l)) e.link = t('errors.linkInvalid');
+    else if (!/^https?:\/\//i.test(l)) e.link = t('errors.linkInvalid');
     if (filledOptions.length < 2) e.options = t('errors.optionsRequired');
 
     if (closeHeight === '') e.closeHeight = t('errors.closeHeightRequired');
@@ -141,12 +147,7 @@ export default function GovernanceCreate() {
 
     try {
       setSubmitting(true);
-
-      const pollBytecode = (BYTECODE_HASHES as any)['8.0.0']['Poll_Iris.aes'].bytecode as Encoded.ContractBytearray;
-      const pollContract = await initializeContractTyped<PollContractApi>(sdk, {
-        aci: POLL_ACI as any,
-        bytecode: pollBytecode,
-      });
+      const signer = pinSigner(sdk, activeAccount);
 
       const createMetadata = {
         title: title.trim(),
@@ -155,24 +156,32 @@ export default function GovernanceCreate() {
         spec_ref: undefined as unknown as Uint8Array | undefined,
       };
 
-      const cleanedOpts = options
-        .map((o, i) => ({ i, t: o.trim() }))
-        .filter((o) => !!o.t)
-        .reduce((acc, { i, t }) => ({ ...acc, [i]: t }), {} as Record<number, string>);
+      // Numbered after dropping empty rows, so a cleared middle option leaves no gap.
+      const cleanedOpts: Record<number, string> = Object.fromEntries(
+        options.map((o) => o.trim()).filter(Boolean).map((text, i) => [i, text]),
+      );
 
       const ch = parseInt(closeHeight, 10);
       const close_height = ch === 0 ? undefined : ch;
 
-      // Deploy poll contract
-      const init = await pollContract.init(createMetadata as any, cleanedOpts as any, close_height as any, {
-        omitUnknown: true,
-        ttl: undefined,
-      });
-      const createdAddress = (init as any).address as string;
+      const pollKey = JSON.stringify([activeAccount, createMetadata, cleanedOpts, close_height ?? null]);
+      if (deployedPoll.current?.key !== pollKey) {
+        const pollBytecode = (BYTECODE_HASHES as any)['8.0.0']['Poll_Iris.aes'].bytecode as Encoded.ContractBytearray;
+        const pollContract = await initializeContractTyped<PollContractApi>(signer, {
+          aci: POLL_ACI as any,
+          bytecode: pollBytecode,
+        });
+        const init = await pollContract.init(createMetadata as any, cleanedOpts as any, close_height as any, {
+          omitUnknown: true,
+          ttl: undefined,
+        });
+        deployedPoll.current = { key: pollKey, address: (init as any).address };
+      }
+      const createdAddress = deployedPoll.current.address;
 
       // Add to registry
       const registry = await initializeContractTyped<GovernanceRegistryContractApi>(
-        sdk,
+        signer,
         {
           aci: REGISTRY_WITH_EVENTS_ACI as any,
           address: CONFIG.GOVERNANCE_CONTRACT_ADDRESS,

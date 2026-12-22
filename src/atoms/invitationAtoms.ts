@@ -31,26 +31,11 @@ export const invitationListAtom = atom<InvitationInfo[]>([]);
 // Current invitation code from URL.
 export const invitationCodeAtom = atom<string | undefined>(undefined);
 
-// Claimed invitations cache - stores claimer info
 export interface ClaimedInfo {
   claimedBy: string;
   claimedAt?: number;
   claimTxHash?: string;
 }
-export const claimedInvitationsAtom = atom<Record<string, ClaimedInfo | boolean>>({});
 
 // Recently revoked invitations (for optimistic UI updates)
 export const recentlyRevokedInvitationsAtom = atom<string[]>([]);
-
-// Loading states
-export const invitationLoadingAtom = atom<boolean>(false);
-export const invitationRefreshTriggerAtom = atom<number>(0);
-
-// Atom to trigger refresh of invitation data
-export const refreshInvitationsAtom = atom(
-  null,
-  (get, set) => {
-    const current = get(invitationRefreshTriggerAtom);
-    set(invitationRefreshTriggerAtom, current + 1);
-  },
-);

@@ -3,6 +3,7 @@ import { MemoryAccount, Node } from '@aeternity/aepp-sdk';
 import {
   act, fireEvent, render, renderHook, screen, waitFor,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createStore, useAtomValue } from 'jotai';
 import { MemoryRouter } from 'react-router-dom';
 import {
@@ -119,10 +120,13 @@ function appAt(url: string, account: string | undefined) {
       nodes: [{ name: 'ae_mainnet', instance: new Node('https://node.invalid') }],
     },
   });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const App = ({ children }: { children: ReactNode }) => (
-    <MemoryRouter initialEntries={[url]}>
-      <SdkWrapper>{children}</SdkWrapper>
-    </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[url]}>
+        <SdkWrapper>{children}</SdkWrapper>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
   return App;
 }

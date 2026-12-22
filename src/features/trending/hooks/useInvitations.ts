@@ -1,7 +1,6 @@
-import {
-  useCallback, useEffect, useMemo, useState,
-} from 'react';
-import { useAtom, useAtomValue, useSetAtom } from 'jotai';
+import { useCallback, useEffect, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useAtom } from 'jotai';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { MemoryAccount, toAe } from '@aeternity/aepp-sdk';
 import type { Encoded } from '@aeternity/aepp-sdk';
@@ -18,11 +17,7 @@ import { InvitationsService } from '../../../api/generated/services/InvitationsS
 import {
   invitationListAtom,
   invitationCodeAtom,
-  claimedInvitationsAtom,
   recentlyRevokedInvitationsAtom,
-  invitationLoadingAtom,
-  invitationRefreshTriggerAtom,
-  refreshInvitationsAtom,
   type InvitationInfo,
   type InvitationStatus,
   type ClaimedInfo,
@@ -35,7 +30,13 @@ import {
 import { ITransaction } from '../../../utils/types';
 
 const INVITE_CODE_QUERY_KEY = 'invite_code';
+/** Aettos each invite carries for the transaction that redeems it; the contract's minimum. */
+export const INVITE_REDEMPTION_FEE_COVER = 10n ** 15n;
 const ACCOUNT_ADDRESS_PREFIX = 'ak_';
+const NO_TRANSACTIONS: ITransaction[] = [];
+const NO_CLAIMS: Record<string, ClaimedInfo | boolean> = {};
+// Read when a card opens, the account changes or an invite changes, not on every window focus.
+const READ_OPTIONS = { staleTime: 0, refetchOnWindowFocus: false } as const;
 
 function collectAccountAddresses(value: unknown): Encoded.AccountAddress[] {
   if (typeof value === 'string') {
@@ -64,18 +65,15 @@ export function useInvitations() {
   const location = useLocation();
   const { activeAccount } = useAccount();
   const { sdk, activeNetwork } = useAeSdk();
+  const queryClient = useQueryClient();
 
   // Atoms
   const [invitationList, setInvitationList] = useAtom(invitationListAtom);
   const [invitationCode, setInvitationCode] = useAtom(invitationCodeAtom);
-  const [claimedInvitations, setClaimedInvitations] = useAtom(claimedInvitationsAtom);
   const [
     recentlyRevokedInvitations,
     setRecentlyRevokedInvitations,
   ] = useAtom(recentlyRevokedInvitationsAtom);
-  const [loading, setLoading] = useAtom(invitationLoadingAtom);
-  const refreshTrigger = useAtomValue(invitationRefreshTriggerAtom);
-  const triggerRefresh = useSetAtom(refreshInvitationsAtom);
 
   // Computed - active account's invitations
   const activeAccountInviteList = useMemo(() => {
@@ -83,8 +81,107 @@ export function useInvitations() {
     return invitationList.filter(({ inviter }) => inviter === activeAccount);
   }, [invitationList, activeAccount]);
 
-  // Transaction list state for invitation statuses
-  const [transactionList, setTransactionList] = useState<ITransaction[]>([]);
+  // Load transactions from middleware
+  const loadTransactionsFromMiddleware = useCallback(async (
+    url: string,
+    _transactionList: ITransaction[] = [],
+  ): Promise<ITransaction[]> => {
+    const response = await fetchJson(url);
+    const transactions: ITransaction[] = response.data
+      ? (camelCaseKeysDeep(response.data) as unknown as ITransaction[])
+      : [];
+    _transactionList.push(...transactions);
+
+    if (response.next) {
+      return loadTransactionsFromMiddleware(
+        `${activeNetwork.middlewareUrl}${response.next}`,
+        _transactionList,
+      );
+    }
+    return _transactionList;
+  }, [activeNetwork]);
+
+  const loadAccountInvitations = useCallback(async (
+    address: string,
+  ): Promise<ITransaction[]> => {
+    const url = `${activeNetwork.middlewareUrl}/v3/transactions?contract=${INVITATIONS_CONTRACT}&caller_id=${address}`;
+    return loadTransactionsFromMiddleware(url);
+  }, [activeNetwork, loadTransactionsFromMiddleware]);
+
+  // Load claimed status for all of this inviter's invitations in one paginated
+  // sweep instead of one middleware lookup per invitee. The backend already
+  // tracks claim status on the Invitation row (receiver_address is the
+  // ephemeral invitee keypair; claimer_address is the real wallet that
+  // redeemed it), keyed the same way `invitee` is used throughout this hook.
+  const loadClaimedStatusForInviter = useCallback(async (
+    inviter: string,
+  ): Promise<Record<string, ClaimedInfo | boolean>> => {
+    const claimedByReceiver: Record<string, ClaimedInfo | boolean> = {};
+    let page = 1;
+    let totalPages = 1;
+
+    do {
+      // eslint-disable-next-line no-await-in-loop
+      const response = await InvitationsService.listAll({
+        inviter,
+        limit: 100,
+        page,
+      }) as any;
+      const items: any[] = Array.isArray(response?.items) ? response.items : [];
+
+      items.forEach((item) => {
+        if (!item?.claimed || !item?.receiver_address) return;
+        claimedByReceiver[item.receiver_address] = item.claimer_address
+          ? {
+            claimedBy: item.claimer_address,
+            claimedAt: item.claimed_at ? new Date(item.claimed_at).getTime() : undefined,
+            claimTxHash: item.claim_tx_hash ?? undefined,
+          } as ClaimedInfo
+          : true;
+      });
+
+      totalPages = response?.meta?.totalPages ?? 1;
+      page += 1;
+    } while (page <= totalPages);
+
+    return claimedByReceiver;
+  }, []);
+
+  // Keyed by account, so a load about the previous account never lands on the selected one's.
+  const transactionsQuery = useQuery({
+    queryKey: ['invitations', 'calls', activeAccount],
+    enabled: !!activeAccount,
+    ...READ_OPTIONS,
+    queryFn: async () => {
+      try {
+        return await loadAccountInvitations(activeAccount as string);
+      } catch (error) {
+        console.error('Failed to load invitation data:', error);
+        throw error;
+      }
+    },
+  });
+  const transactionList = transactionsQuery.data ?? NO_TRANSACTIONS;
+  const loading = transactionsQuery.isLoading;
+
+  const claimedQuery = useQuery({
+    queryKey: ['invitations', 'claimed', activeAccount],
+    enabled: !!activeAccount,
+    ...READ_OPTIONS,
+    queryFn: async () => {
+      try {
+        return await loadClaimedStatusForInviter(activeAccount as string);
+      } catch (error) {
+        console.error('Failed to load claimed invitation status:', error);
+        throw error;
+      }
+    },
+  });
+  const claimedInvitations = claimedQuery.data ?? NO_CLAIMS;
+
+  const triggerRefresh = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['invitations'] });
+  }, [queryClient]);
 
   // Helper functions
   const prepareInviteLink = useCallback(
@@ -209,49 +306,6 @@ export function useInvitations() {
     getStoredInvitationStatus,
   ]);
 
-  // Load transactions from middleware
-  const loadTransactionsFromMiddleware = useCallback(async (
-    url: string,
-    _transactionList: ITransaction[] = [],
-  ): Promise<ITransaction[]> => {
-    const response = await fetchJson(url);
-    const transactions: ITransaction[] = response.data
-      ? (camelCaseKeysDeep(response.data) as unknown as ITransaction[])
-      : [];
-    _transactionList.push(...transactions);
-
-    if (response.next) {
-      return loadTransactionsFromMiddleware(
-        `${activeNetwork.middlewareUrl}${response.next}`,
-        _transactionList,
-      );
-    }
-    return _transactionList;
-  }, [activeNetwork]);
-
-  const loadAccountInvitations = useCallback(async (
-    address: string,
-  ): Promise<ITransaction[]> => {
-    const url = `${activeNetwork.middlewareUrl}/v3/transactions?contract=${INVITATIONS_CONTRACT}&caller_id=${address}`;
-    return loadTransactionsFromMiddleware(url);
-  }, [activeNetwork, loadTransactionsFromMiddleware]);
-
-  // Manual refresh function for external use
-  const refreshInvitationData = useCallback(async () => {
-    if (!activeAccount) return;
-
-    setLoading(true);
-    try {
-      const data = await loadAccountInvitations(activeAccount);
-      setTransactionList(data);
-    } catch (error) {
-      console.error('Failed to load invitation data:', error);
-      setTransactionList([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeAccount, loadAccountInvitations, setLoading]);
-
   // Generate invite keys function
   const generateInviteKeys = useCallback(async (
     amount: number,
@@ -269,13 +323,12 @@ export function useInvitations() {
     const keyPairs = new Array(+invitesNumber)
       .fill(null)
       .map(() => MemoryAccount.generate());
-    const redemptionFeeCover = 10n ** 15n;
     const inviteAmount = BigInt(Decimal.from(amount).bigNumber);
 
     // Register invitation codes on the blockchain
     await treasury.registerInvitationCode(
       keyPairs.map(({ address }) => address),
-      redemptionFeeCover,
+      INVITE_REDEMPTION_FEE_COVER,
       inviteAmount,
     );
 
@@ -351,80 +404,6 @@ export function useInvitations() {
     }
   }, [location, location.hash, navigate, setInvitationCode]);
 
-  // Refresh data when active account changes or refresh is triggered
-  useEffect(() => {
-    if (!activeAccount) return;
-
-    const loadData = async () => {
-      setLoading(true);
-      try {
-        const data = await loadAccountInvitations(activeAccount);
-        setTransactionList(data);
-      } catch (error) {
-        console.error('Failed to load invitation data:', error);
-        setTransactionList([]);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadData();
-  }, [activeAccount, refreshTrigger, loadAccountInvitations, setLoading]);
-
-  // Load claimed status for all of this inviter's invitations in one paginated
-  // sweep instead of one middleware lookup per invitee. The backend already
-  // tracks claim status on the Invitation row (receiver_address is the
-  // ephemeral invitee keypair; claimer_address is the real wallet that
-  // redeemed it), keyed the same way `invitee` is used throughout this hook.
-  const loadClaimedStatusForInviter = useCallback(async (
-    inviter: string,
-  ): Promise<Record<string, ClaimedInfo | boolean>> => {
-    const claimedByReceiver: Record<string, ClaimedInfo | boolean> = {};
-    let page = 1;
-    let totalPages = 1;
-
-    do {
-      // eslint-disable-next-line no-await-in-loop
-      const response = await InvitationsService.listAll({
-        inviter,
-        limit: 100,
-        page,
-      }) as any;
-      const items: any[] = Array.isArray(response?.items) ? response.items : [];
-
-      items.forEach((item) => {
-        if (!item?.claimed || !item?.receiver_address) return;
-        claimedByReceiver[item.receiver_address] = item.claimer_address
-          ? {
-            claimedBy: item.claimer_address,
-            claimedAt: item.claimed_at ? new Date(item.claimed_at).getTime() : undefined,
-            claimTxHash: item.claim_tx_hash ?? undefined,
-          } as ClaimedInfo
-          : true;
-      });
-
-      totalPages = response?.meta?.totalPages ?? 1;
-      page += 1;
-    } while (page <= totalPages);
-
-    return claimedByReceiver;
-  }, []);
-
-  useEffect(() => {
-    if (!activeAccount) return;
-
-    const loadClaimed = async () => {
-      try {
-        const claimedByReceiver = await loadClaimedStatusForInviter(activeAccount);
-        setClaimedInvitations((prev) => ({ ...prev, ...claimedByReceiver }));
-      } catch (error) {
-        console.error('Failed to load claimed invitation status:', error);
-      }
-    };
-
-    loadClaimed();
-  }, [activeAccount, refreshTrigger, loadClaimedStatusForInviter, setClaimedInvitations]);
-
   return {
     // Data
     invitationCode,
@@ -440,7 +419,6 @@ export function useInvitations() {
     resetInviteCode,
     removeStoredInvite,
     revokeInvitation,
-    refreshInvitationData,
     triggerRefresh,
     prepareInviteLink,
   };

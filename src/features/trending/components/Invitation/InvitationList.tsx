@@ -19,9 +19,8 @@ const InvitationList = () => {
     prepareInviteLink,
   } = useInvitations();
 
-  const [revokingInvitationInvitee, setRevokingInvitationInvitee] = useState<
-    string | null
-  >(null);
+  // Several revokes can wait in the wallet at once; each keeps its own invite locked.
+  const [revokingInvitees, setRevokingInvitees] = useState<ReadonlySet<string>>(() => new Set());
   const [copiedInvitee, setCopiedInvitee] = useState<string | null>(null);
 
   const handleCopyLink = async (invitee: string, secretKey: string) => {
@@ -35,7 +34,7 @@ const InvitationList = () => {
   };
 
   const handleRevokeInvitation = async (invitation: any) => {
-    setRevokingInvitationInvitee(invitation.invitee);
+    setRevokingInvitees((prev) => new Set(prev).add(invitation.invitee));
     try {
       await revokeInvitation(invitation);
     } catch (error: any) {
@@ -44,7 +43,11 @@ const InvitationList = () => {
         console.warn('Invitation already claimed or revoked');
       }
     } finally {
-      setRevokingInvitationInvitee(null);
+      setRevokingInvitees((prev) => {
+        const next = new Set(prev);
+        next.delete(invitation.invitee);
+        return next;
+      });
     }
   };
 
@@ -238,14 +241,14 @@ const InvitationList = () => {
                 <AeButton
                   onClick={() => handleRevokeInvitation(invitation)}
                   disabled={
-                          revokingInvitationInvitee === invitation.invitee
+                          revokingInvitees.has(invitation.invitee)
                         }
-                  loading={revokingInvitationInvitee === invitation.invitee}
+                  loading={revokingInvitees.has(invitation.invitee)}
                   variant="ghost"
                   size="small"
                   className="text-xs text-red-400 hover:text-red-300"
                 >
-                  {revokingInvitationInvitee === invitation.invitee
+                  {revokingInvitees.has(invitation.invitee)
                     ? t('invitations.revoking')
                     : t('invitations.revoke')}
                 </AeButton>
@@ -391,14 +394,14 @@ const InvitationList = () => {
                 <AeButton
                   onClick={() => handleRevokeInvitation(invitation)}
                   disabled={
-                          revokingInvitationInvitee === invitation.invitee
+                          revokingInvitees.has(invitation.invitee)
                         }
-                  loading={revokingInvitationInvitee === invitation.invitee}
+                  loading={revokingInvitees.has(invitation.invitee)}
                   variant="secondary"
                   size="small"
                   className="text-xs flex-1 bg-gradient-to-r from-red-500 to-rose-500 hover:from-red-600 hover:to-rose-600 border-0 shadow-lg hover:shadow-xl transition-all duration-300"
                 >
-                  {revokingInvitationInvitee === invitation.invitee
+                  {revokingInvitees.has(invitation.invitee)
                     ? t('invitations.revoking')
                     : t('invitations.revoke')}
                 </AeButton>

@@ -1,6 +1,6 @@
-import React, {
-  useState, useEffect, useCallback, useMemo,
-} from 'react';
+import React, { useState, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Encoded } from '@aeternity/aepp-sdk';
 import { useTranslation, Trans } from 'react-i18next';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { AlertCircle } from 'lucide-react';
@@ -20,6 +20,18 @@ type UniqueInviteesState =
   | 'ThresholdReached'
   | { ThresholdReached: [] }
   | { WaitingForInvitations: [unknown, unknown] };
+
+type InviteeProgress = { address: string; spentAe: Decimal; progressPct: number; reached: boolean };
+type Progress = {
+  thresholdReached: boolean;
+  reachedCount: number;
+  inProgressCount: number;
+  invitees: InviteeProgress[];
+};
+
+const NO_PROGRESS: Progress = {
+  thresholdReached: false, reachedCount: 0, inProgressCount: 0, invitees: [],
+};
 
 function isThresholdReachedState(state: unknown): boolean {
   if (!state) return false;
@@ -67,21 +79,125 @@ function normalizeAddressToAettosEntries(value: unknown): Array<[string, string]
   return [];
 }
 
+function toProgress(state: UniqueInviteesState): Progress {
+  if (isThresholdReachedState(state)) {
+    return {
+      thresholdReached: true, reachedCount: MIN_INVITEES, inProgressCount: 0, invitees: [],
+    };
+  }
+
+  const waiting = getWaitingForInvitations(state);
+  if (!waiting) return NO_PROGRESS;
+
+  const reachedAddresses = normalizeAddressSetToArray(waiting[0]);
+  const waitingEntries = normalizeAddressToAettosEntries(waiting[1]);
+
+  const progressItems: InviteeProgress[] = [];
+
+  reachedAddresses.forEach((addr) => {
+    progressItems.push({
+      address: addr,
+      spentAe: Decimal.from(MIN_SPENT_AE),
+      progressPct: 100,
+      reached: true,
+    });
+  });
+
+  waitingEntries.forEach(([addr, aettosStr]) => {
+    const spent = Decimal.fromBigNumberString(aettosStr);
+    const pct = Math.max(
+      0,
+      Math.min(100, Number(spent.div(MIN_SPENT_AE).mul(100).toString(0))),
+    );
+    progressItems.push({
+      address: addr,
+      spentAe: spent,
+      progressPct: Number.isFinite(pct) ? pct : 0,
+      reached: false,
+    });
+  });
+
+  progressItems.sort((a, b) => {
+    if (a.reached !== b.reached) return a.reached ? -1 : 1;
+    if (a.spentAe.eq(b.spentAe)) return 0;
+    return a.spentAe.gt(b.spentAe) ? -1 : 1;
+  });
+
+  return {
+    thresholdReached: false,
+    reachedCount: reachedAddresses.length,
+    inProgressCount: waitingEntries.length,
+    invitees: progressItems,
+  };
+}
+
+function isKeyNotFound(error: any): boolean {
+  const msg = error?.message
+    ?? error?.reason
+    ?? (error?.cause && typeof error.cause === 'object' && (error.cause as any)?.message)
+    ?? String(error);
+  return typeof msg === 'string' && (msg.includes('Key does not exist') || msg.includes('Maps:'));
+}
+
+// Keyed by account, so a read about the previous account never lands on the selected one's.
+const rewardsKey = (account?: string) => ['affiliation', 'rewards', account];
+const uniqueInviteesKey = (account?: string) => ['affiliation', 'uniqueInvitees', account];
+// Read when the card opens or the account changes, not on every window focus.
+const READ_OPTIONS = { staleTime: 0, refetchOnWindowFocus: false } as const;
+
 const CollectRewardsCard = () => {
   const { t } = useTranslation('trending');
   const { sdk, activeAccount } = useAeSdk();
+  const queryClient = useQueryClient();
 
-  const [accumulatedRewardsAe, setAccumulatedRewardsAe] = useState<Decimal>(
-    Decimal.ZERO,
-  );
-  const [inviteesReachedCount, setInviteesReachedCount] = useState<number>(0);
-  const [inviteesInProgressCount, setInviteesInProgressCount] = useState<number>(0);
-  const [inviteeProgress, setInviteeProgress] = useState<
-    Array<{ address: string; spentAe: Decimal; progressPct: number; reached: boolean }>
-  >([]);
-  const [thresholdReached, setThresholdReached] = useState<boolean>(false);
   const [collectingReward, setCollectingReward] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const rewardsQuery = useQuery({
+    queryKey: rewardsKey(activeAccount),
+    enabled: !!activeAccount && !!sdk,
+    ...READ_OPTIONS,
+    queryFn: async () => {
+      try {
+        const affiliationTreasury = await getAffiliationTreasury(sdk as any);
+        const rewards = await affiliationTreasury.getAccumulatedRewards(
+          activeAccount as Encoded.AccountAddress,
+        );
+        return Decimal.fromBigNumberString(rewards.toString());
+      } catch (error) {
+        console.error('Failed to calculate accumulated rewards:', error);
+        throw error;
+      }
+    },
+  });
+
+  const progressQuery = useQuery({
+    queryKey: uniqueInviteesKey(activeAccount),
+    enabled: !!activeAccount && !!sdk,
+    ...READ_OPTIONS,
+    queryFn: async () => {
+      try {
+        const affiliationTreasury = await getAffiliationTreasury(sdk as any);
+        return toProgress(await affiliationTreasury.getUniqueInvitee(
+          activeAccount as Encoded.AccountAddress,
+        ));
+      } catch (error) {
+        // The contract keeps no entry until an invitee buys.
+        if (isKeyNotFound(error)) return NO_PROGRESS;
+        console.error('Failed to calculate unique invitees:', error);
+        throw error;
+      }
+    },
+  });
+
+  // A failed re-read after a withdraw must not leave the paid-out rewards on offer.
+  const accumulatedRewardsAe = (!rewardsQuery.isError && rewardsQuery.data) || Decimal.ZERO;
+  const {
+    thresholdReached,
+    reachedCount: inviteesReachedCount,
+    inProgressCount: inviteesInProgressCount,
+    invitees: inviteeProgress,
+  } = (!progressQuery.isError && progressQuery.data) || NO_PROGRESS;
 
   const progressPercentage = Math.min(
     (inviteesReachedCount / MIN_INVITEES) * 100,
@@ -90,117 +206,9 @@ const CollectRewardsCard = () => {
 
   const isEligibleForRewards = thresholdReached && accumulatedRewardsAe.gt(Decimal.ZERO);
 
-  const calculateAccumulatedRewards = useCallback(async () => {
-    if (!activeAccount || !sdk) return;
-
-    try {
-      const affiliationTreasury = await getAffiliationTreasury(sdk as any);
-      const rewards = await affiliationTreasury.getAccumulatedRewards(
-        activeAccount,
-      );
-      const rewardsAe = Number(rewards) / 1e18;
-      setAccumulatedRewardsAe(Decimal.from(rewardsAe));
-    } catch (error) {
-      console.error('Failed to calculate accumulated rewards:', error);
-      setAccumulatedRewardsAe(Decimal.ZERO);
-    }
-  }, [activeAccount, sdk]);
-
-  const calculateUniqueInvitees = useCallback(async () => {
-    if (!activeAccount || !sdk) return;
-
-    try {
-      const affiliationTreasury = await getAffiliationTreasury(sdk as any);
-      const inviteeData: UniqueInviteesState = await affiliationTreasury
-        .getUniqueInvitee(activeAccount);
-
-      if (isThresholdReachedState(inviteeData)) {
-        setThresholdReached(true);
-        setInviteesReachedCount(MIN_INVITEES);
-        setInviteesInProgressCount(0);
-        setInviteeProgress([]);
-        return;
-      }
-
-      const waiting = getWaitingForInvitations(inviteeData);
-      if (!waiting) {
-        setThresholdReached(false);
-        setInviteesReachedCount(0);
-        setInviteesInProgressCount(0);
-        setInviteeProgress([]);
-        return;
-      }
-
-      const reachedAddresses = normalizeAddressSetToArray(waiting[0]);
-      const waitingEntries = normalizeAddressToAettosEntries(waiting[1]);
-
-      const reachedCount = reachedAddresses.length;
-      const inProgressCount = waitingEntries.length;
-
-      const progressItems: Array<{
-        address: string;
-        spentAe: Decimal;
-        progressPct: number;
-        reached: boolean;
-      }> = [];
-
-      reachedAddresses.forEach((addr) => {
-        progressItems.push({
-          address: addr,
-          spentAe: Decimal.from(MIN_SPENT_AE),
-          progressPct: 100,
-          reached: true,
-        });
-      });
-
-      waitingEntries.forEach(([addr, aettosStr]) => {
-        const spent = Decimal.fromBigNumberString(aettosStr);
-        const pct = Math.max(
-          0,
-          Math.min(100, Number(spent.div(MIN_SPENT_AE).mul(100).toString(0))),
-        );
-        progressItems.push({
-          address: addr,
-          spentAe: spent,
-          progressPct: Number.isFinite(pct) ? pct : 0,
-          reached: false,
-        });
-      });
-
-      progressItems.sort((a, b) => {
-        if (a.reached !== b.reached) return a.reached ? -1 : 1;
-        if (a.spentAe.eq(b.spentAe)) return 0;
-        return a.spentAe.gt(b.spentAe) ? -1 : 1;
-      });
-
-      setThresholdReached(false);
-      setInviteesReachedCount(reachedCount);
-      setInviteesInProgressCount(inProgressCount);
-      setInviteeProgress(progressItems);
-    } catch (error: any) {
-      const msg = error?.message
-        ?? error?.reason
-        ?? (error?.cause && typeof error.cause === 'object' && (error.cause as any)?.message)
-        ?? String(error);
-      const isKeyNotFound = typeof msg === 'string'
-        && (msg.includes('Key does not exist') || msg.includes('Maps:'));
-      if (isKeyNotFound) {
-        setThresholdReached(false);
-        setInviteesReachedCount(0);
-        setInviteesInProgressCount(0);
-        setInviteeProgress([]);
-        return;
-      }
-      console.error('Failed to calculate unique invitees:', error);
-      setThresholdReached(false);
-      setInviteesReachedCount(0);
-      setInviteesInProgressCount(0);
-      setInviteeProgress([]);
-    }
-  }, [activeAccount, sdk]);
-
   const onCollectReward = async () => {
     if (!activeAccount || !sdk) return;
+    const account = activeAccount;
 
     setCollectingReward(true);
     setErrorMessage(null);
@@ -209,7 +217,7 @@ const CollectRewardsCard = () => {
       const affiliationTreasury = await getAffiliationTreasury(sdk as any);
       await affiliationTreasury.withdraw();
 
-      await calculateAccumulatedRewards();
+      await queryClient.invalidateQueries({ queryKey: rewardsKey(account) });
     } catch (error: any) {
       console.error('Failed to collect rewards:', error);
 
@@ -227,18 +235,6 @@ const CollectRewardsCard = () => {
       setCollectingReward(false);
     }
   };
-
-  useEffect(() => {
-    if (activeAccount && sdk) {
-      calculateAccumulatedRewards();
-      calculateUniqueInvitees();
-    }
-  }, [
-    activeAccount,
-    sdk,
-    calculateAccumulatedRewards,
-    calculateUniqueInvitees,
-  ]);
 
   const collectButtonContent = useMemo(() => {
     if (collectingReward) {

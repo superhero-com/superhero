@@ -65,7 +65,6 @@ export function useProfile(targetAddress?: string) {
     targetAddress,
     signerSdks: [staticAeSdk, sdk],
     walletConnected,
-    restoreAccount: addStaticAccount,
     defaultTimeoutMs: 25_000,
   });
 

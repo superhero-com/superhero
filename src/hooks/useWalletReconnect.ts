@@ -20,7 +20,6 @@ type UseWalletReconnectOptions = {
   walletInfo?: unknown;
   connectingWallet?: boolean;
   connectWallet?: () => MaybeAsync<unknown>;
-  restoreAccount?: (address: string) => MaybeAsync<unknown>;
   defaultTimeoutMs?: number;
   requireWalletConnectedForSigner?: boolean;
 };
@@ -33,7 +32,6 @@ export function useWalletReconnect({
   walletInfo = null,
   connectingWallet = false,
   connectWallet,
-  restoreAccount,
   defaultTimeoutMs = 20_000,
   requireWalletConnectedForSigner = false,
 }: UseWalletReconnectOptions) {
@@ -99,24 +97,8 @@ export function useWalletReconnect({
       return null;
     };
 
-    const restoreKnownAccount = async () => {
-      if (!knownAddress || !restoreAccount) return;
-      try {
-        await restoreAccount(knownAddress);
-      } catch {
-        // aepp signer may still be available; continue.
-      }
-    };
-
     const immediate = getReconnectAddress();
-    if (immediate) {
-      await restoreKnownAccount();
-      return getReconnectAddress() || immediate;
-    }
-
-    await restoreKnownAccount();
-    const restored = getReconnectAddress();
-    if (restored) return restored;
+    if (immediate) return immediate;
 
     if (!walletConnectedRef.current && !walletInfoRef.current && connectWallet) {
       throw new Error(i18n.t('common.messages.walletNotConnected'));
@@ -151,10 +133,7 @@ export function useWalletReconnect({
         }
         if (!recoveryAttempted && Date.now() - startedAt > 3_000) {
           recoveryAttempted = true;
-          const recovery = knownAddress && restoreAccount
-            ? restoreAccount(knownAddress)
-            : connectWallet?.();
-          Promise.resolve(recovery as any).catch(() => {
+          Promise.resolve(connectWallet?.()).catch(() => {
             // Keep waiting until timeout.
           });
         }
@@ -168,7 +147,6 @@ export function useWalletReconnect({
     connectWallet,
     defaultTimeoutMs,
     requireWalletConnectedForSigner,
-    restoreAccount,
     targetAddress,
   ]);
 }

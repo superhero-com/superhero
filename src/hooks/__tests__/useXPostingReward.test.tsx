@@ -28,7 +28,6 @@ vi.mock('../useAeSdk', () => ({
     aeSdk: {},
     sdk: {},
     staticAeSdk: {},
-    addStaticAccount: vi.fn(),
     signMessage: async (message: string, address: string) => `${message} as ${address}`,
   }),
 }));

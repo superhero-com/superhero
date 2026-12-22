@@ -107,7 +107,6 @@ export function useNotificationSigner(): NotificationSigner {
   const {
     activeAccount,
     aeSdk,
-    addStaticAccount,
     signMessage,
   } = useAeSdk();
   const {
@@ -130,7 +129,6 @@ export function useNotificationSigner(): NotificationSigner {
     walletInfo,
     connectingWallet,
     connectWallet,
-    restoreAccount: addStaticAccount,
     requireWalletConnectedForSigner: true,
   });
 
@@ -139,8 +137,6 @@ export function useNotificationSigner(): NotificationSigner {
   // effect (which depends on it and calls setState) would loop forever.
   const activeAccountRef = useRef<string | undefined>(activeAccount);
   activeAccountRef.current = activeAccount;
-  const addStaticAccountRef = useRef(addStaticAccount);
-  addStaticAccountRef.current = addStaticAccount;
   const signMessageRef = useRef(signMessage);
   signMessageRef.current = signMessage;
   const waitForWalletReconnectRef = useRef(waitForWalletReconnect);
@@ -157,10 +153,9 @@ export function useNotificationSigner(): NotificationSigner {
 
   // The signer the feed client uses to mint its session. Same schema as the
   // sponsored-claim / profile flows: wake the wallet RPC session (so the
-  // extension shows its signing popup), register the account on the static SDK
-  // (so the mobile wallet deep-link signer is available), then sign AND locally
-  // verify the challenge — returning a normalized hex signature the backend
-  // accepts (it verifies with the same `verifyAeAddressSignature` util).
+  // extension shows its signing popup), then sign the challenge. `signMessage`
+  // verifies it and returns the normalized hex signature the backend accepts
+  // (it verifies with the same `verifyAeAddressSignature` util).
   const signNotificationMessage = useCallback(async (
     message: string,
     address: string,
@@ -175,14 +170,7 @@ export function useNotificationSigner(): NotificationSigner {
     assertStillActive();
     // Passkey and wallet app accounts have no session to wait for.
     if (signsOverWalletSession()) await waitForWalletReconnectRef.current(address);
-    // Again after the wait: addStaticAccount also selects the account, so it would
-    // undo a switch made meanwhile.
     assertStillActive();
-    try {
-      await addStaticAccountRef.current?.(address);
-    } catch {
-      // Non-fatal: signing can still go through the active wallet session.
-    }
     return signMessageRef.current(message, address);
   }, [signsOverWalletSession]);
 

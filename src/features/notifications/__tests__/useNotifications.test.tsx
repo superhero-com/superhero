@@ -7,7 +7,6 @@ import {
 let mockActiveAccount = 'ak_alice';
 const mockWallet = { walletConnected: true, walletInfo: { id: 'w' } as unknown };
 const mockSignMessage = vi.fn(async () => 'sg_sig');
-const mockAddStaticAccount = vi.fn();
 const mockConnectWallet = vi.fn(async () => 'ak_alice');
 const mockWaitForWalletReconnect = vi.fn(async (a: string) => a);
 
@@ -61,7 +60,6 @@ vi.mock('@/hooks', () => ({
   useAeSdk: () => ({
     activeAccount: mockActiveAccount,
     aeSdk: {},
-    addStaticAccount: mockAddStaticAccount,
     signMessage: mockSignMessage,
   }),
   useWalletConnect: () => ({

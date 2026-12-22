@@ -50,7 +50,6 @@ export function useXPostingReward() {
     aeSdk,
     sdk,
     staticAeSdk,
-    addStaticAccount,
     signMessage,
   } = useAeSdk();
   const {
@@ -60,10 +59,6 @@ export function useXPostingReward() {
     walletInfo,
   } = useWalletConnect();
 
-  // After a reload the RPC session is gone even though the wallet address is
-  // still persisted. Restoring the saved address re-adds it to the static SDK
-  // (recreating the deep-link signer) so the shared signMessage channel works
-  // again — same approach as useProfile.
   const waitForWalletReconnect = useWalletReconnect({
     activeAccount,
     signerSdks: [staticAeSdk, sdk, aeSdk],
@@ -74,7 +69,6 @@ export function useXPostingReward() {
     // session (activeAccount, walletInfo) before scanning if the app-level
     // silent reconnect has not finished yet.
     connectWallet: reconnectWallet,
-    restoreAccount: addStaticAccount,
   });
   const queryClient = useQueryClient();
   // Keyed by the address it was minted for. The status query is account-keyed,
@@ -132,8 +126,6 @@ export function useXPostingReward() {
   ) ?? status?.referral_link ?? null;
 
   const buildSignedProof = useCallback(async (address: string) => {
-    // Recreate the signer from the saved address (e.g. after a page reload)
-    // before asking the wallet to sign.
     const signerAddress = await waitForWalletReconnect(address);
     const target = signerAddress || address;
     const challenge = await SuperheroApi.createXRecheckChallenge(target);

@@ -2,15 +2,17 @@ import { Buffer } from 'node:buffer';
 import {
   AccountMemory, buildTx, type Encoded, Tag,
 } from '@aeternity/aepp-sdk';
-import { act, render } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { createStore, Provider as JotaiProvider } from 'jotai';
 import { useContext } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
 import ModalProvider from '@/components/ModalProvider';
 import { AeSdkContext, AeSdkProvider } from '@/context/AeSdkProvider';
+import { useProfile } from '@/hooks/useProfile';
 import { AccountChangedError } from '@/utils/pinSigner';
 
 /** The extension signs over its RPC connection. Only that connection and the node are faked. */
@@ -40,35 +42,51 @@ const CaptureSdk = () => {
   return null;
 };
 
-/** Connects an extension that answers signing requests with `request`. */
+/** Opens the first account's profile with an extension that answers signing with `request`. */
 const connectExtension = async (request: ReturnType<typeof vi.fn>) => {
   store = createStore();
   store.set(activeAccountAtom, first.address);
-  render(
-    <JotaiProvider store={store}>
-      <AeSdkProvider>
-        <CaptureSdk />
-        <ModalProvider registry={{}} />
-      </AeSdkProvider>
-    </JotaiProvider>,
-  );
+  const { result } = renderHook(() => useProfile(first.address), {
+    wrapper: ({ children }) => (
+      <JotaiProvider store={store}>
+        <MemoryRouter>
+          <AeSdkProvider>
+            <CaptureSdk />
+            <ModalProvider registry={{}} />
+            {children}
+          </AeSdkProvider>
+        </MemoryRouter>
+      </JotaiProvider>
+    ),
+  });
   await act(async () => { await appSdk.initSdk(); });
   Object.assign(appSdk.aeSdk, {
     rpcClient: { request },
     _accounts: { current: { [first.address]: {} }, connected: {} },
   });
+  return result;
 };
+
+const switchExtensionTo = ({ address }: AccountMemory) => act(() => {
+  const accounts = { current: { [address]: {} }, connected: {} };
+  // eslint-disable-next-line no-underscore-dangle
+  appSdk.aeSdk._accounts = accounts;
+  appSdk.aeSdk.onAddressChange(accounts);
+});
 
 describe('AeSdkProvider with an extension', () => {
   const request = vi.fn();
   const networkId = 'ae_uat';
+  const api = vi.fn();
+  let profile: Awaited<ReturnType<typeof connectExtension>>;
 
   beforeEach(async () => {
     // The SDK checks Node buffers against Uint8Array, which jsdom supplies from another realm.
     vi.stubGlobal('Uint8Array', Object.getPrototypeOf(Buffer.prototype).constructor);
     first = AccountMemory.generate();
     second = AccountMemory.generate();
-    await connectExtension(request);
+    vi.stubGlobal('fetch', api);
+    profile = await connectExtension(request);
   });
 
   it.each([
@@ -154,6 +172,20 @@ describe('AeSdkProvider with an extension', () => {
       await expect(appSdk.signMessage(MESSAGE, first.address)).rejects.toThrow(AccountChangedError);
       expect(request).not.toHaveBeenCalled();
       expect(window.open).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('editing a profile after the extension moved to another account', () => {
+    it('stays on that account when the profile is saved', async () => {
+      api.mockResolvedValueOnce(Response.json({ profile: {} }))
+        .mockResolvedValueOnce(Response.json({ challenge: 'profile-challenge' }));
+      switchExtensionTo(second);
+
+      await act(() => expect(profile.current.setProfile({ fullname: 'Hero', bio: '', avatarurl: '' }))
+        .rejects.toThrow(AccountChangedError));
+
+      expect(store.get(activeAccountAtom)).toBe(second.address);
+      expect(request).not.toHaveBeenCalled();
     });
   });
 });

@@ -10,6 +10,7 @@ import {
   isPushSupported,
   type FeedItem,
 } from '../notification-feed-client';
+import { SessionExpiredError } from '../session-expired-error';
 
 // ── test doubles ──────────────────────────────────────────────────────────
 
@@ -175,6 +176,7 @@ function makeClient(over: {
   io?: ReturnType<typeof makeIo>;
   signMessage?: Mock<(...args: any[]) => any>;
   maxItems?: number;
+  canRenewUnprompted?: () => boolean;
   /** Passed through so a test can wait on a specific internal milestone. */
   log?: (msg: string, err?: unknown) => void;
 } = {}) {
@@ -184,6 +186,7 @@ function makeClient(over: {
   const onItems = vi.fn();
   const onUnreadCount = vi.fn();
   const onNotification = vi.fn();
+  const onSessionExpired = vi.fn();
   const client = new NotificationFeedClient({
     baseUrl: BASE,
     address: ADDR,
@@ -191,13 +194,22 @@ function makeClient(over: {
     onItems,
     onUnreadCount,
     onNotification,
+    onSessionExpired,
+    canRenewUnprompted: over.canRenewUnprompted,
     log: over.log ?? (() => {}),
     fetch: backend.fetchMock,
     io: io.factory,
     maxItems: over.maxItems,
   });
   return {
-    client, backend, io, signMessage, onItems, onUnreadCount, onNotification,
+    client,
+    backend,
+    io,
+    signMessage,
+    onItems,
+    onUnreadCount,
+    onNotification,
+    onSessionExpired,
   };
 }
 
@@ -392,6 +404,258 @@ describe('session', () => {
     });
     const { client } = makeClient({ backend });
     await expect(client.refresh()).rejects.toThrow(/401/);
+  });
+});
+
+describe('a session renewed in another tab', () => {
+  afterEach(() => window.localStorage.clear());
+
+  /** Accepts only the last token it minted, for every client that shares it. */
+  function rotatingBackend() {
+    const backend = makeBackend();
+    const respond = backend.fetchMock.getMockImplementation()!;
+    let minted = 0;
+    let live: string | null = null;
+    backend.fetchMock.mockImplementation(async (input: RequestInfo | URL, req?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/feed/session')) {
+        minted += 1;
+        live = `minted-${minted}`;
+        backend.state.token = live;
+      }
+      const auth = (req?.headers as Record<string, string> | undefined)?.Authorization;
+      return auth && auth !== `Bearer ${live}` ? jsonRes({}, 401) : respond(input, req);
+    });
+    return { ...backend, revoke: () => { live = null; } };
+  }
+
+  /** Two open tabs of one account, whose first session is then revoked. */
+  async function twoTabs() {
+    const backend = rotatingBackend();
+    const first = makeClient({ backend });
+    const second = makeClient({ backend });
+    await first.client.start();
+    await second.client.start();
+    expect(second.signMessage).not.toHaveBeenCalled();
+    backend.revoke();
+    first.signMessage.mockClear();
+    await first.client.refresh();
+    expect(first.signMessage).toHaveBeenCalledTimes(1);
+    return { backend, first, second };
+  }
+
+  it('is reused without another signature', async () => {
+    const { first, second } = await twoTabs();
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+
+    await second.client.refresh();
+
+    expect(second.signMessage).not.toHaveBeenCalled();
+    expect(removeItem).not.toHaveBeenCalled();
+    removeItem.mockRestore();
+    expect(second.client.sessionToken(ADDR)).toBe('minted-2');
+    await first.client.refresh();
+    expect(first.signMessage).toHaveBeenCalledTimes(1);
+    first.client.stop();
+    second.client.stop();
+  });
+
+  it('is replaced with one signature when it is dead too', async () => {
+    const { backend, first, second } = await twoTabs();
+    backend.revoke();
+
+    await second.client.refresh();
+
+    expect(second.signMessage).toHaveBeenCalledTimes(1);
+    expect(second.client.sessionToken(ADDR)).toBe('minted-3');
+    first.client.stop();
+    second.client.stop();
+  });
+
+  it('a 401 that arrives after this tab renewed does not sign again', async () => {
+    const backend = rotatingBackend();
+    const { client, signMessage } = makeClient({ backend });
+    await client.start();
+    backend.revoke();
+    signMessage.mockClear();
+    const respond = backend.fetchMock.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let holdNext = true;
+    backend.fetchMock.mockImplementation(async (input: RequestInfo | URL, req?: RequestInit) => {
+      const res = await respond(input, req);
+      if (holdNext && String(input).includes('/feed/unread-count')) {
+        holdNext = false;
+        await held;
+      }
+      return res;
+    });
+
+    const refreshing = client.refresh();
+    await vi.waitFor(() => expect(client.sessionToken(ADDR)).toBe('minted-2'));
+    release();
+    await refreshing;
+
+    expect(signMessage).toHaveBeenCalledTimes(1);
+    expect(client.sessionToken(ADDR)).toBe('minted-2');
+    client.stop();
+  });
+});
+
+describe('an expired session that may not be renewed unprompted', () => {
+  afterEach(() => window.localStorage.clear());
+
+  const canRenewUnprompted = () => false;
+  const SESSION_KEY = `sh:notif:session:${BASE}:${ADDR}`;
+
+  /** The server only accepts the token it mints, not the cached one. */
+  function expiringBackend() {
+    const backend = makeBackend();
+    const respond = backend.fetchMock.getMockImplementation()!;
+    const state = { dead: 'cached-tok' as string | null };
+    backend.fetchMock.mockImplementation(async (input: RequestInfo | URL, req?: RequestInit) => {
+      const auth = (req?.headers as Record<string, string> | undefined)?.Authorization;
+      return state.dead && auth === `Bearer ${state.dead}` ? jsonRes({}, 401) : respond(input, req);
+    });
+    return { ...backend, expire: (token: string) => { state.dead = token; } };
+  }
+
+  it('ends the session on start() without a signature', async () => {
+    seedSession();
+    const { client, signMessage, onSessionExpired } = makeClient({
+      backend: expiringBackend(), canRenewUnprompted,
+    });
+
+    await expect(client.start()).rejects.toBeInstanceOf(SessionExpiredError);
+
+    expect(signMessage).not.toHaveBeenCalled();
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    expect(client.hasCachedSession()).toBe(false);
+  });
+
+  it('signs once on the next start()', async () => {
+    seedSession();
+    const { client, signMessage, io } = makeClient({
+      backend: expiringBackend(), canRenewUnprompted,
+    });
+    await client.start().catch(() => {});
+
+    await client.start();
+
+    expect(signMessage).toHaveBeenCalledTimes(1);
+    expect(io.ctl.lastOpts.auth).toEqual({ token: 'tok-ABCDEF' });
+    client.stop();
+  });
+
+  it('ends the session on tab return without a signature', async () => {
+    const backend = expiringBackend();
+    const {
+      client, io, signMessage, onSessionExpired,
+    } = makeClient({ backend, canRenewUnprompted });
+    await client.start();
+    signMessage.mockClear();
+    backend.expire('tok-ABCDEF');
+    io.ctl.socket.connected = false;
+
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(onSessionExpired).toHaveBeenCalledTimes(1));
+    // The next returns find no session and must stay silent too.
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+
+    expect(signMessage).not.toHaveBeenCalled();
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+
+  it('a late 401 for the old token leaves the renewed session alone', async () => {
+    seedSession();
+    const backend = expiringBackend();
+    const respond = backend.fetchMock.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let holdNext = true;
+    backend.fetchMock.mockImplementation(async (input: RequestInfo | URL, req?: RequestInit) => {
+      const res = await respond(input, req);
+      if (holdNext && String(input).includes('/feed/unread-count')) {
+        holdNext = false;
+        await held;
+      }
+      return res;
+    });
+    const { client, onSessionExpired } = makeClient({ backend, canRenewUnprompted });
+    await expect(client.start()).rejects.toBeInstanceOf(SessionExpiredError);
+    await client.start();
+
+    release();
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    expect(client.sessionToken(ADDR)).toBe('tok-ABCDEF');
+    expect(window.localStorage.getItem(SESSION_KEY)).toContain('tok-ABCDEF');
+    client.stop();
+  });
+
+  it('a late 401 does not interrupt the signature for the next session', async () => {
+    seedSession();
+    const backend = expiringBackend();
+    const respond = backend.fetchMock.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let holdNext = true;
+    backend.fetchMock.mockImplementation(async (input: RequestInfo | URL, req?: RequestInit) => {
+      const res = await respond(input, req);
+      if (holdNext && String(input).includes('/feed/unread-count')) {
+        holdNext = false;
+        await held;
+      }
+      return res;
+    });
+    let sign: (signature: string) => void = () => {};
+    const signMessage = vi.fn(() => new Promise<string>((resolve) => { sign = resolve; }));
+    const { client, io, onSessionExpired } = makeClient({
+      backend, canRenewUnprompted, signMessage,
+    });
+    await expect(client.start()).rejects.toBeInstanceOf(SessionExpiredError);
+    const starting = client.start();
+    await vi.waitFor(() => expect(signMessage).toHaveBeenCalled());
+
+    release();
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    sign('sg_sig');
+    await starting;
+
+    expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    expect(io.ctl.calls).toBe(1);
+    client.stop();
+  });
+
+  it('uses the session another tab signed for instead of ending', async () => {
+    seedSession();
+    const { client, signMessage, onSessionExpired } = makeClient({
+      backend: expiringBackend(), canRenewUnprompted,
+    });
+    const starting = client.start();
+    seedSession('from-other-tab');
+    await starting;
+
+    expect(client.sessionToken(ADDR)).toBe('from-other-tab');
+    expect(signMessage).not.toHaveBeenCalled();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    client.stop();
+  });
+
+  it('still renews by itself when that is allowed', async () => {
+    seedSession();
+    const { client, signMessage, onSessionExpired } = makeClient({
+      backend: expiringBackend(), canRenewUnprompted: () => true,
+    });
+
+    await client.start();
+
+    expect(signMessage).toHaveBeenCalled();
+    expect(onSessionExpired).not.toHaveBeenCalled();
+    client.stop();
   });
 });
 
@@ -1278,6 +1542,26 @@ describe('web push', () => {
       address: ADDR,
       endpoint: 'https://push.example/rotated',
     });
+    client.stop();
+  });
+
+  it('a rotation after a cancelled signature does not prompt again', async () => {
+    const { postFromSw } = stubPushEnv('granted', existingSubscription());
+    setPushOwner(ADDR, 'https://push.example/old');
+    const backend = makeBackend({ vapidKey: 'AQID' });
+    const signMessage = vi.fn().mockRejectedValueOnce(new Error('cancelled')).mockResolvedValue('sg_sig');
+    const { client } = makeClient({ backend, signMessage });
+    await expect(client.start()).rejects.toThrow('cancelled');
+
+    postFromSw({
+      type: 'superhero:push-subscription-changed',
+      oldEndpoint: 'https://push.example/old',
+      subscription: { endpoint: 'https://push.example/rotated', keys: { p256dh: 'p2', auth: 'a2' } },
+    });
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+
+    expect(signMessage).toHaveBeenCalledTimes(1);
+    expect(subCalls(backend)).toHaveLength(0);
     client.stop();
   });
 

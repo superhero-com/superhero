@@ -13,7 +13,9 @@ import {
 import { useAeSdk, useWalletConnect } from '@/hooks';
 import { useWalletReconnect } from '@/hooks/useWalletReconnect';
 import { CONFIG } from '@/config';
+import { indexForAddress } from '@/features/wallet/manifest-store';
 import i18n from '@/i18n';
+import { IS_IN_WALLET } from '@/utils/constants';
 import { signAndVerifyLinkMessage } from '@/utils/signLinkMessage';
 import { normalizeAddress } from '@/utils/walletSdk';
 import {
@@ -22,6 +24,7 @@ import {
   type FeedItem,
   type PushState,
 } from './notification-feed-client';
+import { SessionExpiredError } from './session-expired-error';
 
 export function apiBaseUrl(): string {
   // Allow pointing ONLY the notifications backend at a local API (e.g.
@@ -85,12 +88,20 @@ export function connectErrorMessage(e: unknown): string {
 
 /**
  * The wallet signer shared by the notification feed and price alerts: wakes the
- * wallet session, then signs and locally verifies an intent message. Stable
- * identity, so effects depending on it do not re-run per render.
+ * wallet session if the account has one, then signs and locally verifies an
+ * intent message. Stable identity, so effects depending on it do not re-run per
+ * render.
  */
 export interface NotificationSigner {
   activeAccount: string | undefined;
-  signNotificationMessage: (message: string) => Promise<string>;
+  /** Rejects unless `address`, the account the message names, is still the active one. */
+  signNotificationMessage: (message: string, address: string) => Promise<string>;
+  /**
+   * Whether the active account signs over a wallet session (extension, or the
+   * wallet hosting this page) rather than with a passkey or a link to the wallet
+   * app. A saved `walletInfo` counts: that session is re-established on demand.
+   */
+  signsOverWalletSession: () => boolean;
 }
 
 export function useNotificationSigner(): NotificationSigner {
@@ -135,6 +146,15 @@ export function useNotificationSigner(): NotificationSigner {
   signMessageRef.current = signMessage;
   const waitForWalletReconnectRef = useRef(waitForWalletReconnect);
   waitForWalletReconnectRef.current = waitForWalletReconnect;
+  const hasWalletSessionRef = useRef(false);
+  hasWalletSessionRef.current = walletConnected || !!walletInfo;
+
+  const signsOverWalletSession = useCallback(() => {
+    const address = activeAccountRef.current;
+    if (address && indexForAddress(address) !== null) return false;
+    // Links to the wallet app do not work inside the wallet's own browser.
+    return hasWalletSessionRef.current || IS_IN_WALLET;
+  }, []);
 
   // The signer the feed client uses to mint its session. Same schema as the
   // sponsored-claim / profile flows: wake the wallet RPC session (so the
@@ -142,28 +162,38 @@ export function useNotificationSigner(): NotificationSigner {
   // (so the mobile wallet deep-link signer is available), then sign AND locally
   // verify the challenge — returning a normalized hex signature the backend
   // accepts (it verifies with the same `verifyAeAddressSignature` util).
-  const signNotificationMessage = useCallback(async (message: string): Promise<string> => {
-    const requested = activeAccountRef.current;
-    if (!requested) throw new Error('Connect your wallet first.');
-    // Reconnect resolves the address the wallet actually signs with; sign for it
-    // so a local re-verify against a stale active account can't fail spuriously.
-    const target = await waitForWalletReconnectRef.current(requested);
-    if (normalizeAddress(target) !== normalizeAddress(requested)) {
-      throw new Error('Connected wallet account changed; reconnect and try again.');
-    }
+  const signNotificationMessage = useCallback(async (
+    message: string,
+    address: string,
+  ): Promise<string> => {
+    const assertStillActive = () => {
+      const active = activeAccountRef.current;
+      if (!active) throw new Error('Connect your wallet first.');
+      if (normalizeAddress(active) !== normalizeAddress(address)) {
+        throw new Error('Connected wallet account changed; reconnect and try again.');
+      }
+    };
+    assertStillActive();
+    // Passkey and wallet app accounts have no session to wait for.
+    if (signsOverWalletSession()) await waitForWalletReconnectRef.current(address);
+    // Again after the wait: addStaticAccount also selects the account, so it would
+    // undo a switch made meanwhile.
+    assertStillActive();
     try {
-      await addStaticAccountRef.current?.(target);
+      await addStaticAccountRef.current?.(address);
     } catch {
       // Non-fatal: signing can still go through the active wallet session.
     }
-    return signAndVerifyLinkMessage(target, signMessageRef.current, message);
-  }, []);
+    return signAndVerifyLinkMessage(address, signMessageRef.current, message);
+  }, [signsOverWalletSession]);
 
-  return { activeAccount, signNotificationMessage };
+  return { activeAccount, signNotificationMessage, signsOverWalletSession };
 }
 
 export function useNotifications(): UseNotifications {
-  const { activeAccount, signNotificationMessage } = useNotificationSigner();
+  const {
+    activeAccount, signNotificationMessage, signsOverWalletSession,
+  } = useNotificationSigner();
 
   const clientRef = useRef<NotificationFeedClient | null>(null);
   /**
@@ -203,22 +233,29 @@ export function useNotifications(): UseNotifications {
 
     if (!activeAccount) return undefined;
 
-    clientRef.current = new NotificationFeedClient({
+    const client = new NotificationFeedClient({
       baseUrl: apiBaseUrl(),
       address: activeAccount,
       signMessage: signNotificationMessage,
+      canRenewUnprompted: signsOverWalletSession,
+      onSessionExpired: () => {
+        if (clientRef.current !== client) return;
+        startedClientRef.current = null;
+        setConnected(false);
+      },
       onItems: setItems,
       onUnreadCount: setUnreadCount,
       onNotification: (item) => setLastLive(item),
       debug: !!(import.meta as any)?.env?.DEV,
     });
+    clientRef.current = client;
 
     return () => {
       clientRef.current?.stop();
       clientRef.current = null;
       startedClientRef.current = null;
     };
-  }, [activeAccount, signNotificationMessage]);
+  }, [activeAccount, signNotificationMessage, signsOverWalletSession]);
 
   // Reflect the current push subscription state once a client exists. Depends on
   // activeAccount too (not just connected) — switching between two accounts that
@@ -241,14 +278,25 @@ export function useNotifications(): UseNotifications {
     })().catch(() => {});
   }, [connected, activeAccount]);
 
-  const connect = useCallback(async () => {
+  const startFeed = useCallback(async (fromClick: boolean) => {
     const client = clientRef.current;
     if (!client || startedClientRef.current === client) return;
     startedClientRef.current = client;
     setConnecting(true);
     setError(null);
+    // Without one, start() itself signs, and a click is worth one signature.
+    const hadSession = client.hasCachedSession();
     try {
-      await client.start();
+      try {
+        await client.start();
+      } catch (e) {
+        const canSignNow = fromClick && hadSession && e instanceof SessionExpiredError
+          && clientRef.current === client;
+        if (!canSignNow) throw e;
+        // The cached session turned out dead and is gone now, so this start signs.
+        startedClientRef.current = client;
+        await client.start();
+      }
       // The active account can change while a wallet signature is in flight —
       // the account-change effect then swaps clientRef to a different (or no)
       // client. This call's `client` is now stale: it finished starting, but
@@ -257,13 +305,15 @@ export function useNotifications(): UseNotifications {
       // account, and applying this would incorrectly mark it "connected").
       if (clientRef.current !== client) return;
       const nextPushState = await client.getPushState();
-      if (clientRef.current !== client) return;
+      // Also cleared when the session expired meanwhile.
+      if (startedClientRef.current !== client) return;
       setConnected(true);
       setPushState(nextPushState);
     } catch (e) {
       // Release the guard so the CTA can retry this same client.
       if (startedClientRef.current === client) startedClientRef.current = null;
-      if (clientRef.current === client) {
+      const endedQuietly = !fromClick && e instanceof SessionExpiredError;
+      if (clientRef.current === client && !endedQuietly) {
         setError(connectErrorMessage(e));
       }
     } finally {
@@ -271,20 +321,22 @@ export function useNotifications(): UseNotifications {
     }
   }, []);
 
+  const connect = useCallback(() => startFeed(true), [startFeed]);
+
   // Auto-connect when a session is already cached. `start()` reuses it with no
-  // wallet interaction (see NotificationFeedClient.hasCachedSession), so the
-  // "never prompt on page load" rule is not at stake — there is no prompt to make.
+  // wallet interaction (see NotificationFeedClient.hasCachedSession). Should the
+  // server reject it, only an account with a wallet session is asked to re-sign.
   // Without this the bell reads zero unread on every reload for a user who has
   // already enabled notifications: `connected` gates the badge and the list, and
   // only a click used to set it. Push subscribers felt it worst — an OS
   // notification would open the app onto an apparently empty feed.
   useEffect(() => {
     if (!clientRef.current?.hasCachedSession()) return;
-    // connect() reports its own failures through `error`, so there is nothing to
+    // startFeed() reports its own failures through `error`, so there is nothing to
     // handle here; the catch only exists so this can never become an unhandled
     // rejection if that changes.
-    connect().catch(() => {});
-  }, [activeAccount, connect]);
+    startFeed(false).catch(() => {});
+  }, [activeAccount, startFeed]);
 
   const disconnect = useCallback(() => {
     clientRef.current?.stop();
@@ -335,7 +387,8 @@ export function useNotifications(): UseNotifications {
         setError('Browser notifications were blocked in this browser.');
       }
     } catch (e) {
-      if (clientRef.current === client) {
+      // An expired session brings the "Turn on notifications" button back instead.
+      if (clientRef.current === client && !(e instanceof SessionExpiredError)) {
         setError(e instanceof Error ? e.message : 'Failed to enable browser push');
       }
     }

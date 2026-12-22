@@ -21,6 +21,7 @@ import { io as realIo, type Socket } from 'socket.io-client';
 import { trustedScriptUrl } from '@/utils/trustedTypes';
 import { ClientLifecycle } from './client-lifecycle';
 import { RecoveryLadder } from './recovery-ladder';
+import { SessionExpiredError } from './session-expired-error';
 import { SingleFlight } from './single-flight';
 
 export interface FeedItem {
@@ -48,8 +49,19 @@ export interface NotificationClientOptions {
   baseUrl: string;
   /** The connected account, ak_…. */
   address: string;
-  /** Wallet message-signing. Must resolve to an sg_… or hex signature string. */
-  signMessage: (message: string) => Promise<string>;
+  /**
+   * Wallet message-signing for `address`. Must resolve to an sg_… or hex signature
+   * string.
+   */
+  signMessage: (message: string, address: string) => Promise<string>;
+  /**
+   * Whether an expired session may be re-signed without a click. False where
+   * signing would open the wallet app or a passkey prompt out of nowhere; the
+   * session then ends instead. Defaults to true.
+   */
+  canRenewUnprompted?: () => boolean;
+  /** Called when the session ended because it could not be renewed unprompted. */
+  onSessionExpired?: () => void;
   /** Called with the freshly-reconciled, newest-first list whenever it changes. */
   onItems?: (items: FeedItem[]) => void;
   /** Called with the unread badge value whenever it changes. */
@@ -316,7 +328,7 @@ export class NotificationFeedClient {
     );
     this.log('challenge received — calling wallet signMessage (popup should appear now)');
     const message = buildFeedSessionMessage(address, challenge.nonce);
-    const signature = await this.opts.signMessage(message);
+    const signature = await this.opts.signMessage(message, address);
     this.log('signature obtained — minting session');
     const session = await this.rawPost<{ token: string; expiresAt: string }>(
       `/${address}/feed/session`,
@@ -902,6 +914,9 @@ export class NotificationFeedClient {
       // guard — but "a stopped client never acts" should hold structurally, not by
       // trusting that removeEventListener won a race with an in-flight event.
       if (this.stopped) return;
+      // The listener outlives a failed or cancelled start(), and registering
+      // without a session would open a wallet prompt that nobody asked for.
+      if (!this.hasCachedSession()) return;
       // Only the address that owned the replaced endpoint may re-register it: a
       // subscription is per BROWSER, so another account's tab must not silently
       // take over this browser's OS-level push (see pushOwnerKey).
@@ -989,12 +1004,19 @@ export class NotificationFeedClient {
     return this.authedRequest<T>(method, path, body);
   }
 
+  /** A session that replaced the rejected ones, here or in another tab. */
+  private newerToken(rejected: string[]): string | null {
+    return [this.token, this.loadCachedToken()]
+      .find((token) => token && !rejected.includes(token)) ?? null;
+  }
+
   /** Authorized request with a single transparent re-bootstrap on 401. */
   private async authedRequest<T>(
     method: string,
     path: string,
     body?: unknown,
     retried = false,
+    rejected: string[] = [],
   ): Promise<T> {
     const token = await this.ensureSession();
     const res = await this.doFetch(`${this.opts.baseUrl}/api/notifications${path}`, {
@@ -1013,6 +1035,24 @@ export class NotificationFeedClient {
       // already-cached token stay allowed on purpose (see stop()).
       if (this.stopped) {
         throw new Error(`notifications ${method} ${path} -> 401 (client stopped)`);
+      }
+      const allRejected = [...rejected, token];
+      const newer = this.newerToken(allRejected);
+      if (newer) {
+        this.token = newer;
+        return this.authedRequest<T>(method, path, body, false, allRejected);
+      }
+      if (this.opts.canRenewUnprompted?.() === false) {
+        // Requests go out in pairs, so this 401 can arrive after the session ended
+        // and a click is already signing for the next one. Leave that one alone.
+        if (this.token !== token) {
+          throw new Error(`notifications ${method} ${path} -> 401 (stale token)`);
+        }
+        this.log('session expired — ending it until the user turns the feed on again');
+        this.clearCachedToken();
+        this.stop();
+        this.opts.onSessionExpired?.();
+        throw new SessionExpiredError();
       }
       // Session expired/revoked — clear, re-sign once, retry exactly once.
       this.clearCachedToken();

@@ -13,6 +13,7 @@
     },
     "addressCopied": "Address copied",
     "addressCopyFailed": "Could not copy the address.",
+    "accountChanged": "Your wallet is using another account. Switch back to the account you started with, then try again.",
     "graphCheckUnavailable": "Could not check this action. Try again before signing.",
     "extensionUnavailable": "Your wallet extension is unavailable. Retry or choose the web wallet.",
     "useWebWallet": "Use web wallet",

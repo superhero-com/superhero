@@ -1,4 +1,4 @@
-import { ACCOUNT_CHANGED } from '@/utils/pinSigner';
+import { AccountChangedError } from '@/utils/pinSigner';
 
 /**
  * Contract abort codes from `DAO.aes` / `DAOVote.aes` that a voter can run into, mapped to
@@ -39,7 +39,6 @@ export const VOTE_REPLACED = 'VOTE_REPLACED';
 
 const APP_ERRORS: Record<string, string> = {
   [VOTE_NOT_LISTED]: 'voting.errors.notListed',
-  [ACCOUNT_CHANGED]: 'voting.errors.accountChanged',
   [VOTE_NOT_SAVED]: 'voting.errors.notSaved',
   [VOTE_REFUSED]: 'voting.errors.refused',
   [VOTE_EXPIRED]: 'voting.errors.expired',
@@ -50,6 +49,7 @@ const APP_ERRORS: Record<string, string> = {
 
 /** Returns an i18n key under the `dao` namespace for a failed DAO call. */
 export function daoErrorKey(error: unknown): string {
+  if (error instanceof AccountChangedError) return 'voting.errors.accountChanged';
   const raw = String((error as any)?.message ?? error ?? '');
   const lc = raw.toLowerCase();
   if (lc.includes('rejected by user') || lc.includes('user rejected')) {

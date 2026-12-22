@@ -2,8 +2,11 @@
 import {
   AccountMemory, AeSdk, AeSdkAepp, Node,
 } from '@aeternity/aepp-sdk';
-import { describe, expect, it } from 'vitest';
-import { ACCOUNT_CHANGED, pinSigner } from '../pinSigner';
+import {
+  afterEach, describe, expect, it,
+} from 'vitest';
+import i18n, { changeLanguage, SUPPORTED_LANGUAGES } from '@/i18n';
+import { AccountChangedError, pinSigner } from '../pinSigner';
 
 const first = AccountMemory.generate();
 const second = AccountMemory.generate();
@@ -24,6 +27,18 @@ const extension = () => {
   return { sdk: sdk as AeSdkAepp, switchTo };
 };
 
+describe('AccountChangedError', () => {
+  afterEach(() => changeLanguage('en'));
+
+  it.each(SUPPORTED_LANGUAGES)('is translated and does not read as the user declining in $code', async ({ code }) => {
+    await changeLanguage(code);
+    const { message } = new AccountChangedError();
+
+    expect(message).toBe(i18n.getResource(code, 'translation', 'common.accountChanged'));
+    expect(message).not.toMatch(/reject|denied|cancel/i);
+  });
+});
+
 describe.each([['an in-page wallet', inPageWallet], ['an extension', extension]])('pinSigner with %s', (_name, connect) => {
   it('keeps the address and the signer after the wallet switched', () => {
     const { sdk, switchTo } = connect();
@@ -42,6 +57,6 @@ describe.each([['an in-page wallet', inPageWallet], ['an extension', extension]]
     const { sdk, switchTo } = connect();
     switchTo(second.address);
 
-    expect(() => pinSigner(sdk, first.address)).toThrow(ACCOUNT_CHANGED);
+    expect(() => pinSigner(sdk, first.address)).toThrow(AccountChangedError);
   });
 });

@@ -1,7 +1,17 @@
 import type { AeSdkBase } from '@aeternity/aepp-sdk';
+import i18n from '@/i18n';
 
-/** The wallet signs for another account than the one that started the action. */
-export const ACCOUNT_CHANGED = 'ACCOUNT_CHANGED';
+/**
+ * The wallet signs for another account than the one that started the action. Many screens show an
+ * error's message as it is, and some take "rejected", "denied" or "cancelled" in it for the user
+ * declining, so the text must stay clear of those words.
+ */
+export class AccountChangedError extends Error {
+  constructor() {
+    super(i18n.t('common.accountChanged'));
+    this.name = 'AccountChangedError';
+  }
+}
 
 /**
  * `sdk`, held to the account it signs with now. The SDK looks its account up again for every call,
@@ -11,7 +21,7 @@ export const ACCOUNT_CHANGED = 'ACCOUNT_CHANGED';
 export function pinSigner<Sdk extends AeSdkBase>(sdk: Sdk, expectedAccount: string): Sdk {
   // eslint-disable-next-line no-underscore-dangle
   const account = sdk._resolveAccount();
-  if (account.address !== expectedAccount) throw new Error(ACCOUNT_CHANGED);
+  if (account.address !== expectedAccount) throw new AccountChangedError();
 
   const pinned: Partial<Record<PropertyKey, unknown>> = {
     address: account.address,

@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { AccountChangedError } from '../utils/pinSigner';
 
 type ErrorContext = {
   action?: 'quote' | 'swap' | 'add-liquidity' | 'remove-liquidity' | 'wrap' | 'unwrap' | 'generic';
@@ -60,6 +61,7 @@ function dexContractErrorMessage(raw: string, ctx: ErrorContext, t: Translate): 
  * Convert low-level SDK/contract errors into concise, user-friendly messages.
  */
 export function errorToUserMessage(err: unknown, ctx: ErrorContext = {}): string {
+  if (err instanceof AccountChangedError) return err.message;
   const t: Translate = (key, options) => String(i18n.t(key, { ns: 'errors', ...options }));
   const raw = String((err as any)?.message || String(err || ''));
   const lc = raw.toLowerCase();

@@ -21,6 +21,7 @@ import { io as realIo, type Socket } from 'socket.io-client';
 import { trustedScriptUrl } from '@/utils/trustedTypes';
 import { ClientLifecycle } from './client-lifecycle';
 import { RecoveryLadder } from './recovery-ladder';
+import { SessionExpiredError } from './session-expired-error';
 import { SingleFlight } from './single-flight';
 
 export interface FeedItem {
@@ -53,6 +54,14 @@ export interface NotificationClientOptions {
    * string.
    */
   signMessage: (message: string, address: string) => Promise<string>;
+  /**
+   * Whether an expired session may be re-signed without a click. False where
+   * signing would open the wallet app or a passkey prompt out of nowhere; the
+   * session then ends instead. Defaults to true.
+   */
+  canRenewUnprompted?: () => boolean;
+  /** Called when the session ended because it could not be renewed unprompted. */
+  onSessionExpired?: () => void;
   /** Called with the freshly-reconciled, newest-first list whenever it changes. */
   onItems?: (items: FeedItem[]) => void;
   /** Called with the unread badge value whenever it changes. */
@@ -1032,6 +1041,18 @@ export class NotificationFeedClient {
       if (newer) {
         this.token = newer;
         return this.authedRequest<T>(method, path, body, false, allRejected);
+      }
+      if (this.opts.canRenewUnprompted?.() === false) {
+        // Requests go out in pairs, so this 401 can arrive after the session ended
+        // and a click is already signing for the next one. Leave that one alone.
+        if (this.token !== token) {
+          throw new Error(`notifications ${method} ${path} -> 401 (stale token)`);
+        }
+        this.log('session expired — ending it until the user turns the feed on again');
+        this.clearCachedToken();
+        this.stop();
+        this.opts.onSessionExpired?.();
+        throw new SessionExpiredError();
       }
       // Session expired/revoked — clear, re-sign once, retry exactly once.
       this.clearCachedToken();

@@ -5,6 +5,7 @@ import {
 
 // ── mutable wallet/account state ──────────────────────────────────────────
 let mockActiveAccount = 'ak_alice';
+const mockWallet = { walletConnected: true, walletInfo: { id: 'w' } as unknown };
 const mockSignMessage = vi.fn(async () => 'sg_sig');
 const mockAddStaticAccount = vi.fn();
 const mockConnectWallet = vi.fn(async () => 'ak_alice');
@@ -14,9 +15,15 @@ const mockWaitForWalletReconnect = vi.fn(async (a: string) => a);
 // `env.cachedSession` is read by the fake at CALL time, so a test can decide
 // whether a session already exists before the hook mounts and its auto-connect
 // effect runs.
-const { clients, env } = vi.hoisted(() => ({
+const { clients, env, inWallet } = vi.hoisted(() => ({
   clients: [] as any[],
-  env: { cachedSession: false } as { cachedSession: boolean; pushConfigured?: boolean },
+  inWallet: { current: false },
+  env: { cachedSession: false } as {
+    cachedSession: boolean;
+    pushConfigured?: boolean;
+    /** Runs on each new client, before the hook can start it. */
+    onCreate?: (client: any) => void;
+  },
 }));
 
 vi.mock('../notification-feed-client', () => ({
@@ -37,10 +44,17 @@ vi.mock('../notification-feed-client', () => ({
         enablePush: vi.fn().mockResolvedValue('subscribed'),
         disablePush: vi.fn().mockResolvedValue(undefined),
       });
+      env.onCreate?.(this);
       clients.push(this);
     }
   },
   isPushSupported: () => true,
+}));
+vi.mock('@/features/wallet/manifest-store', () => ({
+  indexForAddress: (address: string) => (address === 'ak_passkey' ? 0 : null),
+}));
+vi.mock('@/utils/constants', () => ({
+  get IS_IN_WALLET() { return inWallet.current; },
 }));
 
 vi.mock('@/hooks', () => ({
@@ -52,8 +66,7 @@ vi.mock('@/hooks', () => ({
   }),
   useWalletConnect: () => ({
     connectWallet: mockConnectWallet,
-    walletConnected: true,
-    walletInfo: { id: 'w' },
+    ...mockWallet,
     connectingWallet: false,
   }),
 }));
@@ -75,6 +88,8 @@ vi.mock('@/config', () => ({
 
 // import AFTER mocks
 // eslint-disable-next-line import/first
+import { SessionExpiredError } from '../session-expired-error';
+// eslint-disable-next-line import/first
 import { connectErrorMessage, useNotifications } from '../useNotifications';
 
 describe('useNotifications', () => {
@@ -82,6 +97,9 @@ describe('useNotifications', () => {
     clients.length = 0;
     mockActiveAccount = 'ak_alice';
     env.cachedSession = false;
+    env.onCreate = undefined;
+    inWallet.current = false;
+    Object.assign(mockWallet, { walletConnected: true, walletInfo: { id: 'w' } });
     vi.clearAllMocks();
   });
   afterEach(() => vi.restoreAllMocks());
@@ -256,6 +274,73 @@ describe('useNotifications', () => {
       await result.current.connect();
     });
     expect(clients[0].start).toHaveBeenCalledTimes(2);
+  });
+
+  // ── an expired session ──────────────────────────────────────────────────────
+
+  it.each([
+    ['a live extension', 'ak_alice', { walletConnected: true, walletInfo: { id: 'w' } }, false, true],
+    ['an extension still reconnecting', 'ak_alice', { walletConnected: false, walletInfo: { id: 'w' } }, false, true],
+    ['the wallet app', 'ak_alice', { walletConnected: false, walletInfo: undefined }, false, false],
+    ['the wallet app\'s own browser', 'ak_alice', { walletConnected: false, walletInfo: undefined }, true, true],
+    ['a passkey', 'ak_passkey', { walletConnected: false, walletInfo: undefined }, false, false],
+    ['a passkey beside an extension', 'ak_passkey', { walletConnected: true, walletInfo: { id: 'w' } }, false, false],
+  ])('decides whether to renew unprompted for %s', (_name, account, wallet, hosted, expected) => {
+    mockActiveAccount = account;
+    Object.assign(mockWallet, wallet);
+    inWallet.current = hosted;
+    renderHook(() => useNotifications());
+    expect(clients[0].opts.canRenewUnprompted()).toBe(expected);
+  });
+
+  /** What the client does on a 401 it may not renew. */
+  const expireOnStart = (client: any) => client.start.mockImplementationOnce(async () => {
+    client.opts.onSessionExpired();
+    throw new SessionExpiredError();
+  });
+
+  it('an auto-connect onto an expired session quietly brings the button back', async () => {
+    env.cachedSession = true;
+    env.onCreate = expireOnStart;
+    const { result } = renderHook(() => useNotifications());
+    await act(async () => {});
+    expect(clients[0].start).toHaveBeenCalledTimes(1);
+    expect(result.current).toMatchObject({ connected: false, connecting: false, error: null });
+
+    await act(async () => { await result.current.connect(); });
+    expect(clients[0].start).toHaveBeenCalledTimes(2);
+    expect(result.current.connected).toBe(true);
+  });
+
+  it('one click is enough when the cached session turns out expired', async () => {
+    const { result } = renderHook(() => useNotifications());
+    // Another tab signed after this one mounted, and that session is dead by now.
+    env.cachedSession = true;
+    expireOnStart(clients[0]);
+    await act(async () => { await result.current.connect(); });
+    expect(clients[0].start).toHaveBeenCalledTimes(2);
+    expect(result.current).toMatchObject({ connected: true, error: null });
+  });
+
+  it('a click whose new session is rejected shows an error instead of signing again', async () => {
+    const { result } = renderHook(() => useNotifications());
+    expireOnStart(clients[0]);
+    await act(async () => { await result.current.connect(); });
+    expect(clients[0].start).toHaveBeenCalledTimes(1);
+    expect(result.current).toMatchObject({
+      connected: false, connecting: false, error: 'Notification session expired',
+    });
+  });
+
+  it('a session that expires while connected brings the button back', async () => {
+    const { result } = renderHook(() => useNotifications());
+    await act(async () => { await result.current.connect(); });
+    act(() => clients[0].opts.onSessionExpired());
+    expect(result.current).toMatchObject({ connected: false, error: null });
+
+    await act(async () => { await result.current.connect(); });
+    expect(clients[0].start).toHaveBeenCalledTimes(2);
+    expect(result.current.connected).toBe(true);
   });
 
   // ── the REST re-sync the UI needs when the live layer is gone ───────────────

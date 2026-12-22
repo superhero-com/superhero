@@ -180,6 +180,7 @@ describe('creating a governance poll', () => {
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('Please provide a title.');
     expect(alert).toHaveTextContent('Please provide a description.');
+    expect(alert).toHaveTextContent('Please provide a link.');
     expect(alert).toHaveTextContent('Please provide at least two options.');
     expect(chain.opened).toEqual([]);
   });

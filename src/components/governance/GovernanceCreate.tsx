@@ -120,7 +120,7 @@ export default function GovernanceCreate() {
     if (t_val.length > 50) e.title = t('errors.titleTooLong');
     if (d.length === 0) e.description = t('errors.descriptionRequired');
     if (l.length === 0) e.link = t('errors.linkRequired');
-    if (!/^https?:\/\//i.test(l)) e.link = t('errors.linkInvalid');
+    else if (!/^https?:\/\//i.test(l)) e.link = t('errors.linkInvalid');
     if (filledOptions.length < 2) e.options = t('errors.optionsRequired');
 
     if (closeHeight === '') e.closeHeight = t('errors.closeHeightRequired');

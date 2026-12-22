@@ -1376,6 +1376,26 @@ describe('web push', () => {
     client.stop();
   });
 
+  it('a rotation after a cancelled signature does not prompt again', async () => {
+    const { postFromSw } = stubPushEnv('granted', existingSubscription());
+    setPushOwner(ADDR, 'https://push.example/old');
+    const backend = makeBackend({ vapidKey: 'AQID' });
+    const signMessage = vi.fn().mockRejectedValueOnce(new Error('cancelled')).mockResolvedValue('sg_sig');
+    const { client } = makeClient({ backend, signMessage });
+    await expect(client.start()).rejects.toThrow('cancelled');
+
+    postFromSw({
+      type: 'superhero:push-subscription-changed',
+      oldEndpoint: 'https://push.example/old',
+      subscription: { endpoint: 'https://push.example/rotated', keys: { p256dh: 'p2', auth: 'a2' } },
+    });
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+
+    expect(signMessage).toHaveBeenCalledTimes(1);
+    expect(subCalls(backend)).toHaveLength(0);
+    client.stop();
+  });
+
   it('ignores a rotation for an endpoint this address did not own', async () => {
     const { postFromSw } = stubPushEnv('granted', existingSubscription());
     setPushOwner(ADDR, 'https://push.example/mine');

@@ -905,6 +905,9 @@ export class NotificationFeedClient {
       // guard — but "a stopped client never acts" should hold structurally, not by
       // trusting that removeEventListener won a race with an in-flight event.
       if (this.stopped) return;
+      // The listener outlives a failed or cancelled start(), and registering
+      // without a session would open a wallet prompt that nobody asked for.
+      if (!this.hasCachedSession()) return;
       // Only the address that owned the replaced endpoint may re-register it: a
       // subscription is per BROWSER, so another account's tab must not silently
       // take over this browser's OS-level push (see pushOwnerKey).

@@ -61,7 +61,7 @@ describe('PriceAlertsApi', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('http://api.test/api/notifications/preferences/challenge');
     expect(sign).toHaveBeenCalledWith(buildPriceAlertMessage('ak_a', 'n1', {
       action: 'create', saleAddress: 'ct_abc', direction: 'above', targetAe: '0.01',
-    }));
+    }), 'ak_a');
     const [url, init] = fetchMock.mock.calls[1];
     expect(url).toBe('http://api.test/api/notifications/ak_a/price-alerts');
     expect(JSON.parse(init.body)).toEqual({
@@ -103,7 +103,10 @@ describe('PriceAlertsApi', () => {
     const sign = vi.fn(async () => 'sig');
     const api = new PriceAlertsApi({ baseUrl: 'http://api.test', fetch: fetchMock });
     await api.remove('ak_a', 9, sign);
-    expect(sign).toHaveBeenCalledWith(buildPriceAlertMessage('ak_a', 'n2', { action: 'delete', alertId: 9 }));
+    expect(sign).toHaveBeenCalledWith(
+      buildPriceAlertMessage('ak_a', 'n2', { action: 'delete', alertId: 9 }),
+      'ak_a',
+    );
     expect(fetchMock.mock.calls[1][0]).toBe('http://api.test/api/notifications/ak_a/price-alerts/9');
     expect(fetchMock.mock.calls[1][1].method).toBe('DELETE');
   });

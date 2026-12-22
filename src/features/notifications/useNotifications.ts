@@ -90,7 +90,8 @@ export function connectErrorMessage(e: unknown): string {
  */
 export interface NotificationSigner {
   activeAccount: string | undefined;
-  signNotificationMessage: (message: string) => Promise<string>;
+  /** Rejects unless `address`, the account the message names, is still the active one. */
+  signNotificationMessage: (message: string, address: string) => Promise<string>;
 }
 
 export function useNotificationSigner(): NotificationSigner {
@@ -142,21 +143,28 @@ export function useNotificationSigner(): NotificationSigner {
   // (so the mobile wallet deep-link signer is available), then sign AND locally
   // verify the challenge — returning a normalized hex signature the backend
   // accepts (it verifies with the same `verifyAeAddressSignature` util).
-  const signNotificationMessage = useCallback(async (message: string): Promise<string> => {
-    const requested = activeAccountRef.current;
-    if (!requested) throw new Error('Connect your wallet first.');
-    // Reconnect resolves the address the wallet actually signs with; sign for it
-    // so a local re-verify against a stale active account can't fail spuriously.
-    const target = await waitForWalletReconnectRef.current(requested);
-    if (normalizeAddress(target) !== normalizeAddress(requested)) {
-      throw new Error('Connected wallet account changed; reconnect and try again.');
-    }
+  const signNotificationMessage = useCallback(async (
+    message: string,
+    address: string,
+  ): Promise<string> => {
+    const assertStillActive = () => {
+      const active = activeAccountRef.current;
+      if (!active) throw new Error('Connect your wallet first.');
+      if (normalizeAddress(active) !== normalizeAddress(address)) {
+        throw new Error('Connected wallet account changed; reconnect and try again.');
+      }
+    };
+    assertStillActive();
+    await waitForWalletReconnectRef.current(address);
+    // Again after the wait: addStaticAccount also selects the account, so it would
+    // undo a switch made meanwhile.
+    assertStillActive();
     try {
-      await addStaticAccountRef.current?.(target);
+      await addStaticAccountRef.current?.(address);
     } catch {
       // Non-fatal: signing can still go through the active wallet session.
     }
-    return signAndVerifyLinkMessage(target, signMessageRef.current, message);
+    return signAndVerifyLinkMessage(address, signMessageRef.current, message);
   }, []);
 
   return { activeAccount, signNotificationMessage };

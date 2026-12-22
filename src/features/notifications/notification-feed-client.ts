@@ -48,8 +48,11 @@ export interface NotificationClientOptions {
   baseUrl: string;
   /** The connected account, ak_…. */
   address: string;
-  /** Wallet message-signing. Must resolve to an sg_… or hex signature string. */
-  signMessage: (message: string) => Promise<string>;
+  /**
+   * Wallet message-signing for `address`. Must resolve to an sg_… or hex signature
+   * string.
+   */
+  signMessage: (message: string, address: string) => Promise<string>;
   /** Called with the freshly-reconciled, newest-first list whenever it changes. */
   onItems?: (items: FeedItem[]) => void;
   /** Called with the unread badge value whenever it changes. */
@@ -316,7 +319,7 @@ export class NotificationFeedClient {
     );
     this.log('challenge received — calling wallet signMessage (popup should appear now)');
     const message = buildFeedSessionMessage(address, challenge.nonce);
-    const signature = await this.opts.signMessage(message);
+    const signature = await this.opts.signMessage(message, address);
     this.log('signature obtained — minting session');
     const session = await this.rawPost<{ token: string; expiresAt: string }>(
       `/${address}/feed/session`,

@@ -159,6 +159,16 @@ describe('creating a governance poll', () => {
     expect(chain.listed).toEqual([{ poll: chain.polls[0].address, isListed: false }]);
   });
 
+  it('numbers the options consecutively when one in the middle was cleared', async () => {
+    renderForm();
+    fillPoll(['Yes', 'Maybe', 'No']);
+    type(field('Option 2'), '');
+    create();
+
+    await screen.findByText(/Poll page/);
+    expect(chain.polls[0].options).toEqual(new Map([[0n, 'Yes'], [1n, 'No']]));
+  });
+
   it('turns an estimated close date into a block height', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2027, 0, 1, 12, 0));

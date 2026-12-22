@@ -155,10 +155,10 @@ export default function GovernanceCreate() {
         spec_ref: undefined as unknown as Uint8Array | undefined,
       };
 
-      const cleanedOpts = options
-        .map((o, i) => ({ i, t: o.trim() }))
-        .filter((o) => !!o.t)
-        .reduce((acc, { i, t }) => ({ ...acc, [i]: t }), {} as Record<number, string>);
+      // Numbered after dropping empty rows, so a cleared middle option leaves no gap.
+      const cleanedOpts: Record<number, string> = Object.fromEntries(
+        options.map((o) => o.trim()).filter(Boolean).map((text, i) => [i, text]),
+      );
 
       const ch = parseInt(closeHeight, 10);
       const close_height = ch === 0 ? undefined : ch;

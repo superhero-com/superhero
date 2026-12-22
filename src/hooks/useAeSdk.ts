@@ -1,5 +1,7 @@
-import { useContext, useMemo, useEffect } from 'react';
-import { useAtomValue } from 'jotai';
+import {
+  useCallback, useContext, useMemo, useEffect,
+} from 'react';
+import { useAtomValue, useStore } from 'jotai';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
 import { walletInfoAtom, walletConnectedAtom } from '../atoms/walletAtoms';
 import { AeSdkContext } from '../context/AeSdkProvider';
@@ -8,6 +10,7 @@ export const useAeSdk = () => {
   const walletInfo = useAtomValue(walletInfoAtom);
   const walletConnected = useAtomValue(walletConnectedAtom);
   const activeAccount = useAtomValue(activeAccountAtom);
+  const store = useStore();
 
   const context = useContext(AeSdkContext);
   if (!context) {
@@ -51,9 +54,16 @@ export const useAeSdk = () => {
     context.sdkInitialized,
   ]);
 
+  // Read from the store: an action still running has the `activeAccount` of the render it began in.
+  const isActiveAccount = useCallback(
+    (address: string) => store.get(activeAccountAtom) === address,
+    [store],
+  );
+
   return {
     ...context,
     sdk,
+    isActiveAccount,
     // Override activeAccount from context with the atom value to ensure reactivity
     activeAccount,
   };

@@ -35,6 +35,8 @@ import {
 import { ITransaction } from '../../../utils/types';
 
 const INVITE_CODE_QUERY_KEY = 'invite_code';
+/** Aettos each invite carries for the transaction that redeems it; the contract's minimum. */
+export const INVITE_REDEMPTION_FEE_COVER = 10n ** 15n;
 const ACCOUNT_ADDRESS_PREFIX = 'ak_';
 
 function collectAccountAddresses(value: unknown): Encoded.AccountAddress[] {
@@ -269,13 +271,12 @@ export function useInvitations() {
     const keyPairs = new Array(+invitesNumber)
       .fill(null)
       .map(() => MemoryAccount.generate());
-    const redemptionFeeCover = 10n ** 15n;
     const inviteAmount = BigInt(Decimal.from(amount).bigNumber);
 
     // Register invitation codes on the blockchain
     await treasury.registerInvitationCode(
       keyPairs.map(({ address }) => address),
-      redemptionFeeCover,
+      INVITE_REDEMPTION_FEE_COVER,
       inviteAmount,
     );
 

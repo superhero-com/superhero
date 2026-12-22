@@ -14,6 +14,7 @@ import {
 import { sdkWrapper } from '@/__tests__/helpers/sdkWrapper';
 import { OpenAPI } from '@/api/generated';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
+import { balanceAtom } from '@/atoms/walletAtoms';
 import InviteAndEarnCard from '../InviteAndEarnCard';
 
 const chain = vi.hoisted(() => ({ treasury: undefined as FakeAffiliationTreasury | undefined }));
@@ -42,13 +43,24 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
-function openCard() {
-  const wallet = { getBalance: async (address: string) => treasury.balanceOf(address).toString() };
+function openCard({
+  getBalance = async (address: string) => treasury.balanceOf(address).toString(),
+} = {}) {
+  const wallet = { getBalance };
   const App = sdkWrapper(wallet, {
     store,
     context: { activeNetwork: { name: 'ae_mainnet', middlewareUrl: 'https://mdw.test/mdw' } },
   });
   return render(<MemoryRouter><App><InviteAndEarnCard /></App></MemoryRouter>);
+}
+
+/** A wallet that reports the balance only once `load` runs. */
+function slowWallet() {
+  let load!: (aettos: bigint) => void;
+  const balance = new Promise<string>((resolve) => {
+    load = (value) => resolve(value.toString());
+  });
+  return { getBalance: () => balance, load };
 }
 
 const amountField = () => screen.getByLabelText('Amount per invite (AE)');
@@ -128,6 +140,84 @@ describe('funding invite links', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Please enter an amount');
     expect(amountField()).toHaveFocus();
     expect(treasury.signed).toEqual([]);
+  });
+
+  describe('checking the balance', () => {
+    it('blocks invites the balance cannot cover once each carries its redemption fee', async () => {
+      treasury.balances.set(INVITER, aettos('3'));
+      openCard();
+
+      fill('1', 3);
+
+      expect(await screen.findByText('Not enough balance. You need 3.003 AE.')).toBeInTheDocument();
+      expect(generateButton()).toBeDisabled();
+      fireEvent.submit(generateButton().closest('form')!);
+      expect(treasury.signed).toEqual([]);
+    });
+
+    it('lets the user fund the invites once they fit the balance', async () => {
+      // A little over the 3.003 AE the invites take, as the wallet also wants the network fee.
+      treasury.balances.set(INVITER, aettos('3.01'));
+      openCard();
+      fill('2', 2);
+      expect(await screen.findByText('Not enough balance. You need 4.002 AE.')).toBeInTheDocument();
+
+      await generate('1', 3);
+
+      expect(screen.queryByText(/not enough balance/i)).not.toBeInTheDocument();
+      expect(treasury.balanceOf(INVITER)).toBe(aettos('0.007'));
+    });
+
+    it('reads an amount typed with an exponent as the browser does', async () => {
+      openCard();
+
+      fill('1E3', 1);
+
+      expect(await screen.findByText('Not enough balance. You need 1000.001 AE.')).toBeInTheDocument();
+      expect(generateButton()).toBeDisabled();
+    });
+
+    it('asks for an amount, not for more balance, when the amount is zero', async () => {
+      treasury.balances.set(INVITER, 0n);
+      openCard();
+      fill('1', 1);
+      expect(await screen.findByText(/not enough balance/i)).toBeInTheDocument();
+
+      fill('0', 1);
+      fireEvent.click(generateButton());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Please enter an amount');
+      expect(screen.queryByText(/not enough balance/i)).not.toBeInTheDocument();
+    });
+
+    it('says nothing about the balance before it has loaded', async () => {
+      const wallet = slowWallet();
+      openCard(wallet);
+
+      fill('1.5', 2);
+
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      expect(screen.queryByText(/not enough balance/i)).not.toBeInTheDocument();
+      expect(generateButton()).toBeEnabled();
+
+      wallet.load(aettos('3'));
+
+      expect(await screen.findByText('Not enough balance. You need 3.002 AE.')).toBeInTheDocument();
+      expect(generateButton()).toBeDisabled();
+    });
+
+    it('leaves a stored balance that is not whole aettos unchecked until the wallet reports one', async () => {
+      store.set(balanceAtom, { [INVITER]: '0.5' });
+      const wallet = slowWallet();
+      openCard(wallet);
+
+      fill('1', 1);
+
+      expect(screen.queryByText(/not enough balance/i)).not.toBeInTheDocument();
+      expect(generateButton()).toBeEnabled();
+      wallet.load(aettos('0.5'));
+      expect(await screen.findByText('Not enough balance. You need 1.001 AE.')).toBeInTheDocument();
+    });
   });
 
   it('asks a visitor to connect a wallet instead', () => {

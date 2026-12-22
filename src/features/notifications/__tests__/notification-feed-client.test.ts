@@ -395,6 +395,101 @@ describe('session', () => {
   });
 });
 
+describe('a session renewed in another tab', () => {
+  afterEach(() => window.localStorage.clear());
+
+  /** Accepts only the last token it minted, for every client that shares it. */
+  function rotatingBackend() {
+    const backend = makeBackend();
+    const respond = backend.fetchMock.getMockImplementation()!;
+    let minted = 0;
+    let live: string | null = null;
+    backend.fetchMock.mockImplementation(async (input: RequestInfo | URL, req?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/feed/session')) {
+        minted += 1;
+        live = `minted-${minted}`;
+        backend.state.token = live;
+      }
+      const auth = (req?.headers as Record<string, string> | undefined)?.Authorization;
+      return auth && auth !== `Bearer ${live}` ? jsonRes({}, 401) : respond(input, req);
+    });
+    return { ...backend, revoke: () => { live = null; } };
+  }
+
+  /** Two open tabs of one account, whose first session is then revoked. */
+  async function twoTabs() {
+    const backend = rotatingBackend();
+    const first = makeClient({ backend });
+    const second = makeClient({ backend });
+    await first.client.start();
+    await second.client.start();
+    expect(second.signMessage).not.toHaveBeenCalled();
+    backend.revoke();
+    first.signMessage.mockClear();
+    await first.client.refresh();
+    expect(first.signMessage).toHaveBeenCalledTimes(1);
+    return { backend, first, second };
+  }
+
+  it('is reused without another signature', async () => {
+    const { first, second } = await twoTabs();
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
+
+    await second.client.refresh();
+
+    expect(second.signMessage).not.toHaveBeenCalled();
+    expect(removeItem).not.toHaveBeenCalled();
+    removeItem.mockRestore();
+    expect(second.client.sessionToken(ADDR)).toBe('minted-2');
+    await first.client.refresh();
+    expect(first.signMessage).toHaveBeenCalledTimes(1);
+    first.client.stop();
+    second.client.stop();
+  });
+
+  it('is replaced with one signature when it is dead too', async () => {
+    const { backend, first, second } = await twoTabs();
+    backend.revoke();
+
+    await second.client.refresh();
+
+    expect(second.signMessage).toHaveBeenCalledTimes(1);
+    expect(second.client.sessionToken(ADDR)).toBe('minted-3');
+    first.client.stop();
+    second.client.stop();
+  });
+
+  it('a 401 that arrives after this tab renewed does not sign again', async () => {
+    const backend = rotatingBackend();
+    const { client, signMessage } = makeClient({ backend });
+    await client.start();
+    backend.revoke();
+    signMessage.mockClear();
+    const respond = backend.fetchMock.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let holdNext = true;
+    backend.fetchMock.mockImplementation(async (input: RequestInfo | URL, req?: RequestInit) => {
+      const res = await respond(input, req);
+      if (holdNext && String(input).includes('/feed/unread-count')) {
+        holdNext = false;
+        await held;
+      }
+      return res;
+    });
+
+    const refreshing = client.refresh();
+    await vi.waitFor(() => expect(client.sessionToken(ADDR)).toBe('minted-2'));
+    release();
+    await refreshing;
+
+    expect(signMessage).toHaveBeenCalledTimes(1);
+    expect(client.sessionToken(ADDR)).toBe('minted-2');
+    client.stop();
+  });
+});
+
 // ── markRead optimistic update ────────────────────────────────────────────
 
 describe('markRead', () => {

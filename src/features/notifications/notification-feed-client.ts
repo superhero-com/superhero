@@ -992,12 +992,19 @@ export class NotificationFeedClient {
     return this.authedRequest<T>(method, path, body);
   }
 
+  /** A session that replaced the rejected ones, here or in another tab. */
+  private newerToken(rejected: string[]): string | null {
+    return [this.token, this.loadCachedToken()]
+      .find((token) => token && !rejected.includes(token)) ?? null;
+  }
+
   /** Authorized request with a single transparent re-bootstrap on 401. */
   private async authedRequest<T>(
     method: string,
     path: string,
     body?: unknown,
     retried = false,
+    rejected: string[] = [],
   ): Promise<T> {
     const token = await this.ensureSession();
     const res = await this.doFetch(`${this.opts.baseUrl}/api/notifications${path}`, {
@@ -1016,6 +1023,12 @@ export class NotificationFeedClient {
       // already-cached token stay allowed on purpose (see stop()).
       if (this.stopped) {
         throw new Error(`notifications ${method} ${path} -> 401 (client stopped)`);
+      }
+      const allRejected = [...rejected, token];
+      const newer = this.newerToken(allRejected);
+      if (newer) {
+        this.token = newer;
+        return this.authedRequest<T>(method, path, body, false, allRejected);
       }
       // Session expired/revoked — clear, re-sign once, retry exactly once.
       this.clearCachedToken();

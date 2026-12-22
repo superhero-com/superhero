@@ -2,8 +2,10 @@ import { act, renderHook } from '@testing-library/react';
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { createSigningSdk } from '@/__tests__/helpers/signingSdk';
 import { useClaimChainName } from '@/hooks/useClaimChainName';
 import * as apiRead from '@/utils/apiRead';
+import { AccountChangedError } from '@/utils/pinSigner';
 
 const mockCreateChainNameChallenge = vi.fn();
 const mockClaimChainName = vi.fn();
@@ -19,7 +21,31 @@ let mockConnectingWallet = false;
 
 let mockActiveAccount = 'ak_test_active';
 const mockFetch = vi.fn();
+const mockUpdateName = vi.fn();
+let wallet: ReturnType<typeof createSigningSdk>;
 let mockAeSdkState: Record<string, unknown> | undefined;
+
+// Signs each step with the account of its context, as the SDK does.
+vi.mock('@aeternity/aepp-sdk', async (original) => ({
+  ...await original<typeof import('@aeternity/aepp-sdk')>(),
+  Name: class {
+    private sign: () => Promise<string>;
+
+    constructor(_name: string, context: ReturnType<typeof wallet.sdk.getContext>) {
+      this.sign = () => context.onAccount.signTransaction('tx_');
+    }
+
+    preclaim = async () => { await this.sign(); return { hash: 'th_preclaim', blockHeight: 7 }; };
+
+    claim = async () => { await this.sign(); return { hash: 'th_claim' }; };
+
+    update = async (pointers: unknown) => {
+      await this.sign();
+      mockUpdateName(pointers);
+      return { hash: 'th_update' };
+    };
+  },
+}));
 
 vi.mock('@/api/backend', () => ({
   SuperheroApi: {
@@ -32,12 +58,14 @@ vi.mock('@/api/backend', () => ({
 vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
     activeAccount: mockActiveAccount,
-    sdk: {
+    isActiveAccount: (address: string) => address === mockActiveAccount,
+    sdk: Object.assign(wallet.sdk, {
       getName: (...args: any[]) => mockGetName(...args),
       api: {
         getNameEntryByName: (...args: any[]) => mockGetNameEntryByName(...args),
       },
-    },
+      awaitHeight: async () => 8,
+    }),
     staticAeSdk: null,
     aeSdk: mockAeSdkState,
     addStaticAccount: (...args: any[]) => mockAddStaticAccount(...args),
@@ -72,6 +100,7 @@ describe('useClaimChainName', () => {
     vi.resetAllMocks();
     vi.stubGlobal('fetch', mockFetch);
     mockActiveAccount = 'ak_test_active';
+    wallet = createSigningSdk('ak_test_active');
     mockAeSdkState = {
       addresses: () => [mockActiveAccount],
     };
@@ -625,6 +654,7 @@ describe('useClaimChainName', () => {
     mockAeSdkState = {
       addresses: () => [],
     };
+    wallet.switchTo('');
     const { result } = renderHook(() => useClaimChainName());
 
     await act(async () => {
@@ -664,5 +694,26 @@ describe('useClaimChainName', () => {
         name: 'averylongchain.chain',
       });
     });
+  });
+
+  it('finishes a paid claim as the account that started it', async () => {
+    const { result } = renderHook(() => useClaimChainName('ak_test_active'));
+
+    await act(() => result.current.claimSelfFundedChainName({
+      name: 'averylongchain',
+      onProcessing: () => wallet.switchTo('ak_other'),
+    }));
+
+    expect(wallet.prompts).toEqual(['ak_test_active', 'ak_test_active', 'ak_test_active']);
+    expect(mockUpdateName).toHaveBeenCalledWith({ account_pubkey: 'ak_test_active' });
+  });
+
+  it('starts no paid claim while the wallet is on another account', async () => {
+    wallet.switchTo('ak_other');
+    const { result } = renderHook(() => useClaimChainName('ak_test_active'));
+
+    await expect(result.current.claimSelfFundedChainName({ name: 'averylongchain' }))
+      .rejects.toBeInstanceOf(AccountChangedError);
+    expect(wallet.prompts).toEqual([]);
   });
 });

@@ -1,7 +1,9 @@
 import { RpcPermissionDenyError } from '@aeternity/aepp-sdk';
 import { describe, expect, it } from 'vitest';
+import { changeLanguage } from '@/i18n';
 import { resolveClaimErrorMessage, resolveClaimNotificationStep } from '@/utils/claimChainName';
 import { AccountChangedError } from '@/utils/pinSigner';
+import { WalletNotConnectedError } from '@/utils/walletNotConnectedError';
 
 const errorMessages: Record<string, string> = {
   'messages.tooManyRequests': 'Too many requests. Please wait and try again.',
@@ -43,6 +45,16 @@ describe('resolveClaimErrorMessage', () => {
   it('asks to connect the wallet when it does not hold the account that started the claim', () => {
     expect(resolveClaimErrorMessage(new RpcPermissionDenyError('ak_test'), t))
       .toBe(errorMessages['messages.connectWalletToClaimChainName']);
+  });
+
+  it.each(['en', 'ru'] as const)('asks to connect a wallet that did not reconnect (%s)', async (language) => {
+    await changeLanguage(language);
+    try {
+      expect(resolveClaimErrorMessage(new WalletNotConnectedError(), t))
+        .toBe(errorMessages['messages.connectWalletToClaimChainName']);
+    } finally {
+      await changeLanguage('en');
+    }
   });
 
   it('maps address-specific conflicts to friendly copy', () => {

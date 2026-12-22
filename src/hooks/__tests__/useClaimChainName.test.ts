@@ -14,10 +14,6 @@ const mockSignMessage = vi.fn();
 const mockAddStaticAccount = vi.fn();
 const mockGetName = vi.fn();
 const mockGetNameEntryByName = vi.fn();
-const mockConnectWallet = vi.fn();
-let mockWalletConnected = true;
-let mockWalletInfo: Record<string, unknown> | undefined = { id: 'wallet' };
-let mockConnectingWallet = false;
 
 let mockActiveAccount = 'ak_test_active';
 const mockFetch = vi.fn();
@@ -73,18 +69,6 @@ vi.mock('@/hooks/useAeSdk', () => ({
   }),
 }));
 
-vi.mock('@/hooks/useWalletConnect', () => ({
-  useWalletConnect: () => ({
-    connectWallet: (...args: any[]) => mockConnectWallet(...args),
-    // The hook wires the silent variant into useWalletReconnect; route it to the
-    // same spy so the reconnect expectations keep covering the wiring.
-    reconnectWallet: (...args: any[]) => mockConnectWallet(...args),
-    connectingWallet: mockConnectingWallet,
-    walletConnected: mockWalletConnected,
-    walletInfo: mockWalletInfo,
-  }),
-}));
-
 vi.mock('@/config', () => ({
   CONFIG: {
     NODE_URL: 'https://node.example',
@@ -105,10 +89,6 @@ describe('useClaimChainName', () => {
       addresses: () => [mockActiveAccount],
     };
     mockSignMessage.mockResolvedValue('abcd');
-    mockConnectWallet.mockResolvedValue(undefined);
-    mockWalletConnected = true;
-    mockWalletInfo = { id: 'wallet' };
-    mockConnectingWallet = false;
     mockCreateChainNameChallenge.mockResolvedValue({
       nonce: 'nonce-1',
       expires_at: '123456',
@@ -335,7 +315,7 @@ describe('useClaimChainName', () => {
     expect(result.current.canClaim).toBe(true);
   });
 
-  it('does not crash when aeSdk.address throws before wallet reconnect', () => {
+  it('does not crash when aeSdk.address throws before the wallet reconnects', () => {
     mockActiveAccount = undefined as any;
     mockAeSdkState = {
       addresses: () => [],
@@ -349,32 +329,6 @@ describe('useClaimChainName', () => {
     expect(() => renderHook(() => useClaimChainName('ak_test_active'))).not.toThrow();
   });
 
-  it('reconnects the extension before signing when wallet session is stale', async () => {
-    mockWalletConnected = false;
-    mockConnectWallet.mockImplementation(async () => {
-      mockWalletConnected = true;
-    });
-    mockGetChainNameClaimStatus.mockResolvedValueOnce({
-      status: 'completed',
-      name: 'averylongchain.chain',
-      transfer_tx_hash: 'th_transfer',
-      expires_at: 999999,
-    });
-    const { result } = renderHook(() => useClaimChainName('ak_test_active'));
-
-    await act(async () => {
-      await expect(result.current.claimSponsoredChainName({
-        name: 'averylongchain',
-        pollIntervalMs: 0,
-      })).resolves.toMatchObject({
-        status: 'completed',
-        name: 'averylongchain.chain',
-      });
-    });
-
-    expect(mockConnectWallet).toHaveBeenCalled();
-  });
-
   it('disables claim when connected wallet does not match profile address', () => {
     mockActiveAccount = 'ak_other_wallet';
     const { result } = renderHook(() => useClaimChainName('ak_test_active'));
@@ -386,8 +340,6 @@ describe('useClaimChainName', () => {
 
   it('rejects claim when wallet address mismatches target profile', async () => {
     mockActiveAccount = 'ak_other_wallet';
-    mockWalletConnected = false;
-    mockWalletInfo = undefined;
     const { result } = renderHook(() => useClaimChainName('ak_test_active'));
 
     await act(async () => {
@@ -629,8 +581,6 @@ describe('useClaimChainName', () => {
 
   it('rejects when no wallet is connected at all', async () => {
     mockActiveAccount = undefined as any;
-    mockWalletConnected = false;
-    mockWalletInfo = undefined;
     mockAeSdkState = {
       addresses: () => [],
     };

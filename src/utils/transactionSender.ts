@@ -1,5 +1,9 @@
 import { AeSdkAepp, type Encoded, getTransactionSignerAddress } from '@aeternity/aepp-sdk';
 import { AccountChangedError } from './pinSigner';
+import { WalletNotConnectedError } from './walletNotConnectedError';
+
+/** How long a wallet has to answer a new connection, which it does without asking the user. */
+const CONNECT_LIMIT_MS = 10_000;
 
 /**
  * `signed`, once it is known to come from the account `requested` was built for. A wallet on
@@ -21,6 +25,29 @@ export function requireSameSender(
  * that outlive the session they were resolved in.
  */
 export class SenderCheckedAepp extends AeSdkAepp {
+  async connectToWallet(...[connection, options]: Parameters<AeSdkAepp['connectToWallet']>) {
+    let timeout: ReturnType<typeof setTimeout>;
+    try {
+      return await Promise.race([
+        super.connectToWallet(connection, options),
+        new Promise<never>((_resolve, reject) => {
+          timeout = setTimeout(() => reject(new WalletNotConnectedError()), CONNECT_LIMIT_MS);
+        }),
+      ]);
+    } catch (error) {
+      if (!this.rpcClient && connection.isConnected()) {
+        // Stop listening. The app signs the user out on a disconnect, but nothing was connected.
+        const { onDisconnect } = this;
+        this.onDisconnect = () => {};
+        connection.disconnect();
+        this.onDisconnect = onDisconnect;
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   // eslint-disable-next-line no-underscore-dangle
   _resolveAccount(other?: Parameters<AeSdkAepp['_resolveAccount']>[0]) {
     // eslint-disable-next-line no-underscore-dangle

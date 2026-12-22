@@ -7,11 +7,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act, fireEvent, render, renderHook, screen, waitFor,
 } from '@testing-library/react';
+import { getDefaultStore } from 'jotai';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { walletNotFoundAtom } from '@/atoms/walletAtoms';
 import TokenPriceAlerts from '@/features/trending/components/TokenPriceAlerts';
 import { manifestForFirstAccount, saveManifest } from '@/features/wallet/manifest-store';
+import { WalletNotConnectedError } from '@/utils/walletNotConnectedError';
 import { NotificationsProvider } from '../NotificationsContext';
 import { useNotifications } from '../useNotifications';
 
@@ -29,28 +32,16 @@ const wallet = vi.hoisted(() => ({
   activeAccount: '',
   walletConnected: false,
   walletInfo: undefined as unknown,
-  aeSdk: {} as unknown,
-  hosted: false,
 }));
 const signMessage = vi.fn();
-const connectWallet = vi.fn();
-const addStaticAccount = vi.fn();
 const socket = vi.hoisted(() => ({ connected: false }));
 
 vi.mock('@/hooks', () => ({
-  useAeSdk: () => ({
-    activeAccount: wallet.activeAccount, aeSdk: wallet.aeSdk, addStaticAccount, signMessage,
-  }),
+  useAeSdk: () => ({ activeAccount: wallet.activeAccount, signMessage }),
   useWalletConnect: () => ({
-    connectWallet,
-    connectingWallet: false,
     walletConnected: wallet.walletConnected,
     walletInfo: wallet.walletInfo,
   }),
-}));
-vi.mock('@/utils/constants', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/utils/constants')>(),
-  get IS_IN_WALLET() { return wallet.hosted; },
 }));
 vi.mock('socket.io-client', () => ({
   io: () => Object.assign(socket, {
@@ -129,7 +120,6 @@ function deferred<T>() {
 const useExtension = ({ connected }: { connected: boolean }) => {
   wallet.walletConnected = connected;
   wallet.walletInfo = { id: 'w', type: 'extension' };
-  wallet.aeSdk = { _accounts: { current: { [address]: {} } } };
 };
 
 const priceAlerts = (client: QueryClient) => (
@@ -148,18 +138,17 @@ const submitAlert = () => {
 beforeEach(() => {
   stubUint8Array();
   Object.assign(wallet, {
-    activeAccount: address, walletConnected: false, walletInfo: undefined, aeSdk: {}, hosted: false,
+    activeAccount: address, walletConnected: false, walletInfo: undefined,
   });
   Object.assign(server, { token: null, minted: 0, alerts: [] });
   socket.connected = false;
+  getDefaultStore().set(walletNotFoundAtom, false);
   alertRequests.length = 0;
   signMessage.mockImplementation(async (message: string, signer: string) => {
     if (signer !== address) throw new Error(`asked to sign as ${signer}`);
     return account.signMessage(message)
       .then((bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''));
   });
-  connectWallet.mockResolvedValue(address);
-  addStaticAccount.mockImplementation((selected: string) => { wallet.activeAccount = selected; });
   vi.stubEnv('VITE_NOTIFICATIONS_API_URL', BASE);
   vi.stubGlobal('fetch', vi.fn(respond));
 });
@@ -174,13 +163,12 @@ describe.each([
 ])('%s login', (_name, logIn) => {
   beforeEach(logIn);
 
-  it('turns on notifications with one signature and no wallet reconnect', async () => {
+  it('turns on notifications with one signature', async () => {
     const { result } = renderHook(() => useNotifications());
     await act(async () => { await result.current.connect(); });
 
     expect(result.current).toMatchObject({ connected: true, error: null });
     expect(signMessage).toHaveBeenCalledTimes(1);
-    expect(connectWallet).not.toHaveBeenCalled();
   });
 
   it('does not ask for a signature when the session expired before the page load', async () => {
@@ -227,22 +215,10 @@ describe.each([
     expect(server.alerts).toEqual([]);
     expect(alertRequests.map(({ method }) => method)).toEqual(['POST', 'DELETE']);
     alertRequests.forEach(({ body }) => expect(body.signature).toMatch(/^[0-9a-f]{128}$/));
-    expect(connectWallet).not.toHaveBeenCalled();
   });
 });
 
 describe('extension login', () => {
-  it('wakes a dormant wallet session before signing', async () => {
-    useExtension({ connected: false });
-    const { result } = renderHook(() => useNotifications());
-    await act(async () => { await result.current.connect(); });
-
-    expect(result.current.connected).toBe(true);
-    expect(connectWallet).toHaveBeenCalledTimes(1);
-    expect(connectWallet.mock.invocationCallOrder[0])
-      .toBeLessThan(signMessage.mock.invocationCallOrder[0]);
-  });
-
   it.each([true, false])('renews an expired session by itself (connected: %s)', async (connected) => {
     useExtension({ connected });
     seedExpiredSession();
@@ -251,6 +227,19 @@ describe('extension login', () => {
     await waitFor(() => expect(result.current.connected).toBe(true));
     expectExpiredSessionTried();
     expect(signMessage).toHaveBeenCalled();
+  });
+
+  // Signing would open the web wallet, which only a click should do.
+  it('leaves an expired session alone once the page has found no extension', async () => {
+    useExtension({ connected: false });
+    act(() => getDefaultStore().set(walletNotFoundAtom, true));
+    seedExpiredSession();
+    const { result } = renderHook(() => useNotifications());
+    await settle();
+
+    expectExpiredSessionTried();
+    expect(result.current.connected).toBe(false);
+    expect(signMessage).not.toHaveBeenCalled();
   });
 });
 
@@ -311,28 +300,13 @@ describe.each(
 
     expectNothingSigned();
   });
-
-  it('signs nothing when it lands while the wallet reconnects', async () => {
-    useExtension({ connected: false });
-    const reconnect = deferred<string>();
-    connectWallet.mockReturnValue(reconnect.promise);
-    const rerender = request();
-    await waitFor(() => expect(connectWallet).toHaveBeenCalled());
-
-    switchAccount(rerender);
-    reconnect.resolve(address);
-    await settle();
-
-    expectNothingSigned();
-  });
 });
 
-it('does not link out to the wallet app from the wallet\'s own browser', async () => {
-  wallet.hosted = true;
+it('asks to connect the wallet first when it did not reconnect', async () => {
+  signMessage.mockRejectedValue(new WalletNotConnectedError());
   const { result } = renderHook(() => useNotifications());
   await act(async () => { await result.current.connect(); });
 
-  expect(signMessage).not.toHaveBeenCalled();
   expect(result.current).toMatchObject({
     connected: false, error: 'Connect your wallet first, then turn on notifications.',
   });

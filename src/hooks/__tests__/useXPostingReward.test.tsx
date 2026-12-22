@@ -25,24 +25,8 @@ vi.mock('@/api/backend', () => ({
 vi.mock('../useAeSdk', () => ({
   useAeSdk: () => ({
     activeAccount,
-    aeSdk: {},
-    sdk: {},
-    staticAeSdk: {},
     signMessage: async (message: string, address: string) => `${message} as ${address}`,
   }),
-}));
-
-vi.mock('../useWalletConnect', () => ({
-  useWalletConnect: () => ({
-    reconnectWallet: vi.fn(),
-    connectingWallet: false,
-    walletConnected: true,
-    walletInfo: {},
-  }),
-}));
-
-vi.mock('../useWalletReconnect', () => ({
-  useWalletReconnect: () => async (address: string) => address,
 }));
 
 vi.mock('@/i18n', () => ({

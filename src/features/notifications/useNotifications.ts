@@ -10,12 +10,13 @@
 import {
   useCallback, useEffect, useRef, useState,
 } from 'react';
+import { useAtomValue } from 'jotai';
+import { walletNotFoundAtom } from '@/atoms/walletAtoms';
 import { useAeSdk, useWalletConnect } from '@/hooks';
-import { useWalletReconnect } from '@/hooks/useWalletReconnect';
 import { CONFIG } from '@/config';
 import { indexForAddress } from '@/features/wallet/manifest-store';
-import i18n from '@/i18n';
 import { IS_IN_WALLET } from '@/utils/constants';
+import { WalletNotConnectedError } from '@/utils/walletNotConnectedError';
 import { normalizeAddress } from '@/utils/walletSdk';
 import {
   NotificationFeedClient,
@@ -73,16 +74,15 @@ export interface UseNotifications {
 /**
  * User-facing text for a failed "Turn on notifications".
  *
- * The wallet-reconnect helper throws a bare "Your wallet is not connected" when
+ * `signMessage` throws a bare "Your wallet is not connected" when
  * there is no wallet to sign with. Shown as-is under the CTA it reads like a
  * fault (superhero#733); say what to do instead.
  */
 export function connectErrorMessage(e: unknown): string {
-  const message = e instanceof Error ? e.message : '';
-  if (message && message === i18n.t('common.messages.walletNotConnected')) {
+  if (e instanceof WalletNotConnectedError) {
     return 'Connect your wallet first, then turn on notifications.';
   }
-  return message || 'Failed to connect notifications';
+  return (e instanceof Error && e.message) || 'Failed to connect notifications';
 }
 
 /**
@@ -98,39 +98,16 @@ export interface NotificationSigner {
   /**
    * Whether the active account signs over a wallet session (extension, or the
    * wallet hosting this page) rather than with a passkey or a link to the wallet
-   * app. A saved `walletInfo` counts: that session is re-established on demand.
+   * app. A saved `walletInfo` counts: that session is re-established on demand, unless this page
+   * found no wallet to do so.
    */
   signsOverWalletSession: () => boolean;
 }
 
 export function useNotificationSigner(): NotificationSigner {
-  const {
-    activeAccount,
-    aeSdk,
-    signMessage,
-  } = useAeSdk();
-  const {
-    connectWallet,
-    walletConnected,
-    walletInfo,
-    connectingWallet,
-  } = useWalletConnect();
-
-  // Re-establish the wallet RPC session before signing. This is the piece that
-  // makes the extension popup actually appear: `signMessage` only prompts when
-  // the aepp SDK has a LIVE connection to the wallet. `requireWalletConnectedForSigner`
-  // forces a real `connectWallet()` when the session is dormant (walletInfo
-  // persisted but not connected), instead of silently falling back to the
-  // deep-link flow. Same config as the sponsored-claim flow (useClaimChainName).
-  const waitForWalletReconnect = useWalletReconnect({
-    activeAccount,
-    signerSdks: [aeSdk],
-    walletConnected,
-    walletInfo,
-    connectingWallet,
-    connectWallet,
-    requireWalletConnectedForSigner: true,
-  });
+  const { activeAccount, signMessage } = useAeSdk();
+  const { walletConnected, walletInfo } = useWalletConnect();
+  const walletNotFound = useAtomValue(walletNotFoundAtom);
 
   // Keep the latest identities in refs so the signer callback below can stay
   // STABLE (`[]` deps). If it changed identity per render, the client-rebuild
@@ -139,10 +116,8 @@ export function useNotificationSigner(): NotificationSigner {
   activeAccountRef.current = activeAccount;
   const signMessageRef = useRef(signMessage);
   signMessageRef.current = signMessage;
-  const waitForWalletReconnectRef = useRef(waitForWalletReconnect);
-  waitForWalletReconnectRef.current = waitForWalletReconnect;
   const hasWalletSessionRef = useRef(false);
-  hasWalletSessionRef.current = walletConnected || !!walletInfo;
+  hasWalletSessionRef.current = walletConnected || (!!walletInfo && !walletNotFound);
 
   const signsOverWalletSession = useCallback(() => {
     const address = activeAccountRef.current;
@@ -151,28 +126,20 @@ export function useNotificationSigner(): NotificationSigner {
     return hasWalletSessionRef.current || IS_IN_WALLET;
   }, []);
 
-  // The signer the feed client uses to mint its session. Same schema as the
-  // sponsored-claim / profile flows: wake the wallet RPC session (so the
-  // extension shows its signing popup), then sign the challenge. `signMessage`
-  // verifies it and returns the normalized hex signature the backend accepts
-  // (it verifies with the same `verifyAeAddressSignature` util).
+  // The signer the feed client uses to mint its session. `signMessage` wakes the
+  // wallet session, then verifies the signature and returns it in the normalized
+  // hex the backend accepts (it verifies with the same `verifyAeAddressSignature` util).
   const signNotificationMessage = useCallback(async (
     message: string,
     address: string,
   ): Promise<string> => {
-    const assertStillActive = () => {
-      const active = activeAccountRef.current;
-      if (!active) throw new Error('Connect your wallet first.');
-      if (normalizeAddress(active) !== normalizeAddress(address)) {
-        throw new Error('Connected wallet account changed; reconnect and try again.');
-      }
-    };
-    assertStillActive();
-    // Passkey and wallet app accounts have no session to wait for.
-    if (signsOverWalletSession()) await waitForWalletReconnectRef.current(address);
-    assertStillActive();
+    const active = activeAccountRef.current;
+    if (!active) throw new Error('Connect your wallet first.');
+    if (normalizeAddress(active) !== normalizeAddress(address)) {
+      throw new Error('Connected wallet account changed; reconnect and try again.');
+    }
     return signMessageRef.current(message, address);
-  }, [signsOverWalletSession]);
+  }, []);
 
   return { activeAccount, signNotificationMessage, signsOverWalletSession };
 }

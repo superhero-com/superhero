@@ -23,14 +23,14 @@ import {
   type MessageSignRequest,
   transactionsQueueAtom,
 } from '../atoms/txQueueAtoms';
-import { walletInfoAtom } from '../atoms/walletAtoms';
+import { reconnectWalletAtom, walletInfoAtom, walletNotFoundAtom } from '../atoms/walletAtoms';
 import { useModal } from '../hooks/useModal';
 import {
   buildAddressLinkMessage,
   invalidLinkRequest,
   isAddressLinkMessage,
 } from '../utils/addressLinkMessage';
-import { CURRENT_NETWORK, IS_MOBILE } from '../utils/constants';
+import { CURRENT_NETWORK, IS_IN_WALLET, IS_MOBILE } from '../utils/constants';
 import { AccountChangedError } from '../utils/pinSigner';
 import {
   normalizeLinkSignature,
@@ -42,6 +42,7 @@ import { safeLocalStringStorage } from '../utils/jotaiSafeLocalStorage';
 import { requireSameSender, SenderCheckedAepp } from '../utils/transactionSender';
 import { INetwork } from '../utils/types';
 import { createDeepLinkUrl, openDeepLink } from '../utils/url';
+import { WalletNotConnectedError } from '../utils/walletNotConnectedError';
 
 type TxQueueEntry = {
   status: string;
@@ -240,6 +241,28 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     });
   }, [aeSdkRef]);
 
+  /**
+   * Whether an extension, or the wallet hosting this page, signs for the app rather than a link.
+   * A saved session counts until this page finds no wallet to take it back.
+   */
+  const usesExtension = useCallback(() => (
+    IS_IN_WALLET || !!aeSdkRef.current?.rpcClient
+    || (!!store.get(walletInfoAtom) && !store.get(walletNotFoundAtom))
+  ), [store]);
+
+  /**
+   * Waits for a saved extension session, which a page reload interrupts, before it has to sign as
+   * `address`. Resolves to whether the extension shares an account.
+   */
+  const connectExtension = useCallback(async (address: string): Promise<boolean> => {
+    const sharesAccount = () => !!aeSdkRef.current?.addresses().length;
+    if (sharesAccount()) return true;
+    if (store.get(walletInfoAtom)) await store.get(reconnectWalletAtom).reconnect();
+    if (!sharesAccount()) return false;
+    if (store.get(activeAccountAtom) !== address) throw new AccountChangedError();
+    return true;
+  }, [store]);
+
   const requestSignature = useCallback(async (
     message: string,
     address: string,
@@ -251,17 +274,17 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     const inline = signMessageInline(address, message);
     if (inline) return inline;
 
-    // Without an extension the wallet is asked through a link. One that is connected but shares no
-    // account is no reason to open another wallet, so its error stands.
-    const extension = aeSdkRef.current;
-    if (extension?.rpcClient) {
-      const extensionAccount = extension.addresses()[0];
-      if (extensionAccount && extensionAccount !== address) throw new AccountChangedError();
+    if (usesExtension()) {
+      // No link instead: after the wait a browser may block its window.
+      if (!await connectExtension(address)) throw new WalletNotConnectedError();
+      const extension = aeSdkRef.current;
+      if (extension.addresses()[0] !== address) throw new AccountChangedError();
       try {
-        return await extension.signMessage(message, { onAccount: extensionAccount });
+        return await extension.signMessage(message);
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error || '');
-        if (!/not connected|not.*wallet|wallet.*not|no.*wallet/i.test(errorMessage)) {
+        // The wallet's own browser cannot open a link to it.
+        if (IS_IN_WALLET || !/not connected|not.*wallet|wallet.*not|no.*wallet/i.test(errorMessage)) {
           throw error;
         }
       }
@@ -388,7 +411,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
         }
       }, 500);
     });
-  }, [setTransactionsQueue]);
+  }, [connectExtension, setTransactionsQueue, usesExtension]);
 
   const signAnyMessage = useCallback(async (
     message: string,

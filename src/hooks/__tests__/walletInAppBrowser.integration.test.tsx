@@ -40,10 +40,13 @@ const ACCOUNT = 'ak_46WPtSJH9Mc1rNbRaWo6k2v6Bm8dc1FuCFxS2n6gFo7M27Ucu';
 /** The wallet announces itself only after injecting its provider at `loadstop`. */
 const WALLET_ANNOUNCE_DELAY_MS = 1000;
 
+let signMessage: ReturnType<typeof useAeSdk>['signMessage'];
+
 const WalletProbe = () => {
   const {
-    aeSdk, initSdk, activeAccount, sdkInitialized,
+    aeSdk, initSdk, activeAccount, sdkInitialized, signMessage: sign,
   } = useAeSdk();
+  signMessage = sign;
   const {
     attemptReconnection,
     connectWallet,
@@ -145,6 +148,30 @@ describe('in the wallet in-app browser (integration)', () => {
       { timeout: 8000 },
     );
     expect(fakeWallet.connectionOpens).toBe(1);
+  });
+
+  it('opens no link to sign for an account without a session', async () => {
+    localStorage.setItem('account:activeAccount', JSON.stringify(ACCOUNT));
+    renderApp();
+    await waitFor(() => expect(screen.getByTestId('sdk').textContent).toBe('ready'));
+
+    await expect(signMessage('Mute this room', ACCOUNT)).rejects.toThrow('Your wallet is not connected');
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('opens no link to sign once the wallet no longer knows the app', async () => {
+    seedPersistedSession();
+    fakeWallet.signMessage = vi.fn()
+      .mockRejectedValue({ code: 10, message: 'You are not connected to the wallet' });
+    renderApp();
+    await waitFor(
+      () => expect(screen.getByTestId('connected').textContent).toBe('yes'),
+      { timeout: 8000 },
+    );
+
+    await expect(signMessage('Mute this room', ACCOUNT))
+      .rejects.toThrow('You are not connected to the wallet');
+    expect(openWindow).not.toHaveBeenCalled();
   });
 
   // A deep-link signing session can't reach the wallet from here.

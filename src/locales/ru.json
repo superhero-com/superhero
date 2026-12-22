@@ -212,6 +212,12 @@
     "tokenSale": {
       "tabVoting": "Голосования",
       "openVotes": "Открытых голосований: {{count}}"
+    },
+    "invitations": {
+      "collect": {
+        "alreadyClaimed": "Это приглашение уже использовано.",
+        "failedToRevoke": "Не удалось отозвать приглашение. {{message}}"
+      }
     }
   },
   "common": {

@@ -2745,7 +2745,7 @@
         "claimedSuccess": "تمّت المطالبة بمكافأة الدعوة بنجاح!",
         "accountAlreadyClaimed": "طالب هذا الحساب بمكافأة دعوة بالفعل.",
         "unsupportedSecretKey": "يستخدم رابط الدعوة هذا صيغة مفتاح سري غير مدعومة أو تالفة.",
-        "failedToRevoke": "فشل سحب المكافأة. {{message}}",
+        "failedToRevoke": "فشل سحب الدعوة. {{message}}",
         "failedToClaim": "فشلت المطالبة بالمكافأة. {{message}}",
         "unknownError": "خطأ غير معروف"
       },

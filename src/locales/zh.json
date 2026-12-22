@@ -2712,7 +2712,7 @@
         "claimedSuccess": "邀请奖励已成功领取！",
         "accountAlreadyClaimed": "此账户已领取过一次邀请奖励。",
         "unsupportedSecretKey": "此邀请链接使用了不受支持或已损坏的密钥格式。",
-        "failedToRevoke": "撤销奖励失败。{{message}}",
+        "failedToRevoke": "撤销邀请失败。{{message}}",
         "failedToClaim": "领取奖励失败。{{message}}",
         "unknownError": "未知错误"
       },

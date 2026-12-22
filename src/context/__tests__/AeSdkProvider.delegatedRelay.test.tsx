@@ -23,6 +23,7 @@ import { useAeSdk } from '@/hooks/useAeSdk';
 import { useProfile } from '@/hooks/useProfile';
 import type { AddressLinkIntent } from '@/utils/addressLinkMessage';
 import { CURRENT_NETWORK } from '@/utils/constants';
+import { AccountChangedError } from '@/utils/pinSigner';
 import TxQueue from '@/views/TxQueue';
 
 /**
@@ -85,8 +86,10 @@ const NON_STRING_CHALLENGES = [
   { message: null },
   { message: 42 },
 ];
-const UNSIGNED_TX = 'tx_+FgMAaEBunsigned' as Encoded.Transaction;
-const SIGNED_TX = 'tx_+QEKCwH4QrhA8sig+ned/payload==';
+// A spend from ADDRESS, the same one signed, and one a wallet signed as another account instead.
+const UNSIGNED_TX = 'tx_+FEMAaEB915T9XgiInpYtGMJXW2rZXyrgEV0vmLeC+H5UnnQkDehAQcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHAYYSMJzlQAAAAYDRCs0A';
+const SIGNED_TX = 'tx_+JsLAfhCuEAhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhuFP4UQwBoQH3XlP1eCIieli0YwldbatlfKuARXS+Yt4L4flSedCQN6EBBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcBhhIwnOVAAAABgIp/HTo=';
+const SIGNED_BY_ANOTHER = 'tx_+JsLAfhCuEABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBuFP4UQwBoQEHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB6EBBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcBhhIwnOVAAAABgCn8ocw=';
 const SIGNATURE = 'ab'.repeat(64);
 const POLL_MS = 500;
 const SIGNING_TIMEOUT_MS = 5 * 60 * 1000;
@@ -175,6 +178,8 @@ describe('AeSdkProvider signing', () => {
     vi.useFakeTimers();
     FakeBroadcastChannel.reset();
     vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+    // The SDK checks Node buffers against Uint8Array, which jsdom supplies from another realm.
+    vi.stubGlobal('Uint8Array', Object.getPrototypeOf(Buffer.prototype).constructor);
     popup = { close: vi.fn() };
     vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
     // jsdom tears the whole window down on close(); a real tab the script did not open stays.
@@ -214,6 +219,8 @@ describe('AeSdkProvider signing', () => {
       expect(walletPage.pathname).toBe('/sign-transaction');
       expect(walletPage.searchParams.get('transaction')).toBe(UNSIGNED_TX);
       expect(walletPage.searchParams.get('networkId')).toBe(CURRENT_NETWORK.networkId);
+      // It would let the wallet put another account in as the sender.
+      expect(walletPage.searchParams.has('replace-caller')).toBe(false);
 
       // Wallets substitute the placeholder verbatim, so the '+' of the signed tx arrives unencoded.
       const successUrl = walletPage.searchParams.get('x-success')!;
@@ -228,6 +235,20 @@ describe('AeSdkProvider signing', () => {
       expect(localStorage.getItem(`${TX_QUEUE_RESULT_PREFIX}${id}`)).toBeNull();
       // The acknowledgement lets the callback page leave without waiting out its fallback delay.
       expect(screen.getByText('app home')).toBeInTheDocument();
+    });
+
+    it('refuses a transaction the wallet signed as another account', async () => {
+      const { store, signing } = await startSigning();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm in Wallet' }));
+      const successUrl = openedWalletPage().searchParams.get('x-success')!;
+      renderWalletCallback(successUrl.replace('{transaction}', SIGNED_BY_ANOTHER));
+      await advance(POLL_MS);
+
+      expect(signing).toEqual({
+        status: 'rejected', reason: new AccountChangedError().message,
+      });
+      expect(store.get(transactionsQueueAtom)).toEqual({});
     });
 
     it('rejects when the user cancels in the wallet', async () => {
@@ -500,8 +521,6 @@ describe('AeSdkProvider signing', () => {
     });
 
     it('signs, stores and submits the normalized site through the wallet callback', async () => {
-      // The SDK checks Node buffers against Uint8Array, which jsdom supplies from another realm.
-      vi.stubGlobal('Uint8Array', Object.getPrototypeOf(Buffer.prototype).constructor);
       const account = AccountMemory.generate();
       const { address } = account;
       const site = 'HTTPS://Example.com/Blog///?q=1#test';

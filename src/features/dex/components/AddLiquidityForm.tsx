@@ -410,7 +410,6 @@ const AddLiquidityForm = () => {
     || Number(amountB) <= 0
     || !tokenA
     || !tokenB
-    || !!state.error
     || hasInsufficientBalance;
 
   const handleAddLiquidity = async () => {

@@ -4,6 +4,7 @@ import {
 import { useImageSession } from '@/features/profile-images/useImageSession';
 import { imageRequest, imageReference } from '@/features/profile-images/api';
 import { uploadProfileImage } from '@/features/profile-images/direct-upload';
+import { AccountChangedError } from '@/utils/pinSigner';
 import { compressPostImage, MAX_POST_IMAGES, validatePostImage } from '../utils/postImages';
 
 interface Attachment { id: string; file: File; preview: string; compressed?: Blob }
@@ -48,10 +49,10 @@ export function usePostImages() {
     if (operation.current) throw new Error('Your images are already uploading.');
     const controller = new AbortController(); operation.current = controller;
     const address = activeAccount;
-    const check = () => {
-      controller.signal.throwIfAborted();
-      if (!address || current.current !== address) throw new Error('Your wallet changed. Please try again.');
+    const checkAccount = () => {
+      if (current.current !== address) throw new AccountChangedError();
     };
+    const check = () => { checkAccount(); controller.signal.throwIfAborted(); };
     try {
       setProgress('Approve image uploads in your wallet…');
       const session = await authenticate(); check();
@@ -85,6 +86,10 @@ export function usePostImages() {
       if (!Array.isArray(result.media) || result.media.length !== unique.length
         || result.media.some((reference, index) => reference !== imageReference(unique[index]))) throw new Error('Invalid image attachment response.');
       return result.media;
+    } catch (cause) {
+      // A switch aborts the upload, which then fails with the browser's own words.
+      checkAccount();
+      throw cause;
     } finally {
       if (operation.current === controller) { operation.current = null; setProgress(''); }
     }

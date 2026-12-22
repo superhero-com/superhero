@@ -8,6 +8,7 @@ import {
   formatAettos,
   SILENT_RECONCILE_CODES,
 } from '../socialGraph';
+import { AccountChangedError } from '../pinSigner';
 
 /**
  * The abort code reaches the client two ways: the advisory precheck throws an
@@ -65,6 +66,11 @@ describe('classifySocialGraphError — bucket B, surface actionable copy', () =>
   it('reports an unavailable precheck separately from low balance', () => {
     expect(classifySocialGraphError(apiError(503, 'Service Unavailable'))).toMatchObject({ messageKey: 'graphCheckUnavailable' });
     expect(classifySocialGraphError(apiError(409, 'LOW_BALANCE'))).toMatchObject({ messageKey: 'socialGraph.errors.lowBalance' });
+  });
+  it('says that the wallet moved to another account', () => {
+    expect(classifySocialGraphError(new AccountChangedError())).toEqual({
+      kind: 'surface', code: null, messageKey: 'accountChanged',
+    });
   });
   it('uses funding guidance for a confirmed network fee shortfall', () => {
     const error = apiError(422, 'INSUFFICIENT_NETWORK_FUNDS', 'The caller has insufficient AE for network fees.');

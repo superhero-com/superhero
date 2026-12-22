@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import {
   beforeEach, expect, it, vi,
 } from 'vitest';
+import { AccountChangedError } from '@/utils/pinSigner';
 import { usePostImages } from './usePostImages';
 
 const state = vi.hoisted(() => ({
@@ -54,7 +55,7 @@ it('discards selected files and prevents uploading if the wallet changes during 
   state.current.current = 'ak_bob'; rerender();
   expect(result.current.images).toHaveLength(0);
   await act(async () => { resolve({ address: 'ak_alice', token: 'session' }); await upload; });
-  expect(await upload).toBeInstanceOf(Error);
+  expect(await upload).toBeInstanceOf(AccountChangedError);
   expect(state.upload).not.toHaveBeenCalled();
   expect(state.request).not.toHaveBeenCalled();
 });

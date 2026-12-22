@@ -13,6 +13,7 @@
     },
     "addressCopied": "تم نسخ العنوان",
     "addressCopyFailed": "تعذّر نسخ العنوان.",
+    "accountChanged": "محفظتك تستخدم حسابًا آخر. عُد إلى الحساب الذي بدأت به ثم حاول مجددًا.",
     "graphCheckUnavailable": "تعذّر التحقق من الإجراء. أعد المحاولة قبل التوقيع.",
     "extensionUnavailable": "إضافة المحفظة غير متاحة. أعد المحاولة أو اختر محفظة الويب.",
     "useWebWallet": "استخدام محفظة الويب",
@@ -2744,7 +2745,7 @@
         "claimedSuccess": "تمّت المطالبة بمكافأة الدعوة بنجاح!",
         "accountAlreadyClaimed": "طالب هذا الحساب بمكافأة دعوة بالفعل.",
         "unsupportedSecretKey": "يستخدم رابط الدعوة هذا صيغة مفتاح سري غير مدعومة أو تالفة.",
-        "failedToRevoke": "فشل سحب المكافأة. {{message}}",
+        "failedToRevoke": "فشل سحب الدعوة. {{message}}",
         "failedToClaim": "فشلت المطالبة بالمكافأة. {{message}}",
         "unknownError": "خطأ غير معروف"
       },

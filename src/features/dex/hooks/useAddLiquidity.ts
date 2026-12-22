@@ -14,6 +14,7 @@ import {
   toAettos,
 } from '../../../libs/dex';
 import { errorToUserMessage } from '../../../libs/errorMessages';
+import { pinSigner } from '../../../utils/pinSigner';
 import { fullRemovalAmount } from '../utils/removalEstimate';
 import { useLiquidityPreview } from './useLiquidityPreview';
 import { TxPayloadType, useTransactionNotification } from '../../transaction-notification/transaction-notification.context';
@@ -26,7 +27,7 @@ import type {
 export function useAddLiquidity() {
   useAtom(providedLiquidityAtom);
 
-  const { sdk } = useAeSdk();
+  const { sdk, isActiveAccount } = useAeSdk();
   const { activeAccount: address } = useAccount();
   useDex();
   const { addActivity } = useRecentActivities();
@@ -79,7 +80,8 @@ export function useAddLiquidity() {
     notifySubmitted(notifPayload);
 
     try {
-      const { router } = await initDexContracts(sdk);
+      const signer = pinSigner(sdk, address, isActiveAccount);
+      const { router } = await initDexContracts(signer);
 
       const amountAAettos = toAettos(params.amountA, state.decA);
       const amountBAettos = toAettos(params.amountB, state.decB);
@@ -119,7 +121,7 @@ export function useAddLiquidity() {
         }
 
         // Ensure allowance for the non-AE token
-        await ensureAllowanceForRouter(sdk, token, address, amountTokenDesired);
+        await ensureAllowanceForRouter(signer, token, address, amountTokenDesired);
 
         const res = await router.add_liquidity_ae(
           token,
@@ -155,8 +157,8 @@ export function useAddLiquidity() {
         }
 
         // Ensure allowances for both tokens
-        await ensureAllowanceForRouter(sdk, params.tokenA, address, amountAAettos);
-        await ensureAllowanceForRouter(sdk, params.tokenB, address, amountBAettos);
+        await ensureAllowanceForRouter(signer, params.tokenA, address, amountAAettos);
+        await ensureAllowanceForRouter(signer, params.tokenB, address, amountBAettos);
 
         const res = await router.add_liquidity(
           params.tokenA,
@@ -245,8 +247,9 @@ export function useAddLiquidity() {
     notifySubmitted(notifPayload);
 
     try {
+      const signer = pinSigner(sdk, address, isActiveAccount);
       // Initialize DEX contracts
-      const { router, factory } = await initDexContracts(sdk);
+      const { router, factory } = await initDexContracts(signer);
 
       // Convert liquidity amount to bigint
       // For full removal, use raw balance to avoid precision loss
@@ -272,7 +275,7 @@ export function useAddLiquidity() {
 
         // Get pair info to calculate expected amounts (use wrapped AE address)
         const waeAddress = CONFIG.DEX_WAE;
-        const pairInfo = await getPairInfo(sdk, factory, token, waeAddress);
+        const pairInfo = await getPairInfo(signer, factory, token, waeAddress);
 
         if (!pairInfo || !pairInfo.reserveA || !pairInfo.reserveB || !pairInfo.totalSupply) {
           throw new Error('Unable to get pair information');
@@ -281,7 +284,7 @@ export function useAddLiquidity() {
         // Full removal: burn the live on-chain LP balance (the indexed one can lag)
         // so none is left.
         if (params.isFullRemoval) {
-          const onChainLp = await getTokenBalance(sdk, pairInfo.pairAddress, address);
+          const onChainLp = await getTokenBalance(signer, pairInfo.pairAddress, address);
           liquidityAmount = fullRemovalAmount(liquidityAmount, onChainLp);
         }
 
@@ -311,7 +314,7 @@ export function useAddLiquidity() {
         }
 
         // Ensure LP token allowance for router
-        await ensurePairAllowanceForRouter(sdk, pairInfo.pairAddress, address, liquidityAmount);
+        await ensurePairAllowanceForRouter(signer, pairInfo.pairAddress, address, liquidityAmount);
 
         const res = await router.remove_liquidity_ae(
           token,
@@ -326,7 +329,7 @@ export function useAddLiquidity() {
         txHash = (res?.hash || res?.tx?.hash || res?.transactionHash || '').toString();
       } else {
         // Handle token-token pair removal
-        const pairInfo = await getPairInfo(sdk, factory, params.tokenA, params.tokenB);
+        const pairInfo = await getPairInfo(signer, factory, params.tokenA, params.tokenB);
 
         if (!pairInfo || !pairInfo.reserveA || !pairInfo.reserveB || !pairInfo.totalSupply) {
           throw new Error('Unable to get pair information');
@@ -335,7 +338,7 @@ export function useAddLiquidity() {
         // Full removal: burn the live on-chain LP balance (the indexed one can lag)
         // so none is left.
         if (params.isFullRemoval) {
-          const onChainLp = await getTokenBalance(sdk, pairInfo.pairAddress, address);
+          const onChainLp = await getTokenBalance(signer, pairInfo.pairAddress, address);
           liquidityAmount = fullRemovalAmount(liquidityAmount, onChainLp);
         }
 
@@ -363,7 +366,7 @@ export function useAddLiquidity() {
         }
 
         // Ensure LP token allowance for router
-        await ensurePairAllowanceForRouter(sdk, pairInfo.pairAddress, address, liquidityAmount);
+        await ensurePairAllowanceForRouter(signer, pairInfo.pairAddress, address, liquidityAmount);
 
         const res = await router.remove_liquidity(
           params.tokenA,

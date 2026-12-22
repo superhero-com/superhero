@@ -13,15 +13,24 @@ import {
   aettos, createFakeAffiliationTreasury, invitationNetwork, type FakeAffiliationTreasury,
 } from '@/__tests__/helpers/fakeAffiliationTreasury';
 import { sdkWrapper } from '@/__tests__/helpers/sdkWrapper';
+import { createSigningSdk, signAs } from '@/__tests__/helpers/signingSdk';
 import { OpenAPI } from '@/api/generated';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
+import { AccountChangedError } from '@/utils/pinSigner';
 import CollectRewardsCard from '../CollectRewardsCard';
 
-const chain = vi.hoisted(() => ({ treasury: undefined as FakeAffiliationTreasury | undefined }));
+const chain = vi.hoisted(() => ({
+  treasury: undefined as FakeAffiliationTreasury | undefined,
+  // What the app set the treasury up with, which signs its calls.
+  sdk: undefined as unknown,
+}));
 vi.mock('bctsl-sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('bctsl-sdk')>()),
-  initCommunityFactory: vi.fn(async () => ({
-    affiliationTreasury: async () => chain.treasury!.model,
+  initCommunityFactory: vi.fn(async (sdk: unknown) => ({
+    affiliationTreasury: async () => {
+      chain.sdk = sdk;
+      return chain.treasury!.model;
+    },
   })),
 }));
 
@@ -31,11 +40,14 @@ const friends = [2, 3, 4, 5, 6, 7, 8, 9].map(account);
 
 let store: ReturnType<typeof createStore>;
 let treasury: FakeAffiliationTreasury;
+let signer: ReturnType<typeof createSigningSdk>;
 
 beforeEach(() => {
   store = createStore();
   store.set(activeAccountAtom, INVITER);
-  treasury = createFakeAffiliationTreasury({ caller: () => store.get(activeAccountAtom) });
+  signer = createSigningSdk(INVITER);
+  chain.sdk = signer.sdk;
+  treasury = createFakeAffiliationTreasury({ caller: () => signAs(chain.sdk) });
   chain.treasury = treasury;
   OpenAPI.BASE = 'https://api.test';
   vi.stubGlobal('fetch', vi.fn(invitationNetwork(treasury)));
@@ -52,7 +64,7 @@ function friendsBought(...spent: string[]) {
 }
 
 function openCard() {
-  const App = sdkWrapper({}, { store });
+  const App = sdkWrapper(signer.sdk, { store });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -182,6 +194,22 @@ describe('collecting invite rewards', () => {
       expect(screen.getByText('1/4 reached')).toBeInTheDocument();
       expect(availableAe()).toBe('0.03');
       expect(collectButton()).toBeDisabled();
+    });
+
+    it('asks for no signature when the switch comes while it opens the treasury', async () => {
+      friendsBought('10', '10', '10', '10');
+      openCard();
+      await waitFor(() => expect(collectButton()).toBeEnabled());
+      const network = invitationNetwork(treasury);
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        signer.switchTo(OTHER);
+        return network(input);
+      }));
+
+      fireEvent.click(collectButton());
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(new AccountChangedError().message);
+      expect(signer.prompts).toEqual([]);
     });
 
     it('stops offering the previous account\'s rewards while it reads the new one\'s', async () => {

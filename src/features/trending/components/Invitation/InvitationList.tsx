@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AlertCircle } from 'lucide-react';
 import { useAeSdk } from '../../../../hooks/useAeSdk';
 import AeButton from '../../../../components/AeButton';
+import { Alert, AlertDescription } from '../../../../components/ui/alert';
 import { Badge } from '../../../../components/ui/badge';
 import { cn } from '../../../../lib/utils';
 import { AddressChip } from '../../../../components/AddressChip';
@@ -21,7 +23,10 @@ const InvitationList = () => {
 
   // Several revokes can wait in the wallet at once; each keeps its own invite locked.
   const [revokingInvitees, setRevokingInvitees] = useState<ReadonlySet<string>>(() => new Set());
+  const [revokeError, setRevokeError] = useState<string | null>(null);
   const [copiedInvitee, setCopiedInvitee] = useState<string | null>(null);
+
+  useEffect(() => { setRevokeError(null); }, [activeAccount]);
 
   const handleCopyLink = async (invitee: string, secretKey: string) => {
     try {
@@ -34,14 +39,15 @@ const InvitationList = () => {
   };
 
   const handleRevokeInvitation = async (invitation: any) => {
+    setRevokeError(null);
     setRevokingInvitees((prev) => new Set(prev).add(invitation.invitee));
     try {
       await revokeInvitation(invitation);
     } catch (error: any) {
       console.error('Failed to revoke invitation:', error);
-      if (error.message?.includes('ALREADY_REDEEMED')) {
-        console.warn('Invitation already claimed or revoked');
-      }
+      setRevokeError(error?.message?.includes('ALREADY_REDEEMED')
+        ? t('invitations.collect.alreadyClaimed')
+        : t('invitations.collect.failedToRevoke', { message: error?.message }));
     } finally {
       setRevokingInvitees((prev) => {
         const next = new Set(prev);
@@ -163,6 +169,13 @@ const InvitationList = () => {
       <div className="flex items-center justify-between p-4 border-b border-white/10">
         <h3 className="text-lg font-semibold text-white">{t('invitations.yourInvitations')}</h3>
       </div>
+
+      {revokeError && (
+      <Alert variant="destructive" className="m-4 w-auto">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{revokeError}</AlertDescription>
+      </Alert>
+      )}
 
       {loading && (
       <div className="p-4 text-center text-white/60">

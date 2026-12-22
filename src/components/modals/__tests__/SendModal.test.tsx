@@ -5,7 +5,9 @@ import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 
+import { createSigningSdk, requestSignature } from '../../../__tests__/helpers/signingSdk';
 import { Decimal } from '../../../libs/decimal';
+import { AccountChangedError } from '../../../utils/pinSigner';
 import SendModal from '../SendModal';
 
 const RECIPIENT = 'ak_gAWT7XdGs2wtyCMPJe1K1SneofRFeDGf6Sp5ueftdev36XwHH';
@@ -16,6 +18,8 @@ const mockLoadAccountData = vi.fn();
 const mockUseAddressByChainName = vi.fn();
 
 let balance = Decimal.from('100');
+let wallet: ReturnType<typeof createSigningSdk>;
+let sdk: object;
 
 vi.mock('../../AeButton', () => ({
   // `loading` is an AeButton-only prop; dropping it here keeps React from
@@ -32,8 +36,9 @@ vi.mock('../../../@components/Address/AddressAvatarWithChainName', () => ({
 
 vi.mock('../../../hooks', () => ({
   useAeSdk: () => ({
-    sdk: { spend: mockSpend },
+    sdk,
     activeAccount: SELF,
+    isActiveAccount: (address: string) => address === SELF,
     activeNetwork: { explorerUrl: 'https://explorer.example' },
   }),
   useAccount: () => ({ decimalBalance: balance, loadAccountData: mockLoadAccountData }),
@@ -64,6 +69,8 @@ const typeAmount = (value: string) => {
 describe('SendModal', () => {
   beforeEach(() => {
     balance = Decimal.from('100');
+    wallet = createSigningSdk(SELF);
+    sdk = Object.assign(wallet.sdk, { spend: mockSpend });
     mockUseAddressByChainName.mockReturnValue({ address: null, isLoading: false });
     mockSpend.mockResolvedValue({ hash: 'th_abc' });
   });
@@ -160,6 +167,22 @@ describe('SendModal', () => {
 
     expect(await screen.findByText('Rejected by user')).toBeInTheDocument();
     expect(screen.getByTestId('send-submit')).toBeEnabled();
+  });
+
+  it('sends nothing once the wallet moved to another account', async () => {
+    mockSpend.mockImplementation(async function spend(this: unknown) {
+      wallet.switchTo('ak_other');
+      await requestSignature(this);
+      return { hash: 'th_abc' };
+    });
+    render(<SendModal onClose={() => {}} />);
+
+    typeRecipient(RECIPIENT);
+    typeAmount('1');
+    fireEvent.click(screen.getByTestId('send-submit'));
+
+    expect(await screen.findByText(new AccountChangedError().message)).toBeInTheDocument();
+    expect(wallet.prompts).toEqual([]);
   });
 
   it('blocks an amount above the balance', () => {

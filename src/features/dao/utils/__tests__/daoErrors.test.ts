@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AccountChangedError } from '@/utils/pinSigner';
 import {
   DAO_INCOMPATIBLE, daoErrorKey, VOTE_NOT_LISTED, VOTE_REFUSED,
 } from '../daoErrors';
@@ -20,6 +21,10 @@ describe('daoErrorKey', () => {
     ['VOTE_NOT_YET_FINAL', 'voteNotClosed'],
   ])('maps the contract abort %s to a plain message', (code, key) => {
     expect(daoErrorKey(new Error(`Invocation failed: "${code}"`))).toBe(`voting.errors.${key}`);
+  });
+
+  it('tells a voter whose wallet moved to another account to check the vote', () => {
+    expect(daoErrorKey(new AccountChangedError())).toBe('voting.errors.accountChanged');
   });
 
   it('explains a vote the DAO does not list', () => {

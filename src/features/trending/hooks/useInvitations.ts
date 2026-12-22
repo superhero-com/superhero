@@ -11,6 +11,7 @@ import { Decimal } from '../../../libs/decimal';
 import { useAccount } from '../../../hooks/useAccount';
 import { useAeSdk } from '../../../hooks/useAeSdk';
 import { getAffiliationTreasury } from '../../../libs/affiliation';
+import { pinSigner } from '../../../utils/pinSigner';
 import { normalizeSecretKey } from '../../../utils/secretKey';
 import { fetchJson } from '../../../utils/common';
 import { InvitationsService } from '../../../api/generated/services/InvitationsService';
@@ -64,7 +65,7 @@ export function useInvitations() {
   const navigate = useNavigate();
   const location = useLocation();
   const { activeAccount } = useAccount();
-  const { sdk, activeNetwork } = useAeSdk();
+  const { sdk, activeNetwork, isActiveAccount } = useAeSdk();
   const queryClient = useQueryClient();
 
   // Atoms
@@ -319,7 +320,8 @@ export function useInvitations() {
       throw new Error('SDK not initialized. Please connect your wallet and try again.');
     }
 
-    const treasury = await getAffiliationTreasury(sdk as any);
+    const signer = pinSigner(sdk, activeAccount, isActiveAccount);
+    const treasury = await getAffiliationTreasury(signer);
     const keyPairs = new Array(+invitesNumber)
       .fill(null)
       .map(() => MemoryAccount.generate());
@@ -348,7 +350,7 @@ export function useInvitations() {
     triggerRefresh();
 
     return keyPairs.map(({ secretKey }) => secretKey);
-  }, [activeAccount, sdk, setInvitationList, triggerRefresh]);
+  }, [activeAccount, isActiveAccount, sdk, setInvitationList, triggerRefresh]);
 
   // Remove stored invite function
   const removeStoredInvite = useCallback((invitee: Encoded.AccountAddress, secretKey?: string) => {
@@ -361,9 +363,11 @@ export function useInvitations() {
   // Revoke invitation function
   const revokeInvitation = useCallback(async (invitation: InvitationStatus) => {
     if (!sdk) throw new Error('SDK not initialized');
+    if (!activeAccount) throw new Error('No active account available');
 
     try {
-      const affiliationTreasury = await getAffiliationTreasury(sdk as any);
+      const signer = pinSigner(sdk, activeAccount, isActiveAccount);
+      const affiliationTreasury = await getAffiliationTreasury(signer);
       await (affiliationTreasury as any).revokeInvitationCode(invitation.invitee);
 
       setRecentlyRevokedInvitations((prev) => [...prev, invitation.invitee]);
@@ -380,7 +384,10 @@ export function useInvitations() {
       }
       throw error;
     }
-  }, [sdk, setRecentlyRevokedInvitations, removeStoredInvite, triggerRefresh]);
+  }, [
+    activeAccount, isActiveAccount, sdk,
+    setRecentlyRevokedInvitations, removeStoredInvite, triggerRefresh,
+  ]);
 
   // Reset invite code function
   const resetInviteCode = useCallback(() => {

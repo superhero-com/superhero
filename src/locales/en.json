@@ -13,6 +13,7 @@
     },
     "addressCopied": "Address copied",
     "addressCopyFailed": "Could not copy the address.",
+    "accountChanged": "Your wallet is using another account. Switch back to the account you started with, then try again.",
     "graphCheckUnavailable": "Could not check this action. Try again before signing.",
     "extensionUnavailable": "Your wallet extension is unavailable. Retry or choose the web wallet.",
     "useWebWallet": "Use web wallet",
@@ -2844,7 +2845,7 @@
         "claimedSuccess": "Invitation reward has been claimed successfully!",
         "accountAlreadyClaimed": "This account has already claimed an invitation reward.",
         "unsupportedSecretKey": "This invite link uses an unsupported or corrupted secret key format.",
-        "failedToRevoke": "Failed to revoke reward. {{message}}",
+        "failedToRevoke": "Failed to revoke invitation. {{message}}",
         "failedToClaim": "Failed to claim reward. {{message}}",
         "unknownError": "Unknown error"
       },

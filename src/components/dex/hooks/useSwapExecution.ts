@@ -1,7 +1,7 @@
 /* eslint-disable */
 import waeACI from 'dex-contracts-v2/deployment/aci/WAE.aci.json';
 import { useRef, useState } from 'react';
-import { type ContractMethodsBase } from '@aeternity/aepp-sdk';
+import { type AeSdkBase, type ContractMethodsBase } from '@aeternity/aepp-sdk';
 import { useAeSdk, useRecentActivities } from '../../../hooks';
 import { Decimal } from '../../../libs/decimal';
 import { CONFIG } from '../../../config';
@@ -16,6 +16,7 @@ import {
 } from '../../../libs/dex';
 import { initializeContractTyped } from '../../../libs/initializeContractTyped';
 import { errorToUserMessage } from '../../../libs/errorMessages';
+import { pinSigner } from '../../../utils/pinSigner';
 import { TxPayloadType, useTransactionNotification } from '../../../features/transaction-notification/transaction-notification.context';
 import { SwapExecutionParams } from '../types/dex';
 import { track } from '../../../lib/journey';
@@ -38,7 +39,7 @@ function extractAeTxHash(txResult: any): string {
 }
 
 export function useSwapExecution() {
-  const { sdk, activeAccount } = useAeSdk();
+  const { sdk, activeAccount, isActiveAccount } = useAeSdk();
   const { addActivity } = useRecentActivities();
   const { notifySubmitted, notifyPendingTx, notifyConfirmed, notifyError } = useTransactionNotification();
 
@@ -53,9 +54,9 @@ export function useSwapExecution() {
     return isAetoWae || isWaeToAe;
   }
 
-  async function wrapAeToWae(amountAe: string): Promise<string | null> {
+  async function wrapAeToWae(signer: AeSdkBase, amountAe: string): Promise<string | null> {
     const wae = await initializeContractTyped<WaeContractApi>(
-      sdk,
+      signer,
       { aci: waeACI, address: CONFIG.DEX_WAE },
     );
     const aettos = Decimal.from(amountAe).bigNumber;
@@ -85,9 +86,9 @@ export function useSwapExecution() {
     return txHash;
   }
 
-  async function unwrapWaeToAe(amountWae: string): Promise<string | null> {
+  async function unwrapWaeToAe(signer: AeSdkBase, amountWae: string): Promise<string | null> {
     const wae = await initializeContractTyped<WaeContractApi>(
-      sdk,
+      signer,
       { aci: waeACI, address: CONFIG.DEX_WAE },
     );
     const aettos = Decimal.from(amountWae).bigNumber;
@@ -117,11 +118,11 @@ export function useSwapExecution() {
     return txHash;
   }
 
-  async function approveIfNeeded(amountAettos: bigint, tokenIn: any): Promise<boolean> {
+  async function approveIfNeeded(signer: AeSdkBase, amountAettos: bigint, tokenIn: any): Promise<boolean> {
     if (!tokenIn || tokenIn.is_ae) return false; // AE does not need allowance
 
     // Check if we need approval
-    const currentAllowance = await getRouterTokenAllowance(sdk, tokenIn.address, activeAccount);
+    const currentAllowance = await getRouterTokenAllowance(signer, tokenIn.address, activeAccount);
     const needsApproval = currentAllowance < amountAettos;
 
     if (needsApproval) {
@@ -142,7 +143,7 @@ export function useSwapExecution() {
       });
     }
 
-    await ensureAllowanceForRouter(sdk, tokenIn.address, activeAccount, amountAettos);
+    await ensureAllowanceForRouter(signer, tokenIn.address, activeAccount, amountAettos);
 
     if (needsApproval) {
       notifyConfirmed({
@@ -156,7 +157,7 @@ export function useSwapExecution() {
     }
 
     try {
-      const current = await getRouterTokenAllowance(sdk, tokenIn.address, activeAccount);
+      const current = await getRouterTokenAllowance(signer, tokenIn.address, activeAccount);
       setAllowanceInfo(`Allowance: ${fromAettos(current, tokenIn.decimals)} ${tokenIn.symbol}`);
     } catch { }
 
@@ -195,20 +196,22 @@ export function useSwapExecution() {
         throw new Error('Cannot swap the same token. Please select different tokens.');
       }
 
+      const signer = pinSigner(sdk, activeAccount, isActiveAccount);
+
       // Handle AE to WAE or WAE to AE conversion directly
       if (isAeToWae(params.tokenIn, params.tokenOut)) {
         let txHash: string | null = null;
 
         if (params.tokenIn.address === 'AE' && params.tokenOut.address === CONFIG.DEX_WAE) {
-          txHash = await wrapAeToWae(params.amountIn);
+          txHash = await wrapAeToWae(signer, params.amountIn);
         } else if (params.tokenIn.address === CONFIG.DEX_WAE && params.tokenOut.address === 'AE') {
-          txHash = await unwrapWaeToAe(params.amountIn);
+          txHash = await unwrapWaeToAe(signer, params.amountIn);
         }
 
         return txHash;
       }
 
-      const { router } = await initDexContracts(sdk);
+      const { router } = await initDexContracts(signer);
 
       const p = params.path.length ? params.path : [];
       if (!p.length) throw new Error('No route found');
@@ -219,7 +222,7 @@ export function useSwapExecution() {
 
       // Approve when tokenIn is an AEX9 for exact-in, or when maxIn for exact-out
       if (params.isExactIn) {
-        await approveIfNeeded(amountInAettos, params.tokenIn);
+        await approveIfNeeded(signer, amountInAettos, params.tokenIn);
       }
 
       // Router expects deadline in milliseconds since epoch (same as dex-ui)
@@ -266,7 +269,7 @@ export function useSwapExecution() {
           const { decodedResult } = await router.get_amounts_in(amountOutAettos, p);
           const inNeeded = decodedResult[0] as bigint;
           const maxIn = (BigInt(addSlippage(inNeeded, params.slippagePct).toString()));
-          await approveIfNeeded(maxIn, params.tokenIn);
+          await approveIfNeeded(signer, maxIn, params.tokenIn);
           prepareSwapStep();
           const res = await router.swap_tokens_for_exact_tokens(
             amountOutAettos,
@@ -321,7 +324,7 @@ export function useSwapExecution() {
           const { decodedResult } = await router.get_amounts_in(amountOutAettos, p);
           const inNeeded = decodedResult[0] as bigint;
           const maxIn = addSlippage(inNeeded, params.slippagePct);
-          await approveIfNeeded(maxIn, params.tokenIn);
+          await approveIfNeeded(signer, maxIn, params.tokenIn);
           prepareSwapStep();
           const res = await router.swap_tokens_for_exact_ae(
             amountOutAettos,

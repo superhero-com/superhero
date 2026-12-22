@@ -13,6 +13,7 @@
     },
     "addressCopied": "地址已复制",
     "addressCopyFailed": "无法复制地址。",
+    "accountChanged": "你的钱包正在使用其他账户。请切换回开始操作时的账户，然后重试。",
     "graphCheckUnavailable": "无法检查此操作。请在签名前重试。",
     "extensionUnavailable": "钱包扩展暂时不可用。请重试或选择网页钱包。",
     "useWebWallet": "使用网页钱包",
@@ -2711,7 +2712,7 @@
         "claimedSuccess": "邀请奖励已成功领取！",
         "accountAlreadyClaimed": "此账户已领取过一次邀请奖励。",
         "unsupportedSecretKey": "此邀请链接使用了不受支持或已损坏的密钥格式。",
-        "failedToRevoke": "撤销奖励失败。{{message}}",
+        "failedToRevoke": "撤销邀请失败。{{message}}",
         "failedToClaim": "领取奖励失败。{{message}}",
         "unknownError": "未知错误"
       },

@@ -7,6 +7,7 @@ import { AlertCircle } from 'lucide-react';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { getAffiliationTreasury } from '@/libs/affiliation';
 import { Decimal } from '@/libs/decimal';
+import { pinSigner } from '@/utils/pinSigner';
 import LivePriceFormatter from '@/features/shared/components/LivePriceFormatter';
 import Spinner from '@/components/Spinner';
 import TrophyIcon from '@/svg/iconTrophy.svg?react';
@@ -147,7 +148,7 @@ const READ_OPTIONS = { staleTime: 0, refetchOnWindowFocus: false } as const;
 
 const CollectRewardsCard = () => {
   const { t } = useTranslation('trending');
-  const { sdk, activeAccount } = useAeSdk();
+  const { sdk, activeAccount, isActiveAccount } = useAeSdk();
   const queryClient = useQueryClient();
 
   const [collectingReward, setCollectingReward] = useState(false);
@@ -214,7 +215,8 @@ const CollectRewardsCard = () => {
     setErrorMessage(null);
 
     try {
-      const affiliationTreasury = await getAffiliationTreasury(sdk as any);
+      const signer = pinSigner(sdk, account, isActiveAccount);
+      const affiliationTreasury = await getAffiliationTreasury(signer);
       await affiliationTreasury.withdraw();
 
       await queryClient.invalidateQueries({ queryKey: rewardsKey(account) });

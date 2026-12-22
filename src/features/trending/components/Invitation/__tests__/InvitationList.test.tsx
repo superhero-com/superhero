@@ -7,23 +7,33 @@ import { createStore } from 'jotai';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import {
-  beforeEach, describe, expect, it, vi,
+  beforeEach, describe, expect, it, onTestFinished, vi,
 } from 'vitest';
 
 import {
   aettos, createFakeAffiliationTreasury, invitationNetwork, type FakeAffiliationTreasury,
 } from '@/__tests__/helpers/fakeAffiliationTreasury';
 import { sdkWrapper } from '@/__tests__/helpers/sdkWrapper';
+import { createSigningSdk, signAs } from '@/__tests__/helpers/signingSdk';
 import { OpenAPI } from '@/api/generated';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
+import { changeLanguage } from '@/i18n';
+import { AccountChangedError } from '@/utils/pinSigner';
 import InvitationList from '../InvitationList';
 import InviteAndEarnCard from '../InviteAndEarnCard';
 
-const chain = vi.hoisted(() => ({ treasury: undefined as FakeAffiliationTreasury | undefined }));
+const chain = vi.hoisted(() => ({
+  treasury: undefined as FakeAffiliationTreasury | undefined,
+  // What the app set the treasury up with, which signs its calls.
+  sdk: undefined as unknown,
+}));
 vi.mock('bctsl-sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('bctsl-sdk')>()),
-  initCommunityFactory: vi.fn(async () => ({
-    affiliationTreasury: async () => chain.treasury!.model,
+  initCommunityFactory: vi.fn(async (sdk: unknown) => ({
+    affiliationTreasury: async () => {
+      chain.sdk = sdk;
+      return chain.treasury!.model;
+    },
   })),
 }));
 
@@ -33,12 +43,15 @@ const OTHER = encode(new Uint8Array(32).fill(3), Encoding.AccountAddress);
 
 let store: ReturnType<typeof createStore>;
 let treasury: FakeAffiliationTreasury;
+let signer: ReturnType<typeof createSigningSdk>;
 let clipboard: string[];
 
 beforeEach(() => {
   store = createStore();
   store.set(activeAccountAtom, INVITER);
-  treasury = createFakeAffiliationTreasury({ caller: () => store.get(activeAccountAtom) });
+  signer = createSigningSdk(INVITER);
+  chain.sdk = signer.sdk;
+  treasury = createFakeAffiliationTreasury({ caller: () => signAs(chain.sdk) });
   chain.treasury = treasury;
   treasury.balances.set(INVITER, aettos('10'));
   OpenAPI.BASE = 'https://api.test';
@@ -65,8 +78,10 @@ async function invitesSentEarlier(count: number, ae = '1') {
 }
 
 function openPage(page: ReactNode) {
-  const wallet = { getBalance: async (address: string) => treasury.balanceOf(address).toString() };
-  const App = sdkWrapper(wallet, {
+  const sdk = Object.assign(signer.sdk, {
+    getBalance: async (address: string) => treasury.balanceOf(address).toString(),
+  });
+  const App = sdkWrapper(sdk, {
     store,
     context: { activeNetwork: { name: 'ae_mainnet', middlewareUrl: 'https://mdw.test/mdw' } },
   });
@@ -98,7 +113,7 @@ describe('the invitations list', () => {
     await expect(treasury.model.getInvitationCode(first.address)).rejects.toThrow('Key does not exist');
   });
 
-  it('offers the revoke again when the user declines it in the wallet', async () => {
+  it('says why a revoke failed, and offers it again, when the user declines it in the wallet', async () => {
     await invitesSentEarlier(1, '1.5');
     const before = treasury.balanceOf(INVITER);
     openPage(<InvitationList />);
@@ -110,9 +125,58 @@ describe('the invitations list', () => {
 
     await waitFor(() => expect(revokeButtons()).toHaveLength(2));
     revokeButtons().forEach((button) => expect(button).toBeEnabled());
+    expect(screen.getByRole('alert')).toHaveTextContent('Failed to revoke invitation. Operation rejected by user');
     expect(screen.getAllByText('created')).toHaveLength(2);
     expect(treasury.balanceOf(INVITER)).toBe(before);
     expect(treasury.signed.map(({ entrypoint }) => entrypoint)).toEqual(['register_invitation_code']);
+
+    fireEvent.click(revokeButtons()[0]);
+    await waitFor(() => expect(screen.getAllByText('revoked')).toHaveLength(2));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('says in Russian why a revoke failed', async () => {
+    await changeLanguage('ru');
+    onTestFinished(() => { changeLanguage('en'); });
+    await invitesSentEarlier(1);
+    openPage(<InvitationList />);
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    treasury.declineNextSignature();
+
+    fireEvent.click(revokeButtons()[0]);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось отозвать приглашение.');
+  });
+
+  it.each([
+    ['en', 'This invitation has already been claimed.'],
+    ['ru', 'Это приглашение уже использовано.'],
+  ] as const)('says the invite was claimed when a friend was faster than the revoke (%s)', async (language, message) => {
+    await changeLanguage(language);
+    onTestFinished(() => { changeLanguage('en'); });
+    const [invite] = await invitesSentEarlier(1);
+    openPage(<InvitationList />);
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    await treasury.model.redeemInvitationCode(invite.secretKey, FRIEND);
+
+    fireEvent.click(revokeButtons()[0]);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(await screen.findAllByText('claimed')).toHaveLength(2);
+  });
+
+  it('drops the error of a failed revoke when the account changes', async () => {
+    await invitesSentEarlier(1);
+    openPage(<InvitationList />);
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    treasury.declineNextSignature();
+    fireEvent.click(revokeButtons()[0]);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    act(() => store.set(activeAccountAtom, OTHER));
+
+    expect(await screen.findByText('No invitations yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('shows a claimed invite with who claimed it, and nothing to revoke', async () => {
@@ -167,6 +231,25 @@ describe('the invitations list', () => {
     wallet.resume();
     await waitFor(() => expect(screen.getAllByText('revoked')).toHaveLength(4));
     expect(treasury.signed.filter(({ entrypoint }) => entrypoint === 'revoke_invitation_code')).toHaveLength(2);
+  });
+
+  it('asks for no signature when the wallet switches before the revoke reaches it', async () => {
+    await invitesSentEarlier(1);
+    openPage(<InvitationList />);
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    const askedBefore = [...signer.prompts];
+    const network = invitationNetwork(treasury);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      signer.switchTo(OTHER);
+      return network(input);
+    }));
+
+    fireEvent.click(revokeButtons()[0]);
+    expect(revokingButtons()).toHaveLength(2);
+
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    expect(signer.prompts).toEqual(askedBefore);
+    expect(screen.getByRole('alert')).toHaveTextContent(new AccountChangedError().message);
   });
 
   it('never shows the previous account\'s invites after the wallet switches', async () => {

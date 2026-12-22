@@ -8,6 +8,7 @@ import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import { buyPrice } from '@/__tests__/helpers/bondingCurveContract';
+import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingSdk';
 import { Decimal } from '@/libs/decimal';
 import CreateTokenView from '../CreateTokenView';
 
@@ -56,6 +57,8 @@ const FACTORY_SCHEMA = { address: 'ct_factory', collections: COLLECTIONS };
 
 const backendMocks = vi.hoisted(() => ({ listTokens: vi.fn() }));
 
+let wallet: ReturnType<typeof createSigningSdk>;
+
 // The view re-runs its bootstrap effect whenever `loadFactorySchema` changes
 // identity, so the hook's return value has to be as stable as the real one.
 const factoryMocks = vi.hoisted(() => ({ value: null as any }));
@@ -65,7 +68,11 @@ vi.mock('@/api/backend', () => ({
 }));
 
 vi.mock('@/hooks/useAeSdk', () => ({
-  useAeSdk: () => ({ activeAccount: 'ak_active', sdk: {} }),
+  useAeSdk: () => ({
+    activeAccount: 'ak_active',
+    sdk: wallet.sdk,
+    isActiveAccount: (address: string) => address === 'ak_active',
+  }),
 }));
 
 vi.mock('@/hooks/useCommunityFactory', () => ({
@@ -117,6 +124,7 @@ async function typeName(value: string) {
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  wallet = createSigningSdk('ak_active');
   backendMocks.listTokens.mockReset();
   backendMocks.listTokens.mockResolvedValue({ items: [] });
   createCommunityMock.mockReset();
@@ -313,6 +321,22 @@ describe('CreateTokenView language auto-detection', () => {
     const [, collectionId, payload] = createCommunityMock.mock.calls[0];
     expect(payload.token.name).toBe('北京');
     expect(collectionId).toBe(COLLECTIONS[`CHINESE-${DEPLOYER}`].id);
+  });
+
+  it('deploys nothing when the wallet switches while the factory loads', async () => {
+    factoryMocks.value.getFactory.mockImplementation(async () => {
+      wallet.switchTo('ak_other');
+      return { address: 'ct_factory' };
+    });
+    createCommunityMock.mockImplementation(async (sdk) => { await requestSignature(sdk); return 'th_hash'; });
+    renderView();
+    const input = await typeName('BITCOIN');
+    expect(await screen.findByText('English')).toBeInTheDocument();
+
+    await act(async () => { fireEvent.submit(input.closest('form')!); });
+
+    expect(await screen.findByText(/Your wallet is using another account/)).toBeInTheDocument();
+    expect(wallet.prompts).toEqual([]);
   });
 
   it('refuses to deploy a name no collection accepts', async () => {

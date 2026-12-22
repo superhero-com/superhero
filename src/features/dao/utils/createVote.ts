@@ -3,7 +3,7 @@ import {
 } from '@aeternity/aepp-sdk';
 import type { DAO, VoteMetadata } from 'bctsl-sdk';
 import { nodeRejection, postTransactionOnce, withPostTransaction } from '@/libs/sentTransaction';
-import { ACCOUNT_CHANGED } from '@/utils/pinSigner';
+import { AccountChangedError } from '@/utils/pinSigner';
 import { VOTE_ALREADY_SENT, VOTE_NOT_SAVED, VOTE_REFUSED } from './daoErrors';
 import {
   forgetSentVote, getSentVote, saveSentVote, SentVote, SentVoteScope,
@@ -23,8 +23,8 @@ function describeSent(
   if (call.tag !== Tag.ContractCallTx || call.contractId !== daoAddress || call.ttl < 1) {
     throw new Error('The signed transaction does not match the vote.');
   }
-  // The delegated wallet may sign with its own account instead of the requested one.
-  if (call.callerId !== scope.account) throw new Error(ACCOUNT_CHANGED);
+  // `requireSameSender` refuses this first; here it keeps the vote off another account's record.
+  if (call.callerId !== scope.account) throw new AccountChangedError();
   return {
     ...scope,
     contractAddress: daoAddress,

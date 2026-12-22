@@ -7,9 +7,14 @@ import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 
+import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingSdk';
+import { AccountChangedError } from '@/utils/pinSigner';
 import { imageRequest } from '@/features/profile-images/api';
 import { uploadProfileImage } from '@/features/profile-images/direct-upload';
-import { TransactionNotificationProvider } from '../../../transaction-notification/transaction-notification.context';
+import {
+  TransactionNotificationProvider,
+  useTransactionNotification,
+} from '../../../transaction-notification/transaction-notification.context';
 import {
   clearPendingTransactions,
   listPendingTransactions,
@@ -18,9 +23,11 @@ import PostForm from '../PostForm';
 
 const mockInitializeContractTyped = vi.fn();
 const mockGetById = vi.fn();
+let wallet: ReturnType<typeof createSigningSdk>;
+const account = vi.hoisted(() => ({ current: 'ak_author' }));
 
 vi.mock('@/features/profile-images/useImageSession', () => ({
-  useImageSession: () => ({ activeAccount: 'ak_author', current: { current: 'ak_author' }, authenticate: async () => ({ address: 'ak_author', token: 'session' }) }),
+  useImageSession: () => ({ activeAccount: account.current, current: account, authenticate: async () => ({ address: 'ak_author', token: 'session' }) }),
 }));
 vi.mock('@/features/social/utils/postImages', async (original) => ({
   ...await original<typeof import('@/features/social/utils/postImages')>(),
@@ -67,13 +74,14 @@ vi.mock('../GifSelectorDialog', () => ({
 
 vi.mock('../../../../hooks/useAeSdk', () => ({
   useAeSdk: () => ({
-    sdk: { id: 'sdk' },
+    sdk: wallet.sdk,
+    isActiveAccount: (address: string) => address === account.current,
   }),
 }));
 
 vi.mock('../../../../hooks/useAccount', () => ({
   useAccount: () => ({
-    activeAccount: 'ak_author',
+    activeAccount: account.current,
   }),
 }));
 
@@ -108,11 +116,18 @@ vi.mock('../../../../config', async (importOriginal) => {
   };
 });
 
+const ErrorNotification = () => {
+  const { notificationState } = useTransactionNotification();
+  return notificationState.status === 'error' ? <p>{notificationState.message}</p> : null;
+};
+
 describe('PostForm', () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    account.current = 'ak_author';
+    wallet = createSigningSdk('ak_author');
     clearPendingTransactions();
     URL.createObjectURL = vi.fn(() => `blob:${Math.random()}`);
     URL.revokeObjectURL = vi.fn();
@@ -206,6 +221,54 @@ describe('PostForm', () => {
     expect(screen.getAllByAltText('social.images.preview')).toHaveLength(1);
     fireEvent.click(screen.getByLabelText('social.images.remove'));
     expect(screen.queryAllByAltText('social.images.preview')).toHaveLength(0);
+  });
+
+  it('says the account changed, and drops the images, when it does during the upload', async () => {
+    // Fails as `fetch` does once its signal aborts.
+    vi.mocked(uploadProfileImage).mockImplementation((...args) => new Promise((_, reject) => {
+      const signal = args[6]!;
+      signal.addEventListener('abort', () => reject(signal.reason));
+    }));
+    const page = () => (
+      <QueryClientProvider client={queryClient}>
+        <TransactionNotificationProvider>
+          <PostForm />
+          <ErrorNotification />
+        </TransactionNotificationProvider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page());
+    fireEvent.change(screen.getByLabelText('social.images.choose'), { target: { files: [new File(['image'], 'photo.png', { type: 'image/png' })] } });
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+    await waitFor(() => expect(uploadProfileImage).toHaveBeenCalledOnce());
+
+    wallet.switchTo('ak_other');
+    account.current = 'ak_other';
+    rerender(page());
+
+    expect(await screen.findByText(new AccountChangedError().message)).toBeInTheDocument();
+    expect(screen.queryAllByAltText('social.images.preview')).toHaveLength(0);
+    expect(mockInitializeContractTyped).not.toHaveBeenCalled();
+  });
+
+  it('asks no other account to sign the post when the wallet switches before it is asked', async () => {
+    mockInitializeContractTyped.mockImplementation(async (sdk) => {
+      wallet.switchTo('ak_other');
+      return { post_without_tip: () => requestSignature(sdk) };
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <TransactionNotificationProvider>
+          <PostForm />
+          <ErrorNotification />
+        </TransactionNotificationProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Hello' } });
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+
+    expect(await screen.findByText(new AccountChangedError().message)).toBeInTheDocument();
+    expect(wallet.prompts).toEqual([]);
   });
 
   it('keeps the parent comment payload when using the integrated reply appearance', async () => {

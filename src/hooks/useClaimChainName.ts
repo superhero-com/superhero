@@ -11,6 +11,7 @@ import {
   isTransactionMined,
 } from '@/utils/apiRead';
 import { normalizeChainNameLabel, normalizeName } from '@/utils/chainNames';
+import { pinSigner } from '@/utils/pinSigner';
 import { signLinkMessage } from '@/utils/signLinkMessage';
 import {
   getSdkAddress,
@@ -313,14 +314,13 @@ export function useClaimChainName(targetAddress?: string) {
     // Use the resolved SDK so each transaction is signed through whatever wallet channel is
     // active: the RPC session when connected, or the deep-link account added to the static
     // SDK otherwise. This lets the whole preclaim/claim/update flow run via wallet deep links.
-    const signingSdk = sdk as any;
-    if (!signingSdk || typeof signingSdk.getContext !== 'function') {
-      throw new Error('Wallet is not available to sign transactions');
-    }
+    if (!sdk) throw new Error('Wallet is not available to sign transactions');
+    // The name belongs to whoever preclaimed it, so a claim under way finishes as that account.
+    const signer = pinSigner(sdk, target);
 
     const normalizedName = normalizeChainNameLabel(params.name);
     const fullName = `${normalizedName}.chain` as `${string}.chain`;
-    const name = new Name(fullName, signingSdk.getContext());
+    const name = new Name(fullName, signer.getContext());
 
     // 1. Preclaim: commit to the name (mined before exposing it in the claim tx).
     params.onSignatureRequest?.('preclaim');
@@ -330,10 +330,10 @@ export function useClaimChainName(targetAddress?: string) {
     //    front-run the claim once the name becomes visible on-chain.
     params.onProcessing?.('preclaim');
     const preclaimHeight = Number(
-      (preclaimResult as { blockHeight?: number }).blockHeight ?? await signingSdk.getHeight(),
+      (preclaimResult as { blockHeight?: number }).blockHeight ?? await signer.getHeight(),
     );
     if (Number.isFinite(preclaimHeight) && preclaimHeight > 0) {
-      await signingSdk.awaitHeight(preclaimHeight + 1);
+      await signer.awaitHeight(preclaimHeight + 1);
     }
 
     // 3. Claim the name (reuses the salt stored on the Name instance by preclaim()).

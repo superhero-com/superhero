@@ -1,5 +1,7 @@
+import { RpcPermissionDenyError } from '@aeternity/aepp-sdk';
 import { describe, expect, it } from 'vitest';
 import { resolveClaimErrorMessage, resolveClaimNotificationStep } from '@/utils/claimChainName';
+import { AccountChangedError } from '@/utils/pinSigner';
 
 const errorMessages: Record<string, string> = {
   'messages.tooManyRequests': 'Too many requests. Please wait and try again.',
@@ -31,6 +33,16 @@ describe('resolveClaimErrorMessage', () => {
       new Error('Superhero API error (409): This name is already being claimed by another address'),
       t,
     )).toBe(errorMessages['messages.chainNameClaimNameInProgress']);
+  });
+
+  it('keeps the explanation of an account change', () => {
+    const error = new AccountChangedError();
+    expect(resolveClaimErrorMessage(error, t)).toBe(error.message);
+  });
+
+  it('asks to connect the wallet when it does not hold the account that started the claim', () => {
+    expect(resolveClaimErrorMessage(new RpcPermissionDenyError('ak_test'), t))
+      .toBe(errorMessages['messages.connectWalletToClaimChainName']);
   });
 
   it('maps address-specific conflicts to friendly copy', () => {

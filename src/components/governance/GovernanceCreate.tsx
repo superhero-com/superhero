@@ -1,5 +1,7 @@
 /* eslint-disable */
-import { useEffect, useMemo, useState } from 'react';
+import {
+  useEffect, useMemo, useRef, useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, Link } from 'react-router-dom';
 import {
@@ -54,6 +56,9 @@ export default function GovernanceCreate() {
   const [showForumHint, setShowForumHint] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  // A poll deployed by an attempt whose listing then failed. Retrying the same poll lists
+  // this one instead of paying to deploy a copy.
+  const deployedPoll = useRef<{ key: string; address: Encoded.ContractAddress } | null>(null);
 
   const height = currentBlockHeight || 0;
 
@@ -142,12 +147,6 @@ export default function GovernanceCreate() {
     try {
       setSubmitting(true);
 
-      const pollBytecode = (BYTECODE_HASHES as any)['8.0.0']['Poll_Iris.aes'].bytecode as Encoded.ContractBytearray;
-      const pollContract = await initializeContractTyped<PollContractApi>(sdk, {
-        aci: POLL_ACI as any,
-        bytecode: pollBytecode,
-      });
-
       const createMetadata = {
         title: title.trim(),
         description: description.trim(),
@@ -163,12 +162,20 @@ export default function GovernanceCreate() {
       const ch = parseInt(closeHeight, 10);
       const close_height = ch === 0 ? undefined : ch;
 
-      // Deploy poll contract
-      const init = await pollContract.init(createMetadata as any, cleanedOpts as any, close_height as any, {
-        omitUnknown: true,
-        ttl: undefined,
-      });
-      const createdAddress = (init as any).address as string;
+      const pollKey = JSON.stringify([activeAccount, createMetadata, cleanedOpts, close_height ?? null]);
+      if (deployedPoll.current?.key !== pollKey) {
+        const pollBytecode = (BYTECODE_HASHES as any)['8.0.0']['Poll_Iris.aes'].bytecode as Encoded.ContractBytearray;
+        const pollContract = await initializeContractTyped<PollContractApi>(sdk, {
+          aci: POLL_ACI as any,
+          bytecode: pollBytecode,
+        });
+        const init = await pollContract.init(createMetadata as any, cleanedOpts as any, close_height as any, {
+          omitUnknown: true,
+          ttl: undefined,
+        });
+        deployedPoll.current = { key: pollKey, address: (init as any).address };
+      }
+      const createdAddress = deployedPoll.current.address;
 
       // Add to registry
       const registry = await initializeContractTyped<GovernanceRegistryContractApi>(

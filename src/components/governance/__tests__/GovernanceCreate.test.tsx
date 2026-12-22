@@ -117,6 +117,12 @@ function fillPoll(options = ['Yes', 'No']) {
 
 const create = () => fireEvent.click(screen.getByRole('button', { name: 'Create Poll' }));
 
+function listingFailsOnce() {
+  chain.failListings = 1;
+  // The form logs the failure it then shows.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+}
+
 beforeEach(() => {
   chain = new GovernanceChain();
   wallet.activeAccount = 'ak_creator';
@@ -219,5 +225,37 @@ describe('creating a governance poll', () => {
     renderForm();
     expect(screen.getByRole('button', { name: 'Connect wallet' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create Poll' })).not.toBeInTheDocument();
+  });
+
+  it('lists the poll it already deployed when listing failed, instead of deploying another', async () => {
+    listingFailsOnce();
+    renderForm();
+    fillPoll();
+    create();
+
+    expect(await screen.findByText('Could not create your poll. Please try again.')).toBeInTheDocument();
+    expect(chain.polls).toHaveLength(1);
+    expect(chain.listed).toEqual([]);
+
+    create();
+    await screen.findByText(`Poll page ${chain.polls[0].address}`);
+    expect(chain.polls).toHaveLength(1);
+    expect(chain.listed).toEqual([{ poll: chain.polls[0].address, isListed: true }]);
+  });
+
+  it('deploys a new poll when the creator changes it after a failed listing', async () => {
+    listingFailsOnce();
+    renderForm();
+    fillPoll();
+    create();
+    await screen.findByText('Could not create your poll. Please try again.');
+
+    type(field('Title'), 'Raise the block reward by 10%');
+    create();
+    await screen.findByText(/Poll page/);
+    expect(screen.getByText(`Poll page ${chain.polls[1].address}`)).toBeInTheDocument();
+    expect(chain.polls.map(({ metadata }) => metadata.title))
+      .toEqual(['Raise the block reward', 'Raise the block reward by 10%']);
+    expect(chain.listed).toEqual([{ poll: chain.polls[1].address, isListed: true }]);
   });
 });

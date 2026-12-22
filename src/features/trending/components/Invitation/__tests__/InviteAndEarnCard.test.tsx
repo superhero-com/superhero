@@ -2,6 +2,7 @@ import { encode, Encoding, MemoryAccount } from '@aeternity/aepp-sdk';
 import {
   fireEvent, render, screen, waitFor, within,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createStore } from 'jotai';
 import { MemoryRouter } from 'react-router-dom';
 import {
@@ -51,7 +52,12 @@ function openCard({
     store,
     context: { activeNetwork: { name: 'ae_mainnet', middlewareUrl: 'https://mdw.test/mdw' } },
   });
-  return render(<MemoryRouter><App><InviteAndEarnCard /></App></MemoryRouter>);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><App><InviteAndEarnCard /></App></MemoryRouter>
+    </QueryClientProvider>,
+  );
 }
 
 /** A wallet that reports the balance only once `load` runs. */

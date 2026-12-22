@@ -1,6 +1,6 @@
 import { encode, Encoding, MemoryAccount } from '@aeternity/aepp-sdk';
 import {
-  fireEvent, render, screen, waitFor, within,
+  act, fireEvent, render, screen, waitFor, within,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createStore } from 'jotai';
@@ -29,6 +29,7 @@ vi.mock('bctsl-sdk', async (importOriginal) => ({
 
 const INVITER = encode(new Uint8Array(32).fill(1), Encoding.AccountAddress);
 const FRIEND = encode(new Uint8Array(32).fill(2), Encoding.AccountAddress);
+const OTHER = encode(new Uint8Array(32).fill(3), Encoding.AccountAddress);
 
 let store: ReturnType<typeof createStore>;
 let treasury: FakeAffiliationTreasury;
@@ -69,8 +70,9 @@ function openPage(page: ReactNode) {
     store,
     context: { activeNetwork: { name: 'ae_mainnet', middlewareUrl: 'https://mdw.test/mdw' } },
   });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter><App>{page}</App></MemoryRouter>
     </QueryClientProvider>,
   );
@@ -165,5 +167,30 @@ describe('the invitations list', () => {
     wallet.resume();
     await waitFor(() => expect(screen.getAllByText('revoked')).toHaveLength(4));
     expect(treasury.signed.filter(({ entrypoint }) => entrypoint === 'revoke_invitation_code')).toHaveLength(2);
+  });
+
+  it('never shows the previous account\'s invites after the wallet switches', async () => {
+    await invitesSentEarlier(2);
+    const network = invitationNetwork(treasury);
+    let releaseInviterCalls!: () => void;
+    const inviterCallsHeld = new Promise<void>((resolve) => { releaseInviterCalls = resolve; });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/v3/transactions') && url.searchParams.get('caller_id') === INVITER) {
+        await inviterCallsHeld;
+      }
+      return network(input);
+    }));
+    openPage(<InvitationList />);
+
+    act(() => store.set(activeAccountAtom, OTHER));
+    expect(await screen.findByText('No invitations yet.')).toBeInTheDocument();
+    await act(async () => {
+      releaseInviterCalls();
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+    });
+
+    expect(screen.getByText('No invitations yet.')).toBeInTheDocument();
+    expect(revokeButtons()).toEqual([]);
   });
 });

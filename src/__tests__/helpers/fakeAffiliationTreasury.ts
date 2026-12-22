@@ -80,6 +80,7 @@ export function createFakeAffiliationTreasury({ caller }: { caller: () => Select
   const uniqueInvitees = new Map<string, UniqueInvitees>();
   const middlewareCalls: MiddlewareCall[] = [];
   const invitationRows: InvitationRow[] = [];
+  const heldReads = new Map<string, Promise<void>>();
   const signed: SigningRequest[] = [];
   let declineNext = false;
   let walletPaused: { requests: SigningRequest[]; resume: Promise<void> } | undefined;
@@ -87,6 +88,10 @@ export function createFakeAffiliationTreasury({ caller }: { caller: () => Select
 
   const balanceOf = (account: string) => balances.get(account) ?? 0n;
   const spend = (to: string, amount: bigint) => balances.set(to, balanceOf(to) + amount);
+
+  async function read(account: string) {
+    await heldReads.get(account);
+  }
 
   async function selectedAccount() {
     const account = await caller();
@@ -248,10 +253,12 @@ export function createFakeAffiliationTreasury({ caller }: { caller: () => Select
     },
 
     async getAccumulatedRewards(account: string) {
+      await read(account);
       return decoded('get_accumulated_rewards', rewards.get(account) ?? 0n, 'int');
     },
 
     async getUniqueInvitee(account: string) {
+      await read(account);
       const state = uniqueInvitees.get(account);
       if (!state) throw missingKey();
       return decoded(
@@ -312,6 +319,15 @@ export function createFakeAffiliationTreasury({ caller }: { caller: () => Select
           walletPaused = undefined;
           resume();
         },
+      };
+    },
+    /** Holds reads about `account` until the returned function runs. */
+    holdReadsAbout(account: string) {
+      let release!: () => void;
+      heldReads.set(account, new Promise<void>((resolve) => { release = resolve; }));
+      return () => {
+        heldReads.delete(account);
+        release();
       };
     },
     /** What the middleware lists for `/v3/transactions?caller_id=<account>`. */

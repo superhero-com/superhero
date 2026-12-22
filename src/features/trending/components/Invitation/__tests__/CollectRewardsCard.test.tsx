@@ -1,8 +1,9 @@
 import { encode, Encoding } from '@aeternity/aepp-sdk';
 import BigNumber from 'bignumber.js';
 import {
-  fireEvent, render, screen, waitFor,
+  act, fireEvent, render, screen, waitFor,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createStore } from 'jotai';
 import {
   beforeEach, describe, expect, it, vi,
@@ -52,7 +53,12 @@ function friendsBought(...spent: string[]) {
 
 function openCard() {
   const App = sdkWrapper({}, { store });
-  return render(<App><CollectRewardsCard /></App>);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <App><CollectRewardsCard /></App>
+    </QueryClientProvider>,
+  );
 }
 
 const collectButton = () => screen.getByRole('button', {
@@ -154,6 +160,53 @@ describe('collecting invite rewards', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(treasury.signed).toEqual([{ entrypoint: 'withdraw', caller: INVITER }]);
     expect(treasury.balanceOf(INVITER) - before).toBe(aettos('0.12'));
+  });
+
+  describe('when the wallet switches to another account', () => {
+    const OTHER = account(20);
+
+    it('ignores answers about the previous account that arrive late', async () => {
+      friendsBought('10', '10', '10', '10');
+      treasury.joined(friends[4], OTHER);
+      treasury.recordSale(friends[4], aettos('10'));
+      const releaseInviterReads = treasury.holdReadsAbout(INVITER);
+      openCard();
+
+      act(() => store.set(activeAccountAtom, OTHER));
+      expect(await screen.findByText('1/4 reached')).toBeInTheDocument();
+      await act(async () => {
+        releaseInviterReads();
+        await new Promise((resolve) => { setTimeout(resolve, 0); });
+      });
+
+      expect(screen.getByText('1/4 reached')).toBeInTheDocument();
+      expect(availableAe()).toBe('0.03');
+      expect(collectButton()).toBeDisabled();
+    });
+
+    it('stops offering the previous account\'s rewards while it reads the new one\'s', async () => {
+      friendsBought('10', '10', '10', '10');
+      openCard();
+      await waitFor(() => expect(collectButton()).toBeEnabled());
+      treasury.holdReadsAbout(OTHER);
+
+      act(() => store.set(activeAccountAtom, OTHER));
+
+      await waitFor(() => expect(collectButton()).toBeDisabled());
+      expect(availableAe()).toBe('0');
+      expect(screen.queryByText('Eligible to withdraw')).not.toBeInTheDocument();
+    });
+  });
+
+  it('stops offering the rewards once the wallet disconnects', async () => {
+    friendsBought('10', '10', '10', '10');
+    openCard();
+    await waitFor(() => expect(collectButton()).toBeEnabled());
+
+    act(() => store.set(activeAccountAtom, undefined));
+
+    await waitFor(() => expect(collectButton()).toBeDisabled());
+    expect(availableAe()).toBe('0');
   });
 
   it('shows an account nobody has bought through yet as not started, not as an error', async () => {

@@ -146,4 +146,24 @@ describe('the invitations list', () => {
     await treasury.model.redeemInvitationCode(secret, FRIEND);
     expect(treasury.balanceOf(FRIEND)).toBe(aettos('2'));
   });
+
+  it('keeps each invite locked while its own revoke waits in the wallet', async () => {
+    await invitesSentEarlier(2);
+    openPage(<InvitationList />);
+    await waitFor(() => expect(revokeButtons()).toHaveLength(4));
+    const wallet = treasury.pauseWallet();
+
+    fireEvent.click(revokeButtons()[0]);
+    await waitFor(() => expect(revokingButtons()).toHaveLength(2));
+    fireEvent.click(revokeButtons()[0]);
+    await waitFor(() => expect(wallet.requests).toHaveLength(2));
+
+    expect(revokeButtons()).toEqual([]);
+    expect(revokingButtons()).toHaveLength(4);
+    revokingButtons().forEach((button) => expect(button).toBeDisabled());
+
+    wallet.resume();
+    await waitFor(() => expect(screen.getAllByText('revoked')).toHaveLength(4));
+    expect(treasury.signed.filter(({ entrypoint }) => entrypoint === 'revoke_invitation_code')).toHaveLength(2);
+  });
 });

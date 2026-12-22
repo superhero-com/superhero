@@ -23,7 +23,7 @@ function describeSent(
   if (call.tag !== Tag.ContractCallTx || call.contractId !== daoAddress || call.ttl < 1) {
     throw new Error('The signed transaction does not match the vote.');
   }
-  // The delegated wallet may sign with its own account instead of the requested one.
+  // `requireSameSender` refuses this first; here it keeps the vote off another account's record.
   if (call.callerId !== scope.account) throw new AccountChangedError();
   return {
     ...scope,

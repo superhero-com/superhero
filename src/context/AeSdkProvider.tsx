@@ -5,7 +5,7 @@ import { indexForAddress } from '@/features/wallet/manifest-store';
 import { requestUnlock } from '@/features/wallet/unlock-broker';
 import { createIndexedDbVaultStore } from '@/features/wallet/vault-store';
 import {
-  AeSdk, AeSdkAepp, CompilerHttp, Encoded, Node,
+  AeSdk, type AeSdkAepp, CompilerHttp, Encoded, Node,
 } from '@aeternity/aepp-sdk';
 import { useAtom } from 'jotai';
 import {
@@ -36,6 +36,7 @@ import {
 import { CURRENT_NETWORK, IS_MOBILE } from '../utils/constants';
 import type { SignAddressLinkFn } from '../utils/signLinkMessage';
 import { safeLocalStringStorage } from '../utils/jotaiSafeLocalStorage';
+import { requireSameSender, SenderCheckedAepp } from '../utils/transactionSender';
 import { INetwork } from '../utils/types';
 import { createDeepLinkUrl, openDeepLink } from '../utils/url';
 
@@ -453,7 +454,6 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
         transaction: tx,
         networkId: activeNetwork.networkId,
         innerTx: options?.innerTx === true ? 'true' : undefined,
-        'replace-caller': 'true',
         // decode these urls because they will be encoded again
         'x-success': decodeURI(successUrl.href),
         'x-cancel': decodeURI(cancelUrl.href),
@@ -468,7 +468,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
         },
       }));
 
-      return new Promise((resolve, reject) => {
+      return new Promise<Encoded.Transaction>((resolve, reject) => {
         let newWindow: Window | null = null;
         const ackChannel = typeof BroadcastChannel !== 'undefined'
           ? new BroadcastChannel(TX_QUEUE_ACK_CHANNEL)
@@ -541,7 +541,6 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
                 transaction: tx,
                 networkId: activeNetwork.networkId,
                 innerTx: options?.innerTx === true ? 'true' : undefined,
-                'replace-caller': 'true',
                 'x-success': decodeURI(successUrl.href),
                 'x-cancel': decodeURI(cancelUrl.href),
                 target: '_blank',
@@ -621,7 +620,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
             }
           }
         }, 500);
-      });
+      }).then((signedTx) => requireSameSender(tx, signedTx));
     },
     signMessage,
   } as any), [activeNetwork.networkId, setTransactionsQueue, openModal, closeModal, signMessage]);
@@ -651,7 +650,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       return;
     }
 
-    const aeSdkInstance = new AeSdkAepp({
+    const aeSdkInstance = new SenderCheckedAepp({
       name: 'Superhero',
       nodes,
       ttl: 10000,

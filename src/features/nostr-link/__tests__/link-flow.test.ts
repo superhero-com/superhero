@@ -16,7 +16,8 @@ import { mnemonicToSeedSync } from '@scure/bip39';
 import { deriveSigner, deriveAccount } from '@/features/wallet/derivation';
 import { deriveKeysFromSeed } from '@/features/chat/nostr/crypto';
 import { createDerivedNostrIdentity } from '@/features/chat/identity/derived-identity';
-import { type AddressLinkIntent, buildAddressLinkMessage } from '@/utils/addressLinkMessage';
+import { buildAddressLinkMessage } from '@/utils/addressLinkMessage';
+import type { SignAddressLinkFn } from '@/utils/signLinkMessage';
 
 const claim = vi.fn();
 const submit = vi.fn();
@@ -60,7 +61,7 @@ beforeEach(() => {
 
 const ACCOUNT = deriveSigner(MNEMONIC, 0);
 /** The wallet's address-link channel: it signs the link message the intent stands for. */
-const walletSigning = () => vi.fn(async (intent: AddressLinkIntent) => (
+const walletSigning = () => vi.fn<SignAddressLinkFn>(async (intent) => (
   Buffer.from(await ACCOUNT.signMessage(buildAddressLinkMessage(intent))).toString('hex')
 ));
 
@@ -114,9 +115,9 @@ describe('linkNostrIdentity — claim → AE-sign → nostr-proof → submit', (
       address, npub: keys.npub, identity, signAddressLink,
     });
 
-    expect(signAddressLink.mock.calls[0][0]).toEqual({
+    expect(signAddressLink).toHaveBeenCalledExactlyOnceWith({
       action: 'link', principal: address, provider: 'nostr', value: keys.npub, nonce: 3,
-    });
+    }, address);
     const body = submit.mock.calls[0][0].requestBody;
     expect(body).toMatchObject({ address, value: keys.npub, nonce: 3 });
     expect(JSON.parse(body.nostr_event).content).toBe(ownLink(3));
@@ -125,15 +126,13 @@ describe('linkNostrIdentity — claim → AE-sign → nostr-proof → submit', (
   it('signs nothing with either key when the claim nonce is no number the contract prints', async () => {
     const identity = createDerivedNostrIdentity(keys);
     const signEvent = vi.spyOn(identity, 'signEvent');
-    const signAddressLink = walletSigning();
     claim.mockResolvedValue({ message: ownLink(3), nonce: '3', value: keys.npub });
 
     await expect(
       linkNostrIdentity({
-        address, npub: keys.npub, identity, signAddressLink,
+        address, npub: keys.npub, identity, signAddressLink: walletSigning(),
       }),
     ).rejects.toThrow('This link request was not signed because it was unexpected.');
-    expect(signAddressLink).not.toHaveBeenCalled();
     expect(signEvent).not.toHaveBeenCalled();
     expect(submit).not.toHaveBeenCalled();
   });

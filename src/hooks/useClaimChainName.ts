@@ -12,7 +12,6 @@ import {
 } from '@/utils/apiRead';
 import { normalizeChainNameLabel, normalizeName } from '@/utils/chainNames';
 import { pinSigner } from '@/utils/pinSigner';
-import { signLinkMessage } from '@/utils/signLinkMessage';
 import {
   getSdkAddress,
   normalizeAddress,
@@ -185,7 +184,7 @@ export function useClaimChainName(targetAddress?: string) {
     // RPC session, while mobile falls back to the wallet deep link. The previous SDK-only signer
     // never reached the deep link, which is why mobile claims failed with
     // "Wallet message signing is not available".
-    const signatureHex = await signLinkMessage(signMessage, challenge.message, {
+    const signatureHex = await signMessage(challenge.message, target, {
       request: {
         type: 'profile-chain-name-claim',
         address: target,

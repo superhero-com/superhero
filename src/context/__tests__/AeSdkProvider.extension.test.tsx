@@ -8,6 +8,7 @@ import { useContext } from 'react';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { activeAccountAtom } from '@/atoms/accountAtoms';
 import ModalProvider from '@/components/ModalProvider';
 import { AeSdkContext, AeSdkProvider } from '@/context/AeSdkProvider';
 import { AccountChangedError } from '@/utils/pinSigner';
@@ -32,6 +33,7 @@ const spendFrom = (senderId: Encoded.AccountAddress) => buildTx({
   tag: Tag.SpendTx, senderId, recipientId: second.address, amount: 1, nonce: 1, ttl: 0, fee: 2e13,
 });
 
+let store: ReturnType<typeof createStore>;
 let appSdk: NonNullable<React.ContextType<typeof AeSdkContext>>;
 const CaptureSdk = () => {
   appSdk = useContext(AeSdkContext)!;
@@ -40,8 +42,10 @@ const CaptureSdk = () => {
 
 /** Connects an extension that answers signing requests with `request`. */
 const connectExtension = async (request: ReturnType<typeof vi.fn>) => {
+  store = createStore();
+  store.set(activeAccountAtom, first.address);
   render(
-    <JotaiProvider store={createStore()}>
+    <JotaiProvider store={store}>
       <AeSdkProvider>
         <CaptureSdk />
         <ModalProvider registry={{}} />
@@ -82,5 +86,74 @@ describe('AeSdkProvider with an extension', () => {
 
     if (accepted) await expect(signing).resolves.toBe(signedTransaction);
     else await expect(signing).rejects.toThrow(AccountChangedError);
+  });
+
+  describe('signing a message', () => {
+    const MESSAGE = 'Mute this room';
+    const signWith = (account: AccountMemory) => async () => ({
+      signature: Buffer.from(await account.signMessage(MESSAGE)).toString('hex'),
+    });
+
+    beforeEach(() => {
+      vi.spyOn(window, 'open').mockReturnValue(null);
+    });
+
+    it('asks the extension to sign as the named account', async () => {
+      request.mockImplementation(signWith(first));
+
+      await expect(appSdk.signMessage(MESSAGE, first.address))
+        .resolves.toBe((await signWith(first)()).signature);
+      expect(request).toHaveBeenCalledExactlyOnceWith('message.sign', {
+        onAccount: first.address, message: MESSAGE,
+      });
+    });
+
+    it('refuses the signature of another account', async () => {
+      request.mockImplementation(signWith(second));
+
+      await expect(appSdk.signMessage(MESSAGE, first.address))
+        .rejects.toThrow(AccountChangedError);
+    });
+
+    it('passes on that the user declined, and does not ask again through a link', async () => {
+      request.mockRejectedValue(new Error('Operation rejected by user'));
+
+      await expect(appSdk.signMessage(MESSAGE, first.address))
+        .rejects.toThrow('Operation rejected by user');
+      expect(window.open).not.toHaveBeenCalled();
+    });
+
+    it('opens no link while the extension has shared no account', async () => {
+      // eslint-disable-next-line no-underscore-dangle
+      appSdk.aeSdk._accounts = undefined;
+
+      await expect(appSdk.signMessage(MESSAGE, first.address))
+        .rejects.toThrow('You are not subscribed for an account.');
+      expect(request).not.toHaveBeenCalled();
+      expect(window.open).not.toHaveBeenCalled();
+    });
+
+    it('asks through a link when the extension no longer knows the app', async () => {
+      request.mockRejectedValue(new Error('You are not connected to the wallet'));
+
+      act(() => { appSdk.signMessage(MESSAGE, first.address).catch(() => {}); });
+
+      await vi.waitFor(() => expect(window.open).toHaveBeenCalledOnce());
+      expect(String(vi.mocked(window.open).mock.calls[0][0])).toContain('/sign-message');
+    });
+
+    it.each([
+      ['the extension', () => {
+        // eslint-disable-next-line no-underscore-dangle
+        appSdk.aeSdk._accounts = { current: { [second.address]: {} }, connected: {} };
+      }],
+      ['the app', () => { act(() => store.set(activeAccountAtom, second.address)); }],
+    ])('asks nobody once %s is on another account', async (_where, moveOn) => {
+      moveOn();
+
+      await expect(appSdk.signMessage(MESSAGE, first.address)).rejects.toThrow(AccountChangedError);
+      expect(request).not.toHaveBeenCalled();
+      expect(window.open).not.toHaveBeenCalled();
+    });
   });
 });

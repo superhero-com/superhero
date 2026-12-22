@@ -579,7 +579,8 @@ export function useShorts() {
       await checkNetwork();
       const c = await request<CreatorChallenge>('/auth/challenge', { address: actor });
       if (currentCreatorScope.current !== creatorScope) throw new ShortsError('errors.walletChangedVerifying');
-      const signature = await signMessage(verifyCreatorChallenge(c, actor, config!.contract));
+      const challenge = verifyCreatorChallenge(c, actor, config!.contract);
+      const signature = await signMessage(challenge, actor);
       if (currentCreatorScope.current !== creatorScope) throw new ShortsError('errors.walletChangedVerifying');
       const next = await request<CreatorLogin>('/auth/verify', { id: c.id, signature });
       if (currentCreatorScope.current !== creatorScope || next.address !== actor) {

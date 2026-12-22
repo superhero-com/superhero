@@ -16,7 +16,6 @@ import { CONFIG } from '@/config';
 import { indexForAddress } from '@/features/wallet/manifest-store';
 import i18n from '@/i18n';
 import { IS_IN_WALLET } from '@/utils/constants';
-import { signAndVerifyLinkMessage } from '@/utils/signLinkMessage';
 import { normalizeAddress } from '@/utils/walletSdk';
 import {
   NotificationFeedClient,
@@ -184,7 +183,7 @@ export function useNotificationSigner(): NotificationSigner {
     } catch {
       // Non-fatal: signing can still go through the active wallet session.
     }
-    return signAndVerifyLinkMessage(address, signMessageRef.current, message);
+    return signMessageRef.current(message, address);
   }, [signsOverWalletSession]);
 
   return { activeAccount, signNotificationMessage, signsOverWalletSession };

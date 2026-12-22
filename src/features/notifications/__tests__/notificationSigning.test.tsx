@@ -153,8 +153,11 @@ beforeEach(() => {
   Object.assign(server, { token: null, minted: 0, alerts: [] });
   socket.connected = false;
   alertRequests.length = 0;
-  signMessage.mockImplementation((message: string) => account.signMessage(message)
-    .then((bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')));
+  signMessage.mockImplementation(async (message: string, signer: string) => {
+    if (signer !== address) throw new Error(`asked to sign as ${signer}`);
+    return account.signMessage(message)
+      .then((bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''));
+  });
   connectWallet.mockResolvedValue(address);
   addStaticAccount.mockImplementation((selected: string) => { wallet.activeAccount = selected; });
   vi.stubEnv('VITE_NOTIFICATIONS_API_URL', BASE);

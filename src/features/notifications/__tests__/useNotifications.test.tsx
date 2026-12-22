@@ -73,7 +73,6 @@ vi.mock('@/hooks', () => ({
 vi.mock('@/hooks/useWalletReconnect', () => ({
   useWalletReconnect: () => mockWaitForWalletReconnect,
 }));
-vi.mock('@/utils/signLinkMessage', () => ({ signAndVerifyLinkMessage: vi.fn() }));
 vi.mock('@/utils/walletSdk', () => ({ normalizeAddress: (a: string) => a }));
 vi.mock('@/i18n', () => ({
   default: {

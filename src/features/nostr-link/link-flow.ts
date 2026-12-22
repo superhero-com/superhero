@@ -7,8 +7,8 @@
  *  - claim / submit go through the generated `NostrLinkService` (never a
  *    hand-rolled fetch client);
  *  - the AE signature goes through the wallet's address-link channel
- *    (`signAndVerifyAddressLink` → `signAddressLink`), which builds the signed
- *    text itself and works for the inline, extension and WalletConnect wallets;
+ *    (`signAddressLink`), which builds the signed text itself, verifies the
+ *    signature and works for the inline, extension and WalletConnect wallets;
  *  - the kind-22242 proof is signed through the `NostrIdentityProvider` seam
  *    (`createNostrProofEvent`), never a raw nostr secret key.
  */
@@ -16,7 +16,7 @@ import { AccountsService, NostrLinkService } from '@/api/generated';
 import { ApiError } from '@/api/generated/core/ApiError';
 import { OpenAPI } from '@/api/generated/core/OpenAPI';
 import { type AddressLinkIntent, buildAddressLinkMessage } from '@/utils/addressLinkMessage';
-import { type SignAddressLinkFn, signAndVerifyAddressLink } from '@/utils/signLinkMessage';
+import type { SignAddressLinkFn } from '@/utils/signLinkMessage';
 import type { NostrIdentityProvider } from '@/features/chat/identity/nostr-identity';
 import { clearNostrSubmission, readNostrSubmission, rememberNostrSubmission } from './storage';
 import { createNostrProofEvent } from './nostr-proof';
@@ -101,7 +101,7 @@ export async function linkNostrIdentity({
   // 2. AE signature — over the standard signed-message digest (hashMessage) of
   //    the link message, verified locally against `address` before it leaves the
   //    client. This is the exact digest the contract's `verify_user_sig` checks.
-  const signature = await signAndVerifyAddressLink(address, signAddressLink, intent);
+  const signature = await signAddressLink(intent, address);
 
   // 3. Nostr proof — kind-22242 event whose content is the same link message,
   //    signed through the identity seam. Built last so `created_at` is freshest.

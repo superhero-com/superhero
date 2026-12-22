@@ -11,7 +11,6 @@ import {
   SuperheroApi,
 } from '@/api/backend';
 import type { AddressLinkProvider } from '@/atoms/txQueueAtoms';
-import { signAndVerifyAddressLink, signAndVerifyLinkMessage } from '@/utils/signLinkMessage';
 import { invalidLinkRequest } from '@/utils/addressLinkMessage';
 import { normalizeName } from '@/utils/chainNames';
 import {
@@ -178,7 +177,7 @@ export function useProfile(targetAddress?: string) {
     if (!Object.keys(payload).length) return undefined;
 
     const { challenge } = await SuperheroApi.issueProfileChallenge(target, payload);
-    const signature = await signAndVerifyLinkMessage(target, signMessage, challenge, {
+    const signature = await signMessage(challenge, target, {
       request: {
         type: 'profile-update',
         address: target,
@@ -211,9 +210,9 @@ export function useProfile(targetAddress?: string) {
     };
     // The contract checks AENS ownership using the name as the principal.
     const principal = provider === 'prefaens' ? value : address;
-    const signature = await signAndVerifyAddressLink(address, signAddressLink, {
+    const signature = await signAddressLink({
       action: 'link', principal, provider, value, nonce,
-    }, { type: `address-link-${provider}-submit`, ...payload });
+    }, address, { request: { type: `address-link-${provider}-submit`, ...payload } });
     return { ...payload, signature };
   }, [signAddressLink]);
 
@@ -223,9 +222,9 @@ export function useProfile(targetAddress?: string) {
     nonce: number,
   ) => {
     const payload = { address, nonce };
-    const signature = await signAndVerifyAddressLink(address, signAddressLink, {
+    const signature = await signAddressLink({
       action: 'unlink', principal: address, provider, nonce,
-    }, { type: `address-link-${provider}-unclaim`, ...payload });
+    }, address, { request: { type: `address-link-${provider}-unclaim`, ...payload } });
     return { ...payload, signature };
   }, [signAddressLink]);
 
@@ -333,9 +332,9 @@ export function useProfile(targetAddress?: string) {
     await ensureWalletReadyForMessageSigning(target);
     const { value, nonce } = await SuperheroApi.unclaimPreferredAensNameAddressLink(target);
     const payload = { address: target, value, nonce };
-    const signature = await signAndVerifyAddressLink(target, signAddressLink, {
+    const signature = await signAddressLink({
       action: 'unlink', principal: value, provider: 'prefaens', nonce,
-    }, { type: 'address-link-prefaens-unclaim', ...payload });
+    }, target, { request: { type: 'address-link-prefaens-unclaim', ...payload } });
     const res = await SuperheroApi.submitPreferredAensNameAddressLinkUnclaim({
       ...payload,
       signature,
@@ -400,7 +399,7 @@ export function useProfile(targetAddress?: string) {
     await addStaticAccount(target);
     await ensureWalletReadyForMessageSigning(target);
     const challenge = await SuperheroApi.createXPostingRewardRecheckChallenge(target);
-    const signatureHex = await signAndVerifyLinkMessage(target, signMessage, challenge.message);
+    const signatureHex = await signMessage(challenge.message, target);
     return SuperheroApi.recheckXPostingReward({
       address: target,
       challenge_nonce: challenge.nonce,

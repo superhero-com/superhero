@@ -26,7 +26,7 @@ const mockSubmitPreferredAensNameAddressLinkUnclaim = vi.fn();
 const mockGetProfile = vi.fn();
 const mockIssueProfileChallenge = vi.fn();
 const mockUpdateProfile = vi.fn();
-const mockSignAndVerifyLinkMessage = vi.fn();
+const mockSignMessage = vi.fn();
 const mockSignAddressLink = vi.fn();
 const mockWalletSigner = vi.fn();
 const mockAddStaticAccount = vi.fn();
@@ -70,11 +70,6 @@ vi.mock('@/api/backend', () => ({
   },
 }));
 
-vi.mock('@/utils/signLinkMessage', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/utils/signLinkMessage')>(),
-  signAndVerifyLinkMessage: (...args: any[]) => mockSignAndVerifyLinkMessage(...args),
-}));
-
 vi.mock('@/i18n', () => ({
   default: {
     t: (...args: any[]) => mockI18nT(...args),
@@ -93,7 +88,7 @@ vi.mock('@/hooks/useAeSdk', () => ({
       getContext: () => ({}),
     },
     addStaticAccount: (...args: any[]) => mockAddStaticAccount(...args),
-    signMessage: vi.fn(),
+    signMessage: mockSignMessage,
     signAddressLink: mockSignAddressLink,
   }),
 }));
@@ -147,7 +142,7 @@ describe('useProfile', () => {
     });
     mockUpdateProfile.mockResolvedValue({ address: ADDRESS });
     mockAddStaticAccount.mockResolvedValue(undefined);
-    mockSignAndVerifyLinkMessage.mockResolvedValue('sig_profile_test');
+    mockSignMessage.mockResolvedValue('sig_profile_test');
     mockWalletSigner.mockImplementation(signatureOf);
     mockSignAddressLink.mockImplementation((intent: AddressLinkIntent) => (
       mockWalletSigner(buildAddressLinkMessage(intent))
@@ -215,10 +210,9 @@ describe('useProfile', () => {
     expect(mockIssueProfileChallenge).toHaveBeenCalledWith(ADDRESS, {
       avatarurl: 'https://new.test/a.png',
     });
-    expect(mockSignAndVerifyLinkMessage).toHaveBeenCalledWith(
-      ADDRESS,
-      expect.any(Function),
+    expect(mockSignMessage).toHaveBeenCalledWith(
       'profile-challenge',
+      ADDRESS,
       expect.objectContaining({ request: expect.objectContaining({ type: 'profile-update' }) }),
     );
     expect(mockUpdateProfile).toHaveBeenCalledWith(ADDRESS, {
@@ -446,7 +440,7 @@ describe('useProfile', () => {
         .rejects.toThrow('translated:common.messages.invalidLinkRequest');
     });
 
-    expect(mockSignAddressLink).not.toHaveBeenCalled();
+    expect(mockWalletSigner).not.toHaveBeenCalled();
     expect(mockSubmitPreferredAensNameAddressLinkUnclaim).not.toHaveBeenCalled();
   });
 
@@ -503,7 +497,7 @@ describe('useProfile', () => {
       await run(result.current);
     });
 
-    expect(mockSignAddressLink).toHaveBeenCalledExactlyOnceWith(intent, { request });
+    expect(mockSignAddressLink).toHaveBeenCalledExactlyOnceWith(intent, ADDRESS, { request });
     expect(mockWalletSigner).toHaveBeenCalledExactlyOnceWith(message);
     const { type, ...payload } = request;
     expect(submitters[type]).toHaveBeenCalledExactlyOnceWith({

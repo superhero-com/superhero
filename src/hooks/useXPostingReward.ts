@@ -5,7 +5,6 @@ import {
   type XPostingRewardStatus,
   type XReferralLinkResponse,
 } from '@/api/backend';
-import { signAndVerifyLinkMessage } from '@/utils/signLinkMessage';
 import i18n from '@/i18n';
 import { useAeSdk } from './useAeSdk';
 import { useWalletConnect } from './useWalletConnect';
@@ -138,7 +137,7 @@ export function useXPostingReward() {
     const signerAddress = await waitForWalletReconnect(address);
     const target = signerAddress || address;
     const challenge = await SuperheroApi.createXRecheckChallenge(target);
-    const signatureHex = await signAndVerifyLinkMessage(target, signMessage, challenge.message);
+    const signatureHex = await signMessage(challenge.message, target);
     return {
       challenge_nonce: challenge.nonce,
       challenge_expires_at: String(challenge.expires_at),

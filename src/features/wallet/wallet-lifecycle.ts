@@ -150,6 +150,27 @@ export function recoveryUnlockProvider(code: string): UnlockProvider {
 }
 
 /**
+ * Creating a passkey under a user ID the authenticator already holds replaces the old passkey. So
+ * every attempt shares one ID until a passkey is saved, or each retry would leave another
+ * "Superhero wallet" in the user's passkey list.
+ */
+let pendingUserId: Uint8Array | null = null;
+
+function passkeyUserId(): Uint8Array {
+  pendingUserId ??= crypto.getRandomValues(new Uint8Array(16));
+  return pendingUserId;
+}
+
+/**
+ * Drops the pending ID first, because the passkey being saved may hold it: a restore can pick one
+ * that a refused attempt left behind. Reusing the ID after that would replace the wallet's passkey.
+ */
+async function savePasskeyRecord(store: VaultStore, record: VaultRecord): Promise<void> {
+  pendingUserId = null;
+  await store.save(record);
+}
+
+/**
  * DEVICE-GATED. Enroll a platform-passkey (WebAuthn PRF) factor. Runs the create
  * ceremony, wraps the DEK under the PRF-derived KEK, and stores the credential id
  * + prfSalt so it can be re-evaluated at unlock. Requires the already-unlocked DEK.
@@ -158,11 +179,11 @@ export async function addPasskeyFactor(
   store: VaultStore,
   record: VaultRecord,
   dek: CryptoKey,
-  opts: { userId: Uint8Array; userName: string; label: string; now: number },
+  opts: { userName: string; label: string; now: number },
 ): Promise<VaultRecord> {
   const prfSalt = crypto.getRandomValues(new Uint8Array(32));
   const { credentialId, prfOutput, rpId } = await enrollPrfCredential({
-    userId: opts.userId, userName: opts.userName, prfSalt,
+    userId: passkeyUserId(), userName: opts.userName, prfSalt,
   });
   const kdf: HkdfKdf = { alg: 'hkdf-sha256', salt: b64rand(32), info: 'webauthn-prf' };
   const enrollment: FactorEnrollment = {
@@ -175,7 +196,7 @@ export async function addPasskeyFactor(
     webauthn: { credentialId: toB64(credentialId), prfSalt: toB64(prfSalt), rpId },
   };
   const updated = await addFactor(record, dek, enrollment);
-  await store.save(updated);
+  await savePasskeyRecord(store, updated);
   return updated;
 }
 
@@ -208,7 +229,7 @@ export async function createWalletFromPasskey(
 
   const prfSalt = seedPrfSalt();
   const { credentialId, prfOutput, rpId } = await enrollPrfCredential({
-    userId: crypto.getRandomValues(new Uint8Array(16)),
+    userId: passkeyUserId(),
     // Shown in the OS passkey picker. Public data only — never anything
     // identifying beyond what the user already published.
     userName: opts.userName,
@@ -232,7 +253,7 @@ export async function createWalletFromPasskey(
   };
 
   const record = await createVault(mnemonic, enrollment, opts.now);
-  await store.save(record);
+  await savePasskeyRecord(store, record);
   // Same enroll-time lock→unlock round-trip as importWalletWithDek: the DEK we
   // hand back is proven to be the one the persisted factor actually opens.
   const { dek } = await unlockVault(record, enrollment.id, enrollment.kek);
@@ -293,7 +314,7 @@ export async function commitRecoveredWallet(
     },
   };
   const record = await createVault(material.mnemonic, enrollment, now);
-  await store.save(record);
+  await savePasskeyRecord(store, record);
   const { dek } = await unlockVault(record, enrollment.id, enrollment.kek);
   return { record, dek };
 }

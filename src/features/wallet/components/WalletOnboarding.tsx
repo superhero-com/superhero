@@ -600,7 +600,6 @@ const WalletOnboarding = ({
     setEnrollingPasskey(true);
     try {
       const updated = await addPasskeyFactor(store, record, dek, {
-        userId: crypto.getRandomValues(new Uint8Array(16)),
         // Shown in the OS passkey picker. The account address is public data —
         // never put anything else identifying here.
         userName: firstAddr,

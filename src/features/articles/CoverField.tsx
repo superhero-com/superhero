@@ -9,9 +9,10 @@ import {
 import {
   Dialog, DialogContent, DialogDescription, DialogTitle,
 } from '@/components/ui/dialog';
+import { imageUrl } from '@/features/profile-images/api';
 import { exportImageCrop } from '@/features/profile-images/crop';
 import { useImageSession } from '@/features/profile-images/useImageSession';
-import { uploadArticleCover, type CoverProgress } from './cover-upload';
+import { uploadArticleImage, type CoverProgress } from './cover-upload';
 import {
   COVER_ASPECT, COVER_HEIGHT, COVER_TYPES, COVER_WIDTH,
   coverDimensionsError, coverFileError, type CoverFileError,
@@ -77,8 +78,9 @@ const CropDialog = ({ image, onCancel, onApply }: {
 };
 
 type Props = {
+  /** Cover image reference (`ipfs:superhero:images:<cid>`). */
   value: string | null;
-  onChange: (url: string | null) => void;
+  onChange: (reference: string | null) => void;
   /** True while a cover is being cropped or uploaded, so the form can wait for it. */
   onBusyChange?: (busy: boolean) => void;
   disabled?: boolean;
@@ -134,13 +136,13 @@ export const CoverField = ({
       preview = URL.createObjectURL(blob);
       setSelected(undefined);
       setProgress({ stage: 'uploading', percent: 0, preview });
-      const url = await uploadArticleCover(blob, {
+      const reference = await uploadArticleImage(blob, {
         authenticate,
         isCurrent: (address) => current.current === address,
         onProgress: (next) => setProgress({ ...next, preview }),
         signal: controller.signal,
       });
-      onChange(url);
+      onChange(reference);
     } catch {
       setSelected(undefined);
       if (!controller.signal.aborted) setError({ key: 'articles.editor.coverUploadError' });
@@ -168,7 +170,7 @@ export const CoverField = ({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const describedBy = [hintId, error ? errorId : ''].filter(Boolean).join(' ');
-  const shown = progress?.preview || value;
+  const shown = progress?.preview || (value ? imageUrl(value, 'full') ?? value : null);
 
   return (
     <div className="article-editor__field" role="group" aria-labelledby={`${id}-label`} aria-describedby={describedBy}>

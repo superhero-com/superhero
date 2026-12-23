@@ -21,13 +21,13 @@ vi.mock('../SharePopover', () => ({ default: () => null }));
 vi.mock('../BlockchainInfoPopover', () => ({ BlockchainInfoPopover: () => null }));
 vi.mock('../LinkPreviewCard', () => ({ LinkPreviewCard: ({ url }: { url: string }) => <p>{`web preview ${url}`}</p> }));
 
-const post = (content: string) => ({
+const post = (content: string, media: string[] = []) => ({
   id: '9_v3',
   slug: '9_v3',
   content,
   sender_address: 'ak_author',
   created_at: '2026-12-07T10:00:00.000Z',
-  media: [],
+  media,
   tx_args: [],
   total_comments: 0,
 });
@@ -36,19 +36,18 @@ const article = {
   id: 'free-to-read',
   title: 'Free to read, paid by tips',
   excerpt: 'The article is free to read.',
-  cover_url: 'https://media.example/cover.webp',
+  cover: `ipfs:superhero:images:bafy${'c'.repeat(55)}`,
   author_address: 'ak_2maRHR7dpLyGUe7YLXyVKEc116SJe4zpQCQNTmUvmFpJhd1gs3',
   published_at: '2026-12-07T09:30:00.000Z',
-  reading_minutes: 3,
   post_id: '1_v3',
 };
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-const renderPost = (content: string) => render(
+const renderPost = (content: string, media?: string[]) => render(
   <QueryClientProvider client={newClient()}>
     <MemoryRouter>
-      <ReplyToFeedItem item={post(content) as any} onOpenPost={() => {}} />
+      <ReplyToFeedItem item={post(content, media) as any} onOpenPost={() => {}} />
     </MemoryRouter>
   </QueryClientProvider>,
 );
@@ -76,7 +75,7 @@ describe('posts that link an article', () => {
     const card = await screen.findByTestId('article-preview-small');
     expect(card).toHaveAttribute('href', '/articles/free-to-read');
     expect(card).toHaveTextContent('Free to read, paid by tips');
-    expect(card).toHaveTextContent('3 min read');
+    expect(card).toHaveTextContent('1 min read');
     expect(card).toHaveTextContent('writer.chain');
     expect(screen.queryByText(/web preview/)).not.toBeInTheDocument();
     const urls = fetchMock.mock.calls.map(([url]) => String(url));
@@ -95,5 +94,14 @@ describe('posts that link an article', () => {
     renderPost('Look https://news.example/story');
     expect(await screen.findByText('web preview https://news.example/story')).toBeInTheDocument();
     expect(screen.queryByTestId('article-preview-small')).not.toBeInTheDocument();
+  });
+
+  it('show the article card for an on-chain article post, read from its media', async () => {
+    const reference = `ipfs:superhero:articles:bafy${'a'.repeat(55)}`;
+    renderPost('Free to read, paid by tips\n\nThe article is free to read.', [reference, 'article-edit:4_v3']);
+    const card = await screen.findByTestId('article-preview-small');
+    expect(card).toHaveAttribute('href', '/articles/4_v3');
+    expect(card).toHaveTextContent('Free to read, paid by tips');
+    expect(screen.queryByText(/web preview/)).not.toBeInTheDocument();
   });
 });

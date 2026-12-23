@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { imageUrl, parseImageReference } from '@/features/profile-images/api';
 import { safeHref } from '@/utils/safeHref';
 
 const markdownComponents: ComponentProps<typeof ReactMarkdown>['components'] = {
@@ -15,14 +16,24 @@ const markdownComponents: ComponentProps<typeof ReactMarkdown>['components'] = {
     );
   },
   img: ({ src, alt }) => {
-    const safe = typeof src === 'string' && /^https:/i.test(src) ? safeHref(src) : undefined;
+    // Article images are `ipfs:superhero:images:<cid>` references, served by the media host.
+    const url = typeof src === 'string' && parseImageReference(src) ? imageUrl(src) : undefined;
+    const safe = url && /^https?:/i.test(url) ? safeHref(url) : undefined;
     return safe ? <img src={safe} alt={alt ?? ''} loading="lazy" decoding="async" /> : null;
   },
 };
 
-/** Article Markdown: GFM, raw HTML dropped, only http(s) links and https images. */
+// Keep image references as they are; every other URL goes through the default filter.
+const urlTransform = (url: string) => (parseImageReference(url) ? url : defaultUrlTransform(url));
+
+/** Article Markdown: GFM, raw HTML dropped, http(s) links, images only from image references. */
 export const ArticleMarkdown = ({ children }: { children: string }) => (
-  <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents} skipHtml>
+  <ReactMarkdown
+    remarkPlugins={[remarkGfm]}
+    components={markdownComponents}
+    urlTransform={urlTransform}
+    skipHtml
+  >
     {children}
   </ReactMarkdown>
 );

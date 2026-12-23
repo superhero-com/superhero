@@ -1,41 +1,43 @@
 import {
   useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode,
 } from 'react';
-import {
-  Link, useNavigate, useParams,
-} from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft, Check, CircleAlert, ExternalLink, Link2, LoaderCircle, PenLine, Send, Trash2,
+  ArrowLeft, Check, CircleAlert, ExternalLink, ImagePlus, Link2, LoaderCircle, PenLine, Send,
 } from 'lucide-react';
 import {
   Dialog, DialogContent, DialogDescription, DialogTitle,
 } from '@/components/ui/dialog';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { useAeSdk } from '@/hooks/useAeSdk';
+import { imageUrl } from '@/features/profile-images/api';
+import { useImageSession } from '@/features/profile-images/useImageSession';
+import { compressPostImage, POST_IMAGE_ACCEPT } from '@/features/social/utils/postImages';
 import { Head } from '@/seo/Head';
 import { copyToClipboard } from '@/utils/address';
 import { pinSigner } from '@/utils/pinSigner';
 import {
-  ArticleNotFoundError, createArticle, deleteArticle, updateArticle,
+  ArticleNotFoundError, fetchArticlesConfig, pinArticleDocument, toArticle,
 } from './api';
 import { ArticleMarkdown } from './article-markdown';
 import { ARTICLE_ID_PATTERN, articlePath } from './article-link';
 import { ArticlePreviewLarge } from './ArticlePreviewLarge';
 import { CoverField } from './CoverField';
+import { uploadArticleImage } from './cover-upload';
+import { clearDraft, readDraft, writeDraft } from './drafts';
 import {
   TITLE_MAX, validateArticle, wordCount, type EditorErrors, type EditorIntent,
 } from './editor-rules';
 import { readingMinutes } from './reading-time';
-import { articleShareText, shareArticlePost } from './share-post';
+import { postArticle } from './share-post';
 import { useArticle } from './use-article';
-import { useArticleSession } from './use-article-session';
 import type { Article } from './types';
 import './articles.css';
 import './article-editor.css';
 
-type Step = 'saving' | 'sharing' | 'deleting';
+type Step = 'saving' | 'sharing';
 
 const EditorStatus = ({
   icon, title, text, children,
@@ -69,7 +71,7 @@ const Published = ({ article }: { article: Article }) => {
         <span className="article-editor__done-icon" aria-hidden="true"><Check /></span>
         <div>
           <h2 id="article-published-heading" ref={heading} tabIndex={-1}>{t('articles.editor.publishedTitle')}</h2>
-          <p>{t(article.postId ? 'articles.editor.publishedText' : 'articles.editor.publishedNoPost')}</p>
+          <p>{t('articles.editor.publishedText')}</p>
         </div>
       </div>
       <div className="article-reader__actions">
@@ -93,9 +95,9 @@ const Published = ({ article }: { article: Article }) => {
 };
 
 const ConfirmDialog = ({
-  title, text, confirm, destructive, busy, onConfirm, onCancel,
+  title, text, confirm, busy, onConfirm, onCancel,
 }: {
-  title: string; text: string; confirm: string; destructive?: boolean; busy: boolean;
+  title: string; text: string; confirm: string; busy: boolean;
   onConfirm: () => void; onCancel: () => void;
 }) => {
   const { t } = useTranslation('common');
@@ -110,7 +112,7 @@ const ConfirmDialog = ({
           <button type="button" className="article-reader__button" disabled={busy} onClick={onCancel}>{t('buttons.cancel')}</button>
           <button
             type="button"
-            className={`article-reader__button ${destructive ? 'article-editor__danger' : 'article-reader__button--primary'}`}
+            className="article-reader__button article-reader__button--primary"
             disabled={busy}
             onClick={onConfirm}
           >
@@ -126,31 +128,45 @@ const ConfirmDialog = ({
 type FormProps = { initial?: Article; author: string };
 
 export const ArticleEditorForm = ({ initial, author }: FormProps) => {
-  const { t } = useTranslation(['social', 'common']);
-  const navigate = useNavigate();
+  const { t, i18n } = useTranslation(['social', 'common']);
   const queryClient = useQueryClient();
   const { sdk, isActiveAccount } = useAeSdk();
-  const { authenticate } = useArticleSession();
+  const { authenticate, current } = useImageSession('post');
   const id = useId();
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  const [article, setArticle] = useState<Article | undefined>(initial);
-  const [title, setTitle] = useState(initial?.title ?? '');
-  const [body, setBody] = useState(initial?.body ?? '');
-  const [cover, setCover] = useState<string | null>(initial?.coverUrl ?? null);
+  const imageInput = useRef<HTMLInputElement>(null);
+  const articleId = initial?.id;
+  const [draft] = useState(() => readDraft(author, articleId));
+  const [title, setTitle] = useState(draft?.title ?? initial?.title ?? '');
+  const [body, setBody] = useState(draft?.body ?? initial?.body ?? '');
+  const [cover, setCover] = useState<string | null>(draft ? draft.cover : initial?.cover ?? null);
   const [coverBusy, setCoverBusy] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   const [errors, setErrors] = useState<EditorErrors>({});
   const [step, setStep] = useState<Step>();
   const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
-  const [confirm, setConfirm] = useState<'publish' | 'delete'>();
+  const [confirm, setConfirm] = useState(false);
   const [done, setDone] = useState<Article>();
 
-  const published = article?.status === 'published';
+  const published = !!initial;
   const busy = !!step;
+  const uploading = coverBusy || imageBusy;
   const minutes = readingMinutes(body);
   const words = body.trim() ? wordCount(body) : 0;
+
+  // Drafts live in this browser only: keep the latest text as the writer types.
+  useEffect(() => {
+    if (done || (!title.trim() && !body.trim() && !cover)) return undefined;
+    const timer = window.setTimeout(() => {
+      try {
+        writeDraft(author, articleId, { title, body, cover });
+      } catch { /* storage full or blocked */ }
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [articleId, author, body, cover, done, title]);
 
   const check = (intent: EditorIntent) => {
     const next = validateArticle({ title, body }, intent);
@@ -160,71 +176,97 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
     return !next.title && !next.body;
   };
 
-  const save = useCallback(async (intent: EditorIntent) => {
+  const saveDraft = () => {
     setFailure(''); setNotice('');
-    setStep('saving');
-    let saved = article;
-    const firstPublish = intent === 'publish' && !published;
     try {
-      const session = await authenticate();
-      // Before the article goes live, which it should not without a wallet to sign its post. After
-      // the sign-in, as a switch or sign-out during it closes this form, but does not stop it.
-      const signer = firstPublish ? pinSigner(sdk, author, isActiveAccount) : undefined;
-      const input = {
-        title: title.trim(),
-        body,
-        cover_url: cover,
-        status: intent === 'publish' || published ? 'published' as const : 'draft' as const,
-      };
-      saved = saved
-        ? await updateArticle(saved.id, input, session.token, author)
-        : await createArticle(input, session.token, author);
-      setArticle(saved);
-      queryClient.invalidateQueries({ queryKey: ['articles'] });
-      queryClient.setQueryData(['article', saved.id], saved);
-      // Only the first publish makes the sharing post; later saves just update the article.
-      if (firstPublish && !saved.postId) {
-        setStep('sharing');
-        const { postId } = await shareArticlePost(signer, articleShareText(saved.title, saved.id));
-        saved = await updateArticle(saved.id, { post_id: postId }, session.token, author);
-        setArticle(saved);
-        queryClient.setQueryData(['article', saved.id], saved);
-      }
-      if (firstPublish) {
-        setDone(saved);
-      } else {
-        setNotice(t(published ? 'articles.editor.changesSaved' : 'articles.editor.draftSaved'));
-        if (!initial) navigate(`${articlePath(saved.id)}/edit`, { replace: true });
-      }
+      writeDraft(author, articleId, { title, body, cover });
+      setNotice(t('articles.editor.draftSaved'));
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : '';
-      const sharedFailed = firstPublish && saved?.status === 'published' && !saved.postId;
-      setFailure(sharedFailed ? t('articles.editor.shareError') : t('articles.editor.saveError', { message }));
-    } finally {
-      setStep(undefined);
-      setConfirm(undefined);
-    }
-  }, [
-    article, authenticate, author, body, cover, initial, isActiveAccount,
-    navigate, published, queryClient, sdk, t, title,
-  ]);
-
-  const remove = async () => {
-    if (!article) return;
-    setFailure('');
-    setStep('deleting');
-    try {
-      const session = await authenticate();
-      await deleteArticle(article.id, session.token);
-      queryClient.invalidateQueries({ queryKey: ['articles'] });
-      queryClient.removeQueries({ queryKey: ['article', article.id] });
-      navigate('/articles', { replace: true });
-    } catch (cause) {
-      setFailure(t('articles.editor.deleteError', { message: cause instanceof Error ? cause.message : '' }));
-      setStep(undefined);
-      setConfirm(undefined);
+      setFailure(t('articles.editor.saveError', { message: cause instanceof Error ? cause.message : '' }));
     }
   };
+
+  const insertImage = async (file?: File) => {
+    if (!file || imageBusy) return;
+    setFailure('');
+    setImageBusy(true);
+    try {
+      const blob = await compressPostImage(file);
+      const reference = await uploadArticleImage(blob, {
+        authenticate,
+        isCurrent: (address) => current.current === address,
+        onProgress: () => {},
+        signal: new AbortController().signal,
+      });
+      const textarea = bodyRef.current;
+      const at = textarea ? textarea.selectionEnd : body.length;
+      const alt = file.name.replace(/\.[^.]+$/, '').replace(/[[\]]/g, '');
+      const snippet = `\n\n![${alt}](${reference})\n\n`;
+      setBody((value) => `${value.slice(0, at)}${snippet}${value.slice(at)}`.replace(/^\n+/, ''));
+    } catch (cause) {
+      setFailure(t('articles.editor.imageError', { message: cause instanceof Error ? cause.message : '' }));
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
+  /**
+   * Publish: the document (Markdown + images) is pinned on IPFS by the API, then the
+   * writer's wallet signs one Tipping post that carries its reference. An edit is a
+   * new version: the same steps with `supersedes` set to the article id.
+   */
+  const publish = useCallback(async () => {
+    setFailure(''); setNotice('');
+    setStep('saving');
+    try {
+      const config = await fetchArticlesConfig();
+      if (!config.enabled) throw new Error(t('articles.editor.publishUnavailable'));
+      const session = await authenticate();
+      // Before the document is pinned, which it should not be without the writer's wallet to sign
+      // its post. The post is then signed by this account or not at all.
+      const signer = pinSigner(sdk, author, isActiveAccount);
+      const language = (i18n.resolvedLanguage || '').slice(0, 2) || null;
+      const document = await pinArticleDocument({
+        title: title.trim(),
+        body,
+        cover,
+        language,
+        supersedes: articleId ?? null,
+      }, session.token);
+      setStep('sharing');
+      const { postId } = await postArticle(signer, document);
+      const article: Article = {
+        ...toArticle({
+          id: articleId ?? postId,
+          post_id: postId,
+          cid: document.cid,
+          reference: document.reference,
+          title: title.trim(),
+          body,
+          cover,
+          language,
+          author_address: session.address,
+          published_at: initial?.publishedAt ?? new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          edited: !!articleId,
+        }),
+      };
+      clearDraft(author, articleId);
+      // The indexer picks the post up shortly; show this copy until then.
+      queryClient.setQueryData(['article', article.id], article);
+      queryClient.invalidateQueries({ queryKey: ['articles'] });
+      setDone(article);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : '';
+      setFailure(t('articles.editor.saveError', { message }));
+    } finally {
+      setStep(undefined);
+      setConfirm(false);
+    }
+  }, [
+    articleId, authenticate, author, body, cover, i18n.resolvedLanguage,
+    initial?.publishedAt, isActiveAccount, queryClient, sdk, t, title,
+  ]);
 
   if (done) return <Published article={done} />;
 
@@ -249,9 +291,8 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
-        if (coverBusy || busy) return;
-        if (published) { if (check('publish')) save('publish'); return; }
-        if (check('publish')) setConfirm('publish');
+        if (uploading || busy) return;
+        if (check('publish')) setConfirm(true);
       }}
     >
       <div className="article-reader__sheet article-editor__sheet">
@@ -330,9 +371,26 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
               }}
             />
             <p id={bodyHintId} className="article-editor__hint">{t('articles.editor.bodyHint')}</p>
+            <button
+              type="button"
+              className="article-reader__button"
+              disabled={busy || imageBusy}
+              onClick={() => imageInput.current?.click()}
+            >
+              {imageBusy ? <LoaderCircle className="article-editor__spin" aria-hidden /> : <ImagePlus aria-hidden="true" />}
+              {t('articles.editor.insertImage')}
+            </button>
+            <input
+              ref={imageInput}
+              type="file"
+              accept={POST_IMAGE_ACCEPT}
+              aria-label={t('articles.editor.insertImage')}
+              hidden
+              onChange={(event) => { const element = event.target; const file = element.files?.[0]; element.value = ''; insertImage(file); }}
+            />
           </div>
           <div id={`${id}-panel-preview`} role="tabpanel" aria-labelledby={`${id}-tab-preview`} hidden={tab !== 'preview'} className="article-editor__preview">
-            {cover && <img className="article-reader__cover" src={cover} alt="" />}
+            {cover && <img className="article-reader__cover" src={imageUrl(cover, 'full') ?? ''} alt="" />}
             <div className="article-editor__preview-inner">
               <h2 className="article-reader__title" dir="auto">{title.trim() || t('articles.editor.untitled')}</h2>
               <div className="article-reader__body" dir="auto">
@@ -352,12 +410,6 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       </div>
 
       <div className="article-editor__bar">
-        {article && (
-          <button type="button" className="article-reader__button article-editor__danger-ghost" disabled={busy} onClick={() => setConfirm('delete')}>
-            <Trash2 aria-hidden="true" />
-            {t('articles.editor.delete')}
-          </button>
-        )}
         <div className="article-editor__bar-status" role="status" aria-live="polite">
           {stepText && (
             <>
@@ -365,8 +417,8 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
               {stepText}
             </>
           )}
-          {!stepText && coverBusy && t('articles.editor.waitForCover')}
-          {!stepText && !coverBusy && notice && (
+          {!stepText && uploading && t(coverBusy ? 'articles.editor.waitForCover' : 'articles.editor.imageUploading')}
+          {!stepText && !uploading && notice && (
             <>
               <Check aria-hidden="true" />
               {notice}
@@ -374,17 +426,15 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
           )}
         </div>
         <div className="article-editor__bar-actions">
-          {!published && (
-            <button
-              type="button"
-              className="article-reader__button"
-              disabled={busy || coverBusy}
-              onClick={() => { if (check('draft')) save('draft'); }}
-            >
-              {t('articles.editor.saveDraft')}
-            </button>
-          )}
-          <button type="submit" className="article-reader__button article-reader__button--primary" disabled={busy || coverBusy}>
+          <button
+            type="button"
+            className="article-reader__button"
+            disabled={busy}
+            onClick={() => { if (check('draft')) saveDraft(); }}
+          >
+            {t('articles.editor.saveDraft')}
+          </button>
+          <button type="submit" className="article-reader__button article-reader__button--primary" disabled={busy || uploading}>
             {published ? <Check aria-hidden="true" /> : <Send aria-hidden="true" />}
             {t(published ? 'articles.editor.saveChanges' : 'articles.editor.publish')}
           </button>
@@ -397,25 +447,14 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         </p>
       )}
 
-      {confirm === 'publish' && (
+      {confirm && (
         <ConfirmDialog
           title={t('articles.editor.publishConfirmTitle')}
           text={t('articles.editor.publishConfirmText')}
           confirm={step ? t(`articles.editor.step_${step}`) : t('articles.editor.publish')}
           busy={busy}
-          onConfirm={() => save('publish')}
-          onCancel={() => setConfirm(undefined)}
-        />
-      )}
-      {confirm === 'delete' && (
-        <ConfirmDialog
-          title={t('articles.editor.deleteConfirmTitle')}
-          text={t(article?.postId ? 'articles.editor.deleteConfirmText' : 'articles.editor.deleteConfirmTextNoPost')}
-          confirm={step ? t('articles.editor.step_deleting') : t('articles.editor.deleteConfirm')}
-          destructive
-          busy={busy}
-          onConfirm={remove}
-          onCancel={() => setConfirm(undefined)}
+          onConfirm={() => publish()}
+          onCancel={() => setConfirm(false)}
         />
       )}
     </form>
@@ -475,8 +514,8 @@ const ArticleEditor = () => {
       </nav>
       <header className="article-editor__head">
         <h1>{heading}</h1>
-        {query.data?.status && (
-          <span className={`article-editor__pill is-${query.data.status}`}>{t(`articles.editor.status_${query.data.status}`)}</span>
+        {query.data && (
+          <span className="article-editor__pill is-published">{t('articles.editor.status_published')}</span>
         )}
       </header>
       {content}

@@ -6,6 +6,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Languages, MessageCircle } from 'lucide-react';
+import { articleFromPost } from '@/features/articles/api';
+import { ArticlePreviewSmall } from '@/features/articles/ArticlePreviewSmall';
 import { PostMediaGallery } from './PostMediaGallery';
 import { PostDto, PostsService } from '../../../api/generated';
 import { linkify } from '../../../utils/linkify';
@@ -207,6 +209,7 @@ const ReplyToFeedItem = memo(({
   const media = Array.isArray(item.media)
     ? item.media.filter((m) => (typeof m === 'string' ? !m.startsWith('comment:') : true))
     : [];
+  const article = useMemo(() => articleFromPost(item as any), [item]);
   // Compute total descendant comments (all levels) for this item
   const { data: descendantCount } = useQuery<number>({
     queryKey: ['post-desc-count', postId],
@@ -433,10 +436,16 @@ const ReplyToFeedItem = memo(({
           </a>
         )}
 
-        {/* Link preview (YouTube embed or OG card) */}
-        <PostLinkPreview content={item.content || ''} />
-
-        <PostMediaGallery media={media} />
+        {/* An article post carries its document reference in media: show the article card. */}
+        {article ? (
+          <div className="article-post-preview mt-3"><ArticlePreviewSmall article={article} /></div>
+        ) : (
+          <>
+            {/* Link preview (YouTube embed or OG card) */}
+            <PostLinkPreview content={item.content || ''} />
+            <PostMediaGallery media={media} />
+          </>
+        )}
 
         {presentation === 'detail' && (
           <time className="feed-post__published" dateTime={item.created_at}>

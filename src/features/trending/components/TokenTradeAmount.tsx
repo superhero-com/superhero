@@ -11,7 +11,8 @@ interface TokenTradeAmountProps {
   symbol: string;
   ae: boolean;
   pay?: boolean;
-  balance: string;
+  /** Undefined until it is known, which must not read as an empty wallet. */
+  balance?: string;
   connected: boolean;
   disabled: boolean;
   insufficient?: boolean;
@@ -72,7 +73,7 @@ const TokenTradeAmount = ({
             <>
               {t('tradePanel.available')}
               {' '}
-              <bdi>{`${Decimal.from(balance).prettify()} ${asset}`}</bdi>
+              <bdi>{balance === undefined ? '—' : `${Decimal.from(balance).prettify()} ${asset}`}</bdi>
             </>
           )}
           {pay && !connected && t('tradePanel.balance')}
@@ -81,10 +82,10 @@ const TokenTradeAmount = ({
         {pay && connected && (
           <button
             type="button"
-            disabled={disabled || !Decimal.from(balance).gt(0)}
+            disabled={disabled || balance === undefined || !Decimal.from(balance).gt(0)}
             onClick={() => {
               onFocus();
-              update(balance);
+              if (balance) update(balance);
             }}
           >
             {t('tradePanel.max')}

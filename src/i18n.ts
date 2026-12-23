@@ -1,15 +1,17 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from './locales/en.json';
-import zh from './locales/zh.json';
-import ar from './locales/ar.json';
-import ru from './locales/ru.json';
 
-const LOCALES = {
-  en, zh, ar, ru,
-} as const;
+export type LanguageCode = 'en' | 'zh' | 'ar' | 'ru';
 
-export type LanguageCode = keyof typeof LOCALES;
+type Copy = Record<string, unknown>;
+
+// English is in the entry bundle because the other languages fall back to it for missing keys.
+const LANGUAGE_COPY: Record<Exclude<LanguageCode, 'en'>, () => Promise<{ default: Copy }>> = {
+  zh: () => import('./locales/zh.json'),
+  ar: () => import('./locales/ar.json'),
+  ru: () => import('./locales/ru.json'),
+};
 
 // The four language/script experiences the product supports, shown in the
 // switcher in the client's stated order. Each label is written in its own
@@ -30,17 +32,12 @@ export const RTL_LANGUAGES: LanguageCode[] = ['ar'];
 
 const LANGUAGE_STORAGE_KEY = 'lng';
 
-// i18next resources: keep the original shape — the whole file as the default
-// `translation` namespace, plus each top-level key spread as its own namespace.
-const resources = Object.fromEntries(
-  Object.entries(LOCALES).map(([code, data]) => [
-    code,
-    { translation: data, ...data },
-  ]),
-);
+// i18next resources: the whole file as the default `translation` namespace, plus
+// each top-level key spread as its own namespace.
+const toNamespaces = (copy: Copy) => ({ translation: copy, ...copy }) as Record<string, Copy>;
 
 function isSupported(code: string): code is LanguageCode {
-  return Object.prototype.hasOwnProperty.call(LOCALES, code);
+  return SUPPORTED_LANGUAGES.some((language) => language.code === code);
 }
 
 /** Normalize browser/region tags and retire unsupported saved locales safely. */
@@ -74,13 +71,16 @@ function applyDocumentLanguage(code: string) {
   root.dir = RTL_LANGUAGES.includes(language) ? 'rtl' : 'ltr';
 }
 
-const initialLanguage = detectInitialLanguage();
+/** The language this visit asks for. The page stays in English if its copy fails to load. */
+export const initialLanguage = detectInitialLanguage();
 
+i18n.on('languageChanged', applyDocumentLanguage);
 i18n.use(initReactI18next).init({
-  resources,
-  lng: initialLanguage,
+  resources: { en: toNamespaces(en) },
+  // Number formats and route copy follow this too, so it is never a language without its copy.
+  lng: 'en',
   fallbackLng: 'en',
-  supportedLngs: Object.keys(LOCALES),
+  supportedLngs: SUPPORTED_LANGUAGES.map(({ code }) => code),
   load: 'languageOnly',
   defaultNS: 'translation',
   ns: ['translation', ...Object.keys(en)],
@@ -88,8 +88,20 @@ i18n.use(initReactI18next).init({
   react: { bindI18nStore: 'added' },
 });
 
-applyDocumentLanguage(initialLanguage);
-i18n.on('languageChanged', applyDocumentLanguage);
+let requestedLanguage: LanguageCode = 'en';
+
+const hasLanguageCopy = (language: LanguageCode) => i18n.hasResourceBundle(language, 'translation');
+
+async function loadLanguageCopy(language: LanguageCode) {
+  if (language === 'en' || hasLanguageCopy(language)) return;
+  const { default: copy } = await LANGUAGE_COPY[language]();
+  Object.entries(toNamespaces(copy)).forEach(([namespace, strings]) => {
+    // Silent: setting the language announces the copy once, instead of once per namespace.
+    i18n.addResourceBundle(language, namespace, strings, false, false, {
+      silent: true, skipCopy: true,
+    });
+  });
+}
 
 // Copy that only one lazy route shows, so the entry bundle doesn't carry it.
 const ROUTE_COPY = {
@@ -114,10 +126,12 @@ async function loadCopy(namespace: RouteNamespace, language: LanguageCode) {
 
 export async function loadRouteCopy(namespace: RouteNamespace) {
   openedRoutes.add(namespace);
-  const language = toSupportedLanguage(i18n.language);
+  // Both, because a switch under way can still go through or fail.
+  const languages = new Set([toSupportedLanguage(i18n.language), requestedLanguage]);
+  languages.delete('en');
   await Promise.all([
     loadCopy(namespace, 'en'),
-    language === 'en' ? undefined : loadCopy(namespace, language).catch(() => undefined),
+    ...[...languages].map((language) => loadCopy(namespace, language).catch(() => undefined)),
   ]);
 }
 
@@ -126,27 +140,35 @@ export function activateRouteCopy(namespace: RouteNamespace) {
   return () => { activeRoutes.delete(namespace); };
 }
 
-let requestedLanguage: LanguageCode;
-
-/** Change the active language and persist the choice. */
-export function changeLanguage(code: LanguageCode): Promise<unknown> {
-  const language = toSupportedLanguage(code);
+/** Resolves to false if the copy failed to load, which leaves the language as it was. */
+async function switchLanguage(language: LanguageCode): Promise<boolean> {
   requestedLanguage = language;
+  const pending = [...openedRoutes].flatMap((namespace) => {
+    if (i18n.hasResourceBundle(language, namespace)) return [];
+    const copy = loadCopy(namespace, language).catch(() => undefined);
+    return activeRoutes.has(namespace) ? [copy] : [];
+  });
+  if (!hasLanguageCopy(language)) pending.push(loadLanguageCopy(language).catch(() => undefined));
+  if (pending.length) await Promise.all(pending);
+  // Another language was picked in the meantime, and that switch reports for itself.
+  if (requestedLanguage !== language) return true;
+  if (!hasLanguageCopy(language)) return false;
+  await i18n.changeLanguage(language);
+  return true;
+}
+
+/** Await before the first render, which would otherwise be in English. Never rejects. */
+export const i18nReady = switchLanguage(initialLanguage);
+
+/** Saves the choice, which the next visit starts in even if the switch fails now. */
+export function changeLanguage(code: LanguageCode): Promise<boolean> {
+  const language = toSupportedLanguage(code);
   try {
     localStorage.setItem(LANGUAGE_STORAGE_KEY, language);
   } catch {
     // Persisting is best-effort; ignore storage failures.
   }
-  const pending = [...openedRoutes].flatMap((namespace) => {
-    if (i18n.hasResourceBundle(language, namespace)) return [];
-    const copy = loadCopy(namespace, language);
-    if (activeRoutes.has(namespace)) return [copy];
-    copy.catch(() => undefined);
-    return [];
-  });
-  if (!pending.length) return i18n.changeLanguage(language);
-  return Promise.allSettled(pending)
-    .then(() => (requestedLanguage === language ? i18n.changeLanguage(language) : undefined));
+  return switchLanguage(language);
 }
 
 export default i18n;

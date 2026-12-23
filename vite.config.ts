@@ -6,6 +6,8 @@ import svgr from 'vite-plugin-svgr';
 import { existsSync } from 'fs';
 import { createRequire } from 'module';
 import { chatPrecache } from './scripts/vite-chat-precache.mjs';
+import { languagePreload } from './scripts/vite-language-preload.mjs';
+import { startupGuard } from './scripts/vite-startup-guard.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -45,6 +47,9 @@ const jsonPlugin = (): Plugin => ({
 // below (security-baseline §1.3: no secrets in client bundles).
 const APP_ENV_PREFIXES = ['VITE_', 'VUE_APP_'];
 
+const CHART_LIBRARIES = /node_modules[\\/](lightweight-charts|recharts|@visx|d3-)/;
+const TRANSLATIONS = /[\\/]locales[\\/](?!en\.)\w+\.json$/;
+
 export default defineConfig(({ mode }) => {
   // Load only app-facing envs (VITE_*/VUE_APP_*) from the app directory (where .env is located).
   const envDir = import.meta.dirname;
@@ -56,7 +61,10 @@ export default defineConfig(({ mode }) => {
   // this preserves prior behavior without re-exposing the rest of the host environment.
   env.NODE_ENV = process.env.NODE_ENV as string;
   return {
-    plugins: [react(), svgr(), jsonPlugin(), chatPrecache()],
+    plugins: [
+      react(), svgr(), jsonPlugin(), chatPrecache(), languagePreload(),
+      startupGuard([CHART_LIBRARIES, TRANSLATIONS]),
+    ],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),
@@ -88,7 +96,8 @@ export default defineConfig(({ mode }) => {
           // Groups are tried in order, and each one also takes its modules' dependencies.
           // `initial` keeps startup code in one file instead of ~90 shared chunks. It comes
           // before the lazy groups so that React and other shared modules stay out of them;
-          // otherwise every page would load the charts.
+          // otherwise every page would load the charts. `entriesAware` splits a lazy group by
+          // the pages that use it, so articles don't load KaTeX for the whitepaper's formulas.
           codeSplitting: {
             groups: [
               { name: 'aeternity', test: /node_modules[\\/]@aeternity/ },
@@ -96,10 +105,12 @@ export default defineConfig(({ mode }) => {
               { name: 'initial', tags: ['$initial'] },
               {
                 name: 'charts',
-                test: /node_modules[\\/](lightweight-charts|recharts|@visx|d3-)/,
+                entriesAware: true,
+                test: CHART_LIBRARIES,
               },
               {
                 name: 'markdown',
+                entriesAware: true,
                 test: /node_modules[\\/](katex|react-markdown|remark|rehype|micromark|mdast|hast)/,
               },
             ],

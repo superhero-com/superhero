@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { replaceEqualDeep, useQuery } from '@tanstack/react-query';
 import { useSetAtom } from 'jotai';
 import { PropsWithChildren } from 'react';
 
@@ -41,7 +41,8 @@ export function AePricePollingProvider({ children }: PropsWithChildren) {
         const rates = normalizeRates(raw);
         if (!rates) throw new Error('Invalid currency rates response');
 
-        setCurrencyRates(rates);
+        // Every price on the page re-renders for a new object, and most polls bring the same rates.
+        setCurrencyRates((prev) => replaceEqualDeep(prev, rates));
         setUpdatedAt(Date.now());
         // Clear error marker on success
         setLastErrorAt(0);

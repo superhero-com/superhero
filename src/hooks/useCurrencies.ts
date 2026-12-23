@@ -1,12 +1,11 @@
 import { useMemo, useCallback } from 'react';
 import { toAe } from '@aeternity/aepp-sdk';
-import { useAtom } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
 
 import { PriceDto } from '../api/generated';
 import { Decimal } from '../libs/decimal';
-import { SuperheroApi } from '../api/backend';
 import { selectedCurrencyAtom } from '../atoms/walletAtoms';
-import { currencyRatesAtom, currencyRatesLastErrorAtAtom, currencyRatesUpdatedAtAtom } from '../atoms/currencyAtoms';
+import { currencyRatesAtom } from '../atoms/currencyAtoms';
 import { CURRENCIES } from '../utils/constants';
 import { ICurrency, CurrencyCode as AllCurrencyCode } from '../utils/types';
 
@@ -15,18 +14,14 @@ import { ICurrency, CurrencyCode as AllCurrencyCode } from '../utils/types';
  *
  * This hook provides functionality equivalent to the Vue composable:
  * - Managing current currency selection
- * - Fetching AE price data from backend API
  * - Converting AE amounts to fiat currencies
  * - Formatting currency values
- * - Loading currency rates and market data
  *
  * @returns Object with currency data, rates, and utility functions
  */
 export function useCurrencies() {
   const [currentCurrencyCode, setCurrentCurrencyCode] = useAtom(selectedCurrencyAtom);
-  const [currencyRates, setCurrencyRates] = useAtom(currencyRatesAtom);
-  const [, setRatesUpdatedAt] = useAtom(currencyRatesUpdatedAtAtom);
-  const [, setRatesLastErrorAt] = useAtom(currencyRatesLastErrorAtAtom);
+  const currencyRates = useAtomValue(currencyRatesAtom);
 
   // Rates are polled globally by AePricePollingProvider.
   const isLoadingRates = !currencyRates || currencyRates[currentCurrencyCode] == null;
@@ -41,36 +36,6 @@ export function useCurrencies() {
     (): ICurrency => CURRENCIES.find(({ code }) => code === currentCurrencyCode)!,
     [currentCurrencyCode],
   );
-
-  const loadCurrencyRates = useCallback(async () => {
-    // Rates are normally handled by AePricePollingProvider,
-    // but keep this as an imperative fallback.
-    try {
-      const raw = await SuperheroApi.getCurrencyRates();
-      if (!raw || typeof raw !== 'object' || Object.keys(raw).length === 0) {
-        throw new Error('Invalid currency rates response');
-      }
-
-      // normalize keys to lowercase and keep only finite numbers
-      const normalized = Object.fromEntries(
-        Object.entries(raw)
-          .map(([k, v]) => [String(k).toLowerCase(), Number(v)])
-          .filter(([, v]) => Number.isFinite(v)),
-      );
-
-      if (Object.keys(normalized).length === 0) {
-        throw new Error('Invalid currency rates response');
-      }
-
-      setCurrencyRates(normalized as any);
-      setRatesUpdatedAt(Date.now());
-      setRatesLastErrorAt(0);
-      return normalized;
-    } catch (e) {
-      setRatesLastErrorAt(Date.now());
-      throw e;
-    }
-  }, [setCurrencyRates, setRatesLastErrorAt, setRatesUpdatedAt]);
 
   const setCurrentCurrency = useCallback((currency: AllCurrencyCode) => {
     // Only set if the currency is supported by the wallet atom
@@ -156,7 +121,6 @@ export function useCurrencies() {
     isLoadingPrice,
 
     // Actions (matching Vue composable methods)
-    loadCurrencyRates,
     setCurrentCurrency,
 
     // Formatting utilities (matching Vue composable methods)

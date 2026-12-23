@@ -64,6 +64,10 @@ type Step =
 
 const defaultStore = createIndexedDbVaultStore();
 
+// The second prompt reads the new passkey back before anything is saved (enrollPrfCredential).
+// Unannounced, it looks like the first one failed.
+const PASSKEY_PROMPTS = 'Follow your device’s prompts. It will ask twice.';
+
 // Onboarding CTA colour, read off the shipped app: the primary/connect action is a
 // solid #1161FE blue — SortControls "Tokenize Trend", PostForm's post button, the home page
 // "CONNECT WALLET" bar — not a gradient and not --neon-blue. Kept in one place and matching the
@@ -295,6 +299,8 @@ const WalletOnboarding = ({
    */
   const [importAllowed] = useState(isStandalone);
   const [busy, setBusy] = useState(false);
+  /** The device is asking the user to create a passkey, for a new wallet or as device unlock. */
+  const [enrollingPasskey, setEnrollingPasskey] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState('');
   const [recoverySaved, setRecoverySaved] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -423,6 +429,16 @@ const WalletOnboarding = ({
   let importMsg = 'Your phrase is checked locally on this device.';
   if (importText.length > 0) {
     importMsg = importedOk ? '✓ Valid recovery phrase' : '✗ Not a valid recovery phrase (check spelling / word count)';
+  }
+
+  let creatingTitle = 'Encrypting your wallet…';
+  let creatingText = 'Deriving your key (Argon2id). This takes a moment.';
+  if (error) {
+    creatingTitle = 'Almost there — one step left';
+    creatingText = 'Your wallet was created and saved. Setting up your recovery code didn’t finish, so let’s try that again.';
+  } else if (enrollingPasskey) {
+    creatingTitle = 'Creating your passkey…';
+    creatingText = PASSKEY_PROMPTS;
   }
 
   const verifyOk = (() => {
@@ -581,6 +597,7 @@ const WalletOnboarding = ({
     if (!record || !dek) return;
     setError('');
     setBusy(true);
+    setEnrollingPasskey(true);
     try {
       const updated = await addPasskeyFactor(store, record, dek, {
         userId: crypto.getRandomValues(new Uint8Array(16)),
@@ -607,17 +624,20 @@ const WalletOnboarding = ({
       // device may simply not support PRF. Say so and let the user continue.
       setError(`Couldn’t set up device unlock: ${passkeyErrorMessage(e)}`);
       setBusy(false);
+    } finally {
+      setEnrollingPasskey(false);
     }
   }, [store, record, dek, firstAddr, goToRecovery]);
 
   /**
    * DEVICE-GATED. The "Use a passkey" create path, offered on every surface: one
-   * passkey ceremony produces the wallet. Its existing BIP39 mnemonic is then
+   * new passkey produces the wallet. Its existing BIP39 mnemonic is then
    * offered as an optional backup, hidden until revealed. The phrase can restore
    * the wallet independently of the passkey; no recovery-code factor is added.
    */
   const createWithPasskey = useCallback(async () => {
     setError('');
+    setEnrollingPasskey(true);
     setStep('creating');
     try {
       const now = Date.now();
@@ -636,6 +656,8 @@ const WalletOnboarding = ({
     } catch (e) {
       setError(passkeyErrorMessage(e, 'You can also create a wallet with a recovery phrase.'));
       setStep('choose');
+    } finally {
+      setEnrollingPasskey(false);
     }
   }, [store, goToMnemonicBackup]);
 
@@ -906,10 +928,15 @@ const WalletOnboarding = ({
                       {/* Already unlocked and only the passkey is missing: spend the
                           unlock we have rather than asking for a second one. */}
                       {offerAddPasskey ? (
-                        <PrimaryButton disabled={busy} onClick={enrollDeviceUnlock}>
-                          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4" />}
-                          Set up device unlock
-                        </PrimaryButton>
+                        <>
+                          <PrimaryButton disabled={busy} onClick={enrollDeviceUnlock}>
+                            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4" />}
+                            Set up device unlock
+                          </PrimaryButton>
+                          {enrollingPasskey && (
+                            <p className="mt-2 text-xs text-muted-foreground">{PASSKEY_PROMPTS}</p>
+                          )}
+                        </>
                       ) : (
                         <>
                           {record && hasFactor(record, 'webauthn-prf') && (
@@ -1278,14 +1305,8 @@ const WalletOnboarding = ({
                 {step === 'creating' && (
                 <AeCard variant="glass" hover={false} className="ui-panel w-full p-6">
                   <IconChip icon={error ? CircleAlert : Loader2} spin={!error} />
-                  <h2 className={heading}>
-                    {error ? 'Almost there — one step left' : 'Encrypting your wallet…'}
-                  </h2>
-                  <p className="text-sm text-muted-foreground mb-4">
-                    {error
-                      ? 'Your wallet was created and saved. Setting up your recovery code didn’t finish, so let’s try that again.'
-                      : 'Deriving your key (Argon2id). This takes a moment.'}
-                  </p>
+                  <h2 className={heading}>{creatingTitle}</h2>
+                  <p className="text-sm text-muted-foreground mb-4">{creatingText}</p>
                   {/* Retried in place rather than sending the user back to `choose`:
                       the vault is already persisted, so a retry there would hit
                       "a vault already exists on this device" and dead-end again. */}
@@ -1322,6 +1343,9 @@ const WalletOnboarding = ({
                         stays your way in — it works everywhere.
                       </span>
                     </div>
+                  )}
+                  {enrollingPasskey && (
+                    <p className="mb-3 text-xs text-muted-foreground">{PASSKEY_PROMPTS}</p>
                   )}
                   <ErrorNote error={error} />
                   <AeButton variant="ghost" fullWidth disabled={busy} onClick={() => record && goToRecovery(record)}>

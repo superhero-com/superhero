@@ -182,7 +182,7 @@ export async function addPasskeyFactor(
 /**
  * DEVICE-GATED. Create a wallet whose seed is derived from the passkey.
  *
- * One ceremony does everything: enroll a platform passkey, derive the BIP39
+ * One passkey does everything: enroll a platform passkey, derive the BIP39
  * mnemonic from its PRF output at the FIXED seed salt (`passkey-seed.ts`), seal
  * that mnemonic into a fresh vault, and wrap the DEK under a KEK derived from
  * the same PRF output — under a DIFFERENT HKDF `info`, so the wrapping key and

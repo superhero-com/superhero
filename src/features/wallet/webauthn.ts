@@ -12,9 +12,9 @@
  * The live `navigator.credentials.create/get` ceremonies cannot run headlessly
  * (no authenticator) and are DEVICE-TEST-GATED: verify PRF
  * availability + stability across a user's synced devices, and after a passcode
- * change, on real hardware. The funds-critical *logic* — the "prf.enabled AND
- * non-empty results is the ONLY proof" gate (§6 correction #10) and capability
- * detection — is unit-tested here via injected results.
+ * change, on real hardware. The funds-critical *logic* — the "a non-empty result is
+ * the ONLY proof" gate (§6 correction #10) and capability detection — is
+ * unit-tested here via injected results.
  */
 
 export const PRF_UNSUPPORTED = 'webauthn-prf: this device/credential did not return a PRF result';
@@ -56,9 +56,9 @@ export const RP_ID: string = pinnedRpId(import.meta.env);
 
 /**
  * Validate + extract the 32-byte PRF output from a credential's extension
- * results. This is the ONLY accepted proof that PRF works: `enabled === true`
- * (where present) AND a non-empty `results.first`. A `{ enabled: true }` with no
- * results (some CTAP2.1 keys) is treated as UNSUPPORTED — never as success.
+ * results. A `results.first` of at least 32 bytes is the ONLY accepted proof that
+ * PRF works. `enabled` proves nothing either way: some CTAP2.1 keys report `true`
+ * without a result, and Windows Hello can report `false` for a passkey that has one.
  *
  * @param results the object returned by `credential.getClientExtensionResults()`
  */
@@ -71,11 +71,6 @@ export function extractPrfOutput(results: unknown): Uint8Array {
   const bytes = new Uint8Array(first as ArrayBuffer);
   if (bytes.length < 32) throw new Error(PRF_UNSUPPORTED);
   return bytes;
-}
-
-/** Whether PRF is at least reported supported (enabled), independent of having a result yet. */
-export function isPrfEnabled(results: unknown): boolean {
-  return (results as { prf?: { enabled?: boolean } })?.prf?.enabled === true;
 }
 
 /**
@@ -168,10 +163,12 @@ export async function discoverPrf(opts: { prfSalt: Uint8Array }): Promise<{
 }
 
 /**
- * DEVICE-GATED. Enroll a new platform passkey with the PRF extension and return
- * its credential id + the PRF output for `prfSalt`. Tries eval-at-create first
- * (works on Apple/GPM/Windows Hello, Chrome ≥147); if the platform reported PRF
- * enabled but returned no result at create, does a follow-up `get()` to obtain it.
+ * DEVICE-GATED. Enroll a new platform passkey with the PRF extension and return its credential id
+ * + the PRF output for `prfSalt`, read back with a `get()` (a second prompt).
+ *
+ * Only that second output counts, even when `create()` returned one: callers save a wallet on it,
+ * and some Windows PCs answer at creation but then fail every unlock. `create()` still gets the PRF
+ * input, because Windows Hello turns PRF off for a passkey created without it.
  */
 export async function enrollPrfCredential(opts: {
   userId: Uint8Array;
@@ -193,13 +190,6 @@ export async function enrollPrfCredential(opts: {
   }) as PublicKeyCredential;
 
   const credentialId = new Uint8Array(cred.rawId);
-  const results = cred.getClientExtensionResults();
-  try {
-    return { credentialId, prfOutput: extractPrfOutput(results), rpId };
-  } catch {
-    // eval-at-create not returned but PRF is enabled → obtain via a get() (second prompt).
-    if (!isPrfEnabled(results)) throw new Error(PRF_UNSUPPORTED);
-    const prfOutput = await evaluatePrf({ credentialId, prfSalt: opts.prfSalt });
-    return { credentialId, prfOutput, rpId };
-  }
+  const prfOutput = await evaluatePrf({ credentialId, prfSalt: opts.prfSalt });
+  return { credentialId, prfOutput, rpId };
 }

@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => ({
   unlockVault: vi.fn(),
   saveManifest: vi.fn(),
   addPasskeyFactor: vi.fn(),
+  importWalletWithDek: vi.fn(),
+  recordMnemonicBackedUp: vi.fn(),
 }));
 
 vi.mock('@/utils/displayMode', () => ({
@@ -62,8 +64,8 @@ vi.mock('../../wallet-lifecycle', () => ({
   createWalletFromPasskey: (...a: unknown[]) => mocks.createWalletFromPasskey(...a),
   addRecoveryCodeFactor: (...a: unknown[]) => mocks.addRecoveryCodeFactor(...a),
   addPasskeyFactor: (...a: unknown[]) => mocks.addPasskeyFactor(...a),
-  importWalletWithDek: vi.fn(),
-  recordMnemonicBackedUp: vi.fn(),
+  importWalletWithDek: (...a: unknown[]) => mocks.importWalletWithDek(...a),
+  recordMnemonicBackedUp: (...a: unknown[]) => mocks.recordMnemonicBackedUp(...a),
   hasFactor: (r: { factors: { type: string }[] }, t: string) => r.factors.some((f) => f.type === t),
   isPasskeyDerived: (r: { factors: { webauthn?: { prfSalt?: string } }[] }) => r.factors
     .some((f) => f.webauthn?.prfSalt === 'SEED'),
@@ -169,7 +171,10 @@ describe('WalletOnboarding — no step is a dead end', () => {
     });
 
     it('explains a refused enrollment in plain words and leaves it retryable', async () => {
-      mocks.addPasskeyFactor.mockRejectedValue(REFUSED);
+      let refuse!: () => void;
+      mocks.addPasskeyFactor.mockReturnValue(new Promise((_, reject) => {
+        refuse = () => reject(REFUSED);
+      }));
       await mount();
 
       fireEvent.change(await screen.findByPlaceholderText('passphrase'), { target: { value: 'pass' } });
@@ -179,9 +184,12 @@ describe('WalletOnboarding — no step is a dead end', () => {
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: /set up device unlock/i }));
       });
+      expect(screen.getByText(/it will ask twice/i)).toBeInTheDocument();
+      await act(async () => { refuse(); });
 
       expect(await screen.findByText(/couldn’t set up device unlock: the passkey check didn’t finish/i))
         .toBeInTheDocument();
+      expect(screen.queryByText(/it will ask twice/i)).not.toBeInTheDocument();
       expect(screen.queryByText(/w3\.org/)).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: /set up device unlock/i })).toBeEnabled();
     });
@@ -511,6 +519,52 @@ describe('WalletOnboarding — no step is a dead end', () => {
       expect(contents).not.toContain('sk_');
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:phrase');
       expect(await screen.findByRole('button', { name: /open wallet/i })).toBeInTheDocument();
+    });
+  });
+
+  describe('the wait while a passkey is created', () => {
+    const TWO_PROMPTS = /follow your device’s prompts\. it will ask twice/i;
+
+    it('announces both prompts on the passkey path', async () => {
+      const create = deferred();
+      mocks.createWalletFromPasskey.mockReturnValue(create.promise);
+      await mount({ entry: 'passkey' });
+
+      expect(await screen.findByRole('heading', { name: /creating your passkey/i })).toBeInTheDocument();
+      expect(screen.getByText(TWO_PROMPTS)).toBeInTheDocument();
+      expect(screen.queryByText(/argon2id/i)).not.toBeInTheDocument();
+    });
+
+    it('announces them for device unlock only, not while the phrase wallet is encrypted', async () => {
+      const PASSPHRASE_ONLY = { factors: [{ type: 'passphrase' }] };
+      const encrypt = deferred();
+      const enroll = deferred();
+      mocks.importWalletWithDek.mockReturnValue(encrypt.promise);
+      mocks.recordMnemonicBackedUp.mockResolvedValue(PASSPHRASE_ONLY);
+      mocks.addPasskeyFactor.mockReturnValue(enroll.promise);
+      mocks.addRecoveryCodeFactor.mockResolvedValue({ record: PASSPHRASE_ONLY, code: 'CODE-1234' });
+
+      await mount({ entry: 'import' });
+      fireEvent.change(await screen.findByPlaceholderText(/word1/), { target: { value: VALID_MNEMONIC } });
+      fireEvent.click(screen.getByRole('button', { name: /^continue$/i }));
+      fireEvent.click(screen.getByRole('button', { name: /generate a strong passphrase/i }));
+      const cta = screen.getByRole('button', { name: /create wallet/i });
+      await waitFor(() => expect(cta).toBeEnabled(), { timeout: 15000 });
+      fireEvent.click(cta);
+
+      expect(await screen.findByText(/argon2id/i)).toBeInTheDocument();
+      expect(screen.queryByText(TWO_PROMPTS)).not.toBeInTheDocument();
+
+      await act(async () => { encrypt.resolve({ record: PASSPHRASE_ONLY, dek: {} }); });
+      const setUp = await screen.findByRole('button', { name: /set up device unlock/i });
+      expect(screen.queryByText(TWO_PROMPTS)).not.toBeInTheDocument();
+      await act(async () => { fireEvent.click(setUp); });
+      expect(screen.getByText(TWO_PROMPTS)).toBeInTheDocument();
+
+      await act(async () => {
+        enroll.resolve({ factors: [...PASSPHRASE_ONLY.factors, { type: 'webauthn-prf' }] });
+      });
+      expect(await screen.findByText('CODE-1234')).toBeInTheDocument();
     });
   });
 

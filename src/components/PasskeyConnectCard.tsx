@@ -59,7 +59,9 @@ function getPasskeySubtitle({
       : errorMsg;
   }
   if (state === 'cancelled') {
-    return t('common.modals.onboarding.passkeyRetry', { defaultValue: 'Tap to try again' });
+    return hasDeviceVault(deviceWallet)
+      ? t('common.modals.onboarding.passkeyCancelledFallback', { defaultValue: 'Tap to unlock another way' })
+      : t('common.modals.onboarding.passkeyRetry', { defaultValue: 'Tap to try again' });
   }
   // This device's wallet has no passkey — offering one would promise a ceremony
   // that cannot run. Its passphrase still opens it, on the `exists` screen.
@@ -194,7 +196,8 @@ const PasskeyConnectCard = ({ onConnected }: PasskeyConnectCardProps) => {
   // wallet opens with its passphrase on the `exists` screen, and with no wallet
   // here the card creates one from a recovery phrase. Once the ceremony has
   // failed, the tap must go somewhere it can still succeed: the same handoff
-  // the no-passkey vault takes.
+  // the no-passkey vault takes. A refused prompt counts, because the browser
+  // reports a passkey the OS can't use the same way as a cancel.
   const onCardClick = () => {
     if (phraseOnly) {
       setEntry('phrase');
@@ -202,7 +205,8 @@ const PasskeyConnectCard = ({ onConnected }: PasskeyConnectCardProps) => {
       return;
     }
     setEntry('passkey');
-    if (state === 'error' && hasDeviceWallet) openDeviceWallet();
+    const ceremonyFailed = state === 'error' || state === 'cancelled';
+    if (ceremonyFailed && hasDeviceWallet) openDeviceWallet();
     else trigger();
   };
   const cardBg = 'bg-gradient-to-r from-purple-600/15 to-blue-600/10 border border-purple-500/30 hover:from-purple-600/25 hover:to-blue-600/20 hover:border-purple-500/50 cursor-pointer';

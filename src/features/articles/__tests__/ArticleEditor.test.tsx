@@ -8,6 +8,7 @@ import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingSdk';
+import { CONFIG } from '@/config';
 import { changeLanguage } from '@/i18n';
 import ArticleEditor from '../ArticleEditor';
 import { readDraft } from '../drafts';
@@ -18,6 +19,8 @@ const COVER = `ipfs:superhero:images:bafy${'c'.repeat(55)}`;
 
 const mocks = vi.hoisted(() => ({
   account: 'ak_writer' as string | undefined,
+  track: vi.fn(),
+  insert: vi.fn(),
   fetchArticle: vi.fn(),
   config: vi.fn(),
   pin: vi.fn(),
@@ -44,6 +47,9 @@ vi.mock('../api', async (original) => ({
   fetchArticle: mocks.fetchArticle,
   fetchArticlesConfig: mocks.config,
   pinArticleDocument: mocks.pin,
+}));
+vi.mock('@/features/social/utils/pendingPosts', () => ({
+  trackPublishedPost: mocks.track, insertPostIntoFeeds: mocks.insert, pendingPosts: () => [],
 }));
 vi.mock('../share-post', () => ({ postArticle: mocks.post }));
 vi.mock('../CoverField', () => ({
@@ -103,14 +109,14 @@ beforeEach(() => {
   wallet = createSigningSdk('ak_writer');
   mocks.authenticate.mockResolvedValue({ token: 'session', address: 'ak_writer', expiresAt: Date.now() + 60000 });
   mocks.fetchArticle.mockResolvedValue(stored);
-  mocks.config.mockResolvedValue({ enabled: true, network: 'ae_uat' });
+  mocks.config.mockResolvedValue({ enabled: true, network: CONFIG.NETWORK });
   mocks.pin.mockImplementation(async (input) => ({
     cid: CID,
     reference: `ipfs:superhero:articles:${CID}`,
     content: `${input.title}\n\nexcerpt`,
     media: [`ipfs:superhero:articles:${CID}`, ...(input.supersedes ? [`article-edit:${input.supersedes}`] : [])],
   }));
-  mocks.post.mockResolvedValue({ postId: '901_v3' });
+  mocks.post.mockResolvedValue({ postId: '901_v3', hash: 'th_published' });
 });
 
 describe('ArticleEditor', () => {
@@ -186,6 +192,12 @@ describe('ArticleEditor', () => {
     expect(screen.getByRole('link', { name: 'View article' })).toHaveAttribute('href', '/articles/901_v3');
     expect(screen.getByRole('link', { name: 'View post' })).toHaveAttribute('href', '/post/901');
     expect(readDraft('ak_writer')).toBeNull();
+    expect(mocks.track).toHaveBeenCalledWith(expect.objectContaining({
+      txHash: 'th_published',
+      post: expect.objectContaining({ id: '901_v3', sender_address: 'ak_writer' }),
+    }));
+    expect(mocks.track.mock.calls[0][0].post).not.toHaveProperty('body');
+    expect(mocks.insert).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the draft and posts nothing when the document cannot be pinned', async () => {
@@ -257,6 +269,11 @@ describe('ArticleEditor', () => {
       media: [`ipfs:superhero:articles:${CID}`, 'article-edit:77_v3'],
     }));
     expect(screen.getByRole('link', { name: 'View article' })).toHaveAttribute('href', '/articles/77_v3');
+    expect(screen.getByRole('link', { name: 'View post' })).toHaveAttribute('href', '/post/77');
+    expect(mocks.track.mock.calls[0][0]).toMatchObject({
+      articleId: '77_v3', post: { id: '901_v3' },
+    });
+    expect(mocks.insert).not.toHaveBeenCalled();
   });
 
   it('shows the preview tab with the same safe Markdown as the reader', async () => {
@@ -274,5 +291,45 @@ describe('ArticleEditor', () => {
     renderAt('/articles/77_v3/edit');
     expect(await screen.findByRole('heading', { name: 'You can\'t edit this article' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
+  });
+
+  it('saves the latest keystrokes on navigation and clears an emptied draft', () => {
+    const first = renderAt('/articles/new');
+    fill('New title', 'The latest words');
+    first.unmount();
+    expect(readDraft('ak_writer')?.body).toBe('The latest words');
+    const next = renderAt('/articles/new');
+    fill('', '');
+    next.unmount();
+    expect(readDraft('ak_writer')).toBeNull();
+  });
+
+  it('does not cache a publication or discard the draft on a rejected signature', async () => {
+    mocks.post.mockRejectedValueOnce(new Error('Declined'));
+    renderAt('/articles/new');
+    fill('My title', 'Still writing');
+    await confirmPublish();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Declined');
+    expect(mocks.track).not.toHaveBeenCalled();
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(readDraft('ak_writer')?.body).toBe('Still writing');
+  });
+
+  it('stops before wallet authentication if the API is on a different network', async () => {
+    mocks.config.mockResolvedValueOnce({ enabled: true, network: 'other' });
+    renderAt('/articles/new');
+    fill('Title', 'Text');
+    await confirmPublish();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Publishing is unavailable');
+    expect(mocks.authenticate).not.toHaveBeenCalled();
+  });
+
+  it('rejects a session for a different writer before pinning', async () => {
+    mocks.authenticate.mockResolvedValueOnce({ token: 'other', address: 'ak_other' });
+    renderAt('/articles/new');
+    fill('Title', 'Text');
+    await confirmPublish();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your wallet is using another account');
+    expect(mocks.pin).not.toHaveBeenCalled();
   });
 });

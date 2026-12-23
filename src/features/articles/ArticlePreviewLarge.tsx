@@ -16,7 +16,9 @@ type Props = {
 export const ArticlePreviewLarge = ({ article, headingLevel = 2 }: Props) => {
   const { t, i18n } = useTranslation('social');
   const author = useArticleAuthorName(article);
-  const readTime = t('articles.readTime', { count: article.readingMinutes });
+  const readTime = article.readingMinutes
+    ? t('articles.readTime', { count: article.readingMinutes })
+    : t('articles.freeToRead');
   const Heading = `h${headingLevel}` as const;
   const date = new Date(article.publishedAt);
   return (

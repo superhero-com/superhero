@@ -14,8 +14,9 @@ export type Article = {
   publishedAt: string;
   updatedAt?: string;
   edited?: boolean;
-  readingMinutes: number;
-  /** Feed post of the newest version. Tips and replies use this post. */
+  /** Only available after reading the Markdown. */
+  readingMinutes?: number;
+  /** Original feed post across all versions. Tips and replies use this post. */
   postId?: string;
   /** IPFS document reference (`ipfs:superhero:articles:<cid>`). */
   reference?: string;

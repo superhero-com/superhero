@@ -6,6 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Languages, MessageCircle } from 'lucide-react';
+import { useArticleSummary } from '@/features/articles/use-article';
 import { articleFromPost } from '@/features/articles/api';
 import { ArticlePreviewSmall } from '@/features/articles/ArticlePreviewSmall';
 import { PostMediaGallery } from './PostMediaGallery';
@@ -209,7 +210,14 @@ const ReplyToFeedItem = memo(({
   const media = Array.isArray(item.media)
     ? item.media.filter((m) => (typeof m === 'string' ? !m.startsWith('comment:') : true))
     : [];
-  const article = useMemo(() => articleFromPost(item as any), [item]);
+  const original = useMemo(() => articleFromPost(item as any), [item]);
+  // Look up the actual post so the index can verify the author of any edit marker.
+  const sourceId = original ? `${String(postId).replace(/_v3$/, '')}_v3` : undefined;
+  const { data: summary } = useArticleSummary(sourceId);
+  const article = summary && summary.authorAddress === original?.authorAddress ? summary : original;
+  const content = article?.edited
+    ? [article.title, article.excerpt].filter(Boolean).join('\n\n')
+    : item.content;
   // Compute total descendant comments (all levels) for this item
   const { data: descendantCount } = useQuery<number>({
     queryKey: ['post-desc-count', postId],
@@ -412,7 +420,7 @@ const ReplyToFeedItem = memo(({
         )}
 
         <PostContent
-          content={item.content}
+          content={content}
           options={{
             knownChainNames: new Set(
               Object.values(chainNames || {}).map((n) => n?.toLowerCase()),
@@ -423,9 +431,9 @@ const ReplyToFeedItem = memo(({
           }}
         />
 
-        {item.content && shouldOfferTranslation((item as any)?.language, i18n.resolvedLanguage) && (
+        {content && shouldOfferTranslation((item as any)?.language, i18n.resolvedLanguage) && (
           <a
-            href={translateUrl(item.content, i18n.resolvedLanguage || 'en')}
+            href={translateUrl(content, i18n.resolvedLanguage || 'en')}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-1 inline-flex items-center gap-1 text-[12px] text-white/60 no-underline hover:text-white hover:underline"

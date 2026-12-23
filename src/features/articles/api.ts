@@ -1,5 +1,5 @@
 import { API_BASE_URL } from '@/config';
-import { imageUrl } from '@/features/profile-images/api';
+import { imageUrl, parseImageReference } from '@/features/profile-images/api';
 import { ARTICLE_ID_PATTERN } from './article-link';
 import { excerptFromMarkdown, readingMinutes } from './reading-time';
 import { ArticleRequestError } from './errors';
@@ -10,8 +10,8 @@ import type {
 export { ArticleRequestError };
 
 const ARTICLES_API = `${API_BASE_URL.replace(/\/$/, '')}/api/articles`;
-export const ARTICLE_REFERENCE = /^ipfs:superhero:articles:bafy[a-z2-7]{50,}$/;
-const ARTICLE_EDIT = /^article-edit:(\d+_v3)$/;
+export const ARTICLE_REFERENCE = /^ipfs:superhero:articles:bafy[a-z2-7]{55}$/;
+const ARTICLE_EDIT = /^article-edit:(\d{1,20}_v3)$/;
 
 export class ArticleNotFoundError extends Error {
   constructor(id: string) {
@@ -22,7 +22,7 @@ export class ArticleNotFoundError extends Error {
 
 export function toArticle(dto: ArticleDto): Article {
   const body = dto.body ?? undefined;
-  const cover = dto.cover || undefined;
+  const cover = dto.cover && parseImageReference(dto.cover) ? dto.cover : undefined;
   return {
     id: dto.id,
     title: dto.title.trim(),
@@ -35,7 +35,7 @@ export function toArticle(dto: ArticleDto): Article {
     publishedAt: dto.published_at,
     updatedAt: dto.updated_at || undefined,
     edited: !!dto.edited,
-    readingMinutes: body ? readingMinutes(body) : 1,
+    readingMinutes: body ? readingMinutes(body) : undefined,
     postId: dto.post_id || dto.id,
     reference: dto.reference || undefined,
     language: dto.language || undefined,
@@ -55,15 +55,17 @@ export function articleFromPost(post: {
   const reference = media.find((m) => ARTICLE_REFERENCE.test(m));
   if (!reference) return null;
   const postId = `${String(post.id).replace(/_v3$/, '')}_v3`;
+  if (!/^\d{1,20}_v3$/.test(postId)) return null;
   const editOf = media.map((m) => ARTICLE_EDIT.exec(m)?.[1]).find(Boolean);
   const [title = '', ...rest] = (post.content ?? '').split('\n');
   return toArticle({
     id: editOf || postId,
-    post_id: postId,
+    post_id: editOf || postId,
+    edited: !!editOf,
     reference,
     title,
     excerpt: rest.join(' ').trim(),
-    cover: media.find((m) => m.startsWith('ipfs:superhero:images:')),
+    cover: media.find((m) => m.startsWith('ipfs:superhero:images:') && parseImageReference(m)?.preview === false),
     author_address: post.sender_address,
     published_at: post.created_at ?? '',
   });
@@ -89,10 +91,11 @@ async function request<T>(
     signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
   });
   if (response.status === 404 && method === 'GET') return null;
-  const data = await response.json().catch(() => ({}));
+  const data = await response.json().catch(() => null);
   if (!response.ok) {
     throw new ArticleRequestError(typeof data?.message === 'string' ? data.message : `Request failed (${response.status})`, response.status);
   }
+  if (!data || typeof data !== 'object') throw new ArticleRequestError('Invalid article response.', response.status);
   return data as T;
 }
 
@@ -101,23 +104,41 @@ export async function fetchArticle(id: string, signal?: AbortSignal): Promise<Ar
   if (!ARTICLE_ID_PATTERN.test(id)) throw new ArticleNotFoundError(id);
   const dto = await request<ArticleDto>(`/${encodeURIComponent(id)}`, { signal });
   if (!dto) throw new ArticleNotFoundError(id);
+  if (typeof dto.body !== 'string' || !dto.body.trim()) throw new ArticleRequestError('Missing article body.', 502);
   return toArticle(dto);
+}
+
+// Summary reads never populate the editor's full-document cache. Older API
+// versions serve only the detail route, so fall back during a rolling upgrade.
+export async function fetchArticleSummary(id: string, signal?: AbortSignal): Promise<Article> {
+  if (!ARTICLE_ID_PATTERN.test(id)) throw new ArticleNotFoundError(id);
+  const dto = await request<ArticleDto>(`/${encodeURIComponent(id)}/summary`, { signal });
+  return dto ? toArticle(dto) : fetchArticle(id, signal);
 }
 
 /** `GET /api/articles`: published articles from the chain posts index, newest first. */
 export async function fetchArticles(
-  params: { author?: string; limit?: number } = {},
+  params: { author?: string; limit?: number; cursor?: string } = {},
   signal?: AbortSignal,
-): Promise<Article[]> {
+) {
   const query = new URLSearchParams({ limit: String(params.limit ?? 20) });
   if (params.author) query.set('author', params.author);
-  const page = await request<{ items: ArticleDto[] }>(`?${query}`, { signal });
-  return (page?.items ?? []).map(toArticle);
+  if (params.cursor) query.set('cursor', params.cursor);
+  const page = await request<{ items: ArticleDto[]; next_cursor?: string | null }>(`?${query}`, { signal });
+  if (!Array.isArray(page?.items)) throw new ArticleRequestError('Article list unavailable.', 502);
+  return { items: page.items.map(toArticle), nextCursor: page.next_cursor || undefined };
 }
 
 export async function fetchArticlesConfig(signal?: AbortSignal): Promise<ArticlesConfig> {
   return (await request<ArticlesConfig>('/config', { signal })) ?? { enabled: false };
 }
+
+// The API strips control characters before it creates the on-chain text.
+export const cleanText = (value: string) => value.replace(/\r\n?/g, '\n')
+  .replace(/\p{Cc}/gu, (character) => {
+    if (character === '\t' || character === '\n' || character.charCodeAt(0) > 127) return character;
+    return '';
+  });
 
 /**
  * `POST /api/articles/documents` with the profile media session token: the API
@@ -129,12 +150,20 @@ export async function pinArticleDocument(
   signal?: AbortSignal,
 ): Promise<ArticleDocument> {
   const doc = await request<ArticleDocument>('/documents', {
-    method: 'POST', body: input, token, signal, timeoutMs: 60000,
+    method: 'POST', body: input, token, signal, timeoutMs: 110000,
   });
-  if (!doc || typeof doc.content !== 'string' || !doc.content.trim() || !Array.isArray(doc.media)
-    || doc.media.some((m) => typeof m !== 'string')
-    || doc.media[0] !== doc.reference || !ARTICLE_REFERENCE.test(doc.reference)
-    || (input.supersedes && !doc.media.includes(`article-edit:${input.supersedes}`))) {
+  // Only ask the wallet to publish the title, excerpt and attachments the writer chose.
+  const title = cleanText(input.title).replace(/\s+/g, ' ').trim();
+  const excerpt = excerptFromMarkdown(cleanText(input.body).trim());
+  const media = [
+    doc?.reference,
+    ...(input.cover ? [input.cover] : []),
+    ...(input.supersedes ? [`article-edit:${input.supersedes}`] : []),
+  ];
+  if (!doc || !ARTICLE_REFERENCE.test(doc.reference) || doc.reference !== `ipfs:superhero:articles:${doc.cid}`
+    || doc.content !== (excerpt ? `${title}\n\n${excerpt}` : title)
+    || !Array.isArray(doc.media) || doc.media.length !== media.length
+    || doc.media.some((value, index) => value !== media[index])) {
     throw new Error('Invalid article document response.');
   }
   return doc;

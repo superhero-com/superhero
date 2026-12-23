@@ -11,15 +11,17 @@ import {
   Dialog, DialogContent, DialogDescription, DialogTitle,
 } from '@/components/ui/dialog';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
+import { CONFIG } from '@/config';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { imageUrl } from '@/features/profile-images/api';
 import { useImageSession } from '@/features/profile-images/useImageSession';
 import { compressPostImage, POST_IMAGE_ACCEPT } from '@/features/social/utils/postImages';
 import { Head } from '@/seo/Head';
 import { copyToClipboard } from '@/utils/address';
-import { pinSigner } from '@/utils/pinSigner';
+import { AccountChangedError, pinSigner } from '@/utils/pinSigner';
+import { cachePublication } from './cache-publication';
 import {
-  ArticleNotFoundError, fetchArticlesConfig, pinArticleDocument, toArticle,
+  ArticleNotFoundError, cleanText, fetchArticlesConfig, pinArticleDocument, toArticle,
 } from './api';
 import { ArticleMarkdown } from './article-markdown';
 import { ARTICLE_ID_PATTERN, articlePath } from './article-link';
@@ -150,6 +152,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [done, setDone] = useState<Article>();
+  const publishing = useRef(false);
 
   const published = !!initial;
   const busy = !!step;
@@ -157,16 +160,35 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const minutes = readingMinutes(body);
   const words = body.trim() ? wordCount(body) : 0;
 
-  // Drafts live in this browser only: keep the latest text as the writer types.
+  const savePending = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
-    if (done || (!title.trim() && !body.trim() && !cover)) return undefined;
-    const timer = window.setTimeout(() => {
+    const flush = () => savePending.current?.();
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
+
+  // Do not save an untouched article over a newer version. Flush typing on
+  // navigation and before the wallet opens, even inside the debounce window.
+  useEffect(() => {
+    if (done) return undefined;
+    savePending.current = () => {
+      savePending.current = undefined;
       try {
-        writeDraft(author, articleId, { title, body, cover });
-      } catch { /* storage full or blocked */ }
-    }, 500);
+        const unchanged = initial && title === initial.title && body === initial.body
+          && cover === (initial.cover ?? null);
+        if ((!title && !body && !cover) || unchanged) {
+          clearDraft(author, articleId);
+        } else {
+          writeDraft(author, articleId, { title, body, cover });
+        }
+      } catch { /* The manual save button reports storage errors. */ }
+    };
+    const timer = window.setTimeout(() => savePending.current?.(), 500);
     return () => window.clearTimeout(timer);
-  }, [articleId, author, body, cover, done, title]);
+  }, [articleId, author, body, cover, done, initial, title]);
 
   const check = (intent: EditorIntent) => {
     const next = validateArticle({ title, body }, intent);
@@ -216,16 +238,20 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
    * new version: the same steps with `supersedes` set to the article id.
    */
   const publish = useCallback(async () => {
+    if (publishing.current) return;
+    publishing.current = true;
+    savePending.current?.();
     setFailure(''); setNotice('');
     setStep('saving');
     try {
       const config = await fetchArticlesConfig();
-      if (!config.enabled) throw new Error(t('articles.editor.publishUnavailable'));
+      if (!config.enabled || config.network !== CONFIG.NETWORK) throw new Error(t('articles.editor.publishUnavailable'));
       const session = await authenticate();
+      if (session.address !== author) throw new AccountChangedError();
       // Before the document is pinned, which it should not be without the writer's wallet to sign
       // its post. The post is then signed by this account or not at all.
       const signer = pinSigner(sdk, author, isActiveAccount);
-      const language = (i18n.resolvedLanguage || '').slice(0, 2) || null;
+      const language = initial?.language || i18n.resolvedLanguage?.slice(0, 2) || null;
       const document = await pinArticleDocument({
         title: title.trim(),
         body,
@@ -234,38 +260,39 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         supersedes: articleId ?? null,
       }, session.token);
       setStep('sharing');
-      const { postId } = await postArticle(signer, document);
-      const article: Article = {
-        ...toArticle({
-          id: articleId ?? postId,
-          post_id: postId,
-          cid: document.cid,
-          reference: document.reference,
-          title: title.trim(),
-          body,
-          cover,
-          language,
-          author_address: session.address,
-          published_at: initial?.publishedAt ?? new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          edited: !!articleId,
-        }),
-      };
+      const { postId, hash } = await postArticle(signer, document);
+      const now = new Date().toISOString();
+      const [publishedTitle, excerpt] = document.content.split('\n\n');
+      const article = toArticle({
+        id: articleId ?? postId,
+        post_id: articleId ?? postId,
+        reference: document.reference,
+        title: publishedTitle,
+        excerpt,
+        body: cleanText(body).trim(),
+        cover,
+        language,
+        author_address: author,
+        author_name: initial?.authorName,
+        published_at: initial?.publishedAt ?? now,
+        updated_at: now,
+        edited: !!articleId,
+      });
+      savePending.current = undefined;
       clearDraft(author, articleId);
-      // The indexer picks the post up shortly; show this copy until then.
-      queryClient.setQueryData(['article', article.id], article);
-      queryClient.invalidateQueries({ queryKey: ['articles'] });
       setDone(article);
+      cachePublication(queryClient, article, document, postId, hash);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : '';
       setFailure(t('articles.editor.saveError', { message }));
     } finally {
+      publishing.current = false;
       setStep(undefined);
       setConfirm(false);
     }
   }, [
     articleId, authenticate, author, body, cover, i18n.resolvedLanguage,
-    initial?.publishedAt, isActiveAccount, queryClient, sdk, t, title,
+    initial, isActiveAccount, queryClient, sdk, t, title,
   ]);
 
   if (done) return <Published article={done} />;
@@ -500,7 +527,7 @@ const ArticleEditor = () => {
       </EditorStatus>
     );
   } else {
-    content = <ArticleEditorForm key={activeAccount} initial={query.data} author={activeAccount} />;
+    content = <ArticleEditorForm key={`${activeAccount}:${query.data?.id ?? 'new'}`} initial={query.data} author={activeAccount} />;
   }
 
   return (

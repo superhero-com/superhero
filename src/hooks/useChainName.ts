@@ -1,10 +1,6 @@
-import {
-  useAtom, useAtomValue, useSetAtom, useStore,
-} from 'jotai';
+import { useAtom, useAtomValue, useStore } from 'jotai';
 import { selectAtom } from 'jotai/utils';
-import {
-  useCallback, useEffect, useMemo, useState,
-} from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AccountsService } from '../api/generated/services/AccountsService';
 import { activeAccountAtom } from '../atoms/accountAtoms';
 import {
@@ -62,11 +58,11 @@ function normalizeAccountAddress(accountAddress?: string | null): string {
 // scheduling.
 // ---------------------------------------------------------------------------
 
-type BatchCallback = (results: Map<string, string>) => void;
+type Store = ReturnType<typeof useStore>;
 
-let batchQueue: string[] = [];
+// Each waiting address, with the store its result goes to.
+let batchQueue = new Map<string, Store>();
 let batchTimer: ReturnType<typeof setTimeout> | null = null;
-let batchCallbacks: BatchCallback[] = [];
 const inflightAddresses = new Set<string>();
 
 function chunk<T>(items: T[], size: number): T[][] {
@@ -119,30 +115,65 @@ async function fetchAddressByChainName(
   return getPointedAccount(payload);
 }
 
+/** Sets each map once per batch: atomWithStorage rewrites the whole map to storage on every set. */
+function storeLookupResults(store: Store, addresses: string[], results: Map<string, string>) {
+  const now = Date.now();
+  const retryAt = now - CHAIN_NAME_REFRESH_INTERVAL + CHAIN_NAME_RETRY_INTERVAL;
+  store.set(chainNameLookupCheckedAtAtom, {
+    ...store.get(chainNameLookupCheckedAtAtom),
+    ...Object.fromEntries(addresses.map((addr) => [addr, results.has(addr) ? now : retryAt])),
+  });
+
+  const found = addresses.filter((addr) => results.has(addr));
+  const chainNames = store.get(chainNamesAtom);
+  const changed = found.filter((addr) => (chainNames[addr] || '') !== results.get(addr));
+  if (changed.length) {
+    const next = { ...chainNames };
+    changed.forEach((addr) => {
+      const name = results.get(addr);
+      if (name) next[addr] = name;
+      else delete next[addr];
+    });
+    store.set(chainNamesAtom, next);
+  }
+
+  // An account that owns no name has no preferred one either. The active
+  // account's entry is left to its sync, which reads the account directly.
+  const activeAccount = store.get(activeAccountAtom);
+  const preferred = store.get(preferredChainNamesAtom);
+  const outdated = found.filter((addr) => (
+    !results.get(addr) && addr !== activeAccount
+    && preferred[addr] && !isPreferredChainNamePending(preferred[addr])
+  ));
+  if (outdated.length) {
+    const next = { ...preferred };
+    outdated.forEach((addr) => { delete next[addr]; });
+    store.set(preferredChainNamesAtom, next);
+  }
+}
+
 function flushBatch() {
   batchTimer = null;
-  const addresses = [...new Set(batchQueue)];
-  const callbacks = [...batchCallbacks];
-  batchQueue = [];
-  batchCallbacks = [];
-
-  if (!addresses.length) return;
+  const queue = batchQueue;
+  batchQueue = new Map();
+  const addresses = [...queue.keys()];
 
   addresses.forEach((addr) => inflightAddresses.add(addr));
 
   fetchChainNamesBatch(addresses).then((results) => {
-    addresses.forEach((a) => inflightAddresses.delete(a));
-    callbacks.forEach((cb) => cb(results));
+    addresses.forEach((addr) => inflightAddresses.delete(addr));
+    new Set(queue.values()).forEach((store) => storeLookupResults(
+      store,
+      addresses.filter((addr) => queue.get(addr) === store),
+      results,
+    ));
   });
 }
 
-function scheduleLookup(address: string, callback: BatchCallback) {
-  if (inflightAddresses.has(address)) return;
-  if (batchQueue.includes(address)) return;
+function scheduleLookup(address: string, store: Store) {
+  if (inflightAddresses.has(address) || batchQueue.has(address)) return;
 
-  batchQueue.push(address);
-  if (!batchCallbacks.includes(callback)) batchCallbacks.push(callback);
-
+  batchQueue.set(address, store);
   if (batchTimer === null) {
     batchTimer = setTimeout(flushBatch, BATCH_DEBOUNCE_MS);
   }
@@ -153,6 +184,7 @@ function scheduleLookup(address: string, callback: BatchCallback) {
 // ---------------------------------------------------------------------------
 
 export function useEnsureChainName(accountAddress?: string | null) {
+  const store = useStore();
   const normalizedAddress = normalizeAccountAddress(accountAddress);
 
   const checkedAtSelector = useMemo(
@@ -164,56 +196,11 @@ export function useEnsureChainName(accountAddress?: string | null) {
   );
   const lastCheckedAt = useAtomValue(checkedAtSelector);
 
-  const setChainNames = useSetAtom(chainNamesAtom);
-  const setCheckedAt = useSetAtom(chainNameLookupCheckedAtAtom);
-  const setPreferredNames = useSetAtom(preferredChainNamesAtom);
-  const activeAccount = useAtomValue(activeAccountAtom);
-
-  const handleResult = useCallback((addr: string, results: Map<string, string>) => {
-    if (!addr || !results.has(addr)) return;
-    const name = results.get(addr)!;
-
-    setCheckedAt((prev) => ({ ...prev, [addr]: Date.now() }));
-    setChainNames((prev) => {
-      if (name) {
-        if (prev[addr] === name) return prev;
-        return { ...prev, [addr]: name };
-      }
-      if (!prev[addr]) return prev;
-      const next = { ...prev };
-      delete next[addr];
-      return next;
-    });
-    // An account that owns no name has no preferred one either. The active
-    // account's entry is left to its sync, which reads the account directly.
-    if (!name && addr !== activeAccount) {
-      setPreferredNames((prev) => {
-        if (!prev[addr] || isPreferredChainNamePending(prev[addr])) return prev;
-        const next = { ...prev };
-        delete next[addr];
-        return next;
-      });
-    }
-  }, [activeAccount, setCheckedAt, setChainNames, setPreferredNames]);
-
-  const handleError = useCallback((addr: string) => {
-    const retryAt = Date.now() - CHAIN_NAME_REFRESH_INTERVAL + CHAIN_NAME_RETRY_INTERVAL;
-    setCheckedAt((prev) => ({ ...prev, [addr]: retryAt }));
-  }, [setCheckedAt]);
-
   useEffect(() => {
     if (!normalizedAddress || !isValidAkAddress(normalizedAddress)) return;
     if (Date.now() - lastCheckedAt <= CHAIN_NAME_REFRESH_INTERVAL) return;
-
-    scheduleLookup(normalizedAddress, (results) => {
-      const addr = normalizedAddress;
-      if (!results.has(addr)) {
-        handleError(addr);
-        return;
-      }
-      handleResult(addr, results);
-    });
-  }, [normalizedAddress, lastCheckedAt, handleResult, handleError]);
+    scheduleLookup(normalizedAddress, store);
+  }, [normalizedAddress, lastCheckedAt, store]);
 }
 
 export function useChainName(accountAddress: string, options?: { lookup?: boolean }) {
@@ -256,9 +243,8 @@ export function useStorePostSenderChainNames(posts: Array<PostWithSender | null 
     const entries = Object.entries(names);
     if (!entries.length) return;
 
-    // This runs after every render of every feed item, and atomWithStorage rewrites
-    // the whole map to storage on every set, even an unchanged one. So each map is
-    // read first and set only when it changed.
+    // This runs after every render of every feed item, so each map is read first
+    // and set only when it changed.
     const now = Date.now();
     const chainNames = store.get(chainNamesAtom);
     if (entries.some(([address, name]) => chainNames[address] !== name)) {

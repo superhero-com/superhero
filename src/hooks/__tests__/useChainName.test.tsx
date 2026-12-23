@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from 'react';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
@@ -159,6 +159,53 @@ describe('useChainName', () => {
       expect(store.get(preferredChainNamesAtom)).toEqual({});
       expect(result.current.chainName).toBeUndefined();
     });
+  });
+
+  it('writes each map to storage once for a whole batch of lookups', async () => {
+    const nameless = `ak_${'2'.repeat(50)}`;
+    vi.spyOn(AccountsService, 'getChainNamesForAddresses')
+      .mockResolvedValue({ [ADDRESS]: 'alice.chain', [nameless]: null } as any);
+    const store = createStore();
+    store.set(chainNamesAtom, { [nameless]: 'expired.chain', ak_other: 'other.chain' });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      createElement(Provider, { store }, children)
+    );
+    renderHook(() => [ADDRESS, nameless].map((address) => useChainName(address)), { wrapper });
+
+    await waitFor(() => (
+      expect(store.get(chainNamesAtom)).toEqual({ [ADDRESS]: 'alice.chain', ak_other: 'other.chain' })
+    ));
+    expect(setItem.mock.calls.map(([key]) => key).sort())
+      .toEqual(['wallet:chainNames', 'wallet:chainNames:checkedAt']);
+  });
+
+  it('keeps the known name when the lookup fails, and looks again after five minutes', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const lookup = vi.spyOn(AccountsService, 'getChainNamesForAddresses')
+      .mockRejectedValue(new Error('Offline'));
+    const store = createStore();
+    store.set(chainNamesAtom, { [ADDRESS]: 'alice.chain' });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      createElement(Provider, { store }, children)
+    );
+    // Each stands for the name being shown again somewhere, long enough for a lookup to go out.
+    const show = async () => {
+      const { result, unmount } = renderHook(() => useChainName(ADDRESS), { wrapper });
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(result.current.chainName).toBe('alice.chain');
+      unmount();
+    };
+
+    await show();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    await show();
+    expect(lookup).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    await show();
+    expect(lookup).toHaveBeenCalledTimes(2);
   });
 
   it("leaves the active account's preferred name to its own sync", async () => {

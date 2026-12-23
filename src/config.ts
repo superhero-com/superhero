@@ -252,7 +252,7 @@ const runtimeConfig: Partial<AppConfig> = runtimeRaw
 export const CONFIG: AppConfig = {
   ...defaultConfig,
   ...runtimeConfig,
-  ...(import.meta.env.VITE_TIMELINE_LIKES_CONTRACT
+  ...(import.meta.env?.VITE_TIMELINE_LIKES_CONTRACT
     ? { TIMELINE_LIKES_CONTRACT: import.meta.env.VITE_TIMELINE_LIKES_CONTRACT } : {}),
   // Vite env overrides for local builds - MUST come after runtimeConfig to override it
   ...(envApiUrl ? { SUPERHERO_API_URL: envApiUrl } : {}),

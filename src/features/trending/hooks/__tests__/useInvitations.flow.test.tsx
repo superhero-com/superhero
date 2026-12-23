@@ -38,16 +38,15 @@ const treasury = vi.hoisted(() => ({
   revokeInvitationCode: vi.fn(),
   getInvitationCode: vi.fn(),
   redeemInvitationCode: vi.fn(),
-  // What the app set the contract up with, which signs its calls.
-  sdk: undefined as unknown,
 }));
 
 vi.mock('bctsl-sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('bctsl-sdk')>()),
-  initCommunityFactory: vi.fn(async (sdk: unknown) => {
-    treasury.sdk = sdk;
-    return { affiliationTreasury: async () => treasury };
-  }),
+  // Each contract signs with its own sdk: the invite card may set up another one to read with
+  // while a revoke is still running.
+  initCommunityFactory: vi.fn(async (sdk: unknown) => ({
+    affiliationTreasury: async () => ({ ...treasury, sdk }),
+  })),
 }));
 // The signed-in account is all this hook reads from useAccount, which also loads balances.
 vi.mock('@/hooks/useAccount', () => ({
@@ -438,9 +437,9 @@ describe('an invite link', () => {
     });
     const link = new URL(result.current.prepareInviteLink(secret));
     const wallet = createSigningSdk(INVITER);
-    treasury.revokeInvitationCode.mockImplementation(async () => {
+    treasury.revokeInvitationCode.mockImplementation(async function revoke(this: { sdk: unknown }) {
       wallet.switchTo('ak_other');
-      await requestSignature(treasury.sdk);
+      await requestSignature(this.sdk);
     });
 
     render(<CollectInvitationLinkCard />, {

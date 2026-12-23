@@ -18,6 +18,7 @@ import FeedbackButton from './components/FeedbackButton';
 import { NotificationsProvider } from './features/notifications';
 import { ChatProvider } from './features/chat/provider/chat.provider';
 import {
+  NO_PROFILE_EDIT_FLOW,
   profileEditModalFlowAtom,
   profileEditModalOpenAtom,
   profileEditModalPendingAfterConnectAtom,
@@ -122,7 +123,9 @@ const App = () => {
     walletConnected,
   } = useWalletConnect();
   const [profileEditOpen, setProfileEditOpen] = useAtom(profileEditModalOpenAtom);
-  const [profileEditFlow, setProfileEditFlow] = useAtom(profileEditModalFlowAtom);
+  const [signInEditFlow, setProfileEditFlow] = useAtom(profileEditModalFlowAtom);
+  const profileEditFlow = signInEditFlow.account === activeAccount
+    ? signInEditFlow : NO_PROFILE_EDIT_FLOW;
   const [profileEditPendingAfterConnect, setProfileEditPendingAfterConnect] = useAtom(
     profileEditModalPendingAfterConnectAtom,
   );
@@ -200,10 +203,7 @@ const App = () => {
     setProfileEditPendingAfterConnect,
   ]);
 
-  const resetProfileEditFlow = () => setProfileEditFlow({
-    redirectToProfileOnClose: false,
-    showSkip: false,
-  });
+  const resetProfileEditFlow = () => setProfileEditFlow(NO_PROFILE_EDIT_FLOW);
 
   const handleProfileEditSuccess = () => {
     setProfileEditOpen(false);

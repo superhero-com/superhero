@@ -128,8 +128,9 @@ const MobileAppFooter = () => {
     openModal({
       name: 'onboarding',
       props: {
-        onConnected: () => {
+        onConnected: (account: string) => {
           setProfileEditFlow({
+            account,
             redirectToProfileOnClose: true,
             showSkip: true,
           });

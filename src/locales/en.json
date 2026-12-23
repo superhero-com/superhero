@@ -2438,6 +2438,12 @@
       "empty": "No replies yet. Be the first to share your thoughts."
     },
     "postLayout": {
+      "like": "Like post",
+      "unlike": "Unlike post",
+      "liked": "Post liked",
+      "unliked": "Like removed",
+      "likeFailed": "Could not update this like.",
+      "likeUnconfirmed": "Confirmation is taking longer than expected. Check your wallet.",
       "mentionedTrends": "Mentioned trends",
       "reply": "Reply",
       "replies": "{{count}} replies"

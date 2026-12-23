@@ -21,8 +21,6 @@ vi.mock('@/api/backend', () => ({
 
 // Imported for the query key only; keep its wallet dependencies out of this test.
 vi.mock('../useAeSdk', () => ({ useAeSdk: () => ({}) }));
-vi.mock('../useWalletConnect', () => ({ useWalletConnect: () => ({}) }));
-vi.mock('../useWalletReconnect', () => ({ useWalletReconnect: () => vi.fn() }));
 vi.mock('@/i18n', () => ({ default: { t: (key: string) => key } }));
 
 const ADDRESS = 'ak_wallet';

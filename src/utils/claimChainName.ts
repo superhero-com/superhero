@@ -9,6 +9,7 @@ import {
 import BigNumber from 'bignumber.js';
 import type { ChainNameClaimStatusResponse } from '@/api/backend';
 import { AccountChangedError } from './pinSigner';
+import { WalletNotConnectedError } from './walletNotConnectedError';
 
 export type ClaimNotificationStep = 'wallet' | 'queued' | 'preclaim' | 'claim' | 'update' | 'transfer';
 
@@ -71,6 +72,7 @@ export const resolveClaimErrorMessage = (
   t: (key: string) => string,
 ) => {
   if (claimError instanceof AccountChangedError) return claimError.message;
+  if (claimError instanceof WalletNotConnectedError) return t('messages.connectWalletToClaimChainName');
   const rawMessage = claimError instanceof Error ? claimError.message : String(claimError || '');
   const msg = stripApiErrorPrefix(rawMessage);
   const lower = msg.toLowerCase();

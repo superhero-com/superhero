@@ -17,8 +17,6 @@ import {
   normalizeAddress,
 } from '@/utils/walletSdk';
 import { useAeSdk } from './useAeSdk';
-import { useWalletReconnect } from './useWalletReconnect';
-import { useWalletConnect } from './useWalletConnect';
 
 const isNameNotFoundError = (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error || '');
@@ -95,27 +93,8 @@ export function useClaimChainName(targetAddress?: string) {
     staticAeSdk,
     signMessage,
   } = useAeSdk();
-  const {
-    reconnectWallet,
-    connectingWallet,
-    walletConnected,
-    walletInfo,
-  } = useWalletConnect();
   const connectedAddress = activeAccount || getSdkAddress(aeSdk) || getSdkAddress(sdk);
   const claimAddress = targetAddress || connectedAddress;
-  const waitForWalletReconnect = useWalletReconnect({
-    activeAccount,
-    targetAddress,
-    signerSdks: [aeSdk],
-    walletConnected,
-    walletInfo,
-    connectingWallet,
-    // Silent, non-destructive variant: connectWallet would clear the restored
-    // session (activeAccount, walletInfo) before scanning if the app-level
-    // silent reconnect has not finished yet.
-    connectWallet: reconnectWallet,
-    requireWalletConnectedForSigner: true,
-  });
 
   const checkNameAvailability = useCallback(async (name: string) => {
     const normalizedName = normalizeChainNameLabel(name);
@@ -157,16 +136,9 @@ export function useClaimChainName(targetAddress?: string) {
     pollIntervalMs?: number;
     maxAttempts?: number;
   }) => {
-    let reconnectedAddress: string | undefined;
-    try {
-      reconnectedAddress = await waitForWalletReconnect(targetAddress || connectedAddress);
-    } catch {
-      // Keep original error path below if extension reconnect fails.
-    }
-    const target = targetAddress || reconnectedAddress || connectedAddress;
+    const target = targetAddress || connectedAddress;
     if (!target) throw new Error('Connect your wallet to claim a .chain name');
-    const signerAddress = reconnectedAddress || connectedAddress;
-    if (!signerAddress || normalizeAddress(signerAddress) !== normalizeAddress(target)) {
+    if (!connectedAddress || normalizeAddress(connectedAddress) !== normalizeAddress(target)) {
       throw new Error('Connect the wallet for this profile to claim a .chain name');
     }
 
@@ -282,7 +254,6 @@ export function useClaimChainName(targetAddress?: string) {
     connectedAddress,
     signMessage,
     targetAddress,
-    waitForWalletReconnect,
   ]);
 
   /**

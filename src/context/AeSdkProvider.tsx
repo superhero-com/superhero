@@ -5,7 +5,7 @@ import { indexForAddress } from '@/features/wallet/manifest-store';
 import { requestUnlock } from '@/features/wallet/unlock-broker';
 import { createIndexedDbVaultStore } from '@/features/wallet/vault-store';
 import {
-  AeSdk, type AeSdkAepp, CompilerHttp, Encoded, Node,
+  type AccountBase, AeSdk, type AeSdkAepp, CompilerHttp, Encoded, Node,
 } from '@aeternity/aepp-sdk';
 import { useAtom, useStore } from 'jotai';
 import {
@@ -23,14 +23,14 @@ import {
   type MessageSignRequest,
   transactionsQueueAtom,
 } from '../atoms/txQueueAtoms';
-import { walletInfoAtom } from '../atoms/walletAtoms';
+import { reconnectWalletAtom, walletInfoAtom, walletNotFoundAtom } from '../atoms/walletAtoms';
 import { useModal } from '../hooks/useModal';
 import {
   buildAddressLinkMessage,
   invalidLinkRequest,
   isAddressLinkMessage,
 } from '../utils/addressLinkMessage';
-import { CURRENT_NETWORK, IS_MOBILE } from '../utils/constants';
+import { CURRENT_NETWORK, IS_IN_WALLET, IS_MOBILE } from '../utils/constants';
 import { AccountChangedError } from '../utils/pinSigner';
 import {
   normalizeLinkSignature,
@@ -42,6 +42,7 @@ import { safeLocalStringStorage } from '../utils/jotaiSafeLocalStorage';
 import { requireSameSender, SenderCheckedAepp } from '../utils/transactionSender';
 import { INetwork } from '../utils/types';
 import { createDeepLinkUrl, openDeepLink } from '../utils/url';
+import { WalletNotConnectedError } from '../utils/walletNotConnectedError';
 
 type TxQueueEntry = {
   status: string;
@@ -79,6 +80,10 @@ function sweepUncollectedTxQueueResults(now = Date.now()) {
     }
   });
 }
+
+type SigningOptions = {
+  innerTx?: boolean; tradeConfirmation?: TradeConfirmation; signal?: AbortSignal;
+};
 
 export const AeSdkContext = createContext<{
   aeSdk: AeSdkAepp,
@@ -240,6 +245,28 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     });
   }, [aeSdkRef]);
 
+  /**
+   * Whether an extension, or the wallet hosting this page, signs for the app rather than a link.
+   * A saved session counts until this page finds no wallet to take it back.
+   */
+  const usesExtension = useCallback(() => (
+    IS_IN_WALLET || !!aeSdkRef.current?.rpcClient
+    || (!!store.get(walletInfoAtom) && !store.get(walletNotFoundAtom))
+  ), [store]);
+
+  /**
+   * Waits for a saved extension session, which a page reload interrupts, before it has to sign as
+   * `address`. Resolves to whether the extension shares an account.
+   */
+  const connectExtension = useCallback(async (address: string): Promise<boolean> => {
+    const sharesAccount = () => !!aeSdkRef.current?.addresses().length;
+    if (sharesAccount()) return true;
+    if (store.get(walletInfoAtom)) await store.get(reconnectWalletAtom).reconnect();
+    if (!sharesAccount()) return false;
+    if (store.get(activeAccountAtom) !== address) throw new AccountChangedError();
+    return true;
+  }, [store]);
+
   const requestSignature = useCallback(async (
     message: string,
     address: string,
@@ -251,17 +278,17 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     const inline = signMessageInline(address, message);
     if (inline) return inline;
 
-    // Without an extension the wallet is asked through a link. One that is connected but shares no
-    // account is no reason to open another wallet, so its error stands.
-    const extension = aeSdkRef.current;
-    if (extension?.rpcClient) {
-      const extensionAccount = extension.addresses()[0];
-      if (extensionAccount && extensionAccount !== address) throw new AccountChangedError();
+    if (usesExtension()) {
+      // No link instead: after the wait a browser may block its window.
+      if (!await connectExtension(address)) throw new WalletNotConnectedError();
+      const extension = aeSdkRef.current;
+      if (extension.addresses()[0] !== address) throw new AccountChangedError();
       try {
-        return await extension.signMessage(message, { onAccount: extensionAccount });
+        return await extension.signMessage(message);
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error || '');
-        if (!/not connected|not.*wallet|wallet.*not|no.*wallet/i.test(errorMessage)) {
+        // The wallet's own browser cannot open a link to it.
+        if (IS_IN_WALLET || !/not connected|not.*wallet|wallet.*not|no.*wallet/i.test(errorMessage)) {
           throw error;
         }
       }
@@ -388,7 +415,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
         }
       }, 500);
     });
-  }, [setTransactionsQueue]);
+  }, [connectExtension, setTransactionsQueue, usesExtension]);
 
   const signAnyMessage = useCallback(async (
     message: string,
@@ -416,15 +443,12 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     return signAnyMessage(message, address, { request });
   }, [signAnyMessage]);
 
-  /**
-   * Builds the delegated (deep-link + relay) signing account object. `makeSigner`
-   * (see above) chooses between this and the inline in-page signer.
-   */
-  const createDelegatedSignerAccount = useCallback((address: string) => ({
+  /** Builds the account that signs in the wallet app or the web wallet (deep link + relay). */
+  const createLinkSignerAccount = useCallback((address: string) => ({
     address,
     signTransaction(
       tx: Encoded.Transaction,
-      options?: { innerTx?: boolean; tradeConfirmation?: TradeConfirmation; signal?: AbortSignal },
+      options?: SigningOptions,
     ): Promise<Encoded.Transaction> {
       const signal = options?.signal;
       if (signal?.aborted) return Promise.reject(signal.reason);
@@ -620,7 +644,44 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       }).then((signedTx) => requireSameSender(tx, signedTx));
     },
     signMessage: (message: string) => signMessage(message, address),
-  } as any), [activeNetwork.networkId, setTransactionsQueue, openModal, closeModal, signMessage]);
+  }), [activeNetwork.networkId, setTransactionsQueue, openModal, closeModal, signMessage]);
+
+  /**
+   * Builds the signing account of a wallet outside this page: its extension signs, once back after
+   * a page reload, and a link does without one. `makeSigner` (see above) chooses between this and
+   * the inline in-page signer.
+   */
+  const createDelegatedSignerAccount = useCallback((address: string) => {
+    const linkSigner = createLinkSignerAccount(address);
+    // Kept, so that a paid name claim finishes as this account after the wallet moved to another.
+    let extensionSigner: AccountBase | undefined;
+    return {
+      ...linkSigner,
+      async signTransaction(tx: Encoded.Transaction, options?: SigningOptions) {
+        if (usesExtension()) {
+          const connected = await connectExtension(address);
+          options?.signal?.throwIfAborted();
+          if (connected) {
+            const signer = address as Encoded.AccountAddress;
+            const extension = aeSdkRef.current;
+            if (extension.addresses().includes(signer)) {
+              // eslint-disable-next-line no-underscore-dangle
+              extensionSigner ??= extension._resolveAccount(signer);
+            }
+            if (extensionSigner) {
+              return extensionSigner
+                .signTransaction(tx, { ...options, networkId: activeNetwork.networkId });
+            }
+          }
+          // The wallet's own browser cannot open a link to it.
+          if (IS_IN_WALLET) {
+            throw connected ? new AccountChangedError() : new WalletNotConnectedError();
+          }
+        }
+        return linkSigner.signTransaction(tx, options);
+      },
+    };
+  }, [activeNetwork.networkId, connectExtension, createLinkSignerAccount, usesExtension]);
 
   const addStaticAccount = useCallback(async (address: string) => {
     if (!staticAeSdkRef.current) {

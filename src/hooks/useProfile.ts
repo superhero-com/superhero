@@ -14,6 +14,7 @@ import type { AddressLinkProvider } from '@/atoms/txQueueAtoms';
 import { invalidLinkRequest } from '@/utils/addressLinkMessage';
 import { normalizeName } from '@/utils/chainNames';
 import { AccountChangedError } from '@/utils/pinSigner';
+import { WalletNotConnectedError } from '@/utils/walletNotConnectedError';
 import i18n from '@/i18n';
 import { useAeSdk } from './useAeSdk';
 import { useWalletConnect } from './useWalletConnect';
@@ -63,7 +64,7 @@ export function useProfile(targetAddress?: string) {
     // Reconnecting could not bring back an account the user left.
     if (!activeAccountRef.current) {
       const connected = await connectWallet();
-      if (!connected) throw new Error(i18n.t('common.messages.walletNotConnected'));
+      if (!connected) throw new WalletNotConnectedError();
       if (isActiveAccount(expectedAddress)) return;
     }
     throw new AccountChangedError();

@@ -146,7 +146,7 @@ describe('AeSdkProvider with an extension', () => {
       appSdk.aeSdk._accounts = undefined;
 
       await expect(appSdk.signMessage(MESSAGE, first.address))
-        .rejects.toThrow('You are not subscribed for an account.');
+        .rejects.toThrow('Your wallet is not connected');
       expect(request).not.toHaveBeenCalled();
       expect(window.open).not.toHaveBeenCalled();
     });

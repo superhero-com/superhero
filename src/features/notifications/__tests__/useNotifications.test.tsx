@@ -7,8 +7,6 @@ import {
 let mockActiveAccount = 'ak_alice';
 const mockWallet = { walletConnected: true, walletInfo: { id: 'w' } as unknown };
 const mockSignMessage = vi.fn(async () => 'sg_sig');
-const mockConnectWallet = vi.fn(async () => 'ak_alice');
-const mockWaitForWalletReconnect = vi.fn(async (a: string) => a);
 
 // ── captured fake client instances (hoisted so the vi.mock factory can use it) ─
 // `env.cachedSession` is read by the fake at CALL time, so a test can decide
@@ -59,24 +57,14 @@ vi.mock('@/utils/constants', () => ({
 vi.mock('@/hooks', () => ({
   useAeSdk: () => ({
     activeAccount: mockActiveAccount,
-    aeSdk: {},
     signMessage: mockSignMessage,
   }),
-  useWalletConnect: () => ({
-    connectWallet: mockConnectWallet,
-    ...mockWallet,
-    connectingWallet: false,
-  }),
-}));
-vi.mock('@/hooks/useWalletReconnect', () => ({
-  useWalletReconnect: () => mockWaitForWalletReconnect,
+  useWalletConnect: () => mockWallet,
 }));
 vi.mock('@/utils/walletSdk', () => ({ normalizeAddress: (a: string) => a }));
 vi.mock('@/i18n', () => ({
   default: {
-    t: (key: string) => (key === 'common.messages.walletNotConnected'
-      ? 'Your wallet is not connected'
-      : key),
+    t: (key: string) => key,
   },
 }));
 vi.mock('@/config', () => ({
@@ -84,6 +72,8 @@ vi.mock('@/config', () => ({
 }));
 
 // import AFTER mocks
+// eslint-disable-next-line import/first
+import { WalletNotConnectedError } from '@/utils/walletNotConnectedError';
 // eslint-disable-next-line import/first
 import { SessionExpiredError } from '../session-expired-error';
 // eslint-disable-next-line import/first
@@ -170,7 +160,7 @@ describe('useNotifications', () => {
   });
 
   it('turns the bare "wallet not connected" error into an instruction (#733)', () => {
-    expect(connectErrorMessage(new Error('Your wallet is not connected')))
+    expect(connectErrorMessage(new WalletNotConnectedError()))
       .toMatch(/connect your wallet first/i);
     expect(connectErrorMessage(new Error('boom'))).toBe('boom');
     expect(connectErrorMessage('x')).toBe('Failed to connect notifications');

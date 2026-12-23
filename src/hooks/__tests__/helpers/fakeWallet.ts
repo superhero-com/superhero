@@ -43,6 +43,9 @@ export class FakeWallet {
   /** Answers `message.sign` with a hex signature. */
   signMessage!: (message: string) => Promise<string>;
 
+  /** Answers `transaction.sign` with the signed transaction. */
+  signTransaction!: (request: { onAccount: string; tx: string }) => Promise<string>;
+
   private announceInterval: ReturnType<typeof setInterval> | null = null;
 
   private closed = false;
@@ -93,6 +96,11 @@ export class FakeWallet {
         (signature) => this.respond(msg.id!, msg.method, { signature }),
         (error) => this.refuse(msg, error),
       );
+      return;
+    }
+    if (msg.method === 'transaction.sign') {
+      this.signTransaction(msg.params)
+        .then((signedTransaction) => this.respond(msg.id!, msg.method, { signedTransaction }));
     }
   };
 

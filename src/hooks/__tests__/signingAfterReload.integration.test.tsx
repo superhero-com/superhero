@@ -4,14 +4,18 @@
  */
 import { Buffer } from 'node:buffer';
 import { useEffect, useRef } from 'react';
-import { AccountMemory, Node } from '@aeternity/aepp-sdk';
+import {
+  AccountMemory, buildTx, Node, Tag,
+} from '@aeternity/aepp-sdk';
 import { act, render, waitFor } from '@testing-library/react';
 import { createStore, Provider } from 'jotai';
 import { MemoryRouter } from 'react-router-dom';
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { signWith } from '@/__tests__/helpers/extensionWallet';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
+import { transactionsQueueAtom } from '@/atoms/txQueueAtoms';
 import { connectingWalletAtom, walletConnectedAtom, walletInfoAtom } from '@/atoms/walletAtoms';
 import { AeSdkProvider } from '@/context/AeSdkProvider';
 import { manifestForFirstAccount, saveManifest } from '@/features/wallet/manifest-store';
@@ -87,6 +91,8 @@ describe('signing after a page reload', () => {
     extension = new FakeWallet(account.address);
     extension.signMessage = vi.fn(async (message) => Buffer
       .from(await account.signMessage(message)).toString('hex'));
+    // The SDK reads the signer of a transaction from its sender, so no real signature is needed.
+    extension.signTransaction = vi.fn(async ({ tx }) => tx);
     extension.install();
     localStorage.setItem('account:activeAccount', JSON.stringify(account.address));
     localStorage.setItem('wallet:walletInfo', JSON.stringify(FAKE_WALLET_INFO));
@@ -291,5 +297,88 @@ describe('signing after a page reload', () => {
 
     expect(store.get(connectingWalletAtom)).toBe(true);
     expect(extension.signMessage).not.toHaveBeenCalled();
+  });
+
+  describe('a transaction', () => {
+    const spend = () => buildTx({
+      tag: Tag.SpendTx,
+      senderId: account.address,
+      recipientId: account.address,
+      amount: 1,
+      nonce: 1,
+      fee: 2e13,
+    });
+    const requests = () => Object.values(store.get(transactionsQueueAtom));
+    /** The sdk an action keeps from the render it began in, before the extension is back. */
+    const restoredSdk = async () => {
+      await waitFor(() => expect(app.staticAeSdk.addresses()).toEqual([account.address]));
+      expect(app.sdk).toBe(app.staticAeSdk);
+      return app.sdk;
+    };
+
+    it('waits for the extension, which then signs for the whole action', async () => {
+      await reload();
+      const sdk = await restoredSdk();
+      const signing = signWith(sdk, spend());
+      extension.startAnnouncing();
+      await act(() => expect(signing).resolves.toBe(spend()));
+
+      // A name claim, say, whose later steps come after the wallet moved to another account.
+      act(() => extension.switchAccount(AccountMemory.generate().address));
+      await expect(signWith(sdk, spend())).resolves.toBe(spend());
+
+      expect(vi.mocked(extension.signTransaction).mock.calls.map(([{ onAccount }]) => onAccount))
+        .toEqual([account.address, account.address]);
+      expect(requests()).toEqual([]);
+    });
+
+    it('is refused when the extension comes back on another account', async () => {
+      extension.currentAddress = AccountMemory.generate().address;
+      await reload();
+      const signing = signWith(await restoredSdk(), spend());
+      extension.startAnnouncing();
+
+      await act(() => expect(signing).rejects.toThrow(AccountChangedError));
+      expect(extension.signTransaction).not.toHaveBeenCalled();
+      expect(requests()).toEqual([]);
+    });
+
+    it('asks to confirm in the web wallet when the prompt is declined', async () => {
+      await reloadAndDecline();
+      const sdk = await restoredSdk();
+
+      act(() => { watch(signWith(sdk, spend())); });
+
+      await waitFor(() => expect(requests()).toMatchObject([{ status: 'pending', tx: spend() }]));
+      expect(extension.subscriptions).toBe(2);
+      expect(app.activeAccount).toBe(account.address);
+    });
+
+    it('asks to confirm in the web wallet at once when the page found no extension', async () => {
+      useFakeTimeouts();
+      await reload();
+      const sdk = await restoredSdk();
+      await advance(15_000);
+
+      act(() => { watch(signWith(sdk, spend())); });
+
+      expect(requests()).toMatchObject([{ status: 'pending', tx: spend() }]);
+    });
+
+    it('is not signed once its action was cancelled during the wait', async () => {
+      await reloadToPrompt();
+      const sdk = await restoredSdk();
+      const cancellation = new AbortController();
+      const options = { networkId: 'ae_uat', signal: cancellation.signal };
+      const signing = expect(sdk.getContext().onAccount.signTransaction(spend(), options))
+        .rejects.toThrow('Trade cancelled');
+
+      cancellation.abort(new Error('Trade cancelled'));
+      await act(async () => extension.approvePrompt());
+
+      await signing;
+      expect(extension.signTransaction).not.toHaveBeenCalled();
+      expect(requests()).toEqual([]);
+    });
   });
 });

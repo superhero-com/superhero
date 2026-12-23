@@ -42,7 +42,9 @@
 .post-content__assets :is(.sh-token-row__price, .sh-token-row__mcap) { font-size: 13px; color: var(--post-text); min-width: 0; overflow-wrap: anywhere; direction: ltr; }
 .post-content__assets .sh-token-row__chart { margin-top: 6px; }
 .feed-post__actions { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; min-height: 44px; gap: 12px; }
-.feed-post__engagement { display: flex; align-items: center; gap: 16px; }
+.feed-post__engagement { display: flex; align-items: center; flex-wrap: wrap; gap: 0 clamp(4px, 2vw, 16px); }
+.feed-post__actions button.feed-post__like[aria-pressed="true"] { color: light-dark(#bd1752, #ff80a8); }
+.feed-post__like:disabled { cursor: progress; opacity: .7; }
 .feed-post__actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 44px; min-height: 44px; height: auto; padding: 8px 5px; font-size: 12px; font-weight: 500; color: var(--post-muted); border: 0; background: transparent; box-shadow: none; border-radius: 8px; }
 .feed-post__actions svg { width: 16px; height: 16px; }
 .feed-post:focus-visible, .feed-post :is(a, button):focus-visible { outline: 2px solid #5e96f1; outline-offset: 2px; }

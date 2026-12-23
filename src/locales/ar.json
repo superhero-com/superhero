@@ -13,6 +13,7 @@
     },
     "addressCopied": "تم نسخ العنوان",
     "addressCopyFailed": "تعذّر نسخ العنوان.",
+    "accountChanged": "محفظتك تستخدم حسابًا آخر. عُد إلى الحساب الذي بدأت به ثم حاول مجددًا.",
     "graphCheckUnavailable": "تعذّر التحقق من الإجراء. أعد المحاولة قبل التوقيع.",
     "extensionUnavailable": "إضافة المحفظة غير متاحة. أعد المحاولة أو اختر محفظة الويب.",
     "useWebWallet": "استخدام محفظة الويب",
@@ -196,6 +197,7 @@
       "xCallbackSuccess": "تم ربط حساب X بنجاح.",
       "xCallbackGoToProfile": "الانتقال إلى الملف الشخصي",
       "transactionFailed": "فشلت المعاملة",
+      "languageLoadFailed": "تعذّر تحميل هذه اللغة. أعد تحميل الصفحة.",
       "copiedExclaim": "تم النسخ!",
       "linkingXAccount": "جارٍ ربط حساب X الخاص بك…",
       "xCallbackUnlinkSuccess": "تم إلغاء ربط حساب X بنجاح.",
@@ -270,7 +272,6 @@
       "invalidWalletSignature": "لم تُعد المحفظة توقيعاً صالحاً",
       "signatureVerificationFailed": "فشل التحقق من توقيع المحفظة محلياً",
       "invalidLinkRequest": "لم يُوقَّع طلب الربط هذا لأنه كان غير متوقع.",
-      "walletAccountMismatchX": "حساب المحفظة المتصل لا يطابق عنوان التحقق من X",
       "bioRequiredToLink": "أدخل نبذة تعريفية قبل ربطها",
       "siteRequiredToLink": "أدخل موقعاً إلكترونياً قبل ربطه",
       "preferredNameRequiredToLink": "اختر اسماً مفضّلاً قبل ربطه",
@@ -2348,6 +2349,12 @@
       "empty": "لا توجد ردود بعد. كن أول من يشارك رأيه."
     },
     "postLayout": {
+      "like": "أعجبني المنشور",
+      "unlike": "إلغاء الإعجاب بالمنشور",
+      "liked": "تم الإعجاب بالمنشور",
+      "unliked": "تم إلغاء الإعجاب",
+      "likeFailed": "تعذر تحديث الإعجاب.",
+      "likeUnconfirmed": "يستغرق التأكيد وقتًا أطول من المتوقع. تحقّق من محفظتك.",
       "mentionedTrends": "الاتجاهات المذكورة",
       "reply": "رد",
       "replies": "{{count}} ردود"
@@ -2732,7 +2739,7 @@
         "claimedSuccess": "تمّت المطالبة بمكافأة الدعوة بنجاح!",
         "accountAlreadyClaimed": "طالب هذا الحساب بمكافأة دعوة بالفعل.",
         "unsupportedSecretKey": "يستخدم رابط الدعوة هذا صيغة مفتاح سري غير مدعومة أو تالفة.",
-        "failedToRevoke": "فشل سحب المكافأة. {{message}}",
+        "failedToRevoke": "فشل سحب الدعوة. {{message}}",
         "failedToClaim": "فشلت المطالبة بالمكافأة. {{message}}",
         "unknownError": "خطأ غير معروف"
       },

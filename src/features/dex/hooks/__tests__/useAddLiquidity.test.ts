@@ -2,15 +2,19 @@ import { act, renderHook } from '@testing-library/react';
 import {
   beforeEach, describe, expect, it, vi, type Mock,
 } from 'vitest';
+import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingSdk';
 import { CONFIG } from '@/config';
 import { TxPayloadType } from '@/features/transaction-notification/transaction-notification.context';
+import { AccountChangedError } from '@/utils/pinSigner';
 import type { LiquidityExecutionParams, RemoveLiquidityExecutionParams } from '../../types/pool';
 import { useAddLiquidity } from '../useAddLiquidity';
 
 // Only the chain boundary is faked: the real toAettos/subSlippage run, so the assertions below
 // check the exact base-unit amounts that reach the router.
 const mocks = vi.hoisted(() => ({
-  sdk: { id: 'sdk' },
+  sdk: {} as object,
+  // The SDK the router was set up with, which signs its calls.
+  routerSdk: undefined as unknown,
   factory: { id: 'factory' },
   account: 'ak_provider' as string | undefined,
   router: {} as Record<string, Mock>,
@@ -23,7 +27,12 @@ const mocks = vi.hoisted(() => ({
   track: (() => {}) as Mock,
 }));
 
-vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => ({ sdk: mocks.sdk }) }));
+vi.mock('@/hooks/useAeSdk', () => ({
+  useAeSdk: () => ({
+    sdk: mocks.sdk,
+    isActiveAccount: (address: string) => address === mocks.account,
+  }),
+}));
 vi.mock('@/hooks/useAccount', () => ({ useAccount: () => ({ activeAccount: mocks.account }) }));
 vi.mock('@/hooks/useRecentActivities', () => ({
   useRecentActivities: () => ({ addActivity: mocks.addActivity }),
@@ -35,7 +44,10 @@ vi.mock('../useLiquidityPreview', () => ({
 }));
 vi.mock('@/libs/dex', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/dex')>()),
-  initDexContracts: async () => ({ router: mocks.router, factory: mocks.factory }),
+  initDexContracts: async (sdk: unknown) => {
+    mocks.routerSdk = sdk;
+    return { router: mocks.router, factory: mocks.factory };
+  },
   ensureAllowanceForRouter: (...args: unknown[]) => mocks.ensureAllowance(...args),
   ensurePairAllowanceForRouter: (...args: unknown[]) => mocks.ensurePairAllowance(...args),
   getPairInfo: (...args: unknown[]) => mocks.getPairInfo(...args),
@@ -50,6 +62,7 @@ vi.mock('@/lib/journey', () => ({ track: (...args: unknown[]) => mocks.track(...
 const NOW = 1_700_000_000_000;
 const DEADLINE = BigInt(NOW + 20 * 60_000);
 const ACCOUNT = 'ak_provider';
+const SIGNER = expect.objectContaining({ address: ACCOUNT });
 const MINIMUM_LIQUIDITY = 1000n;
 const E18 = 10n ** 18n;
 const ADD_FAILED = 'Adding liquidity failed. Check amounts and try again.';
@@ -105,9 +118,13 @@ async function settle<T>(run: () => Promise<T>) {
   return outcome;
 }
 
+let wallet: ReturnType<typeof createSigningSdk>;
+
 beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
   mocks.account = ACCOUNT;
+  wallet = createSigningSdk(ACCOUNT);
+  mocks.sdk = wallet.sdk;
   mocks.router = {
     add_liquidity: vi.fn().mockResolvedValue({ hash: 'th_add' }),
     add_liquidity_ae: vi.fn().mockResolvedValue({ hash: 'th_add_ae' }),
@@ -136,8 +153,8 @@ describe('executeAddLiquidity', () => {
 
     expect(value).toBe('th_add');
     expect(mocks.ensureAllowance.mock.calls).toEqual([
-      [mocks.sdk, 'ct_usdc', ACCOUNT, 100_000_000n],
-      [mocks.sdk, 'ct_tkn', ACCOUNT, 25n * E18],
+      [SIGNER, 'ct_usdc', ACCOUNT, 100_000_000n],
+      [SIGNER, 'ct_tkn', ACCOUNT, 25n * E18],
     ]);
     expect(mocks.router.add_liquidity).toHaveBeenCalledWith(
       'ct_usdc',
@@ -197,7 +214,7 @@ describe('executeAddLiquidity', () => {
     ));
 
     expect(value).toBe('th_add_ae');
-    expect(mocks.ensureAllowance.mock.calls).toEqual([[mocks.sdk, 'ct_tkn', ACCOUNT, 50n * E18]]);
+    expect(mocks.ensureAllowance.mock.calls).toEqual([[SIGNER, 'ct_tkn', ACCOUNT, 50n * E18]]);
     expect(mocks.router.add_liquidity_ae).toHaveBeenCalledWith(
       'ct_tkn',
       50n * E18,
@@ -298,9 +315,9 @@ describe('executeRemoveLiquidity', () => {
     const { value } = await settle(() => result.current.executeRemoveLiquidity(removeParams()));
 
     expect(value).toBe('th_remove');
-    expect(mocks.getPairInfo).toHaveBeenCalledWith(mocks.sdk, mocks.factory, 'ct_usdc', 'ct_tkn');
+    expect(mocks.getPairInfo).toHaveBeenCalledWith(SIGNER, mocks.factory, 'ct_usdc', 'ct_tkn');
     expect(mocks.ensurePairAllowance).toHaveBeenCalledWith(
-      mocks.sdk,
+      SIGNER,
       'ct_pair',
       ACCOUNT,
       E18 / 2n,
@@ -349,12 +366,12 @@ describe('executeRemoveLiquidity', () => {
 
     expect(value).toBe('th_remove_ae');
     expect(mocks.getPairInfo).toHaveBeenCalledWith(
-      mocks.sdk,
+      SIGNER,
       mocks.factory,
       'ct_tkn',
       CONFIG.DEX_WAE,
     );
-    expect(mocks.ensurePairAllowance).toHaveBeenCalledWith(mocks.sdk, 'ct_ae_pair', ACCOUNT, E18 / 2n);
+    expect(mocks.ensurePairAllowance).toHaveBeenCalledWith(SIGNER, 'ct_ae_pair', ACCOUNT, E18 / 2n);
     expect(mocks.router.remove_liquidity_ae).toHaveBeenCalledWith(
       'ct_tkn',
       E18 / 2n,
@@ -387,8 +404,8 @@ describe('executeRemoveLiquidity', () => {
 
     await settle(() => result.current.executeRemoveLiquidity(removeParams(fullRemoval)));
 
-    expect(mocks.getTokenBalance).toHaveBeenCalledWith(mocks.sdk, 'ct_pair', ACCOUNT);
-    expect(mocks.ensurePairAllowance).toHaveBeenCalledWith(mocks.sdk, 'ct_pair', ACCOUNT, burned);
+    expect(mocks.getTokenBalance).toHaveBeenCalledWith(SIGNER, 'ct_pair', ACCOUNT);
+    expect(mocks.ensurePairAllowance).toHaveBeenCalledWith(SIGNER, 'ct_pair', ACCOUNT, burned);
     expect(mocks.router.remove_liquidity.mock.calls[0].slice(2, 5)).toEqual([burned, ...minimums]);
   });
 
@@ -402,9 +419,9 @@ describe('executeRemoveLiquidity', () => {
       ...fullRemoval, tokenA: CONFIG.DEX_WAE, tokenB: 'ct_tkn', isAePair: true,
     })));
 
-    expect(mocks.getTokenBalance).toHaveBeenCalledWith(mocks.sdk, 'ct_ae_pair', ACCOUNT);
+    expect(mocks.getTokenBalance).toHaveBeenCalledWith(SIGNER, 'ct_ae_pair', ACCOUNT);
     expect(mocks.ensurePairAllowance)
-      .toHaveBeenCalledWith(mocks.sdk, 'ct_ae_pair', ACCOUNT, onChain);
+      .toHaveBeenCalledWith(SIGNER, 'ct_ae_pair', ACCOUNT, onChain);
     expect(mocks.router.remove_liquidity_ae.mock.calls[0].slice(1, 4))
       .toEqual([onChain, 2587n * E18, 64_675_000_000_000_000_000n]);
   });
@@ -440,5 +457,55 @@ describe('executeRemoveLiquidity', () => {
     expect(error?.message).toBe(REJECTED);
     expect(mocks.addActivity).not.toHaveBeenCalled();
     expect(mocks.notify.notifyPendingTx).not.toHaveBeenCalled();
+  });
+});
+
+describe('after an account switch', () => {
+  const ACTIONS = [
+    ['a token deposit', 'executeAddLiquidity', addParams()],
+    ['an AE deposit', 'executeAddLiquidity', addParams({ tokenB: 'AE', isAePair: true })],
+    ['a token withdrawal', 'executeRemoveLiquidity', removeParams()],
+    ['an AE withdrawal', 'executeRemoveLiquidity', removeParams({ tokenB: CONFIG.DEX_WAE, isAePair: true })],
+  ] as const;
+  const approveWith = (approve: (sdk: unknown) => Promise<void>) => {
+    mocks.ensureAllowance.mockImplementation(approve);
+    mocks.ensurePairAllowance.mockImplementation(approve);
+  };
+
+  beforeEach(() => {
+    mocks.getPairInfo.mockResolvedValue({
+      pairAddress: 'ct_pair', totalSupply: E18, reserveA: E18, reserveB: E18,
+    });
+    Object.values(mocks.router).forEach((call) => call.mockImplementation(async () => {
+      await requestSignature(mocks.routerSdk);
+      return { hash: 'th_signed' };
+    }));
+  });
+
+  it.each(ACTIONS)('does not ask for the approval of %s', async (_name, method, params) => {
+    approveWith(async (sdk) => {
+      wallet.switchTo('ak_other');
+      await requestSignature(sdk);
+    });
+    const { result } = renderWithDecimals(6, 18);
+
+    const { error } = await settle<unknown>(() => result.current[method](params as any));
+
+    expect(wallet.prompts).toEqual([]);
+    expect(error?.message).toBe(new AccountChangedError().message);
+  });
+
+  it.each(ACTIONS)('asks for no further signature of %s', async (_name, method, params) => {
+    approveWith(async (sdk) => {
+      await requestSignature(sdk);
+      wallet.switchTo('ak_other');
+    });
+    const { result } = renderWithDecimals(6, 18);
+
+    const { error } = await settle<unknown>(() => result.current[method](params as any));
+
+    expect(wallet.prompts).toEqual([ACCOUNT]);
+    expect(error?.message).toBe(new AccountChangedError().message);
+    expect(mocks.addActivity).not.toHaveBeenCalled();
   });
 });

@@ -369,7 +369,7 @@ const Branding = () => {
             <div className="flex flex-col rounded-xl border border-white/10 bg-white/5 backdrop-blur-sm overflow-hidden group">
               <div className="relative aspect-[16/9] bg-slate-950 border-b border-white/10 overflow-hidden flex items-center justify-center">
                 <img
-                  src="/screen-1.png"
+                  src="/screen-1.webp"
                   alt={t('common.views.branding.interfaceShowcaseAlt')}
                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-102"
                   onError={(e) => {

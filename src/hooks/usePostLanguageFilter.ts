@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useAtom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 import { useTranslation } from 'react-i18next';
-import i18n, { toSupportedLanguage, type LanguageCode } from '@/i18n';
+import i18n, { initialLanguage, toSupportedLanguage, type LanguageCode } from '@/i18n';
 
 export type PostLanguageFilter = 'all' | LanguageCode;
 type StoredPreference = { ui: LanguageCode; filter: PostLanguageFilter };
@@ -39,7 +39,8 @@ function writePreference(value: StoredPreference | null) {
 
 // A UI-language change starts a fresh content preference, including when neither
 // feed is mounted. Switching back must not resurrect an old "All languages" choice.
-let previousUi = toSupportedLanguage(i18n.resolvedLanguage || i18n.language);
+// Startup's switch from English to the reader's own language is not such a change.
+let previousUi = initialLanguage;
 i18n.on('languageChanged', (language) => {
   const ui = toSupportedLanguage(language);
   if (ui !== previousUi) {

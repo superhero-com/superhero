@@ -11,14 +11,12 @@ import {
   isTransactionMined,
 } from '@/utils/apiRead';
 import { normalizeChainNameLabel, normalizeName } from '@/utils/chainNames';
-import { signLinkMessage } from '@/utils/signLinkMessage';
+import { pinSigner } from '@/utils/pinSigner';
 import {
   getSdkAddress,
   normalizeAddress,
 } from '@/utils/walletSdk';
 import { useAeSdk } from './useAeSdk';
-import { useWalletReconnect } from './useWalletReconnect';
-import { useWalletConnect } from './useWalletConnect';
 
 const isNameNotFoundError = (error: unknown) => {
   const message = error instanceof Error ? error.message : String(error || '');
@@ -93,30 +91,10 @@ export function useClaimChainName(targetAddress?: string) {
     aeSdk,
     sdk,
     staticAeSdk,
-    addStaticAccount,
     signMessage,
   } = useAeSdk();
-  const {
-    reconnectWallet,
-    connectingWallet,
-    walletConnected,
-    walletInfo,
-  } = useWalletConnect();
   const connectedAddress = activeAccount || getSdkAddress(aeSdk) || getSdkAddress(sdk);
   const claimAddress = targetAddress || connectedAddress;
-  const waitForWalletReconnect = useWalletReconnect({
-    activeAccount,
-    targetAddress,
-    signerSdks: [aeSdk],
-    walletConnected,
-    walletInfo,
-    connectingWallet,
-    // Silent, non-destructive variant: connectWallet would clear the restored
-    // session (activeAccount, walletInfo) before scanning if the app-level
-    // silent reconnect has not finished yet.
-    connectWallet: reconnectWallet,
-    requireWalletConnectedForSigner: true,
-  });
 
   const checkNameAvailability = useCallback(async (name: string) => {
     const normalizedName = normalizeChainNameLabel(name);
@@ -158,33 +136,19 @@ export function useClaimChainName(targetAddress?: string) {
     pollIntervalMs?: number;
     maxAttempts?: number;
   }) => {
-    let reconnectedAddress: string | undefined;
-    try {
-      reconnectedAddress = await waitForWalletReconnect(targetAddress || connectedAddress);
-    } catch {
-      // Keep original error path below if extension reconnect fails.
-    }
-    const target = targetAddress || reconnectedAddress || connectedAddress;
+    const target = targetAddress || connectedAddress;
     if (!target) throw new Error('Connect your wallet to claim a .chain name');
-    const signerAddress = reconnectedAddress || connectedAddress;
-    if (!signerAddress || normalizeAddress(signerAddress) !== normalizeAddress(target)) {
+    if (!connectedAddress || normalizeAddress(connectedAddress) !== normalizeAddress(target)) {
       throw new Error('Connect the wallet for this profile to claim a .chain name');
     }
 
     const normalizedName = normalizeChainNameLabel(params.name);
-    // Make sure the claimer's account is registered on the static SDK so the wallet deep-link
-    // signer is available on mobile (where there is no RPC session to sign through).
-    try {
-      await addStaticAccount(target);
-    } catch {
-      // Non-fatal: signing can still go through the active wallet session.
-    }
     const challenge = await SuperheroApi.createChainNameChallenge(target);
     // Sign via the shared wallet signMessage channel: the connected extension signs through its
     // RPC session, while mobile falls back to the wallet deep link. The previous SDK-only signer
     // never reached the deep link, which is why mobile claims failed with
     // "Wallet message signing is not available".
-    const signatureHex = await signLinkMessage(signMessage, challenge.message, {
+    const signatureHex = await signMessage(challenge.message, target, {
       request: {
         type: 'profile-chain-name-claim',
         address: target,
@@ -287,11 +251,9 @@ export function useClaimChainName(targetAddress?: string) {
       expiresAt: extractChainNameExpiry(latestStatus),
     };
   }, [
-    addStaticAccount,
     connectedAddress,
     signMessage,
     targetAddress,
-    waitForWalletReconnect,
   ]);
 
   /**
@@ -313,14 +275,13 @@ export function useClaimChainName(targetAddress?: string) {
     // Use the resolved SDK so each transaction is signed through whatever wallet channel is
     // active: the RPC session when connected, or the deep-link account added to the static
     // SDK otherwise. This lets the whole preclaim/claim/update flow run via wallet deep links.
-    const signingSdk = sdk as any;
-    if (!signingSdk || typeof signingSdk.getContext !== 'function') {
-      throw new Error('Wallet is not available to sign transactions');
-    }
+    if (!sdk) throw new Error('Wallet is not available to sign transactions');
+    // The name belongs to whoever preclaimed it, so a claim under way finishes as that account.
+    const signer = pinSigner(sdk, target);
 
     const normalizedName = normalizeChainNameLabel(params.name);
     const fullName = `${normalizedName}.chain` as `${string}.chain`;
-    const name = new Name(fullName, signingSdk.getContext());
+    const name = new Name(fullName, signer.getContext());
 
     // 1. Preclaim: commit to the name (mined before exposing it in the claim tx).
     params.onSignatureRequest?.('preclaim');
@@ -330,10 +291,10 @@ export function useClaimChainName(targetAddress?: string) {
     //    front-run the claim once the name becomes visible on-chain.
     params.onProcessing?.('preclaim');
     const preclaimHeight = Number(
-      (preclaimResult as { blockHeight?: number }).blockHeight ?? await signingSdk.getHeight(),
+      (preclaimResult as { blockHeight?: number }).blockHeight ?? await signer.getHeight(),
     );
     if (Number.isFinite(preclaimHeight) && preclaimHeight > 0) {
-      await signingSdk.awaitHeight(preclaimHeight + 1);
+      await signer.awaitHeight(preclaimHeight + 1);
     }
 
     // 3. Claim the name (reuses the salt stored on the Name instance by preclaim()).

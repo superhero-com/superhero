@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { AccountChangedError } from '@/utils/pinSigner';
 import { useGovernance } from '../useGovernance';
 
 const mocks = vi.hoisted(() => ({
@@ -128,7 +129,7 @@ describe('governance transaction completion', () => {
 
     mocks.walletAccount = 'ak_second';
     await act(async () => {
-      await expect(result.current.mutateAsync(variables)).rejects.toThrow('ACCOUNT_CHANGED');
+      await expect(result.current.mutateAsync(variables)).rejects.toThrow(AccountChangedError);
     });
     expect(mocks.signers).toEqual(['ak_first']);
   });

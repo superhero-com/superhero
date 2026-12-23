@@ -9,22 +9,6 @@ const readSdkString = (sdkRecord: Record<string, unknown>, key: string) => {
   }
 };
 
-export const getSdkAddresses = (candidate: any): string[] => {
-  // eslint-disable-next-line no-underscore-dangle, dot-notation
-  const current = candidate?.['_accounts']?.current;
-  if (current && typeof current === 'object') return Object.keys(current);
-  if (typeof candidate?.addresses === 'function') return candidate.addresses();
-  return [];
-};
-
-export const sdkHasAccount = (candidate: any, expectedAddress?: string): boolean => {
-  const addresses = getSdkAddresses(candidate);
-  if (!addresses.length) return false;
-  if (!expectedAddress) return true;
-  const target = normalizeAddress(expectedAddress);
-  return addresses.some((address) => normalizeAddress(address) === target);
-};
-
 export const getSdkAddress = (sdk: unknown) => {
   if (sdk && typeof sdk === 'object') {
     const sdkRecord = sdk as Record<string, unknown>;

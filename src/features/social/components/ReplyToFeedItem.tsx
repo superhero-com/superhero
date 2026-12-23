@@ -14,6 +14,7 @@ import { linkify } from '../../../utils/linkify';
 import { formatAddress } from '../../../utils/address';
 import SharePopover from './SharePopover';
 import PostTipButton from './PostTipButton';
+import PostLikeButton from './PostLikeButton';
 import { useWallet } from '../../../hooks';
 import { useHashtagAllowedChars } from '../../../hooks/useCommunityFactory';
 import { useStorePostSenderChainNames } from '../../../hooks/useChainName';
@@ -481,6 +482,7 @@ const ReplyToFeedItem = memo(({
               <span>{typeof descendantCount === 'number' ? descendantCount : commentCount}</span>
               <span>{t('social:postLayout.reply')}</span>
             </button>
+            <PostLikeButton postId={postId} />
             <PostTipButton toAddress={authorAddress} postId={String(postId)} />
           </div>
           <SharePopover postId={item.id} postSlug={(item as any)?.slug} className="feed-post__share" />

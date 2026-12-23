@@ -56,6 +56,7 @@ function getIconVariant(payload: TxPayload): 'superhero' | 'diamond' {
 function getSubmittedMeta(payload: TxPayload, t: TFunction): { title: string; subtitle: string } {
   switch (payload.type) {
     case TxPayloadType.Tip:
+    case TxPayloadType.TimelineLike:
     case TxPayloadType.ShortsAction:
     case TxPayloadType.BuyToken:
     case TxPayloadType.SellToken:
@@ -160,6 +161,11 @@ function getPendingMeta(payload: TxPayload, t: TFunction): { title: string; subt
   switch (payload.type) {
     case TxPayloadType.Tip:
       return { title: t('common.titles.sendATip'), subtitle: t('common.transactionNotification.confirmingOnBlockchain') };
+    case TxPayloadType.TimelineLike:
+      return {
+        title: t(payload.like ? 'social:postLayout.like' : 'social:postLayout.unlike'),
+        subtitle: t('common.transactionNotification.confirmingOnBlockchain'),
+      };
     case TxPayloadType.ShortsAction:
       return {
         title: payload.pendingTitle,
@@ -343,6 +349,8 @@ function getConfirmedMeta(payload: TxPayload, t: TFunction): {
       };
     case TxPayloadType.CreatePost:
       return { title: t('common.transactionNotification.postPublished'), line: null };
+    case TxPayloadType.TimelineLike:
+      return { title: t(payload.like ? 'social:postLayout.liked' : 'social:postLayout.unliked'), line: null };
     case TxPayloadType.ShortsAction:
       return { title: payload.confirmedTitle, line: null };
     case TxPayloadType.Tip:
@@ -546,6 +554,7 @@ const NotificationConfirmed = ({
   const meta = getConfirmedMeta(payload, t);
   const inRouter = useInRouterContext();
   const portfolioHref = inRouter && activeAccount && payload.type !== TxPayloadType.ShortsAction
+    && payload.type !== TxPayloadType.TimelineLike
     ? `/users/${encodeURIComponent(activeAccount)}`
     : undefined;
 

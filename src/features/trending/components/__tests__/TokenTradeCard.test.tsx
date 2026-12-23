@@ -120,6 +120,7 @@ function openTradeCard(chain: FakeTokenSaleChain, {
 }
 
 const payField = () => screen.getByRole('textbox', { name: 'You pay' });
+const available = () => screen.getByText('Available');
 const receiveField = () => screen.getByRole('textbox', { name: 'You receive Estimated' });
 
 function enter(field: HTMLElement, value: string) {
@@ -434,6 +435,122 @@ describe('trading a token from its trade card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
 
     expect(await screen.findByText(`${Decimal.from(250000).prettify()} #TEST`)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Buy', '0 AE'],
+    ['Sell', '0 #TEST'],
+  ])('shows an empty balance on the %s side as 0 only once it is read', async (side, empty) => {
+    const chain = market({ ae: 0n });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.spyOn(chain.sdk, 'getBalance').mockImplementation(async () => { await gate; return '0'; });
+    const readTokens = vi.spyOn(chain.tokenContract, 'balance')
+      .mockImplementation(async () => { await gate; return { decodedResult: 0n } as any; });
+    openTradeCard(chain);
+    fireEvent.click(screen.getByRole('button', { name: side }));
+    await waitFor(() => expect(readTokens).toHaveBeenCalled());
+
+    expect(available()).toHaveTextContent('Available —');
+    expect(screen.getByRole('button', { name: 'Max' })).toBeDisabled();
+
+    release();
+    await waitFor(() => expect(available()).toHaveTextContent(`Available ${empty}`));
+    expect(screen.getByRole('button', { name: 'Max' })).toBeDisabled();
+  });
+
+  it('reads both balances again when it reopens after a buy settled', async () => {
+    const chain = market();
+    const { read, release } = holdFirstReceipt(chain);
+    const { setOpen } = openTradeCard(chain);
+    enter(receiveField(), '250000');
+    await quoteIn(payField);
+    await submitTrade('Buy');
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    setOpen(false);
+    await act(async () => release());
+    await confirmed();
+
+    // Moved from another device, which this one is not told about.
+    chain.ae = aettos(50);
+    chain.tokens = aettos(100_000);
+    setOpen(true);
+
+    expect(available()).toHaveTextContent('Available —');
+    // Less the 2% and 0.001 AE a buy holds back.
+    await waitFor(() => expect(available()).toHaveTextContent(`Available ${Decimal.from('48.999').prettify()} AE`));
+    fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
+    await waitFor(() => expect(available()).toHaveTextContent(`Available ${Decimal.from(100000).prettify()} #TEST`));
+  });
+
+  it('does not offer the tokens again after selling them all, while the new balance loads', async () => {
+    const chain = market({ tokens: aettos(1000) });
+    openTradeCard(chain);
+    fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Max' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Max' }));
+    await quoteIn(receiveField);
+
+    const readTokens = chain.tokenContract.balance;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.spyOn(chain.tokenContract, 'balance').mockImplementation(async (...args) => {
+      if (chain.tokens === 0n) await gate;
+      return readTokens(...args);
+    });
+    await submitTrade('Sell');
+    await confirmed();
+
+    expect(available()).toHaveTextContent('Available —');
+    expect(screen.getByRole('button', { name: 'Max' })).toBeDisabled();
+    enter(payField(), '1000');
+    await quoteIn(receiveField);
+    expect(screen.getByRole('button', { name: 'Sell #TEST' })).toBeDisabled();
+
+    release();
+    await waitFor(() => expect(available()).toHaveTextContent('Available 0 #TEST'));
+    expect(chain.signed).toEqual(['create_allowance', 'sell']);
+  });
+
+  it('ignores a balance read from before the buy that answers after it', async () => {
+    const chain = market();
+    let answer!: () => void;
+    const early = new Promise((resolve) => { answer = () => resolve({ decodedResult: 0n }); });
+    const read = vi.spyOn(chain.tokenContract, 'balance').mockReturnValueOnce(early as any);
+    openTradeCard(chain);
+    enter(receiveField(), '250000');
+    await quoteIn(payField);
+    await submitTrade('Buy');
+    await confirmed();
+    fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
+    const bought = `Available ${Decimal.from(250000).prettify()} #TEST`;
+    await waitFor(() => expect(available()).toHaveTextContent(bought));
+
+    await act(async () => answer());
+    // React Query tells the card about a new answer in a later task.
+    await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 50); }));
+    expect(available()).toHaveTextContent(bought);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the AE balance as unknown when it cannot be read after a trade, until it can', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const chain = market();
+    openTradeCard(chain);
+    await waitFor(() => expect(available()).toHaveTextContent(`Available ${Decimal.from('97.999').prettify()} AE`));
+    enter(receiveField(), '250000');
+    await quoteIn(payField);
+
+    const read = vi.spyOn(chain.sdk, 'getBalance').mockRejectedValue(new Error('node timeout'));
+    await submitTrade('Buy');
+    await confirmed();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    expect(available()).toHaveTextContent('Available —');
+
+    read.mockRestore();
+    chain.ae = aettos(50);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await waitFor(() => expect(available()).toHaveTextContent(`Available ${Decimal.from('48.999').prettify()} AE`));
   });
 
   it('binds both delegated confirmation stages to the submitted sell across market updates', async () => {

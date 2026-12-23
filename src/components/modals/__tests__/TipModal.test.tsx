@@ -11,7 +11,9 @@ import shortsRu from '@/features/shorts/locales/ru.json';
 import ru from '@/locales/ru.json';
 
 import TipModal from '../TipModal';
+import { createSigningSdk, requestSignature } from '../../../__tests__/helpers/signingSdk';
 import { CONFIG } from '../../../config';
+import { AccountChangedError } from '../../../utils/pinSigner';
 
 const mockSpend = vi.fn();
 const mockWaitForTip = vi.fn();
@@ -20,6 +22,8 @@ const mockTrackShortTip = vi.fn();
 const mockNodeInfo = vi.fn();
 let mockBalance = '100000000000000000000';
 let mockActiveAccount: string | undefined = 'ak_sender';
+let wallet: ReturnType<typeof createSigningSdk>;
+let mockSdk: object;
 vi.mock('../../../features/shorts/shorts-tips', () => ({
   shortTipPayload: (target: any) => `TIP_SHORT:${target.network}:${target.contract}:${target.id}`,
   pendingShortTips: () => [],
@@ -53,8 +57,9 @@ vi.mock('../../../@components/Address/AddressAvatarWithChainName', () => ({
 
 vi.mock('../../../hooks', () => ({
   useAeSdk: () => ({
-    sdk: { spend: mockSpend, getNodeInfo: () => mockNodeInfo() },
+    sdk: mockSdk,
     activeAccount: mockActiveAccount,
+    isActiveAccount: (address: string) => address === mockActiveAccount,
     activeNetwork: { explorerUrl: 'https://explorer.example', networkId: CONFIG.NETWORK },
   }),
   useAccount: () => ({ balanceAettos: mockBalance }),
@@ -92,6 +97,8 @@ describe('TipModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockActiveAccount = 'ak_sender';
+    wallet = createSigningSdk('ak_sender');
+    mockSdk = Object.assign(wallet.sdk, { spend: mockSpend, getNodeInfo: () => mockNodeInfo() });
     mockBalance = '100000000000000000000';
 
     tipState = {};
@@ -125,6 +132,22 @@ describe('TipModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
     await waitFor(() => expect(mockSpend).toHaveBeenCalledOnce());
     expect(mockSpend.mock.calls[0][0]).toBe(String(BigInt(amount) * 10n ** 18n));
+  });
+
+  it('tips nothing once the wallet moved to another account', async () => {
+    mockSpend.mockImplementation(async function spend(this: unknown) {
+      wallet.switchTo('ak_other');
+      await requestSignature(this);
+      return { hash: 'th_tip' };
+    });
+    render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} payload="TIP_POST:7_v3" />);
+    fireEvent.change(screen.getByLabelText('Amount (AE)'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
+
+    await waitFor(() => expect(notify.notifyError)
+      .toHaveBeenCalledWith(new AccountChangedError().message, expect.anything()));
+    expect(wallet.prompts).toEqual([]);
+    expect(mockTrackPostTip).not.toHaveBeenCalled();
   });
 
   it('allows a custom decimal amount and blocks a preset above the wallet balance', async () => {

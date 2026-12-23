@@ -3,6 +3,7 @@ import { MemoryAccount, Node } from '@aeternity/aepp-sdk';
 import {
   act, fireEvent, render, renderHook, screen, waitFor,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createStore, useAtomValue } from 'jotai';
 import { MemoryRouter } from 'react-router-dom';
 import {
@@ -11,9 +12,11 @@ import {
 
 import { middlewareResponse } from '@/__tests__/helpers/fakeMiddleware';
 import { sdkWrapper } from '@/__tests__/helpers/sdkWrapper';
+import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingSdk';
 import { OpenAPI } from '@/api/generated';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
 import { INVITATIONS_CONTRACT } from '@/utils/constants';
+import { AccountChangedError } from '@/utils/pinSigner';
 import CollectInvitationLinkCard from '../../components/Invitation/CollectInvitationLinkCard';
 import { useInvitations } from '../useInvitations';
 
@@ -39,7 +42,11 @@ const treasury = vi.hoisted(() => ({
 
 vi.mock('bctsl-sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('bctsl-sdk')>()),
-  initCommunityFactory: vi.fn(async () => ({ affiliationTreasury: async () => treasury })),
+  // Each contract signs with its own sdk: the invite card may set up another one to read with
+  // while a revoke is still running.
+  initCommunityFactory: vi.fn(async (sdk: unknown) => ({
+    affiliationTreasury: async () => ({ ...treasury, sdk }),
+  })),
 }));
 // The signed-in account is all this hook reads from useAccount, which also loads balances.
 vi.mock('@/hooks/useAccount', () => ({
@@ -109,20 +116,23 @@ const revokeTx = (hash: string, invitee: string): MiddlewareTx => ({
 });
 
 /** The app around a page, signed in as `account`. The card reads invites through this node. */
-function appAt(url: string, account: string | undefined) {
+function appAt(url: string, account: string | undefined, sdk = createSigningSdk(account ?? '').sdk) {
   const store = createStore();
   store.set(activeAccountAtom, account);
-  const SdkWrapper = sdkWrapper({ getContext: () => ({}) }, {
+  const SdkWrapper = sdkWrapper(sdk, {
     store,
     context: {
       activeNetwork: { name: 'ae_mainnet', middlewareUrl: MIDDLEWARE },
       nodes: [{ name: 'ae_mainnet', instance: new Node('https://node.invalid') }],
     },
   });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const App = ({ children }: { children: ReactNode }) => (
-    <MemoryRouter initialEntries={[url]}>
-      <SdkWrapper>{children}</SdkWrapper>
-    </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[url]}>
+        <SdkWrapper>{children}</SdkWrapper>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
   return App;
 }
@@ -417,5 +427,28 @@ describe('an invite link', () => {
 
     await act(() => vi.advanceTimersByTimeAsync(3_000));
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('is revoked by its sender only while the wallet stays on that account', async () => {
+    const { result } = openInvitations();
+    let secret = '';
+    await act(async () => {
+      [secret] = await result.current.generateInviteKeys(2.5);
+    });
+    const link = new URL(result.current.prepareInviteLink(secret));
+    const wallet = createSigningSdk(INVITER);
+    treasury.revokeInvitationCode.mockImplementation(async function revoke(this: { sdk: unknown }) {
+      wallet.switchTo('ak_other');
+      await requestSignature(this.sdk);
+    });
+
+    render(<CollectInvitationLinkCard />, {
+      wrapper: appAt(`${link.pathname}${link.hash}`, INVITER, wallet.sdk),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke Invitation' }));
+
+    expect(await screen.findByText(new RegExp(new AccountChangedError().message)))
+      .toBeInTheDocument();
+    expect(wallet.prompts).toEqual([]);
   });
 });

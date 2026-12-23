@@ -10,7 +10,6 @@ export { useCurrencies } from './useCurrencies';
 export { useGovernance } from './useGovernance';
 export { useRecentActivities } from './useRecentActivities';
 export { useTransactionStatus } from './useTransactionStatus';
-export { useChart } from './useChart';
 export { useOwnedTokens } from './useOwnedTokens';
 export { usePortfolioValue } from './usePortfolioValue';
 export { useIsMobile } from './useIsMobile';

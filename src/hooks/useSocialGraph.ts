@@ -10,6 +10,7 @@ import { OpenAPI } from '../api/generated/core/OpenAPI';
 import { getCurrentSocialGraphConfig, getSocialGraphCounts, withSocialGraphTimeout } from '../api/socialGraphPolicy';
 import { useTransactionNotification, TxPayloadType, type TxPayload } from '../features/transaction-notification';
 import { subscribeSocialGraphQueries } from '../libs/socialGraphUpdates';
+import { pinSigner } from '../utils/pinSigner';
 import { classifySocialGraphError, type SocialGraphAction } from '../utils/socialGraph';
 
 export const socialGraphScope = () => [CONFIG.NETWORK, OpenAPI.BASE];
@@ -94,7 +95,7 @@ export type SocialGraphSurfaceError = { message: string; offerUnblock?: boolean 
  * projection and refresh on websocket updates, without speculative increments.
  */
 export function useSocialGraph(targetAddress?: string) {
-  const { activeAccount, sdk } = useAeSdk();
+  const { activeAccount, sdk, isActiveAccount } = useAeSdk();
   const {
     notifySubmitted, notifyConfirmed, notifyError, dismissNotification,
   } = useTransactionNotification();
@@ -180,6 +181,7 @@ export function useSocialGraph(targetAddress?: string) {
       setPendingAction(action);
       const payload = { type: TxPayloadType.SocialGraph, action, targetAddress };
       try {
+        const signer = pinSigner(sdk, viewer, isActiveAccount);
         const fresh = await getCurrentSocialGraphConfig();
         queryClient.setQueryData(configKey(), fresh);
         if (
@@ -190,7 +192,7 @@ export function useSocialGraph(targetAddress?: string) {
         }
         if (
           fresh.network_id !== CONFIG.NETWORK
-          || (await sdk.getNodeInfo()).nodeNetworkId !== fresh.network_id
+          || (await signer.getNodeInfo()).nodeNetworkId !== fresh.network_id
         ) {
           throw new Error('WRONG_NETWORK');
         }
@@ -208,7 +210,7 @@ export function useSocialGraph(targetAddress?: string) {
         }
 
         const contractOptions = {
-          ...sdk.getContext(),
+          ...signer.getContext(),
           aci: SOCIAL_CONTRACT_ACI as any,
           address: config.contract_address as Encoded.ContractAddress,
           checkBalanceBeforeSigning: true,
@@ -241,7 +243,7 @@ export function useSocialGraph(targetAddress?: string) {
       }
     },
     [
-      sdk, applyOptimistic, config, handleError, isSelf,
+      sdk, isActiveAccount, applyOptimistic, config, handleError, isSelf,
       queryClient, targetAddress, viewer,
       notifySubmitted, notifyConfirmed,
     ],

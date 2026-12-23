@@ -357,7 +357,8 @@ export class WalletJournal {
     if (
       network !== record.network
       || envelope.signatures.length !== 1
-      // SH deep links refresh the nonce. Preserve every other requested byte,
+      // A wallet may refresh the nonce, though Superhero Wallet did so only for
+      // `replace-caller`, no longer sent. Preserve every other requested byte,
       // including fee, gas, TTL and caller, and verify the actual signed nonce.
       || buildTx({ ...call, nonce: requested.nonce }) !== unsigned
       || call.callerId !== record.address

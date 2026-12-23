@@ -22,6 +22,7 @@ import { useChainName } from '../../hooks/useChainName';
 import { tipStatusAtom, makeTipKey } from '../../atoms/tipAtoms';
 import { trackPostTip } from '../../features/social/utils/pendingTips';
 import { track } from '../../lib/journey';
+import { pinSigner } from '../../utils/pinSigner';
 
 const TipModal = ({
   toAddress,
@@ -37,7 +38,9 @@ const TipModal = ({
   onConnect?: () => unknown;
 }) => {
   const { t } = useTranslation();
-  const { sdk, activeAccount, activeNetwork } = useAeSdk();
+  const {
+    sdk, activeAccount, activeNetwork, isActiveAccount,
+  } = useAeSdk();
   const { balanceAettos } = useAccount();
   const { chainName } = useChainName(toAddress);
   const [, setTipStatus] = useAtom(tipStatusAtom);
@@ -111,16 +114,17 @@ const TipModal = ({
     const notification: TxPayload = { type: TxPayloadType.Tip, id: payload || 'profile', account: activeAccount! };
     notifySubmitted(notification);
     try {
+      const signer = pinSigner(sdk, activeAccount!, isActiveAccount);
       const memo = short ? shortTipPayload(short) : payload ?? 'TIP_PROFILE';
       if (short) {
         if (short.network !== CONFIG.NETWORK || activeNetwork.networkId !== short.network
-          || (await sdk.getNodeInfo()).nodeNetworkId !== short.network) throw new Error(t('common.shorts.tipNetwork'));
+          || (await signer.getNodeInfo()).nodeNetworkId !== short.network) throw new Error(t('common.shorts.tipNetwork'));
         if (activeAccount === toAddress) throw new Error(t('common.shorts.tipOwn'));
         if (pendingShortTips(short).length >= 20) throw new Error(t('common.shorts.tipQueueFull'));
         const summary = await shortTipSummary(short);
         if (summary.creator !== toAddress) throw new Error(t('common.shorts.tipCreatorChanged'));
       }
-      const res: any = await sdk.spend?.(
+      const res: any = await signer.spend(
         value.toString() as any,
         toAddress as Encoded.AccountAddress,
         {

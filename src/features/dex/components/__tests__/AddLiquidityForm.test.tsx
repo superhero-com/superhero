@@ -50,7 +50,16 @@ vi.mock('../../hooks', () => ({
         pairPreview: mocks.ready ? liquidityEstimate(state, mocks.exists ? pool : null) : null,
       },
       setState,
-      executeAddLiquidity: mocks.execute,
+      // Like the real hook, keeps the last failure's message until the next attempt.
+      executeAddLiquidity: async (params: unknown) => {
+        setState((prev) => ({ ...prev, error: null }));
+        try {
+          return await mocks.execute(params);
+        } catch (error) {
+          setState((prev) => ({ ...prev, error: (error as Error).message }));
+          throw error;
+        }
+      },
       quoteStatus: mocks.ready ? 'ready' : 'error',
       computePairPreview: vi.fn(),
     };
@@ -62,6 +71,7 @@ function mount() {
   return render(<MemoryRouter initialEntries={['/defi/pool?from=AE&to=ct_test']}><AddLiquidityForm /></MemoryRouter>);
 }
 beforeEach(() => {
+  vi.clearAllMocks();
   mocks.account = 'ak_test'; mocks.ready = true; mocks.exists = true; mocks.reference = undefined;
   mocks.execute.mockResolvedValue('th_result');
 });
@@ -87,6 +97,26 @@ describe('Add liquidity form', () => {
       amountA: '10', amountB: '20', tokenA: 'AE', tokenB: 'ct_test', isAePair: true,
     })));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+  });
+  it('offers the same deposit again after it failed', async () => {
+    mocks.execute.mockRejectedValueOnce(new Error('Rejected in the wallet'));
+    mount();
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Deposit AE' }), { target: { value: '10' } });
+    const review = await screen.findByRole('button', { name: 'Review liquidity' });
+    const deposit = async () => {
+      await waitFor(() => expect(review).toBeEnabled());
+      fireEvent.click(review);
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm test deposit' }));
+    };
+
+    await deposit();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Rejected in the wallet');
+    await deposit();
+
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(mocks.execute).toHaveBeenCalledTimes(2);
+    expect(mocks.execute.mock.calls[1]).toEqual(mocks.execute.mock.calls[0]);
   });
   it('shows connect state without balance shortcuts and blocks unavailable pools', async () => {
     mocks.account = undefined;

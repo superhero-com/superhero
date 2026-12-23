@@ -13,6 +13,7 @@
     },
     "addressCopied": "地址已复制",
     "addressCopyFailed": "无法复制地址。",
+    "accountChanged": "你的钱包正在使用其他账户。请切换回开始操作时的账户，然后重试。",
     "graphCheckUnavailable": "无法检查此操作。请在签名前重试。",
     "extensionUnavailable": "钱包扩展暂时不可用。请重试或选择网页钱包。",
     "useWebWallet": "使用网页钱包",
@@ -196,6 +197,7 @@
       "xCallbackSuccess": "X 账户关联成功。",
       "xCallbackGoToProfile": "前往个人资料",
       "transactionFailed": "交易失败",
+      "languageLoadFailed": "无法加载此语言。请重新加载页面。",
       "copiedExclaim": "已复制！",
       "linkingXAccount": "正在关联您的 X 账户…",
       "xCallbackUnlinkSuccess": "X 账户已成功取消关联。",
@@ -270,7 +272,6 @@
       "invalidWalletSignature": "钱包未返回有效签名",
       "signatureVerificationFailed": "钱包签名本地验证失败",
       "invalidLinkRequest": "此关联请求出乎预期，因此未签名。",
-      "walletAccountMismatchX": "已连接的钱包账户与 X 验证地址不匹配",
       "bioRequiredToLink": "请先输入简介再进行关联",
       "siteRequiredToLink": "请先输入网站再进行关联",
       "preferredNameRequiredToLink": "请先选择首选名称再进行关联",
@@ -2340,6 +2341,12 @@
       "empty": "暂无回复。来分享你的想法吧。"
     },
     "postLayout": {
+      "like": "点赞帖子",
+      "unlike": "取消点赞",
+      "liked": "已点赞",
+      "unliked": "已取消点赞",
+      "likeFailed": "无法更新点赞状态。",
+      "likeUnconfirmed": "确认时间超出预期，请检查钱包。",
       "mentionedTrends": "提及的趋势",
       "reply": "回复",
       "replies": "{{count}} 条回复"
@@ -2699,7 +2706,7 @@
         "claimedSuccess": "邀请奖励已成功领取！",
         "accountAlreadyClaimed": "此账户已领取过一次邀请奖励。",
         "unsupportedSecretKey": "此邀请链接使用了不受支持或已损坏的密钥格式。",
-        "failedToRevoke": "撤销奖励失败。{{message}}",
+        "failedToRevoke": "撤销邀请失败。{{message}}",
         "failedToClaim": "领取奖励失败。{{message}}",
         "unknownError": "未知错误"
       },

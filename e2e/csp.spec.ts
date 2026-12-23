@@ -96,6 +96,43 @@ test.describe('enforcing CSP + Trusted Types', () => {
     });
   });
 
+  // The walk above is in English, which needs no file of its own.
+  test.describe('for a Russian reader', () => {
+    test.use({ locale: 'ru-RU' });
+    const isRussianCopy = (url: string) => /\/assets\/ru-[^/]+\.js$/.test(url);
+
+    test('starts in Russian without violations, downloading the language once', async ({ page }) => {
+      await page.addInitScript(recordCspViolations);
+      const downloads: string[] = [];
+      page.on('request', (request) => {
+        if (isRussianCopy(request.url())) downloads.push(request.url());
+      });
+
+      await page.goto('/terms', { waitUntil: 'load' });
+      await expect(page.locator('#root')).not.toBeEmpty();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+      await page.waitForTimeout(3000);
+
+      expect(downloads).toHaveLength(1);
+      const violations = await page.evaluate(
+        () => (window as Window & { cspViolationLog?: CspViolation[] }).cspViolationLog ?? [],
+      );
+      expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
+    });
+
+    test('asks for the language without waiting for the app code', async ({ page }) => {
+      await page.route(/\.js$/, (route) => (
+        isRussianCopy(route.request().url()) ? route.continue() : route.abort()
+      ));
+      const download = page.waitForRequest(
+        (request) => isRussianCopy(request.url()),
+        { timeout: 10_000 },
+      );
+      await page.goto('/terms');
+      await download;
+    });
+  });
+
   // Header assertion, separate from the violation walk above. A route can raise zero violations
   // simply because it carries no policy at all — which is exactly how `/index.html` passed while
   // bypassing enforcement. Assert the header itself on the raw response, per route.

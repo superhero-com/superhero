@@ -25,29 +25,8 @@ vi.mock('@/api/backend', () => ({
 vi.mock('../useAeSdk', () => ({
   useAeSdk: () => ({
     activeAccount,
-    aeSdk: {},
-    sdk: {},
-    staticAeSdk: {},
-    addStaticAccount: vi.fn(),
-    signMessage: vi.fn(),
+    signMessage: async (message: string, address: string) => `${message} as ${address}`,
   }),
-}));
-
-vi.mock('../useWalletConnect', () => ({
-  useWalletConnect: () => ({
-    reconnectWallet: vi.fn(),
-    connectingWallet: false,
-    walletConnected: true,
-    walletInfo: {},
-  }),
-}));
-
-vi.mock('../useWalletReconnect', () => ({
-  useWalletReconnect: () => async (address: string) => address,
-}));
-
-vi.mock('@/utils/signLinkMessage', () => ({
-  signAndVerifyLinkMessage: vi.fn().mockResolvedValue('deadbeef'),
 }));
 
 vi.mock('@/i18n', () => ({
@@ -116,6 +95,9 @@ describe('useXPostingReward', () => {
     await act(async () => {
       await page.result.current.runRewardCheck();
     });
+    expect(mockRecheck).toHaveBeenCalledWith('ak_wallet', expect.objectContaining({
+      signature_hex: 'sign me as ak_wallet',
+    }));
 
     // The card never refetched; it reads the value the page wrote.
     await waitFor(() => {

@@ -5,11 +5,8 @@ import {
   type XPostingRewardStatus,
   type XReferralLinkResponse,
 } from '@/api/backend';
-import { signAndVerifyLinkMessage } from '@/utils/signLinkMessage';
 import i18n from '@/i18n';
 import { useAeSdk } from './useAeSdk';
-import { useWalletConnect } from './useWalletConnect';
-import { useWalletReconnect } from './useWalletReconnect';
 
 const isUserRejection = (err: unknown) => {
   const msg = err instanceof Error ? err.message.toLowerCase() : '';
@@ -46,37 +43,7 @@ export const xRewardHistoryQueryKey = (address: string | null | undefined) => [
 ] as const;
 
 export function useXPostingReward() {
-  const {
-    activeAccount,
-    aeSdk,
-    sdk,
-    staticAeSdk,
-    addStaticAccount,
-    signMessage,
-  } = useAeSdk();
-  const {
-    reconnectWallet,
-    connectingWallet,
-    walletConnected,
-    walletInfo,
-  } = useWalletConnect();
-
-  // After a reload the RPC session is gone even though the wallet address is
-  // still persisted. Restoring the saved address re-adds it to the static SDK
-  // (recreating the deep-link signer) so the shared signMessage channel works
-  // again — same approach as useProfile.
-  const waitForWalletReconnect = useWalletReconnect({
-    activeAccount,
-    signerSdks: [staticAeSdk, sdk, aeSdk],
-    walletConnected,
-    walletInfo,
-    connectingWallet,
-    // Silent, non-destructive variant: connectWallet would clear the restored
-    // session (activeAccount, walletInfo) before scanning if the app-level
-    // silent reconnect has not finished yet.
-    connectWallet: reconnectWallet,
-    restoreAccount: addStaticAccount,
-  });
+  const { activeAccount, signMessage } = useAeSdk();
   const queryClient = useQueryClient();
   // Keyed by the address it was minted for. The status query is account-keyed,
   // but this override is plain component state: without the address it would
@@ -133,18 +100,14 @@ export function useXPostingReward() {
   ) ?? status?.referral_link ?? null;
 
   const buildSignedProof = useCallback(async (address: string) => {
-    // Recreate the signer from the saved address (e.g. after a page reload)
-    // before asking the wallet to sign.
-    const signerAddress = await waitForWalletReconnect(address);
-    const target = signerAddress || address;
-    const challenge = await SuperheroApi.createXRecheckChallenge(target);
-    const signatureHex = await signAndVerifyLinkMessage(target, signMessage, challenge.message);
+    const challenge = await SuperheroApi.createXRecheckChallenge(address);
+    const signatureHex = await signMessage(challenge.message, address);
     return {
       challenge_nonce: challenge.nonce,
       challenge_expires_at: String(challenge.expires_at),
       signature_hex: signatureHex,
     };
-  }, [signMessage, waitForWalletReconnect]);
+  }, [signMessage]);
 
   const fetchReferralLink = useCallback(async (): Promise<XReferralLinkResponse | null> => {
     if (!activeAccount) {

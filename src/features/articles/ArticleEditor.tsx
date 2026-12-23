@@ -17,6 +17,7 @@ import { useImageSession } from '@/features/profile-images/useImageSession';
 import { compressPostImage, POST_IMAGE_ACCEPT } from '@/features/social/utils/postImages';
 import { Head } from '@/seo/Head';
 import { copyToClipboard } from '@/utils/address';
+import { pinSigner } from '@/utils/pinSigner';
 import {
   ArticleNotFoundError, fetchArticlesConfig, pinArticleDocument, toArticle,
 } from './api';
@@ -129,7 +130,7 @@ type FormProps = { initial?: Article; author: string };
 export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const { t, i18n } = useTranslation(['social', 'common']);
   const queryClient = useQueryClient();
-  const { sdk } = useAeSdk();
+  const { sdk, isActiveAccount } = useAeSdk();
   const { authenticate, current } = useImageSession('post');
   const id = useId();
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -221,7 +222,9 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       const config = await fetchArticlesConfig();
       if (!config.enabled) throw new Error(t('articles.editor.publishUnavailable'));
       const session = await authenticate();
-      if (current.current !== session.address) throw new Error('Your wallet changed. Please try again.');
+      // Before the document is pinned, which it should not be without the writer's wallet to sign
+      // its post. The post is then signed by this account or not at all.
+      const signer = pinSigner(sdk, author, isActiveAccount);
       const language = (i18n.resolvedLanguage || '').slice(0, 2) || null;
       const document = await pinArticleDocument({
         title: title.trim(),
@@ -230,9 +233,8 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         language,
         supersedes: articleId ?? null,
       }, session.token);
-      if (current.current !== session.address) throw new Error('Your wallet changed. Please try again.');
       setStep('sharing');
-      const { postId } = await postArticle(sdk, document);
+      const { postId } = await postArticle(signer, document);
       const article: Article = {
         ...toArticle({
           id: articleId ?? postId,
@@ -262,8 +264,8 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       setConfirm(false);
     }
   }, [
-    articleId, authenticate, author, body, cover, current, i18n.resolvedLanguage,
-    initial?.publishedAt, queryClient, sdk, t, title,
+    articleId, authenticate, author, body, cover, i18n.resolvedLanguage,
+    initial?.publishedAt, isActiveAccount, queryClient, sdk, t, title,
   ]);
 
   if (done) return <Published article={done} />;

@@ -3,7 +3,7 @@ import { Heart, HeartCrack, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ShortsDialog } from './shorts-dialog';
 import type { LikePhase } from './shorts-like-feedback';
-import supportHeart from './assets/support-heart.png';
+import supportHeart from './assets/support-heart.webp';
 import './shorts-like-dialog.css';
 
 interface Props {
@@ -29,7 +29,7 @@ export const ShortsLikeDialog = ({ title, phase, onClose }: Props) => {
         <div className="sh-support-art" aria-hidden="true">
           <div className="sh-support-halo" />
           <div className="sh-support-orbit" />
-          <img src={supportHeart} width="1280" height="1280" alt="" draggable="false" />
+          <img src={supportHeart} width="660" height="660" alt="" draggable="false" />
           {phase === 'error' && <span className="sh-support-cancel-mark"><HeartCrack size={30} /></span>}
         </div>
         <span className="sh-eyebrow">{t(failed ? 'like.eyebrowFailed' : 'like.eyebrow')}</span>

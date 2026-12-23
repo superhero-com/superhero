@@ -1053,7 +1053,10 @@ describe('Creator access follows the main wallet', () => {
     await waitFor(() => expect(second.result.current.dashboard).toEqual(dashboard));
     expect(second.result.current.authenticated).toBe(true);
     await act(async () => { await second.result.current.signIn(); });
-    expect(mocks.sign).toHaveBeenCalledOnce();
+    expect(mocks.sign).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('Address: ak_creator'),
+      'ak_creator',
+    );
     expect(mocks.connect).not.toHaveBeenCalled();
     expect(mocks.disconnect).not.toHaveBeenCalled();
     expect(sessionStorage.getItem('shorts:creator-session')).toContain('ct_test');

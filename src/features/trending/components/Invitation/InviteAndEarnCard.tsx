@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useAccount } from '../../../../hooks/useAccount';
 import { useAeSdk } from '../../../../hooks/useAeSdk';
 import { Decimal } from '../../../../libs/decimal';
-import { useInvitations } from '../../hooks/useInvitations';
+import { INVITE_REDEMPTION_FEE_COVER, useInvitations } from '../../hooks/useInvitations';
 import WalletConnectBtn from '../../../../components/WalletConnectBtn';
 import CopyText from '../../../../components/ui/CopyText';
 import { AeButton } from '../../../../components/ui/ae-button';
@@ -17,6 +17,8 @@ import {
 import { Input } from '../../../../components/ui/input';
 import { Label } from '../../../../components/ui/label';
 
+const INVITE_FEE_AE = Decimal.fromBigNumberString(INVITE_REDEMPTION_FEE_COVER.toString());
+
 interface InviteAndEarnCardProps {
   className?: string;
 }
@@ -26,7 +28,7 @@ const InviteAndEarnCard = ({
 }: InviteAndEarnCardProps) => {
   const { t } = useTranslation('forms');
   const { activeAccount } = useAeSdk();
-  const { decimalBalance } = useAccount();
+  const { balanceAettos } = useAccount();
   const { generateInviteKeys, prepareInviteLink } = useInvitations();
 
   // Form state
@@ -45,20 +47,18 @@ const InviteAndEarnCard = ({
   const amountInputRef = useRef<HTMLInputElement>(null);
   const invitesInputRef = useRef<HTMLInputElement>(null);
 
-  // Check if user has enough balance
-  const hasEnoughBalance = useCallback(() => {
-    if (!decimalBalance || !amount) return true;
-
-    try {
-      const totalAmount = Decimal.from(amount).mul(invitesNumber);
-      return totalAmount.lte(decimalBalance.toString());
-    } catch {
-      return false;
-    }
-  }, [decimalBalance, amount, invitesNumber]);
+  // Each invite takes its amount and the fee cover for redeeming it. The network fee is left to
+  // the wallet, and so is the whole check until the balance loads.
+  const amountAe = Decimal.from(Number(amount));
+  const requiredAe = amountAe.gt(Decimal.ZERO)
+    ? amountAe.add(INVITE_FEE_AE).mul(invitesNumber)
+    : null;
+  const notEnoughBalance = !!requiredAe && !!balanceAettos && /^\d+$/.test(balanceAettos)
+    && requiredAe.gt(Decimal.fromBigNumberString(balanceAettos));
 
   const generateInviteLink = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (notEnoughBalance) return;
     setErrorMessage(null);
     setGeneratingInviteLink(true);
 
@@ -204,11 +204,11 @@ const InviteAndEarnCard = ({
               </Alert>
             )}
 
-            {!hasEnoughBalance() && amount && (
+            {notEnoughBalance && (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
                 <AlertDescription>
-                  {t('notEnoughBalance', { amount: Decimal.from(amount || 0).mul(invitesNumber).toString() })}
+                  {t('notEnoughBalance', { amount: requiredAe?.toString() })}
                 </AlertDescription>
               </Alert>
             )}
@@ -216,12 +216,8 @@ const InviteAndEarnCard = ({
             {activeAccount ? (
               <button
                 type="submit"
-                disabled={generatingInviteLink || !activeAccount}
-                className={`w-full p-3 md:p-4 text-sm font-semibold flex items-center justify-center gap-2 uppercase tracking-wider rounded-lg transition-all duration-200 ${
-                  !activeAccount
-                    ? 'opacity-50 cursor-not-allowed bg-white/5 text-white/30'
-                    : 'ui-primary'
-                }`}
+                disabled={generatingInviteLink || !activeAccount || notEnoughBalance}
+                className="w-full p-3 md:p-4 text-sm font-semibold flex items-center justify-center gap-2 uppercase tracking-wider rounded-lg transition-all duration-200 ui-primary disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {generatingInviteLink ? (
                   <>

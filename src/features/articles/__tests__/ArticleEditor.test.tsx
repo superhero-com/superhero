@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingSdk';
 import { changeLanguage } from '@/i18n';
 import ArticleEditor from '../ArticleEditor';
 import { readDraft } from '../drafts';
@@ -24,7 +25,15 @@ const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(),
 }));
 
-vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => ({ activeAccount: mocks.account, sdk: { id: 'sdk' } }) }));
+let wallet: ReturnType<typeof createSigningSdk>;
+
+vi.mock('@/hooks/useAeSdk', () => ({
+  useAeSdk: () => ({
+    activeAccount: mocks.account,
+    sdk: wallet.sdk,
+    isActiveAccount: (address: string) => address === mocks.account,
+  }),
+}));
 vi.mock('@/features/profile-images/useImageSession', () => ({
   useImageSession: () => ({
     authenticate: mocks.authenticate, current: { current: mocks.account },
@@ -91,6 +100,7 @@ beforeEach(() => {
   changeLanguage('en');
   vi.clearAllMocks();
   mocks.account = 'ak_writer';
+  wallet = createSigningSdk('ak_writer');
   mocks.authenticate.mockResolvedValue({ token: 'session', address: 'ak_writer', expiresAt: Date.now() + 60000 });
   mocks.fetchArticle.mockResolvedValue(stored);
   mocks.config.mockResolvedValue({ enabled: true, network: 'ae_uat' });
@@ -169,7 +179,7 @@ describe('ArticleEditor', () => {
       title: 'Free to read', body: 'Body text here.', cover: null, language: 'en', supersedes: null,
     }, 'session');
     expect(mocks.post).toHaveBeenCalledTimes(1);
-    expect(mocks.post).toHaveBeenCalledWith({ id: 'sdk' }, expect.objectContaining({
+    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ address: 'ak_writer' }), expect.objectContaining({
       content: 'Free to read\n\nexcerpt',
       media: [`ipfs:superhero:articles:${CID}`],
     }));
@@ -199,6 +209,40 @@ describe('ArticleEditor', () => {
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
+  it('asks no other account to sign the post when the wallet switches', async () => {
+    const pin = mocks.pin.getMockImplementation()!;
+    mocks.pin.mockImplementation(async (input) => { wallet.switchTo('ak_other'); return pin(input); });
+    mocks.post.mockImplementation(async (sdk) => { await requestSignature(sdk); return { postId: '901_v3' }; });
+    renderAt('/articles/new');
+    fill('Title', 'Body');
+    await confirmPublish();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your wallet is using another account.');
+    expect(wallet.prompts).toEqual([]);
+  });
+
+  it('does not publish while the wallet is on another account', async () => {
+    wallet.switchTo('ak_other');
+    renderAt('/articles/new');
+    fill('Title', 'Body');
+    await confirmPublish();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your wallet is using another account.');
+    expect(mocks.pin).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the wallet switches', () => { wallet.switchTo('ak_other'); }],
+    // The SDK of an in-page or deep-link wallet still has the account then.
+    ['the user signs out', () => { mocks.account = undefined; }],
+  ])('does not publish when %s during the sign-in', async (_event, happen) => {
+    const session = await mocks.authenticate();
+    mocks.authenticate.mockImplementation(async () => { happen(); return session; });
+    renderAt('/articles/new');
+    fill('Title', 'Body');
+    await confirmPublish();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your wallet is using another account.');
+    expect(mocks.pin).not.toHaveBeenCalled();
+  });
+
   it('publishes an edit as a new version that supersedes the article', async () => {
     renderAt('/articles/77_v3/edit');
     expect(await screen.findByDisplayValue(stored.title)).toBeInTheDocument();
@@ -209,7 +253,7 @@ describe('ArticleEditor', () => {
     await confirmPublish();
     expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
     expect(mocks.pin).toHaveBeenCalledWith(expect.objectContaining({ title: 'New title', cover: COVER, supersedes: '77_v3' }), 'session');
-    expect(mocks.post).toHaveBeenCalledWith({ id: 'sdk' }, expect.objectContaining({
+    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ address: 'ak_writer' }), expect.objectContaining({
       media: [`ipfs:superhero:articles:${CID}`, 'article-edit:77_v3'],
     }));
     expect(screen.getByRole('link', { name: 'View article' })).toHaveAttribute('href', '/articles/77_v3');

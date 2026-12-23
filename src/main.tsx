@@ -18,7 +18,7 @@ import { AeSdkProvider } from './context/AeSdkProvider';
 import { AePricePollingProvider } from './context/AePricePollingProvider';
 // Mint the single Trusted Types policy before any component mounts a DOM sink.
 import './utils/trustedTypes';
-import './i18n';
+import { i18nReady } from './i18n';
 import './styles/base.scss';
 import './styles/tailwind.css';
 import './styles/ui-surfaces.scss';
@@ -39,6 +39,7 @@ const queryClient = new QueryClient({
 
 (async () => {
   evictLegacyAex9BalancesCache();
+  await i18nReady;
   root.render(
     <React.StrictMode>
       <HelmetProvider>

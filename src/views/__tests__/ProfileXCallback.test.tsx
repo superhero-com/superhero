@@ -3,10 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act, fireEvent, render, screen, waitFor,
 } from '@testing-library/react';
+import { getDefaultStore } from 'jotai';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { walletInfoAtom } from '@/atoms/walletAtoms';
 import ProfileXCallback from '@/views/ProfileXCallback';
 import {
   X_LINK_CHANGE_POLL_MS, X_LINK_CHANGE_TIMEOUT_MS,
@@ -124,6 +126,7 @@ describe('ProfileXCallback', () => {
 
   afterEach(() => {
     clearConfirmedXLinks();
+    getDefaultStore().set(walletInfoAtom, undefined);
     vi.useRealTimers();
   });
 
@@ -199,6 +202,18 @@ describe('ProfileXCallback', () => {
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
     expect(mockAddStaticAccount).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['switches the app back to the account that started in the wallet app', undefined, 1],
+    ['leaves the app on the account an extension is on', { id: 'w', type: 'extension' }, 0],
+  ])('%s', async (_name, session, switches) => {
+    getDefaultStore().set(walletInfoAtom, session as never);
+
+    renderCallback(CALLBACK_ROUTE);
+
+    expect(await screen.findByRole('button', { name: /sign in wallet to link/i })).toBeEnabled();
+    expect(mockAddStaticAccount).toHaveBeenCalledTimes(switches);
   });
 
   it('exchanges the code with PKCE and signs only after explicit confirmation', async () => {

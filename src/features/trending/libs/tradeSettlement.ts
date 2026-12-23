@@ -42,8 +42,10 @@ export function getTradePayload(
 
 export function refreshTrade(queryClient: QueryClient, scope: TradeTransactionScope) {
   const { networkId, account, saleAddress } = scope;
-  queryClient.invalidateQueries({ queryKey: ['tokenTrade', 'balance', networkId, account, saleAddress] });
-  queryClient.invalidateQueries({ queryKey: ['tokenTrade', 'aeBalance', networkId, account] });
+  // Invalidating would keep the balance from before the trade usable until the new one arrives,
+  // and let a first read still in progress answer with it.
+  queryClient.resetQueries({ queryKey: ['tokenTrade', 'balance', networkId, account, saleAddress] });
+  queryClient.resetQueries({ queryKey: ['tokenTrade', 'aeBalance', networkId, account] });
   queryClient.invalidateQueries({ queryKey: ['tokenTrade', 'supply', networkId, saleAddress] });
   queryClient.invalidateQueries({
     queryKey: ['TokensService.findByAddress'],

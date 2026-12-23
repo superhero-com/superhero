@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -8,8 +9,27 @@ import { DEFAULT_PAST_TIMEFRAME, PRICE_MOVEMENT_TIMEFRAME_DEFAULT } from '@/util
 import PriceDataFormatter from '@/features/shared/components/PriceDataFormatter';
 import type { TokenTagDisplayOptions } from '@/utils/tokenTagEnvelope';
 import EntityPill from './EntityPill';
-import TokenTagCandleChart from './TokenTagCandleChart';
 import { PillChangeBadge, isFlatChange } from './pillParts';
+
+type CandleChart = typeof import('./TokenTagCandleChart').default;
+let loadedChart: CandleChart | undefined;
+
+/**
+ * Undefined while loading, null if it failed to load. Only some posts show a chart, so the feed
+ * doesn't wait for the chart library. Not `lazy`, which keeps a failed load for good: here the
+ * next row to be shown tries again.
+ */
+function useCandleChart(enabled: boolean) {
+  const [chart, setChart] = useState<CandleChart | null | undefined>(() => loadedChart);
+  useEffect(() => {
+    if (!enabled) return;
+    import('./TokenTagCandleChart').then((module) => {
+      loadedChart = module.default;
+      setChart(() => module.default);
+    }, () => setChart(null));
+  }, [enabled]);
+  return chart;
+}
 
 // Long symbols clip with an ellipsis rather than pushing the price out of the card.
 const MAX_SYMBOL_CHARS = 12;
@@ -72,7 +92,9 @@ const TokenRow = ({
 
   const showPrice = options.price && Boolean(token?.price_data);
   const showMcap = Boolean(token?.market_cap_data);
-  const showChart = Boolean(token?.sale_address); // price precondition dropped in the row
+  const hasChart = Boolean(token?.sale_address); // price precondition dropped in the row
+  const TokenTagCandleChart = useCandleChart(hasChart);
+  const showChart = hasChart && TokenTagCandleChart !== null;
 
   // One spoken label for the whole row, assembled from what actually renders.
   const spoken = [normalized];
@@ -90,6 +112,9 @@ const TokenRow = ({
 
   let chartHeight = preview ? 44 : 72;
   if (compact) chartHeight = 36;
+  const chartSkeleton = (
+    <span className="sh-pill__skel sh-token-row__chart-skel" style={{ height: chartHeight }} />
+  );
 
   return (
     <Link
@@ -129,7 +154,7 @@ const TokenRow = ({
         )}
       </span>
 
-      {showChart ? (
+      {showChart && TokenTagCandleChart ? (
         <TokenTagCandleChart
           token={token!}
           height={chartHeight}
@@ -137,7 +162,7 @@ const TokenRow = ({
           compact={compact}
         />
       ) : (
-        loading && <span className="sh-pill__skel sh-token-row__chart-skel" style={{ height: chartHeight }} />
+        (loading || showChart) && chartSkeleton
       )}
     </Link>
   );

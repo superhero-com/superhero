@@ -46,6 +46,7 @@ type NetworkConfig = {
   DEX_WAE: Encoded.ContractAddress;
   DEX_AEETH: Encoded.ContractAddress;
   CONTRACT_V3_ADDRESS: string;
+  TIMELINE_LIKES_CONTRACT?: Encoded.ContractAddress;
   GOVERNANCE_API_URL: string;
   GOVERNANCE_CONTRACT_ADDRESS: Encoded.ContractAddress;
 };
@@ -111,6 +112,7 @@ export const NETWORKS: Record<Network, NetworkDefinition> = {
     DEX_WAE: 'ct_J3zBY8xxjsRr3QojETNw48Eb38fjvEuJKkQ6KzECvubvEcvCa' as Encoded.ContractAddress,
     DEX_AEETH: 'ct_ryTY1mxqjCjq1yBn9i6HDaCSdA6thXUFZTA84EMzbWd1SLKdh' as Encoded.ContractAddress,
     CONTRACT_V3_ADDRESS: 'ct_2Hyt9ZxzXra5NAzhePkRsDPDWppoatVD7CtHnUoHVbuehwR8Nb' as Encoded.ContractAddress,
+    TIMELINE_LIKES_CONTRACT: 'ct_SvvMLP9zU9bCcwjWAG1JnwnzePDbC33fba21hVAQfv5yzy8QF',
     GOVERNANCE_API_URL: 'https://governance-server-mainnet.prd.service.aepps.com/',
     GOVERNANCE_CONTRACT_ADDRESS: 'ct_ouZib4wT9cNwgRA1pxgA63XEUd8eQRrG8PcePDEYogBc1VYTq' as Encoded.ContractAddress,
     disabled: true,
@@ -150,6 +152,7 @@ function toRuntimeNetworkConfig({
   DEX_WAE,
   DEX_AEETH,
   CONTRACT_V3_ADDRESS,
+  TIMELINE_LIKES_CONTRACT,
   GOVERNANCE_API_URL,
   GOVERNANCE_CONTRACT_ADDRESS,
 }: NetworkDefinition): NetworkConfig {
@@ -166,6 +169,7 @@ function toRuntimeNetworkConfig({
     DEX_WAE,
     DEX_AEETH,
     CONTRACT_V3_ADDRESS,
+    TIMELINE_LIKES_CONTRACT,
     GOVERNANCE_API_URL,
     GOVERNANCE_CONTRACT_ADDRESS,
   };
@@ -248,6 +252,8 @@ const runtimeConfig: Partial<AppConfig> = runtimeRaw
 export const CONFIG: AppConfig = {
   ...defaultConfig,
   ...runtimeConfig,
+  ...(import.meta.env.VITE_TIMELINE_LIKES_CONTRACT
+    ? { TIMELINE_LIKES_CONTRACT: import.meta.env.VITE_TIMELINE_LIKES_CONTRACT } : {}),
   // Vite env overrides for local builds - MUST come after runtimeConfig to override it
   ...(envApiUrl ? { SUPERHERO_API_URL: envApiUrl } : {}),
   ...(envNostrRelays ? { NOSTR_RELAY_URLS: envNostrRelays } : {}),

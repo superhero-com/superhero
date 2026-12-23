@@ -1,5 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { ShortsTipSync } from '@/features/shorts/shorts-tip-sync';
+import { TimelineLikeSync } from '@/features/social/components/TimelineLikeSync';
 import { useAtomValue } from 'jotai';
 import { useQueryClient } from '@tanstack/react-query';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
@@ -163,7 +164,12 @@ export const PendingTransactionsSync = () => {
     notifyPending(pendingTransactionPayload(own));
   }, [activeAccount, bannerStatus, dismissNotification, notifyPending, version]);
 
-  return <ShortsTipSync />;
+  return (
+    <>
+      <ShortsTipSync />
+      <TimelineLikeSync />
+    </>
+  );
 };
 
 export default PendingTransactionsSync;

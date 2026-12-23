@@ -10,8 +10,8 @@ interface TradeTokenInputProps {
   tokenA?: string;
   tokenB?: string;
   isBuying: boolean;
-  userBalance: string;
-  spendableAeBalance: Decimal;
+  userBalance?: string;
+  spendableAeBalance?: Decimal;
   onTokenAChange: (value: string | undefined) => void;
   onTokenBChange: (value: string | undefined) => void;
   onTokenAFocus: () => void;
@@ -38,6 +38,7 @@ const TradeTokenInput = ({
     ? `≈ ${currentCurrencyInfo.symbol}${getFiat(aeValue).prettifyWithMaxPrecision()} ${currentCurrencyCode.toUpperCase()}`
     : undefined;
   const symbol = token.symbol || token.name;
+  const aeBalance = spendableAeBalance?.toStringWithoutPrecision();
   return (
     <div className="trade-amounts" key={`${token.sale_address}:${isBuying}`}>
       <TokenTradeAmount
@@ -47,7 +48,7 @@ const TradeTokenInput = ({
         onFocus={onTokenAFocus}
         symbol={symbol}
         ae={isBuying}
-        balance={isBuying ? spendableAeBalance.toStringWithoutPrecision() : userBalance}
+        balance={isBuying ? aeBalance : userBalance}
         connected={connected}
         disabled={readonly}
         insufficient={connected && isInsufficientBalance}
@@ -63,7 +64,7 @@ const TradeTokenInput = ({
         onFocus={onTokenBFocus}
         symbol={symbol}
         ae={!isBuying}
-        balance={isBuying ? userBalance : spendableAeBalance.toStringWithoutPrecision()}
+        balance={isBuying ? userBalance : aeBalance}
         connected={connected}
         disabled={readonly}
         fiat={fiat}

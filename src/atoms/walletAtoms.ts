@@ -61,6 +61,13 @@ export const walletConnectedAtom = atom<boolean>(false);
 export const connectingWalletAtom = atom<boolean>(false);
 export const scanningForAccountsAtom = atom<boolean>(false);
 
+type WalletReconnect = { reconnect: () => Promise<unknown> };
+/** Takes a saved session back through the app shell's connection, which outlives any screen. */
+export const reconnectWalletAtom = atom<WalletReconnect>({ reconnect: async () => null });
+
+/** The last reconnect found no wallet on this page: the extension is off or was removed. */
+export const walletNotFoundAtom = atom<boolean>(false);
+
 // Derived atoms
 export const isConnectedAtom = atom((get) => get(addressAtom) !== null);
 export const hasBalanceAtom = atom((get) => {

@@ -38,6 +38,7 @@ import { ConnectWalletButton } from '../../../components/ConnectWalletButton';
 import { Input } from '../../../components/ui/input';
 import { useAeSdk } from '../../../hooks/useAeSdk';
 import { useCommunityFactory } from '../../../hooks/useCommunityFactory';
+import { pinSigner } from '../../../utils/pinSigner';
 import type {
   CollectionId,
   ICollectionData,
@@ -54,7 +55,7 @@ const CreateTokenView = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { activeAccount, sdk } = useAeSdk();
+  const { activeAccount, sdk, isActiveAccount } = useAeSdk();
   const [, setTransactionType] = useAtom(transactionTypeAtom);
   const [, setCreateTokenDetails] = useAtom(createTokenDetailsAtom);
   const {
@@ -424,14 +425,15 @@ const CreateTokenView = () => {
       setAlreadyRegisteredAs(undefined);
       setIsCreating(true);
 
+      if (!sdk) {
+        throw new Error('SDK not available');
+      }
+
+      const signer = pinSigner(sdk, activeAccount!, isActiveAccount);
       const factory = await getFactory();
 
       if (!selectedCollection?.id) {
         throw new Error('Collection not found');
-      }
-
-      if (!sdk) {
-        throw new Error('SDK not available');
       }
 
       let initialBuyCount: number | string = 0;
@@ -448,7 +450,7 @@ const CreateTokenView = () => {
       notifySubmitted(notificationPayload);
 
       const txHash = await createCommunity(
-        sdk,
+        signer,
         selectedCollection.id,
         {
           token: {

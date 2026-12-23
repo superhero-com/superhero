@@ -18,11 +18,13 @@ import {
 import ModalProvider from '@/components/ModalProvider';
 import TransactionConfirmModal from '@/components/modals/TransactionConfirmModal';
 import { AeSdkContext, AeSdkProvider } from '@/context/AeSdkProvider';
+import { deriveSigner } from '@/features/wallet/derivation';
 import type { TradeConfirmation } from '@/features/trending/libs/submittedTokenOrder';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useProfile } from '@/hooks/useProfile';
 import type { AddressLinkIntent } from '@/utils/addressLinkMessage';
 import { CURRENT_NETWORK } from '@/utils/constants';
+import { AccountChangedError } from '@/utils/pinSigner';
 import TxQueue from '@/views/TxQueue';
 
 /**
@@ -44,8 +46,13 @@ vi.mock('@/utils/constants', async (importOriginal) => ({
   get IS_MOBILE() { return device.mobile; },
 }));
 
-const INLINE_ADDRESS = 'ak_inline';
-const inlineSignMessage = vi.fn(async () => new Uint8Array([0xab, 0xcd]));
+// The BIP39 test mnemonic's first account, as in derivation.goldenvector.test.ts.
+const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon '
+  + 'abandon abandon abandon about';
+const INLINE_ADDRESS = 'ak_21SBPc3yHP7bpQDvD1KMKzZZEgLtSXpDsK97LTjVwjiskra6Ka';
+const inlineSignMessage = vi.fn(
+  (message: string) => deriveSigner(MNEMONIC, 0).signMessage(message),
+);
 
 vi.mock('@/features/wallet/manifest-store', () => ({
   indexForAddress: (address: string) => (address === INLINE_ADDRESS ? 3 : null),
@@ -85,11 +92,17 @@ const NON_STRING_CHALLENGES = [
   { message: null },
   { message: 42 },
 ];
-const UNSIGNED_TX = 'tx_+FgMAaEBunsigned' as Encoded.Transaction;
-const SIGNED_TX = 'tx_+QEKCwH4QrhA8sig+ned/payload==';
-const SIGNATURE = 'ab'.repeat(64);
+// A spend from ADDRESS, the same one signed, and one a wallet signed as another account instead.
+const UNSIGNED_TX = 'tx_+FEMAaEB915T9XgiInpYtGMJXW2rZXyrgEV0vmLeC+H5UnnQkDehAQcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHAYYSMJzlQAAAAYDRCs0A';
+const SIGNED_TX = 'tx_+JsLAfhCuEAhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhISEhuFP4UQwBoQH3XlP1eCIieli0YwldbatlfKuARXS+Yt4L4flSedCQN6EBBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcBhhIwnOVAAAABgIp/HTo=';
+const SIGNED_BY_ANOTHER = 'tx_+JsLAfhCuEABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBuFP4UQwBoQEHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB6EBBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcBhhIwnOVAAAABgCn8ocw=';
 const POLL_MS = 500;
 const SIGNING_TIMEOUT_MS = 5 * 60 * 1000;
+
+const signatureOf = async (
+  account: { signMessage: (message: string) => Promise<Uint8Array> },
+  message: string,
+) => Buffer.from(await account.signMessage(message)).toString('hex');
 
 type Outcome<T> = { status: 'pending' | 'fulfilled' | 'rejected'; value?: T; reason?: string };
 
@@ -175,6 +188,8 @@ describe('AeSdkProvider signing', () => {
     vi.useFakeTimers();
     FakeBroadcastChannel.reset();
     vi.stubGlobal('BroadcastChannel', FakeBroadcastChannel);
+    // The SDK checks Node buffers against Uint8Array, which jsdom supplies from another realm.
+    vi.stubGlobal('Uint8Array', Object.getPrototypeOf(Buffer.prototype).constructor);
     popup = { close: vi.fn() };
     vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
     // jsdom tears the whole window down on close(); a real tab the script did not open stays.
@@ -214,6 +229,8 @@ describe('AeSdkProvider signing', () => {
       expect(walletPage.pathname).toBe('/sign-transaction');
       expect(walletPage.searchParams.get('transaction')).toBe(UNSIGNED_TX);
       expect(walletPage.searchParams.get('networkId')).toBe(CURRENT_NETWORK.networkId);
+      // It would let the wallet put another account in as the sender.
+      expect(walletPage.searchParams.has('replace-caller')).toBe(false);
 
       // Wallets substitute the placeholder verbatim, so the '+' of the signed tx arrives unencoded.
       const successUrl = walletPage.searchParams.get('x-success')!;
@@ -228,6 +245,20 @@ describe('AeSdkProvider signing', () => {
       expect(localStorage.getItem(`${TX_QUEUE_RESULT_PREFIX}${id}`)).toBeNull();
       // The acknowledgement lets the callback page leave without waiting out its fallback delay.
       expect(screen.getByText('app home')).toBeInTheDocument();
+    });
+
+    it('refuses a transaction the wallet signed as another account', async () => {
+      const { store, signing } = await startSigning();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm in Wallet' }));
+      const successUrl = openedWalletPage().searchParams.get('x-success')!;
+      renderWalletCallback(successUrl.replace('{transaction}', SIGNED_BY_ANOTHER));
+      await advance(POLL_MS);
+
+      expect(signing).toEqual({
+        status: 'rejected', reason: new AccountChangedError().message,
+      });
+      expect(store.get(transactionsQueueAtom)).toEqual({});
     });
 
     it('rejects when the user cancels in the wallet', async () => {
@@ -409,12 +440,14 @@ describe('AeSdkProvider signing', () => {
 
   describe('signMessage', () => {
     it('falls back to the wallet and resolves with the signature it returns', async () => {
+      const account = AccountMemory.generate();
+      const signature = await signatureOf(account, 'Link my X account');
       const store = renderAppTab();
-      await connectDeepLinkWallet();
+      await connectDeepLinkWallet(account.address);
       const acks = listenOn(TX_QUEUE_ACK_CHANNEL);
       let signing!: Outcome<string>;
       act(() => {
-        signing = watch(appSdk.signMessage('Link my X account'));
+        signing = watch(appSdk.signMessage('Link my X account', account.address));
       });
 
       const walletPage = openedWalletPage();
@@ -422,13 +455,40 @@ describe('AeSdkProvider signing', () => {
       expect(walletPage.searchParams.get('message')).toBe('Link my X account');
 
       const successUrl = walletPage.searchParams.get('x-success')!;
-      renderWalletCallback(successUrl.replace('{signature}', SIGNATURE));
+      renderWalletCallback(successUrl.replace('{signature}', signature));
       await advance(POLL_MS);
 
-      expect(signing).toEqual({ status: 'fulfilled', value: SIGNATURE });
+      expect(signing).toEqual({ status: 'fulfilled', value: signature });
       expect(acks).toEqual([{ id: requestIdOf(successUrl), status: 'completed' }]);
       expect(popup.close).toHaveBeenCalled();
       expect(store.get(transactionsQueueAtom)).toEqual({});
+    });
+
+    it('refuses the signature of another account selected in the wallet app', async () => {
+      const { address } = AccountMemory.generate();
+      const signature = await signatureOf(AccountMemory.generate(), 'Mute this room');
+      renderAppTab();
+      await connectDeepLinkWallet(address);
+      let signing!: Outcome<string>;
+      act(() => { signing = watch(appSdk.signMessage('Mute this room', address)); });
+
+      const successUrl = openedWalletPage().searchParams.get('x-success')!;
+      renderWalletCallback(successUrl.replace('{signature}', signature));
+      await advance(POLL_MS);
+
+      expect(signing).toEqual({
+        status: 'rejected', reason: new AccountChangedError().message,
+      });
+    });
+
+    it('opens no wallet to sign for another account than the app is on', async () => {
+      renderAppTab();
+      await connectDeepLinkWallet();
+
+      await expect(appSdk.signMessage('Mute this room', INLINE_ADDRESS))
+        .rejects.toThrow(AccountChangedError);
+      expect(window.open).not.toHaveBeenCalled();
+      expect(inlineSignMessage).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -441,7 +501,7 @@ describe('AeSdkProvider signing', () => {
       renderAppTab();
       await connectDeepLinkWallet();
 
-      await expect(appSdk.signMessage(message as string))
+      await expect(appSdk.signMessage(message as string, ADDRESS))
         .rejects.toThrow(INVALID_LINK_REQUEST);
       expect(window.open).not.toHaveBeenCalled();
     });
@@ -499,9 +559,23 @@ describe('AeSdkProvider signing', () => {
       );
     });
 
+    it('leaves the callback page all it needs to finish a profile update', async () => {
+      const { address } = AccountMemory.generate();
+      const payload = { fullname: 'Hero' };
+      api.mockResolvedValueOnce(Response.json({ profile: {} }))
+        .mockResolvedValueOnce(Response.json({ challenge: 'Update my profile' }));
+      const profile = await renderProfile(address);
+
+      watch(profile.setProfile({ ...payload, bio: '', avatarurl: '' }));
+      await advance(100);
+
+      const id = requestIdOf(openedWalletPage().searchParams.get('x-success')!);
+      expect(JSON.parse(localStorage.getItem(`${TX_QUEUE_REQUEST_PREFIX}${id}`)!)).toEqual({
+        type: 'profile-update', address, payload, message: 'Update my profile',
+      });
+    });
+
     it('signs, stores and submits the normalized site through the wallet callback', async () => {
-      // The SDK checks Node buffers against Uint8Array, which jsdom supplies from another realm.
-      vi.stubGlobal('Uint8Array', Object.getPrototypeOf(Buffer.prototype).constructor);
       const account = AccountMemory.generate();
       const { address } = account;
       const site = 'HTTPS://Example.com/Blog///?q=1#test';
@@ -540,39 +614,43 @@ describe('AeSdkProvider signing', () => {
 
   describe('signAddressLink', () => {
     it('has the wallet sign the link it builds, and keeps that text for the callback page', async () => {
+      const account = AccountMemory.generate();
+      const { address } = account;
+      const signature = await signatureOf(account, `link:${address}:bio:gm:3`);
       renderAppTab();
-      await connectDeepLinkWallet();
+      await connectDeepLinkWallet(address);
       let signing!: Outcome<string>;
       act(() => {
         signing = watch(appSdk.signAddressLink(
           {
-            action: 'link', principal: ADDRESS, provider: 'bio', value: 'gm', nonce: 3,
+            action: 'link', principal: address, provider: 'bio', value: 'gm', nonce: 3,
           },
+          address,
           {
             request: {
-              type: 'address-link-bio-submit', address: ADDRESS, value: 'gm', nonce: 3, verification_token: 'token',
+              type: 'address-link-bio-submit', address, value: 'gm', nonce: 3, verification_token: 'token',
             },
           },
         ));
       });
 
       const walletPage = openedWalletPage();
-      expect(walletPage.searchParams.get('message')).toBe(`link:${ADDRESS}:bio:gm:3`);
+      expect(walletPage.searchParams.get('message')).toBe(`link:${address}:bio:gm:3`);
       const successUrl = walletPage.searchParams.get('x-success')!;
       // A standalone callback page verifies the signature against this text and submits the link.
       const stored = localStorage.getItem(`${TX_QUEUE_REQUEST_PREFIX}${requestIdOf(successUrl)}`);
       expect(JSON.parse(stored!)).toEqual({
         type: 'address-link-bio-submit',
-        address: ADDRESS,
+        address,
         value: 'gm',
         nonce: 3,
         verification_token: 'token',
-        message: `link:${ADDRESS}:bio:gm:3`,
+        message: `link:${address}:bio:gm:3`,
       });
 
-      renderWalletCallback(successUrl.replace('{signature}', SIGNATURE));
+      renderWalletCallback(successUrl.replace('{signature}', signature));
       await advance(POLL_MS);
-      expect(signing).toEqual({ status: 'fulfilled', value: SIGNATURE });
+      expect(signing).toEqual({ status: 'fulfilled', value: signature });
     });
 
     it('opens no wallet for an intent the contract could not verify', async () => {
@@ -581,7 +659,7 @@ describe('AeSdkProvider signing', () => {
 
       await expect(appSdk.signAddressLink({
         action: 'unlink', principal: ADDRESS, provider: 'x', nonce: 0.5,
-      })).rejects.toThrow(INVALID_LINK_REQUEST);
+      }, ADDRESS)).rejects.toThrow(INVALID_LINK_REQUEST);
       expect(window.open).not.toHaveBeenCalled();
     });
   });
@@ -603,7 +681,8 @@ describe('AeSdkProvider signing', () => {
       { message: ` unlink:${INLINE_ADDRESS}:bio:3` },
       ...NON_STRING_CHALLENGES,
     ])('rejects $message before calling the inline signer', async ({ message }) => {
-      await expect(appSdk.signMessage(message as string)).rejects.toThrow(INVALID_LINK_REQUEST);
+      await expect(appSdk.signMessage(message as string, INLINE_ADDRESS))
+        .rejects.toThrow(INVALID_LINK_REQUEST);
 
       expect(inlineSignMessage).not.toHaveBeenCalled();
       expect(window.open).not.toHaveBeenCalled();
@@ -623,7 +702,8 @@ describe('AeSdkProvider signing', () => {
         'unlink:hero.chain:prefaens:3',
       ],
     ])('signs the constructed address-link message in-page', async (intent, message) => {
-      await expect(appSdk.signAddressLink(intent)).resolves.toBe('abcd');
+      await expect(appSdk.signAddressLink(intent, INLINE_ADDRESS))
+        .resolves.toBe(await signatureOf(deriveSigner(MNEMONIC, 0), message));
 
       expect(inlineSignMessage).toHaveBeenCalledExactlyOnceWith(message);
       expect(window.open).not.toHaveBeenCalled();
@@ -632,7 +712,8 @@ describe('AeSdkProvider signing', () => {
     it('signs an authentication challenge in-page', async () => {
       const message = `profile_chain_name_claim:${INLINE_ADDRESS}:nonce:123456`;
 
-      await expect(appSdk.signMessage(message)).resolves.toBe('abcd');
+      await expect(appSdk.signMessage(message, INLINE_ADDRESS))
+        .resolves.toBe(await signatureOf(deriveSigner(MNEMONIC, 0), message));
 
       expect(inlineSignMessage).toHaveBeenCalledExactlyOnceWith(message);
       expect(window.open).not.toHaveBeenCalled();

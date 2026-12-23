@@ -13,6 +13,7 @@
     },
     "addressCopied": "Address copied",
     "addressCopyFailed": "Could not copy the address.",
+    "accountChanged": "Your wallet is using another account. Switch back to the account you started with, then try again.",
     "graphCheckUnavailable": "Could not check this action. Try again before signing.",
     "extensionUnavailable": "Your wallet extension is unavailable. Retry or choose the web wallet.",
     "useWebWallet": "Use web wallet",
@@ -301,6 +302,7 @@
       "xCallbackSuccess": "X account linked successfully.",
       "xCallbackGoToProfile": "Go to profile",
       "transactionFailed": "Transaction failed",
+      "languageLoadFailed": "Couldn't load this language. Reload the page.",
       "copiedExclaim": "Copied!",
       "xCallbackUnlinkSuccess": "X account unlinked successfully.",
       "xCallbackLinkingTitle": "Link your X account",
@@ -325,7 +327,6 @@
       "invalidWalletSignature": "Wallet did not return a valid signature",
       "signatureVerificationFailed": "Wallet signature verification failed locally",
       "invalidLinkRequest": "This link request was not signed because it was unexpected.",
-      "walletAccountMismatchX": "Connected wallet account does not match X verification address",
       "bioRequiredToLink": "Enter a bio before linking it",
       "siteRequiredToLink": "Enter a website before linking it",
       "preferredNameRequiredToLink": "Choose a preferred name before linking it",
@@ -2437,6 +2438,12 @@
       "empty": "No replies yet. Be the first to share your thoughts."
     },
     "postLayout": {
+      "like": "Like post",
+      "unlike": "Unlike post",
+      "liked": "Post liked",
+      "unliked": "Like removed",
+      "likeFailed": "Could not update this like.",
+      "likeUnconfirmed": "Confirmation is taking longer than expected. Check your wallet.",
       "mentionedTrends": "Mentioned trends",
       "reply": "Reply",
       "replies": "{{count}} replies"
@@ -2836,7 +2843,7 @@
         "claimedSuccess": "Invitation reward has been claimed successfully!",
         "accountAlreadyClaimed": "This account has already claimed an invitation reward.",
         "unsupportedSecretKey": "This invite link uses an unsupported or corrupted secret key format.",
-        "failedToRevoke": "Failed to revoke reward. {{message}}",
+        "failedToRevoke": "Failed to revoke invitation. {{message}}",
         "failedToClaim": "Failed to claim reward. {{message}}",
         "unknownError": "Unknown error"
       },

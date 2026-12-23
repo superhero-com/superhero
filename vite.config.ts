@@ -7,6 +7,7 @@ import { existsSync } from 'fs';
 import { createRequire } from 'module';
 import { chatPrecache } from './scripts/vite-chat-precache.mjs';
 import { languagePreload } from './scripts/vite-language-preload.mjs';
+import { startupGuard } from './scripts/vite-startup-guard.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -46,6 +47,9 @@ const jsonPlugin = (): Plugin => ({
 // below (security-baseline §1.3: no secrets in client bundles).
 const APP_ENV_PREFIXES = ['VITE_', 'VUE_APP_'];
 
+const CHART_LIBRARIES = /node_modules[\\/](lightweight-charts|recharts|@visx|d3-)/;
+const TRANSLATIONS = /[\\/]locales[\\/](?!en\.)\w+\.json$/;
+
 export default defineConfig(({ mode }) => {
   // Load only app-facing envs (VITE_*/VUE_APP_*) from the app directory (where .env is located).
   const envDir = import.meta.dirname;
@@ -57,7 +61,10 @@ export default defineConfig(({ mode }) => {
   // this preserves prior behavior without re-exposing the rest of the host environment.
   env.NODE_ENV = process.env.NODE_ENV as string;
   return {
-    plugins: [react(), svgr(), jsonPlugin(), chatPrecache(), languagePreload()],
+    plugins: [
+      react(), svgr(), jsonPlugin(), chatPrecache(), languagePreload(),
+      startupGuard([CHART_LIBRARIES, TRANSLATIONS]),
+    ],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),
@@ -99,7 +106,7 @@ export default defineConfig(({ mode }) => {
               {
                 name: 'charts',
                 entriesAware: true,
-                test: /node_modules[\\/](lightweight-charts|recharts|@visx|d3-)/,
+                test: CHART_LIBRARIES,
               },
               {
                 name: 'markdown',

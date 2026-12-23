@@ -1,6 +1,5 @@
 import { useCallback, useRef } from 'react';
 import { useAeSdk } from '@/hooks/useAeSdk';
-import { signAndVerifyLinkMessage } from '@/utils/signLinkMessage';
 import { articleRequest } from './api';
 import { ARTICLES_DEMO } from './config';
 
@@ -42,7 +41,7 @@ export function useArticleSession() {
     if (challenge.message !== expected || !validId || challenge.expiresAt < Date.now()) {
       throw new Error('Invalid article sign-in request.');
     }
-    const signature = await signAndVerifyLinkMessage(address, signMessage, challenge.message);
+    const signature = await signMessage(challenge.message, address);
     if (current.current !== address) throw new Error('Your wallet changed. Please try again.');
     const result = await articleRequest<ArticleSession>('POST', '/auth/verify', { id: challenge.id, signature });
     if (result.address !== address || current.current !== address) throw new Error('Your wallet changed. Please try again.');

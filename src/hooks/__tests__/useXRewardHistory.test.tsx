@@ -23,7 +23,6 @@ vi.mock('@/api/backend', () => ({
 vi.mock('../useAeSdk', () => ({ useAeSdk: () => ({}) }));
 vi.mock('../useWalletConnect', () => ({ useWalletConnect: () => ({}) }));
 vi.mock('../useWalletReconnect', () => ({ useWalletReconnect: () => vi.fn() }));
-vi.mock('@/utils/signLinkMessage', () => ({ signAndVerifyLinkMessage: vi.fn() }));
 vi.mock('@/i18n', () => ({ default: { t: (key: string) => key } }));
 
 const ADDRESS = 'ak_wallet';

@@ -3,7 +3,9 @@ import {
 } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useAtomValue } from 'jotai';
 import { ArrowLeft, Check, Loader2 } from 'lucide-react';
+import { walletInfoAtom } from '@/atoms/walletAtoms';
 import type { XAddressLinkClaimResponse } from '@/api/backend';
 import { SuperheroApi } from '@/api/backend';
 import { useAeSdk } from '@/hooks/useAeSdk';
@@ -138,6 +140,7 @@ const ProfileXCallback = () => {
   const navigate = useNavigate();
   const { t } = useTranslation('common');
   const { activeAccount, addStaticAccount } = useAeSdk();
+  const walletInfo = useAtomValue(walletInfoAtom);
   const refreshLinkedAccount = useRefreshXLinkState();
   const { notifyPending, notifyConfirmed } = useTransactionNotification();
   const [status, setStatus] = useState<
@@ -214,7 +217,8 @@ const ProfileXCallback = () => {
 
     (async () => {
       try {
-        if (!activeAccount || activeAccount !== stored.address) {
+        // An extension signs as the account selected in it, so the app has to stay on that one.
+        if (activeAccount !== stored.address && !walletInfo) {
           await addStaticAccount(stored.address);
         }
         const nextClaim = await SuperheroApi.claimXAddressLinkFromCode(
@@ -234,7 +238,7 @@ const ProfileXCallback = () => {
     })();
   // Intentionally run only once per page load. Re-running after wallet state changes
   // would fail because PKCE state is consumed by getAndClearXOAuthPKCE().
-  }, [searchParams, t, activeAccount, addStaticAccount]);
+  }, [searchParams, t, activeAccount, addStaticAccount, walletInfo]);
 
   return (
     <CallbackShell>

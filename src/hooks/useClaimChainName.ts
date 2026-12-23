@@ -12,7 +12,6 @@ import {
 } from '@/utils/apiRead';
 import { normalizeChainNameLabel, normalizeName } from '@/utils/chainNames';
 import { pinSigner } from '@/utils/pinSigner';
-import { signLinkMessage } from '@/utils/signLinkMessage';
 import {
   getSdkAddress,
   normalizeAddress,
@@ -94,7 +93,6 @@ export function useClaimChainName(targetAddress?: string) {
     aeSdk,
     sdk,
     staticAeSdk,
-    addStaticAccount,
     signMessage,
   } = useAeSdk();
   const {
@@ -173,19 +171,12 @@ export function useClaimChainName(targetAddress?: string) {
     }
 
     const normalizedName = normalizeChainNameLabel(params.name);
-    // Make sure the claimer's account is registered on the static SDK so the wallet deep-link
-    // signer is available on mobile (where there is no RPC session to sign through).
-    try {
-      await addStaticAccount(target);
-    } catch {
-      // Non-fatal: signing can still go through the active wallet session.
-    }
     const challenge = await SuperheroApi.createChainNameChallenge(target);
     // Sign via the shared wallet signMessage channel: the connected extension signs through its
     // RPC session, while mobile falls back to the wallet deep link. The previous SDK-only signer
     // never reached the deep link, which is why mobile claims failed with
     // "Wallet message signing is not available".
-    const signatureHex = await signLinkMessage(signMessage, challenge.message, {
+    const signatureHex = await signMessage(challenge.message, target, {
       request: {
         type: 'profile-chain-name-claim',
         address: target,
@@ -288,7 +279,6 @@ export function useClaimChainName(targetAddress?: string) {
       expiresAt: extractChainNameExpiry(latestStatus),
     };
   }, [
-    addStaticAccount,
     connectedAddress,
     signMessage,
     targetAddress,

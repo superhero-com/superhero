@@ -104,8 +104,7 @@ describe('useClaimChainName', () => {
     mockAeSdkState = {
       addresses: () => [mockActiveAccount],
     };
-    mockSignMessage.mockResolvedValue(new Uint8Array([0xab, 0xcd]));
-    mockAddStaticAccount.mockResolvedValue(undefined);
+    mockSignMessage.mockResolvedValue('abcd');
     mockConnectWallet.mockResolvedValue(undefined);
     mockWalletConnected = true;
     mockWalletInfo = { id: 'wallet' };
@@ -195,9 +194,11 @@ describe('useClaimChainName', () => {
     });
 
     expect(mockCreateChainNameChallenge).toHaveBeenCalledWith('ak_test_active');
-    expect(mockAddStaticAccount).toHaveBeenCalledWith('ak_test_active');
+    // It would switch the app back from an account the user moved to meanwhile.
+    expect(mockAddStaticAccount).not.toHaveBeenCalled();
     expect(mockSignMessage).toHaveBeenCalledWith(
       'profile_chain_name_claim:ak_test_active:nonce-1:123456',
+      'ak_test_active',
       expect.objectContaining({
         request: expect.objectContaining({
           type: 'profile-chain-name-claim',
@@ -322,6 +323,7 @@ describe('useClaimChainName', () => {
 
     expect(mockSignMessage).toHaveBeenCalledWith(
       'profile_chain_name_claim:ak_test_active:nonce-1:123456',
+      'ak_test_active',
       expect.objectContaining({
         request: expect.objectContaining({ type: 'profile-chain-name-claim' }),
       }),
@@ -416,28 +418,6 @@ describe('useClaimChainName', () => {
 
     expect(mockClaimChainName).toHaveBeenCalledWith(expect.objectContaining({
       name: 'averylongchain',
-    }));
-  });
-
-  it('normalizes 0x-prefixed wallet signatures', async () => {
-    mockSignMessage.mockResolvedValueOnce('0xAbCd');
-    mockGetChainNameClaimStatus.mockResolvedValueOnce({
-      status: 'completed',
-      name: 'averylongchain.chain',
-      transfer_tx_hash: 'th_transfer',
-      expires_at: 999999,
-    });
-    const { result } = renderHook(() => useClaimChainName('ak_test_active'));
-
-    await act(async () => {
-      await result.current.claimSponsoredChainName({
-        name: 'averylongchain',
-        pollIntervalMs: 0,
-      });
-    });
-
-    expect(mockClaimChainName).toHaveBeenCalledWith(expect.objectContaining({
-      signature_hex: 'abcd',
     }));
   });
 

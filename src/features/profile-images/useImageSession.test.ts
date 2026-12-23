@@ -7,19 +7,38 @@ import { useImageSession } from './useImageSession';
 const mocks = vi.hoisted(() => ({
   activeAccount: 'ak_alice',
   request: vi.fn(),
-  sign: vi.fn(),
   signMessage: vi.fn(),
   sdk: { getNodeInfo: vi.fn() },
 }));
 vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => mocks }));
 vi.mock('@/config', () => ({ CONFIG: { NETWORK: 'ae_uat' } }));
 vi.mock('./api', () => ({ imageRequest: mocks.request }));
-vi.mock('@/utils/signLinkMessage', () => ({ signAndVerifyLinkMessage: mocks.sign }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.activeAccount = 'ak_alice';
   mocks.sdk.getNodeInfo.mockResolvedValue({ nodeNetworkId: 'ae_uat' });
+});
+
+it('signs the challenge as the account it names and opens a session with it', async () => {
+  const id = 'a'.repeat(48);
+  const expiresAt = Date.now() + 60000;
+  const { origin } = window.location;
+  const message = `Superhero profile images\nOrigin: ${origin}\nNetwork: ae_uat\nContract: ct_release\nAddress: ak_alice\nNonce: ${id}\nExpires: ${new Date(expiresAt).toISOString()}\nAllow image uploads for 30 minutes. Changing your avatar or cover requires a separate signature. No tokens are transferred.`;
+  const session = { token: 'session', address: 'ak_alice', expiresAt };
+  mocks.request.mockImplementation(async (path: string) => ({
+    '/config': {
+      enabled: true, network: 'ae_uat', contract: 'ct_release', origin,
+    },
+    '/auth/challenge': { id, expiresAt, message },
+    '/auth/verify': session,
+  })[path]);
+  mocks.signMessage.mockResolvedValue('signature');
+  const { result } = renderHook(useImageSession);
+
+  await expect(result.current.authenticate()).resolves.toEqual(session);
+  expect(mocks.signMessage).toHaveBeenCalledExactlyOnceWith(message, 'ak_alice');
+  expect(mocks.request).toHaveBeenLastCalledWith('/auth/verify', { id, signature: 'signature' });
 });
 
 it.each(['/config', '/auth/challenge'])('stops sign-in before prompting a changed wallet after %s', async (stage) => {
@@ -49,6 +68,6 @@ it.each(['/config', '/auth/challenge'])('stops sign-in before prompting a change
     await pending;
   });
   expect(await pending).toMatchObject({ message: 'Your wallet changed. Please try again.' });
-  expect(mocks.sign).not.toHaveBeenCalled();
+  expect(mocks.signMessage).not.toHaveBeenCalled();
   expect(mocks.request.mock.calls.some(([path]) => path === '/auth/verify')).toBe(false);
 });

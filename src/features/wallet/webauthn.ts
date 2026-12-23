@@ -78,6 +78,43 @@ export function isPrfEnabled(results: unknown): boolean {
   return (results as { prf?: { enabled?: boolean } })?.prf?.enabled === true;
 }
 
+/**
+ * User-facing text for a failed passkey step. An error this doesn't recognise keeps its own
+ * message.
+ *
+ * `NotAllowedError` covers a dismissed prompt, a timeout and an OS-side failure alike (Windows
+ * reports a PRF assertion it cannot run this way, after accepting the PIN), so the copy must not
+ * settle on one of them.
+ *
+ * @param hint the way forward this screen has besides retrying, appended to passkey failures only
+ */
+export function passkeyErrorMessage(e: unknown, hint = ''): string {
+  const withHint = (text: string) => [text, hint].filter(Boolean).join(' ');
+  const name = e instanceof DOMException ? e.name : '';
+  const message = (e as Error)?.message ?? '';
+
+  if (name === 'NotAllowedError') {
+    return withHint(
+      'The passkey check didn’t finish. It was cancelled, timed out, or this device couldn’t use '
+      + 'the passkey. Please try again. If face or fingerprint isn’t working, use your device PIN '
+      + 'instead.',
+    );
+  }
+  // An RP ID / origin mismatch fails BEFORE any OS UI appears, so "nothing happened when I
+  // tapped" is the symptom. Name the domain the build expects (see README: VITE_WEBAUTHN_RP_ID).
+  if (name === 'SecurityError') {
+    return withHint(`Passkeys aren’t available on this domain (this build expects ${RP_ID}).`);
+  }
+  if (message === PRF_UNSUPPORTED) {
+    return withHint(
+      'Your device, browser or password manager doesn’t support the passkey feature a wallet needs '
+      + '(PRF). On Windows, that takes Windows 11 24H2 or later with the latest updates, and an '
+      + 'up-to-date browser.',
+    );
+  }
+  return e instanceof DOMException ? withHint(message) : message;
+}
+
 function randomChallenge(): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(32));
 }

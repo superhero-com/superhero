@@ -24,7 +24,7 @@ import {
   passphraseUnlockProvider, recordMnemonicBackedUp, type RecoveredWalletMaterial,
 } from '../wallet-lifecycle';
 import { checkAccountUsage, type AccountUsage } from '../account-usage';
-import { isPlatformAuthenticatorAvailable, RP_ID } from '../webauthn';
+import { isPlatformAuthenticatorAvailable, passkeyErrorMessage } from '../webauthn';
 import {
   clearManifest, loadManifest, manifestForFirstAccount, saveManifest,
 } from '../manifest-store';
@@ -561,7 +561,7 @@ const WalletOnboarding = ({
       }
       if (missingCode) await goToRecovery(record, unlocked);
     } catch (e) {
-      setError((e as Error).message);
+      setError(passkeyErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -605,7 +605,7 @@ const WalletOnboarding = ({
     } catch (e) {
       // Not fatal: the passphrase factor still protects the wallet, and this
       // device may simply not support PRF. Say so and let the user continue.
-      setError(`Couldn’t set up device unlock: ${(e as Error).message}`);
+      setError(`Couldn’t set up device unlock: ${passkeyErrorMessage(e)}`);
       setBusy(false);
     }
   }, [store, record, dek, firstAddr, goToRecovery]);
@@ -634,14 +634,7 @@ const WalletOnboarding = ({
       // no recovery code is needed — the passkey re-derives the wallet.
       goToMnemonicBackup(created.mnemonic);
     } catch (e) {
-      // An RP ID / origin mismatch fails as a SecurityError BEFORE any OS UI
-      // appears, so "nothing happened when I tapped" is the symptom. Say which
-      // domain the build expects instead of echoing an opaque platform string
-      // (see README: VITE_WEBAUTHN_RP_ID).
-      const name = e instanceof DOMException ? e.name : '';
-      setError(name === 'SecurityError'
-        ? `Passkeys aren’t available on this domain (this build expects ${RP_ID}). Use a recovery phrase instead.`
-        : (e as Error).message);
+      setError(passkeyErrorMessage(e, 'You can also create a wallet with a recovery phrase.'));
       setStep('choose');
     }
   }, [store, goToMnemonicBackup]);
@@ -684,10 +677,7 @@ const WalletOnboarding = ({
       checkAccountUsage(material.address)
         .then((u) => { if (run === usageRun.current) setUsage(u); });
     } catch (e) {
-      const name = e instanceof DOMException ? e.name : '';
-      setError(name === 'SecurityError'
-        ? `Passkeys aren’t available on this domain (this build expects ${RP_ID}).`
-        : (e as Error).message);
+      setError(passkeyErrorMessage(e, 'If this passkey worked on another device or browser, try it there.'));
     } finally {
       setBusy(false);
     }
@@ -1059,9 +1049,9 @@ const WalletOnboarding = ({
                   />
 
                   {/* Also offered under a passkey `entry`, where this screen is the
-                      fallback after a failed ceremony: the error above tells the
-                      user to use a recovery phrase instead, and the modal behind
-                      this flow has no phrase option of its own. */}
+                      fallback after a failed ceremony: the error above points to a
+                      recovery phrase, and the modal behind this flow has no phrase
+                      option of its own. */}
                   <OptionCard
                     icon={KeyRound}
                     title="Use a recovery phrase"

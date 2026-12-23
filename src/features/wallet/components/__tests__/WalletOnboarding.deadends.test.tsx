@@ -35,7 +35,8 @@ vi.mock('@/utils/displayMode', () => ({
   isMobileDevice: () => true,
 }));
 
-vi.mock('../../webauthn', () => ({
+vi.mock('../../webauthn', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../webauthn')>(),
   isPlatformAuthenticatorAvailable: () => Promise.resolve(true),
   RP_ID: 'superhero.com',
 }));
@@ -81,6 +82,7 @@ vi.mock('../../derivation', () => ({
 }));
 
 const { default: WalletOnboarding } = await import('../WalletOnboarding');
+const { PRF_UNSUPPORTED } = await import('../../webauthn');
 
 const mount = async (props = {}) => {
   await act(async () => { render(<WalletOnboarding {...props} />); });
@@ -95,6 +97,8 @@ const deferred = () => {
 
 /** A COMPLETE wallet — passkey plus the mandatory recovery code. */
 const FAKE_RECORD = { factors: [{ type: 'webauthn-prf' }, { type: 'recovery-code' }] };
+/** What the browser throws for a dismissed prompt, a timeout and an OS-side failure alike. */
+const REFUSED = new DOMException('See: https://www.w3.org/TR/webauthn-2/', 'NotAllowedError');
 /** Real phrase — `../mnemonic` is deliberately unmocked, so the checksum is verified. */
 const VALID_MNEMONIC = `${'abandon '.repeat(11)}about`;
 
@@ -162,6 +166,24 @@ describe('WalletOnboarding — no step is a dead end', () => {
       // The screen doesn't change, so it has to say the ceremony landed.
       expect(await screen.findByText(/device unlock is set up/i)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /continue with this wallet/i })).toBeEnabled();
+    });
+
+    it('explains a refused enrollment in plain words and leaves it retryable', async () => {
+      mocks.addPasskeyFactor.mockRejectedValue(REFUSED);
+      await mount();
+
+      fireEvent.change(await screen.findByPlaceholderText('passphrase'), { target: { value: 'pass' } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /unlock with passphrase/i }));
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /set up device unlock/i }));
+      });
+
+      expect(await screen.findByText(/couldn’t set up device unlock: the passkey check didn’t finish/i))
+        .toBeInTheDocument();
+      expect(screen.queryByText(/w3\.org/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /set up device unlock/i })).toBeEnabled();
     });
 
     it('keeps the recovery-code retry when that enrollment is what failed', async () => {
@@ -277,6 +299,19 @@ describe('WalletOnboarding — no step is a dead end', () => {
       expect(cta).toBeEnabled();
       fireEvent.click(cta);
       expect(onComplete).toHaveBeenCalledWith(FAKE_RECORD, 'ak_test1234');
+    });
+
+    it('explains a refused passkey in plain words and leaves the unlock retryable', async () => {
+      mocks.passkeyUnlock.mockRejectedValue(REFUSED);
+      await mount();
+
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: /unlock with this device/i }));
+      });
+
+      expect(await screen.findByText(/passkey check didn’t finish/i)).toBeInTheDocument();
+      expect(screen.queryByText(/w3\.org/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /unlock with this device/i })).toBeEnabled();
     });
 
     it('surfaces a wrong passphrase instead of failing silently', async () => {
@@ -507,6 +542,31 @@ describe('WalletOnboarding — no step is a dead end', () => {
       expect(await screen.findByRole('button', { name: /create with a phrase/i })).toBeEnabled();
     });
 
+    it('points to the recovery phrase when the device has no PRF support', async () => {
+      mocks.createWalletFromPasskey.mockRejectedValue(new Error(PRF_UNSUPPORTED));
+
+      await mount();
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: /continue with passkey/i }));
+      });
+
+      expect(await screen.findByText(/doesn’t support the passkey feature.*create a wallet with a recovery phrase\.$/))
+        .toBeInTheDocument();
+      expect(screen.queryByText(/webauthn-prf:/)).not.toBeInTheDocument();
+    });
+
+    it('points to the recovery phrase after a refused prompt too', async () => {
+      mocks.createWalletFromPasskey.mockRejectedValue(REFUSED);
+
+      await mount();
+      await act(async () => {
+        fireEvent.click(await screen.findByRole('button', { name: /continue with passkey/i }));
+      });
+
+      expect(await screen.findByText(/passkey check didn’t finish.*create a wallet with a recovery phrase\.$/))
+        .toBeInTheDocument();
+    });
+
     it('does not carry a passkey error over onto the phrase path', async () => {
       mocks.createWalletFromPasskey.mockRejectedValue(new Error('PRF unsupported on this device'));
 
@@ -561,8 +621,8 @@ describe('WalletOnboarding — no step is a dead end', () => {
 
   describe('opened from the sign-in card', () => {
     it('falls back to a recovery phrase when the passkey create fails', async () => {
-      // The error tells the user to use a recovery phrase instead, and the modal
-      // behind this flow has no phrase option of its own (#730).
+      // The error points to a recovery phrase, and the modal behind this flow has
+      // no phrase option of its own (#730).
       mocks.standalone = false;
       mocks.createWalletFromPasskey.mockRejectedValue(new Error('PRF unsupported on this device'));
 

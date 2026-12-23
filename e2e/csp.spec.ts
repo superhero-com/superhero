@@ -1,3 +1,7 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test, expect } from '@playwright/test';
 
 /**
@@ -184,6 +188,60 @@ test.describe('enforcing CSP + Trusted Types', () => {
       const body = await response.text();
       expect(body, `${route} served raw __CSP_NONCE__ placeholders`).not.toContain('__CSP_NONCE__');
       await api.dispose();
+    });
+  });
+
+  // The unit tests call the lookups directly, so only these show that the server uses them. They
+  // start a server of their own, because the one above asks the live API.
+  test.describe('for shared links', () => {
+    const ORIGIN = 'http://localhost:4320';
+    const TITLE = 'Tips </script><script>alert(1)</script>';
+    const answers: Record<string, unknown> = {
+      // An edit of 4_v3.
+      '/api/articles/5_v3/summary': { id: '4_v3', title: TITLE, excerpt: 'New lines' },
+    };
+    let api: Server;
+    let server: ChildProcess;
+
+    test.beforeAll(async () => {
+      api = createServer((request, response) => {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify(answers[request.url ?? ''] ?? { items: [] }));
+      }).listen(0, '127.0.0.1');
+      await once(api, 'listening');
+      server = spawn(process.execPath, ['server/index.cjs'], {
+        env: {
+          ...process.env,
+          PORT: new URL(ORIGIN).port,
+          SUPERHERO_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+        },
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
+      // Its first line says that it listens.
+      await once(server.stdout!, 'data');
+    });
+
+    test.afterAll(() => {
+      server?.kill();
+      api?.close();
+    });
+
+    const headOf = async (path: string) => {
+      const html = await (await fetch(`${ORIGIN}${path}`)).text();
+      const all = (pattern: RegExp) => [...html.matchAll(pattern)].map((match) => match[1]);
+      return {
+        titles: all(/<title>(.*?)<\/title>/g),
+        canonicals: all(/<link rel="canonical" href="(.*?)">/g),
+        jsonLd: all(/<script type="application\/ld\+json">(.*?)<\/script>/g).map((text) => JSON.parse(text)),
+      };
+    };
+
+    test('describes an article, whatever its title holds', async () => {
+      expect(await headOf('/articles/5_v3')).toEqual({
+        titles: ['Tips &lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt; – Superhero'],
+        canonicals: [`${ORIGIN}/articles/4_v3`],
+        jsonLd: [expect.objectContaining({ headline: TITLE, description: 'New lines' })],
+      });
     });
   });
 

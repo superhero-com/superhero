@@ -48,6 +48,18 @@ describe('collectPrecacheAssets', () => {
     expect(assets).toEqual(['/assets/index.js']);
   });
 
+  it('takes the interface languages, which startup waits for', () => {
+    const assets = collectPrecacheAssets({
+      'assets/ru.js': chunk('assets/ru.js', { moduleIds: ['/repo/src/locales/ru.json'] }),
+      'assets/ar.js': chunk('assets/ar.js', { moduleIds: ['C:\\repo\\src\\locales\\ar.json'] }),
+      'assets/shorts-ru.js': chunk('assets/shorts-ru.js', {
+        moduleIds: ['/repo/src/features/shorts/locales/ru.json'],
+      }),
+    });
+
+    expect(assets).toEqual(['/assets/ar.js', '/assets/ru.js']);
+  });
+
   it('takes the CSS a kept chunk pulls in', () => {
     const assets = collectPrecacheAssets({
       'assets/index.js': chunk('assets/index.js', {

@@ -24,11 +24,11 @@ const API_BASE = process.env.SUPERHERO_API_URL || process.env.VITE_SUPERHERO_API
 // Load template once
 let indexHtml = fs.readFileSync(INDEX_HTML, 'utf8');
 
-// index.html's three first-party inline <script> tags carry a checked-in
+// index.html's first-party inline <script> tags carry a checked-in
 // `nonce="__CSP_NONCE__"` placeholder, but Vite strips a hand-authored nonce from the
 // `<script type="module" src="...">` entry tag it emits (it only adds one via its own
 // `build.html.cspNonce` option). Patch the placeholder onto that tag once at startup so the
-// per-request `replaceAll('__CSP_NONCE__', nonce)` covers all four script tags.
+// per-request `replaceAll('__CSP_NONCE__', nonce)` covers every script tag.
 indexHtml = indexHtml.replace(
   /<script type="module"(?![^>]*\bnonce=)([^>]*)>/,
   '<script type="module" nonce="__CSP_NONCE__"$1>',

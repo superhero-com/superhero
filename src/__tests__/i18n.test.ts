@@ -7,6 +7,7 @@ import i18n, { changeLanguage, SUPPORTED_LANGUAGES, toSupportedLanguage } from '
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.doUnmock('../locales/ar.json');
   vi.doUnmock('../features/shorts/locales/ru.json');
   vi.doUnmock('../features/shorts/locales/zh.json');
   await changeLanguage('en');
@@ -38,6 +39,55 @@ describe('supported interface languages', () => {
     expect(localStorage.getItem('lng')).toBe('zh');
   });
 
+  it('starts in the saved language, loading only its copy', async () => {
+    localStorage.setItem('lng', 'ar');
+    vi.resetModules();
+    const fresh = await import('../i18n');
+    await fresh.i18nReady;
+    expect(fresh.default.t('common.nav.home')).toBe('الرئيسية');
+    expect(fresh.default.t('nav.home', { ns: 'common' })).toBe('الرئيسية');
+    expect(fresh.default.resolvedLanguage).toBe('ar');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(fresh.default.hasResourceBundle('zh', 'translation')).toBe(false);
+  });
+
+  it('starts wholly in English when the saved language fails to load', async () => {
+    localStorage.setItem('lng', 'ar');
+    vi.resetModules();
+    vi.doMock('../locales/ar.json', () => { throw new Error('Chunk blocked'); });
+    const fresh = await import('../i18n');
+    await fresh.i18nReady;
+    expect(fresh.default.t('common.nav.home')).toBe('Home');
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+    // Views format numbers and dates in `i18n.language`.
+    expect((1234.5).toLocaleString(fresh.default.language)).toBe('1,234.5');
+    await fresh.loadRouteCopy('shorts');
+    expect(fresh.default.t('shorts:viewer.nextShort')).toBe('Next Short');
+  });
+
+  it('keeps the current language, but saves the choice, when the new one fails to load', async () => {
+    vi.resetModules();
+    vi.doMock('../locales/ar.json', () => { throw new Error('Chunk blocked'); });
+    const fresh = await import('../i18n');
+    expect(await fresh.changeLanguage('en')).toBe(true);
+    expect(await fresh.changeLanguage('ar')).toBe(false);
+    expect(fresh.default.language).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+    expect(localStorage.getItem('lng')).toBe('ar');
+  });
+
+  it('ends in the language picked last, whichever loads first', async () => {
+    vi.resetModules();
+    const fresh = await import('../i18n');
+    await fresh.changeLanguage('en');
+    const slower = fresh.changeLanguage('ar');
+    await fresh.changeLanguage('en');
+    expect(await slower).toBe(true);
+    expect(fresh.default.language).toBe('en');
+    expect(document.documentElement.dir).toBe('ltr');
+  });
+
   it('loads the Shorts copy with its route, then follows language changes', async () => {
     vi.resetModules();
     const fresh = await import('../i18n');
@@ -56,6 +106,24 @@ describe('supported interface languages', () => {
     await fresh.changeLanguage('ru');
     expect(fresh.default.t('shorts:viewer.nextShort')).toBe('Следующее видео');
     deactivate();
+  });
+
+  it('opens Shorts in the new language when it is opened during a switch', async () => {
+    vi.resetModules();
+    let releaseCopy!: () => void;
+    const heldCopy = new Promise<void>((resolve) => { releaseCopy = resolve; });
+    vi.doMock('../locales/ar.json', async (importOriginal) => {
+      await heldCopy;
+      return importOriginal();
+    });
+    const fresh = await import('../i18n');
+    await fresh.changeLanguage('en');
+    const switching = fresh.changeLanguage('ar');
+    await fresh.loadRouteCopy('shorts');
+    expect(fresh.default.t('shorts:viewer.nextShort')).toBe('Next Short');
+    releaseCopy();
+    await switching;
+    expect(fresh.default.t('shorts:viewer.nextShort')).toBe('الفيديو التالي');
   });
 
   it('loads English Shorts copy when the selected locale fails to load', async () => {
@@ -79,6 +147,7 @@ describe('supported interface languages', () => {
       return importOriginal();
     });
     const fresh = await import('../i18n');
+    await fresh.changeLanguage('zh');
     await fresh.changeLanguage('en');
     await fresh.loadRouteCopy('shorts');
     const deactivate = fresh.activateRouteCopy('shorts');

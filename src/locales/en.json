@@ -302,6 +302,7 @@
       "xCallbackSuccess": "X account linked successfully.",
       "xCallbackGoToProfile": "Go to profile",
       "transactionFailed": "Transaction failed",
+      "languageLoadFailed": "Couldn't load this language. Reload the page.",
       "copiedExclaim": "Copied!",
       "xCallbackUnlinkSuccess": "X account unlinked successfully.",
       "xCallbackLinkingTitle": "Link your X account",

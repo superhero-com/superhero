@@ -348,7 +348,8 @@
       "connectWalletFirst": "Сначала подключите кошелёк",
       "walletNotConnected": "Кошелёк не подключён",
       "noWalletAccountConnected": "Аккаунт кошелька не подключён",
-      "transactionFailed": "Транзакция не удалась"
+      "transactionFailed": "Транзакция не удалась",
+      "languageLoadFailed": "Не удалось загрузить этот язык. Перезагрузите страницу."
     },
     "labels": {
       "superheroHome": "Главная Superhero",

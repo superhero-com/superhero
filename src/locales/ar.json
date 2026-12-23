@@ -197,6 +197,7 @@
       "xCallbackSuccess": "تم ربط حساب X بنجاح.",
       "xCallbackGoToProfile": "الانتقال إلى الملف الشخصي",
       "transactionFailed": "فشلت المعاملة",
+      "languageLoadFailed": "تعذّر تحميل هذه اللغة. أعد تحميل الصفحة.",
       "copiedExclaim": "تم النسخ!",
       "linkingXAccount": "جارٍ ربط حساب X الخاص بك…",
       "xCallbackUnlinkSuccess": "تم إلغاء ربط حساب X بنجاح.",

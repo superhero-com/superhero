@@ -197,6 +197,7 @@
       "xCallbackSuccess": "X 账户关联成功。",
       "xCallbackGoToProfile": "前往个人资料",
       "transactionFailed": "交易失败",
+      "languageLoadFailed": "无法加载此语言。请重新加载页面。",
       "copiedExclaim": "已复制！",
       "linkingXAccount": "正在关联您的 X 账户…",
       "xCallbackUnlinkSuccess": "X 账户已成功取消关联。",

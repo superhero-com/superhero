@@ -20,7 +20,11 @@ export const TokenLineChart = ({
   const { t } = useTranslation();
   return (
     <div className={cn('relative py-4 px-2 pb-2 rounded-xl', backgroundEnabled ? 'bg-white/[0.02]' : '')}>
+      {/* Lazy, so a table's hidden mobile or desktop copy of the row never loads its chart. */}
       <img
+        loading="lazy"
+        width={width}
+        height={height}
         src={`${CONFIG.SUPERHERO_API_URL}/api/tokens/preview/${saleAddress}/sparkline.svg?interval=${interval}&height=${height}&width=${width}`}
         alt={t('trending.tokenLineChart.alt')}
       />

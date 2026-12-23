@@ -90,40 +90,18 @@ export async function fetchTokenSupply(saleInstance: BondingCurveTokenSale): Pro
   return BigInt(decodedResult).toString();
 }
 
-/**
- * Fetch user token balance
- */
+/** The account's balance in whole tokens. Throws when it cannot be read: a failure is not a 0. */
 export async function fetchUserTokenBalance(
   saleInstance: BondingCurveTokenSale,
   token: TokenDto,
   activeAccount: string,
 ): Promise<string> {
-  if (!saleInstance) {
-    throw new Error('Contract not initialized');
-  }
-
-  let balance = '0';
-
-  try {
-    const tokenContract = await saleInstance.tokenContractInstance();
-    if (activeAccount) {
-      const { onNode, onAccount } = saleInstance.contract.$options;
-      const result: { decodedResult?: bigint } = await tokenContract.balance(
-        activeAccount,
-        { onNode, onAccount },
-      );
-
-      if (!result) throw new Error('User balance not fetched');
-      const tokenBalance = result.decodedResult || 0n;
-
-      if (!token) throw new Error('Token metadata not fetched');
-
-      balance = formatTradeUnits(tokenBalance, Number(token.decimals ?? 18));
-    }
-  } catch (error) {
-    console.error('Error fetching user token balance:', error);
-    // Return '0' as fallback
-  }
-
-  return balance.toString();
+  const tokenContract = await saleInstance.tokenContractInstance();
+  const { onNode, onAccount } = saleInstance.contract.$options;
+  const { decodedResult }: { decodedResult?: bigint } = await tokenContract.balance(
+    activeAccount,
+    { onNode, onAccount },
+  );
+  // The contract answers None for an account that never held the token.
+  return formatTradeUnits(decodedResult ?? 0n, Number(token.decimals ?? 18));
 }

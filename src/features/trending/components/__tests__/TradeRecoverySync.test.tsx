@@ -111,7 +111,9 @@ function mountTab(
   }
 
   const queryClient = new QueryClient();
-  const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+  const refreshes = [
+    vi.spyOn(queryClient, 'invalidateQueries'), vi.spyOn(queryClient, 'resetQueries'),
+  ];
   const sdk = { api: node };
   const sdkContext = {
     aeSdk: sdk, staticAeSdk: sdk, activeNetwork: { networkId }, activeAccount: account,
@@ -136,12 +138,16 @@ function mountTab(
     });
   }
   return {
-    store, invalidate, notificationState: () => result.current.notificationState, result,
+    store,
+    refreshedKeys: () => refreshes.flatMap(({ mock }) => mock.calls)
+      .map(([filters]) => filters?.queryKey),
+    notificationState: () => result.current.notificationState,
+    result,
   };
 }
 
 function expectRefresh(tab: ReturnType<typeof mountTab>) {
-  const keys = tab.invalidate.mock.calls.map(([filters]) => filters?.queryKey);
+  const keys = tab.refreshedKeys();
   expect(keys).toEqual(expect.arrayContaining([
     ['tokenTrade', 'balance', networkId, account, saleAddress],
     ['tokenTrade', 'aeBalance', networkId, account],
@@ -154,7 +160,7 @@ async function recoverAcrossTabs(outcome: Outcome, editOwner = false) {
   const ownerNode = unreachableNode();
   const owner = mountTab(ownerNode, true);
   await waitFor(() => expect(ownerNode.getStatus).toHaveBeenCalled());
-  expect(owner.invalidate).not.toHaveBeenCalled();
+  expect(owner.refreshedKeys()).toEqual([]);
   if (editOwner) {
     act(() => {
       owner.store.set(tradeDraftAtom, { ...draft, input: '2', isBuying: false });
@@ -280,7 +286,7 @@ describe('cross-tab trade settlement', () => {
       // Past the moment an outcome found on mount would have refreshed its market.
       await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 50); }));
 
-      expect(passive.invalidate).not.toHaveBeenCalled();
+      expect(passive.refreshedKeys()).toEqual([]);
       expect(passive.notificationState()).toEqual({ status: 'idle' });
       expect(node.getStatus).not.toHaveBeenCalled();
     });

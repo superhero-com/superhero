@@ -88,7 +88,8 @@ export default defineConfig(({ mode }) => {
           // Groups are tried in order, and each one also takes its modules' dependencies.
           // `initial` keeps startup code in one file instead of ~90 shared chunks. It comes
           // before the lazy groups so that React and other shared modules stay out of them;
-          // otherwise every page would load the charts.
+          // otherwise every page would load the charts. `entriesAware` splits a lazy group by
+          // the pages that use it, so articles don't load KaTeX for the whitepaper's formulas.
           codeSplitting: {
             groups: [
               { name: 'aeternity', test: /node_modules[\\/]@aeternity/ },
@@ -96,10 +97,12 @@ export default defineConfig(({ mode }) => {
               { name: 'initial', tags: ['$initial'] },
               {
                 name: 'charts',
+                entriesAware: true,
                 test: /node_modules[\\/](lightweight-charts|recharts|@visx|d3-)/,
               },
               {
                 name: 'markdown',
+                entriesAware: true,
                 test: /node_modules[\\/](katex|react-markdown|remark|rehype|micromark|mdast|hast)/,
               },
             ],

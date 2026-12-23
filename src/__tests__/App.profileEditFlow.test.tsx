@@ -39,7 +39,7 @@ vi.mock('@/features/notifications', () => ({
   NotificationsProvider: mockPassThrough, NotificationBell: mockNothing,
 }));
 vi.mock('@/features/chat/provider/chat.provider', () => ({ ChatProvider: mockPassThrough }));
-vi.mock('@/features/trending/components/Invitation', () => ({ CollectInvitationLinkCard: mockNothing }));
+vi.mock('@/features/trending/components/Invitation/CollectInvitationLinkCard', () => ({ default: mockNothing }));
 vi.mock('@/features/shorts/shorts-wallet-sync', () => ({ default: mockNothing }));
 vi.mock('@/components/GlobalNewAccountEducation', () => ({ default: mockNothing }));
 vi.mock('@/components/FeedbackButton', () => ({ default: mockNothing }));

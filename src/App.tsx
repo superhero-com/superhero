@@ -5,7 +5,7 @@ import { useLocation, useNavigate, useRoutes } from 'react-router-dom';
 import { useAtom } from 'jotai';
 import { SHORTS_ENABLED } from './shorts-enabled';
 import GlobalNewAccountEducation from './components/GlobalNewAccountEducation';
-import { CollectInvitationLinkCard } from './features/trending/components/Invitation';
+import CollectInvitationLinkCard from './features/trending/components/Invitation/CollectInvitationLinkCard';
 import ModalProvider from './components/ModalProvider';
 import {
   useAeSdk, useAccount, useIsMobile, useWalletConnect,

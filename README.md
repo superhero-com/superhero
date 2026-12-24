@@ -116,7 +116,9 @@ workflows, and for `VITE_*` an `ARG` to the Dockerfile; the render step fails if
   `NPM_GITHUB_TOKEN` are repository secrets.
 - Per environment, set only what differs from the defaults, e.g. `VITE_SUPERHERO_API_URL`,
   `VITE_SHORTS_SERVICE_URL`, `VITE_X_OAUTH_CLIENT_ID`, `VITE_WEBAUTHN_RP_ID`. Never set `VITE_NETWORK` in
-  `testnet`. `preview` defaults `VITE_WEBAUTHN_RP_ID` to `stg.service.aepps.com`.
+  `testnet`. `preview` defaults `VITE_WEBAUTHN_RP_ID` to `stg.service.aepps.com` and
+  `VITE_NEARBY_RELAY_URL` to `wss://relay.superhero.chat`. Friends nearby stays hidden in every
+  environment that sets neither that nor `NEARBY_RELAY_URL`.
 - The actual hosts and values are kept by the ops team (aeternity handover repo, "Superhero frontend").
 - Repository-level `VITE_*`, `DEV_*`, `PROD_*` and `DEV_VITE_*` secrets from the old setup are also visible to
   these jobs by name, so **delete them before the first build**, or an environment without its own value

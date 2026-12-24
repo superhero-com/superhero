@@ -77,10 +77,10 @@ function relayConnectOrigins(env) {
     .filter(Boolean);
 }
 
-// The friends-nearby relay: a single URL with no built-in default (src/config.ts
-// NEARBY_RELAY_URL), so it is on the header only when the container names one.
+// The friends-nearby relay: a single URL with no built-in default, so it is on the header only
+// when the build or the container names one. The build's wins, as in src/config.ts.
 function nearbyRelayOrigin(env) {
-  const url = String(env.NEARBY_RELAY_URL || '').trim();
+  const url = String(env.VITE_NEARBY_RELAY_URL || env.NEARBY_RELAY_URL || '').trim();
   return isSecureRelayUrl(url) ? originOf(url) : null;
 }
 

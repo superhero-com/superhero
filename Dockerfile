@@ -8,16 +8,18 @@ COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm cache clean --force
 
-# Public media origins are used by Vite and the HTTP server (CSP and link previews).
+# Public origins used by Vite and the HTTP server (CSP and link previews).
 FROM base AS media-config
 ARG VITE_SUPERHERO_API_URL
 ARG VITE_SHORTS_SERVICE_URL
 ARG VITE_PROFILE_MEDIA_API_URL
 ARG VITE_PROFILE_MEDIA_PUBLIC_URL
+ARG VITE_NEARBY_RELAY_URL
 ENV VITE_SUPERHERO_API_URL=$VITE_SUPERHERO_API_URL \
     VITE_SHORTS_SERVICE_URL=$VITE_SHORTS_SERVICE_URL \
     VITE_PROFILE_MEDIA_API_URL=$VITE_PROFILE_MEDIA_API_URL \
-    VITE_PROFILE_MEDIA_PUBLIC_URL=$VITE_PROFILE_MEDIA_PUBLIC_URL
+    VITE_PROFILE_MEDIA_PUBLIC_URL=$VITE_PROFILE_MEDIA_PUBLIC_URL \
+    VITE_NEARBY_RELAY_URL=$VITE_NEARBY_RELAY_URL
 
 FROM media-config AS builder
 WORKDIR /app

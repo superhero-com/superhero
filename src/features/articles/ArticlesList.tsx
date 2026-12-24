@@ -9,7 +9,8 @@ import './articles.css';
 const ArticlesList = () => {
   const { t } = useTranslation(['social', 'common']);
   const {
-    data = [], isLoading, error, refetch,
+    data = [], isLoading, error, refetch, fetchNextPage, hasNextPage,
+    isFetchingNextPage, isFetchNextPageError,
   } = useArticles({ limit: 20 });
   useEffect(() => { window.scrollTo(0, 0); }, []);
   return (
@@ -30,16 +31,29 @@ const ArticlesList = () => {
       </header>
       <p className="articles-page__subtitle">{t('social:articles.subtitle')}</p>
       {isLoading && <p role="status">{t('social:loading')}</p>}
-      {error && (
+      {error && !isFetchNextPageError && (
         <div className="article-reader__status" role="alert">
           <h2>{t('social:articles.listErrorTitle')}</h2>
           <p>{t('social:articles.loadErrorText')}</p>
           <button type="button" className="article-reader__button" onClick={() => refetch()}>{t('social:retry')}</button>
         </div>
       )}
-      {!isLoading && !error && !data.length && <p>{t('social:articles.empty')}</p>}
+      {!isLoading && !error && !hasNextPage && !data.length && <p>{t('social:articles.empty')}</p>}
       <div className="articles-page__list">
         {data.map((article) => <ArticlePreviewLarge key={article.id} article={article} />)}
+        {isFetchNextPageError && <p role="alert">{t('social:articles.loadErrorText')}</p>}
+        {hasNextPage && (
+          <button
+            type="button"
+            className="article-reader__button"
+            disabled={isFetchingNextPage}
+            aria-busy={isFetchingNextPage}
+            onClick={() => fetchNextPage()}
+          >
+            {isFetchingNextPage && t('social:loading')}
+            {!isFetchingNextPage && t(isFetchNextPageError ? 'social:retry' : 'social:loadMore')}
+          </button>
+        )}
       </div>
     </section>
   );

@@ -45,13 +45,15 @@ registerPendingTransactionResolver('create_comment', resolvePost);
 
 /** Keep a published post until the backend has it. */
 export function trackPublishedPost({
-  account, txHash, post, topic,
+  account, txHash, post, topic, articleId,
 }: {
   account: string;
   txHash: string;
   post: Post;
   /** The hashtag feed it was posted to, lower case, if any. */
   topic?: string | null;
+  /** Original article post, shared by all versions. */
+  articleId?: string;
 }): PendingTransaction {
   return trackPendingTransaction({
     kind: 'create_post',
@@ -62,6 +64,7 @@ export function trackPublishedPost({
     meta: {
       postId: String(post.id),
       post: JSON.stringify(post),
+      ...(articleId ? { articleId } : {}),
       topic: topic ? topic.toLowerCase() : null,
     },
   });
@@ -103,8 +106,12 @@ const postsOf = (transactions: PendingTransaction[]): Post[] => (
 );
 
 /** Posts still waiting for the backend, newest first. */
-export function pendingPosts(): Post[] {
-  return postsOf(listPendingTransactions({ kind: 'create_post' }));
+export function pendingPosts({ includeEdits = false } = {}): Post[] {
+  // Edits update the original card, so the timeline should not prepend them.
+  return postsOf(listPendingTransactions({
+    kind: 'create_post',
+    match: ({ meta }) => includeEdits || !meta.articleId || meta.articleId === meta.postId,
+  }));
 }
 
 /** Replies to `parentId` still waiting for the backend, oldest first. */
@@ -357,6 +364,14 @@ export function refreshAfterPostSettled(
     predicate: (query) => isPostDetailKey(query.queryKey) && sameId(query.queryKey[1], postId),
   });
   if (transaction.kind === 'create_post') {
+    const { articleId } = transaction.meta;
+    if (articleId) {
+      queryClient.invalidateQueries({ queryKey: ['articles'] });
+      new Set([articleId, postId]).forEach((id) => {
+        queryClient.invalidateQueries({ queryKey: ['article', id] });
+        queryClient.invalidateQueries({ queryKey: ['article-summary', id] });
+      });
+    }
     if (transaction.meta.topic) {
       queryClient.invalidateQueries({ queryKey: topicPostsKey(transaction.meta.topic) });
     }

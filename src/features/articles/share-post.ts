@@ -8,7 +8,12 @@ type TippingV3 = ContractMethodsBase & {
   post_without_tip: (
     content: string,
     media: string[],
-  ) => Promise<{ decodedResult: string; hash?: string }>;
+    options: { waitMined: true; confirm: false },
+  ) => Promise<{
+    decodedResult?: bigint | string;
+    result?: { returnType: string };
+    hash: string;
+  }>;
 };
 
 /**
@@ -19,12 +24,19 @@ type TippingV3 = ContractMethodsBase & {
 export async function postArticle(
   sdk: unknown,
   document: Pick<ArticleDocument, 'content' | 'media'>,
-): Promise<{ postId: string; hash?: string }> {
+): Promise<{ postId: string; hash: string }> {
   const contract = await initializeContractTyped<TippingV3>(sdk, {
-
-    aci: TIPPING_V3_ACI as any,
+    aci: TIPPING_V3_ACI,
     address: CONFIG.CONTRACT_V3_ADDRESS,
   });
-  const { decodedResult, hash } = await contract.post_without_tip(document.content, document.media);
-  return { postId: `${String(decodedResult).replace(/_v3$/, '')}_v3`, hash };
+  const { decodedResult, result, hash } = await contract.post_without_tip(
+    document.content,
+    document.media,
+    { waitMined: true, confirm: false },
+  );
+  // The SDK only decodes the return value after fetching the mined call.
+  if (result?.returnType !== 'ok' || !hash || !/^\d{1,20}$/.test(String(decodedResult))) {
+    throw new Error('Could not verify the article post. Check your wallet before retrying.');
+  }
+  return { postId: `${decodedResult}_v3`, hash };
 }

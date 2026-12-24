@@ -11,7 +11,9 @@ import './articles.css';
 export const ArticlePreviewSmall = memo(({ article }: { article: Article }) => {
   const { t } = useTranslation('social');
   const author = useArticleAuthorName(article);
-  const readTime = t('articles.readTime', { count: article.readingMinutes });
+  const readTime = article.readingMinutes
+    ? t('articles.readTime', { count: article.readingMinutes })
+    : t('articles.freeToRead');
   return (
     <Link
       to={articlePath(article.id)}

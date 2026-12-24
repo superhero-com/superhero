@@ -36,6 +36,7 @@ const article = {
   id: 'free-to-read',
   title: 'Free to read, paid by tips',
   excerpt: 'The article is free to read.',
+  body: 'The article is free to read.',
   cover: `ipfs:superhero:images:bafy${'c'.repeat(55)}`,
   author_address: 'ak_2maRHR7dpLyGUe7YLXyVKEc116SJe4zpQCQNTmUvmFpJhd1gs3',
   published_at: '2026-12-07T09:30:00.000Z',
@@ -60,6 +61,17 @@ beforeEach(() => {
     .mockResolvedValue({ items: [], meta: { currentPage: 1, totalPages: 1 } } as any);
   fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.endsWith('/api/articles/9_v3/summary')) {
+      return Response.json({
+        ...article,
+        id: '9_v3',
+        post_id: '9_v3',
+        title: 'An edited title',
+        author_address: 'ak_author',
+        edited: true,
+        body: undefined,
+      });
+    }
     if (url.endsWith('/api/articles/free-to-read')) {
       return new Response(JSON.stringify(article), { status: 200 });
     }
@@ -79,6 +91,7 @@ describe('posts that link an article', () => {
     expect(card).toHaveTextContent('writer.chain');
     expect(screen.queryByText(/web preview/)).not.toBeInTheDocument();
     const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.endsWith('/api/articles/free-to-read/summary'))).toBe(true);
     expect(urls.some((url) => url.endsWith('/api/articles/free-to-read'))).toBe(true);
   });
 
@@ -98,10 +111,22 @@ describe('posts that link an article', () => {
 
   it('show the article card for an on-chain article post, read from its media', async () => {
     const reference = `ipfs:superhero:articles:bafy${'a'.repeat(55)}`;
+    fetchMock.mockImplementation(async () => Response.json({}, { status: 503 }));
     renderPost('Free to read, paid by tips\n\nThe article is free to read.', [reference, 'article-edit:4_v3']);
     const card = await screen.findByTestId('article-preview-small');
     expect(card).toHaveAttribute('href', '/articles/4_v3');
     expect(card).toHaveTextContent('Free to read, paid by tips');
     expect(screen.queryByText(/web preview/)).not.toBeInTheDocument();
+  });
+
+  it('refreshes both text and card from the summary without downloading the body', async () => {
+    const reference = `ipfs:superhero:articles:bafy${'b'.repeat(55)}`;
+    renderPost('The old title', [reference]);
+    await waitFor(() => expect(screen.getByTestId('article-preview-small')).toHaveTextContent('An edited title'));
+    expect(screen.queryByText('The old title')).not.toBeInTheDocument();
+    expect(screen.getByTestId('article-preview-small')).toHaveAttribute('href', '/articles/9_v3');
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls.some((url) => url.endsWith('/api/articles/9_v3/summary'))).toBe(true);
+    expect(urls.some((url) => url.endsWith('/api/articles/9_v3'))).toBe(false);
   });
 });

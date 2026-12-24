@@ -35,7 +35,7 @@ describe('article editor rules', () => {
     expect(articleFromPost({ ...post, media: [reference, cover] })).toMatchObject({
       id: '12_v3', postId: '12_v3', title: 'Hello', excerpt: 'First lines', cover, reference, authorAddress: 'ak_w',
     });
-    expect(articleFromPost({ ...post, id: '15_v3', media: [reference, 'article-edit:12_v3'] })).toMatchObject({ id: '12_v3', postId: '15_v3' });
+    expect(articleFromPost({ ...post, id: '15_v3', media: [reference, 'article-edit:12_v3'] })).toMatchObject({ id: '12_v3', postId: '12_v3', edited: true });
     expect(articleFromPost({ ...post, media: [cover] })).toBeNull();
     expect(articleFromPost({ ...post, media: ['ipfs:superhero:articles:nope'] })).toBeNull();
   });

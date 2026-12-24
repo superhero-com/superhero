@@ -140,6 +140,17 @@ describe('buildEntries', () => {
     expect(locs).toContain('https://superhero.com/post/999'); // fallback still strips _v3
     expect(locs).not.toContain('https://superhero.com/post/12352'); // never the bare id when a slug exists
   });
+
+  it('dates the post of an edited article by the edit', async () => {
+    const { fetchImpl } = makeFetch({
+      '/api/posts': [
+        { id: '1_v3', created_at: '2026-01-01T00:00:00Z', article: { updated_at: '2026-03-04T00:00:00Z' } },
+        { id: '2_v3', created_at: '2026-01-01T00:00:00Z', article: null },
+      ],
+    });
+    const { entries } = await buildEntries(fetchImpl, 'https://api.test', ORIGIN);
+    expect(entries.filter((e) => e.loc.includes('/post/')).map((e) => e.lastmod)).toEqual(['2026-03-04', '2026-01-01']);
+  });
 });
 
 describe('engine buffer semantics', () => {

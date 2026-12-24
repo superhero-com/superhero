@@ -8,6 +8,7 @@ import {
   fetchFeedRailSearchItems,
   type FeedRailSearchItem,
 } from '@/features/trending/api/trendsSearch';
+import { newestArticlePost } from '@/features/articles/post-article';
 import { useDebouncedTrimmedSearch } from '@/hooks/useDebouncedValue';
 import {
   useFeedRailRecentSearches,
@@ -312,7 +313,7 @@ const FeedRailSearch = () => {
             postId: post.id,
             slug: post.slug ?? null,
             preview: postPreview(
-              post.content,
+              newestArticlePost(post).content,
               t('feedRailSearch.postPreviewFallback'),
             ),
           });
@@ -538,7 +539,7 @@ const FeedRailSearch = () => {
                     {t('feedRailSearch.post')}
                   </div>
                   <p className="text-[13px] feed-search-text leading-snug line-clamp-4 m-0">
-                    {postPreview(p.content, t('feedRailSearch.postPreviewFallback'))}
+                    {postPreview(newestArticlePost(p).content, t('feedRailSearch.postPreviewFallback'))}
                   </p>
                 </button>
               );

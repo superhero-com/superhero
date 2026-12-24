@@ -2,7 +2,7 @@
  * matter as much as the tags. */
 
 // `describe`/`it`/`expect`/`vi` come from vitest's globals (see vite.config.ts `test.globals: true`).
-const { articleMeta } = require('../article-meta.cjs');
+const { articleMeta, newestArticlePost } = require('../article-meta.cjs');
 
 const ORIGIN = 'https://superhero.com';
 const helpers = {
@@ -84,3 +84,26 @@ it.each(['/articles', '/articles/new', '/articles/5_v3/edit', '/post/5_v3', '/ar
     expect(fetchMock).not.toHaveBeenCalled();
   },
 );
+
+it('gives the post of an edited article its newest text, cover and date', () => {
+  const post = {
+    id: '4_v3', content: 'Old title', media: ['document', 'old-cover'], created_at: '2026-12-01T10:00:00.000Z',
+  };
+  const article = {
+    title: 'New title', excerpt: 'New lines', cover: 'cover', updated_at: '2026-12-02T10:00:00.000Z', edited: true,
+  };
+  expect(newestArticlePost({ ...post, article })).toMatchObject({
+    content: 'New title\n\nNew lines', media: ['cover'], created_at: post.created_at, updated_at: article.updated_at,
+  });
+  expect(newestArticlePost({ ...post, article: { ...article, excerpt: '', cover: null } }))
+    .toMatchObject({ content: 'New title', media: [] });
+});
+
+it.each([
+  ['an article nobody edited', { content: 'Text', article: { title: 'Text', edited: false } }],
+  ['an edit the API rejected', { content: 'Text', article: null }],
+  ['any other post', { content: 'Text' }],
+  ['a missing post', null],
+])('leaves %s as it is', (_case, post) => {
+  expect(newestArticlePost(post)).toBe(post);
+});

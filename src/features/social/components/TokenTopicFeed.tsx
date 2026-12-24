@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Decimal } from '@/libs/decimal';
+import { newestArticlePost } from '@/features/articles/post-article';
 import ReplyToFeedItem from './ReplyToFeedItem';
 import PostSkeleton from './PostSkeleton';
 import AeButton from '../../../components/AeButton';
@@ -186,7 +187,7 @@ const TokenTopicFeed = ({
   const MAX_TOPIC_PAGES = 5;
 
   const postsFiltered: any[] = useMemo(
-    () => posts.filter((p: any) => hashtagRegex.test(String(p?.content || p?.text || p?.title || ''))),
+    () => posts.filter((p) => hashtagRegex.test(newestArticlePost(p).content)),
     [posts, hashtagRegex],
   );
 

@@ -60,4 +60,16 @@ async function articleMeta(pathname, origin, { api, absolutize, truncate }) {
   };
 }
 
-module.exports = { articleMeta };
+/** An edited article's post keeps its first text, cover and date: this puts in the newest. */
+function newestArticlePost(post) {
+  const article = post?.article;
+  if (!article?.edited) return post;
+  return {
+    ...post,
+    content: [article.title, article.excerpt].filter(Boolean).join('\n\n'),
+    media: article.cover ? [article.cover] : [],
+    updated_at: article.updated_at,
+  };
+}
+
+module.exports = { articleMeta, newestArticlePost };

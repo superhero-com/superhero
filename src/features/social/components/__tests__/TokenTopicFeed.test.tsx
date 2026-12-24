@@ -97,6 +97,10 @@ function renderFeed(holdersOnly = true, onAutoDisableHoldersOnly?: () => void) {
   );
 }
 
+const editedArticle = (sender: string, content: string, title: string) => ({
+  ...makePost(sender), content, article: { title, excerpt: '', edited: true },
+});
+
 function renderedSenders(): string[] {
   return screen
     .queryAllByTestId('feed-post')
@@ -329,5 +333,19 @@ describe('TokenTopicFeed: opening a post', () => {
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
     }
+  });
+});
+
+describe('TokenTopicFeed — edited articles', () => {
+  it('goes by the hashtags of the newest version', async () => {
+    backendMocks.listPosts.mockResolvedValue({
+      items: [
+        editedArticle('ak_added', 'First words', 'Now about #TOKEN'),
+        editedArticle('ak_dropped', 'About #TOKEN', 'Now about nothing'),
+      ],
+      meta: { currentPage: 1, totalPages: 1, totalItems: 2 },
+    });
+    renderFeed(false);
+    await waitFor(() => expect(renderedSenders()).toEqual(['ak_added']));
   });
 });

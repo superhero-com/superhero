@@ -11,6 +11,7 @@
 
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { PostsService } from '@/api/generated';
+import { fetchArticleSummary } from '@/features/articles/api';
 import {
   listPendingTransactions,
   registerPendingTransactionResolver,
@@ -371,6 +372,14 @@ export function refreshAfterPostSettled(
         queryClient.invalidateQueries({ queryKey: ['article', id] });
         queryClient.invalidateQueries({ queryKey: ['article-summary', id] });
       });
+      // Cards whose post came with its article only read this copy, so the line above does not
+      // refetch it. Its date is from this device: a fast clock would keep it on top of later edits.
+      const queryKey = ['article-summary', articleId];
+      if (queryClient.getQueryData(queryKey)) {
+        queryClient.prefetchQuery({
+          queryKey, queryFn: ({ signal }) => fetchArticleSummary(articleId, signal), staleTime: 0,
+        });
+      }
     }
     if (transaction.meta.topic) {
       queryClient.invalidateQueries({ queryKey: topicPostsKey(transaction.meta.topic) });

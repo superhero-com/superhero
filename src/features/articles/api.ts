@@ -31,7 +31,8 @@ export function toArticle(dto: ArticleDto): Article {
     cover,
     coverUrl: cover ? imageUrl(cover, 'full') : undefined,
     authorAddress: dto.author_address,
-    authorName: dto.author_name || undefined,
+    // The API sends the address as the name of a writer who has none.
+    authorName: (dto.author_name !== dto.author_address && dto.author_name) || undefined,
     publishedAt: dto.published_at,
     updatedAt: dto.updated_at || undefined,
     edited: !!dto.edited,

@@ -199,6 +199,14 @@ test.describe('enforcing CSP + Trusted Types', () => {
     const answers: Record<string, unknown> = {
       // An edit of 4_v3.
       '/api/articles/5_v3/summary': { id: '4_v3', title: TITLE, excerpt: 'New lines' },
+      '/api/posts/4': {
+        id: '4_v3',
+        slug: 'old-title-4',
+        content: 'Old title',
+        article: {
+          title: TITLE, excerpt: 'New lines', updated_at: '2026-12-09T10:00:00.000Z', edited: true,
+        },
+      },
     };
     let api: Server;
     let server: ChildProcess;
@@ -241,6 +249,16 @@ test.describe('enforcing CSP + Trusted Types', () => {
         titles: ['Tips &lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt; – Superhero'],
         canonicals: [`${ORIGIN}/articles/4_v3`],
         jsonLd: [expect.objectContaining({ headline: TITLE, description: 'New lines' })],
+      });
+    });
+
+    test('describes the post of an edited article by its newest version', async () => {
+      expect(await headOf('/post/4')).toEqual({
+        titles: ['Tips &lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt; New lines – Superhero'],
+        canonicals: [`${ORIGIN}/post/old-title-4`],
+        jsonLd: [expect.objectContaining({
+          headline: `${TITLE} New lines`, dateModified: '2026-12-09T10:00:00.000Z',
+        })],
       });
     });
   });

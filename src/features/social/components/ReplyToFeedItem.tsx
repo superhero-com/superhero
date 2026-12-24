@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Languages, MessageCircle } from 'lucide-react';
 import { usePostArticle } from '@/features/articles/use-article';
+import { articleText, newestArticlePost } from '@/features/articles/post-article';
 import { ArticlePreviewSmall } from '@/features/articles/ArticlePreviewSmall';
 import { PostMediaGallery } from './PostMediaGallery';
 import { PostDto, PostsService } from '../../../api/generated';
@@ -210,9 +211,7 @@ const ReplyToFeedItem = memo(({
     ? item.media.filter((m) => (typeof m === 'string' ? !m.startsWith('comment:') : true))
     : [];
   const article = usePostArticle(item);
-  const content = article?.edited
-    ? [article.title, article.excerpt].filter(Boolean).join('\n\n')
-    : item.content;
+  const content = article?.edited ? articleText(article) : item.content;
   // Compute total descendant comments (all levels) for this item
   const { data: descendantCount } = useQuery<number>({
     queryKey: ['post-desc-count', postId],
@@ -347,7 +346,7 @@ const ReplyToFeedItem = memo(({
             </span>
           </div>
           <div className="text-[12px] text-white/90 line-clamp-2">
-            {linkify(rootPost.content, {
+            {linkify(newestArticlePost(rootPost).content, {
               knownChainNames: new Set(
                 Object.values(chainNames || {}).map((n) => n?.toLowerCase()),
               ),
@@ -399,7 +398,7 @@ const ReplyToFeedItem = memo(({
           <div className="text-[12px] text-white line-clamp-2">
             {parentError || !parent
               ? t('parentUnavailable')
-              : linkify(parent.content, {
+              : linkify(newestArticlePost(parent).content, {
                 knownChainNames: new Set(
                   Object.values(chainNames || {}).map((n) => n?.toLowerCase()),
                 ),

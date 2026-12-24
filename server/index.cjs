@@ -10,7 +10,7 @@ const { buildFaqPageJsonLd } = require('./lib/faq-content.cjs');
 const hubs = require('./lib/hubs.cjs');
 const { createSitemapEngine } = require('./lib/sitemap.cjs');
 const { stripTokenTagEnvelopes } = require('./lib/token-tag.cjs');
-const { articleMeta } = require('./lib/article-meta.cjs');
+const { articleMeta, newestArticlePost } = require('./lib/article-meta.cjs');
 
 const PORT = process.env.PORT || 80;
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
@@ -98,7 +98,7 @@ async function fetchPost(segment){
     const first = Array.isArray(sdata?.items) ? sdata.items[0] : null;
     if (first?.id) data = await fetchJson(`${BASE_API}/api/posts/${encodeURIComponent(String(first.id))}`);
   }
-  return data;
+  return newestArticlePost(data);
 }
 
 async function fetchAccount(address){

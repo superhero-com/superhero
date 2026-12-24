@@ -1067,6 +1067,14 @@
         "pageTitle": "聊天 – Superhero",
         "pageDescription": "在 Superhero 上与好友和代币社区聊天。"
       },
+      "chatNearby": {
+        "pageTitle": "附近的好友 – Superhero",
+        "pageDescription": "查看哪些好友在附近，并为每位好友选择要分享的位置范围。"
+      },
+      "chatNearbyFriends": {
+        "pageTitle": "为部分好友单独设置 – Superhero",
+        "pageDescription": "选择哪些好友看到的位置范围比其他好友更精确或更粗略。"
+      },
       "chatRelays": {
         "pageTitle": "Nostr 中继 – Superhero",
         "pageDescription": "选择你的 Superhero 聊天读取和写入的 Nostr 中继。"

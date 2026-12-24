@@ -90,6 +90,11 @@ vi.mock('../useWalletConnect', () => ({
   useWalletConnect: () => ({ connectWallet: vi.fn(), walletConnected: true }),
 }));
 
+const nearby = vi.hoisted(() => ({ action: vi.fn(), confirm: vi.fn() }));
+vi.mock('../../features/proximity/revocations', () => ({
+  nearbySocialAction: (...args: unknown[]) => nearby.action(...args),
+}));
+
 const RELATIONSHIP_KEY = relationshipKey('ak_viewer', 'ak_target', 'ct_social');
 const NOT_FOLLOWING = {
   a_follows_b: false, b_follows_a: false, a_blocked_b: false, b_blocked_a: false,
@@ -385,5 +390,53 @@ describe('useSocialGraph — a confirmed write is not undone by a lagging index'
     await waitFor(() => expect(result.current.action.isFollowing).toBe(false));
     expect(contractMethods.unfollow).not.toHaveBeenCalled();
     unmount(); client.clear();
+  });
+
+  describe('friends nearby', () => {
+    beforeEach(() => {
+      nearby.action.mockReturnValue(nearby.confirm);
+      nearby.confirm.mockResolvedValue(undefined);
+    });
+
+    it('withdraws from a friend only once the chain confirms the unfollow', async () => {
+      let signed = () => {};
+      contractMethods.unfollow.mockReturnValueOnce(new Promise<void>((resolve) => {
+        signed = resolve;
+      }));
+      const { result } = renderSocialGraph();
+      await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
+
+      let unfollowed = Promise.resolve();
+      act(() => {
+        unfollowed = result.current.unfollow();
+      });
+      await waitFor(() => expect(contractMethods.unfollow).toHaveBeenCalled());
+      expect(nearby.action).toHaveBeenCalledWith('ae_mainnet', 'ak_viewer', 'ak_target', 'unfollow');
+      expect(nearby.confirm).not.toHaveBeenCalled();
+
+      await act(async () => {
+        signed();
+        await unfollowed;
+      });
+      expect(nearby.confirm).toHaveBeenCalledOnce();
+    });
+
+    it('changes nothing for a write the chain rejected', async () => {
+      contractMethods.block.mockRejectedValueOnce(new Error('Transaction cancelled'));
+      const { result } = renderSocialGraph();
+      await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
+      await act(async () => { await result.current.block(); });
+      expect(nearby.confirm).not.toHaveBeenCalled();
+    });
+
+    it('still confirms the block when friends nearby cannot store it', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      nearby.confirm.mockRejectedValue(new Error('quota exceeded'));
+      const { result } = renderSocialGraph();
+      await waitFor(() => expect(result.current.relationship).toEqual(NOT_FOLLOWING));
+      await act(async () => { await result.current.block(); });
+      expect(notifications.notifyConfirmed).toHaveBeenCalled();
+      expect(result.current.error).toBeNull();
+    });
   });
 });

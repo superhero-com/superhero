@@ -18,15 +18,37 @@
 import type { KeyValueStore } from './kv-store';
 
 let store: KeyValueStore | null = null;
+let owner: string | null = null;
+const listeners = new Set<() => void>();
 
-/** Bind the session's encrypted KV store. Called by `ChatProvider` on startup. */
-export function setChatStore(next: KeyValueStore): void {
+/**
+ * Bind the session's encrypted KV store, sealed with `pubkey`'s key. Called by
+ * `ChatProvider` on startup.
+ */
+export function setChatStore(next: KeyValueStore, pubkey: string | null = null): void {
   store = next;
+  owner = pubkey;
+  listeners.forEach((listener) => listener());
 }
 
 /** Drop the store binding (on stop / lock / teardown). */
 export function clearChatStore(): void {
   store = null;
+  owner = null;
+  listeners.forEach((listener) => listener());
+}
+
+/** Whose key seals the bound store; null with none bound. */
+export function chatStoreOwner(): string | null {
+  return owner;
+}
+
+/** Calls `listener` whenever a store is bound or dropped. */
+export function subscribeChatStore(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 /** The current session store, or throw when chat is locked / uninitialised. */

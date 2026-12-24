@@ -15,7 +15,7 @@ interface ProfileCoverActionsProps {
 }
 
 // Round, translucent controls that read against the cover gradient.
-const coverControl = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-solid border-white/20 bg-black/30 text-white backdrop-blur-sm transition-colors hover:border-white/40 hover:bg-black/45 focus:outline-none focus-visible:border-white/40';
+export const coverControl = 'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-solid border-white/20 bg-black/30 text-white backdrop-blur-sm transition-colors hover:border-white/40 hover:bg-black/45 focus:outline-none focus-visible:border-white/40';
 
 /** Share + overflow, floated over the top-right of the cover band. */
 const ProfileCoverActions = ({ address }: ProfileCoverActionsProps) => {

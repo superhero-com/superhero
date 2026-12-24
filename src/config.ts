@@ -25,6 +25,12 @@ type CommonConfig = {
    * CSP `connect-src` (see `server/index.cjs`).
    */
   NOSTR_RELAY_URLS?: string;
+  /**
+   * The `wss://` relay holding friends-nearby gift wraps (groups_relay with the
+   * private inbox). No default: without one, friends nearby stays hidden. The
+   * server folds its origin into the CSP `connect-src`.
+   */
+  NEARBY_RELAY_URL?: string;
 };
 
 /**
@@ -49,6 +55,14 @@ type NetworkConfig = {
   TIMELINE_LIKES_CONTRACT?: Encoded.ContractAddress;
   GOVERNANCE_API_URL: string;
   GOVERNANCE_CONTRACT_ADDRESS: Encoded.ContractAddress;
+  /**
+   * The contracts friends nearby checks a friend on: both follows on the social
+   * graph, the Nostr key on the address links. Pinned here rather than taken from
+   * the API, so an API that lies can't decide who gets our area. No social graph
+   * pin means no friends nearby on that network.
+   */
+  SOCIAL_GRAPH_CONTRACT_ADDRESS?: Encoded.ContractAddress;
+  ADDRESS_LINK_CONTRACT_ADDRESS: Encoded.ContractAddress;
 };
 
 type AppConfig = CommonConfig & NetworkConfig;
@@ -115,6 +129,8 @@ export const NETWORKS: Record<Network, NetworkDefinition> = {
     TIMELINE_LIKES_CONTRACT: 'ct_SvvMLP9zU9bCcwjWAG1JnwnzePDbC33fba21hVAQfv5yzy8QF',
     GOVERNANCE_API_URL: 'https://governance-server-mainnet.prd.service.aepps.com/',
     GOVERNANCE_CONTRACT_ADDRESS: 'ct_ouZib4wT9cNwgRA1pxgA63XEUd8eQRrG8PcePDEYogBc1VYTq' as Encoded.ContractAddress,
+    SOCIAL_GRAPH_CONTRACT_ADDRESS: 'ct_2YSDFU8Lsc3AC4tSb3B3XEegBUK6r7LsoNRw3U388EFY1SdiRd' as Encoded.ContractAddress,
+    ADDRESS_LINK_CONTRACT_ADDRESS: 'ct_2rxYHp3GThDMMCoYZbFdjgUAeiKwFMhQ72ohYFt463t1A53knS' as Encoded.ContractAddress,
     disabled: true,
   },
   ae_uat: {
@@ -135,6 +151,7 @@ export const NETWORKS: Record<Network, NetworkDefinition> = {
     CONTRACT_V3_ADDRESS: 'ct_2J1wuuw9urs9ADBh5QbvuPyUCLdKbW5YRkfhgPoN7rGjBbPiBW' as Encoded.ContractAddress,
     GOVERNANCE_API_URL: 'https://governance-server-testnet.prd.service.aepps.com/',
     GOVERNANCE_CONTRACT_ADDRESS: 'ct_2nritSnqW6zooEL4g2SMW5pf12GUbrNyZ17osTLrap7wXiSSjf' as Encoded.ContractAddress,
+    ADDRESS_LINK_CONTRACT_ADDRESS: 'ct_2Qtx1R9b1JJbPmfkhpgb8JLq9FsWGF3hXZCkapUaMkHsYA9ddV' as Encoded.ContractAddress,
   },
 };
 export const CURRENT_NETWORK_CONFIG = NETWORKS[envNetwork];
@@ -155,6 +172,8 @@ function toRuntimeNetworkConfig({
   TIMELINE_LIKES_CONTRACT,
   GOVERNANCE_API_URL,
   GOVERNANCE_CONTRACT_ADDRESS,
+  SOCIAL_GRAPH_CONTRACT_ADDRESS,
+  ADDRESS_LINK_CONTRACT_ADDRESS,
 }: NetworkDefinition): NetworkConfig {
   return {
     NETWORK,
@@ -172,6 +191,8 @@ function toRuntimeNetworkConfig({
     TIMELINE_LIKES_CONTRACT,
     GOVERNANCE_API_URL,
     GOVERNANCE_CONTRACT_ADDRESS,
+    SOCIAL_GRAPH_CONTRACT_ADDRESS,
+    ADDRESS_LINK_CONTRACT_ADDRESS,
   };
 }
 
@@ -195,6 +216,9 @@ const envApiUrl = ((import.meta as any)?.env?.VITE_SUPERHERO_API_URL
 // value from the server is the source there (same precedence as SUPERHERO_API_URL).
 const envNostrRelays = ((import.meta as any)?.env?.VITE_NOSTR_RELAY_URLS
   || (typeof process !== 'undefined' && (process as any).env?.VITE_NOSTR_RELAY_URLS)) as string | undefined;
+// The same local-dev override for the friends-nearby relay.
+const envNearbyRelay = ((import.meta as any)?.env?.VITE_NEARBY_RELAY_URL
+  || (typeof process !== 'undefined' && (process as any).env?.VITE_NEARBY_RELAY_URL)) as string | undefined;
 
 declare global {
   interface Window {
@@ -257,6 +281,7 @@ export const CONFIG: AppConfig = {
   // Vite env overrides for local builds - MUST come after runtimeConfig to override it
   ...(envApiUrl ? { SUPERHERO_API_URL: envApiUrl } : {}),
   ...(envNostrRelays ? { NOSTR_RELAY_URLS: envNostrRelays } : {}),
+  ...(envNearbyRelay ? { NEARBY_RELAY_URL: envNearbyRelay } : {}),
   // Ensure POPULAR_FEED_ENABLED defaults to true if not explicitly set
   POPULAR_FEED_ENABLED: runtimeConfig.POPULAR_FEED_ENABLED
     ?? defaultConfig.POPULAR_FEED_ENABLED

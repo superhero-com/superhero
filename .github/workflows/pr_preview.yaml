@@ -86,11 +86,12 @@ jobs:
       # environment defines a secret with the same name. ALL_INPUTS
       # holds this workflow's own defaults, used when the environment has none:
       # the WebAuthn RP ID must be a registrable suffix of the origin serving the
-      # preview, and every preview lives under stg.service.aepps.com.
+      # preview, and every preview lives under stg.service.aepps.com. Friends nearby
+      # shares the chat relay, which runs groups_relay with the private inbox.
       - name: Generate build-args from .env.example
         id: build_env
         env:
-          ALL_INPUTS: '{"VITE_WEBAUTHN_RP_ID":"stg.service.aepps.com"}'
+          ALL_INPUTS: '{"VITE_WEBAUTHN_RP_ID":"stg.service.aepps.com","VITE_NEARBY_RELAY_URL":"wss://relay.superhero.chat"}'
           S_VITE_NETWORK: ${{ secrets.VITE_NETWORK }}
           S_VITE_SUPERHERO_API_URL: ${{ secrets.VITE_SUPERHERO_API_URL }}
           S_VITE_TIMELINE_LIKES_CONTRACT: ${{ secrets.VITE_TIMELINE_LIKES_CONTRACT }}
@@ -100,6 +101,7 @@ jobs:
           S_VITE_PROFILE_MEDIA_PUBLIC_URL: ${{ secrets.VITE_PROFILE_MEDIA_PUBLIC_URL }}
           S_VITE_X_OAUTH_CLIENT_ID: ${{ secrets.VITE_X_OAUTH_CLIENT_ID }}
           S_VITE_WEBAUTHN_RP_ID: ${{ secrets.VITE_WEBAUTHN_RP_ID }}
+          S_VITE_NEARBY_RELAY_URL: ${{ secrets.VITE_NEARBY_RELAY_URL }}
           S_VITE_JOURNEY_ANALYTICS: ${{ secrets.VITE_JOURNEY_ANALYTICS }}
         run: |
           delimiter="BUILD_ARGS_$(openssl rand -hex 8)"

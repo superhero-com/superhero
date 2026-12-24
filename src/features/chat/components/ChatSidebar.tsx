@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import {
-  Lock, MessageSquarePlus, Search, Settings, ShieldCheck, UserRoundPen, X,
+  Lock, MapPin, MessageSquarePlus, Search, Settings, ShieldCheck, UserRoundPen, X,
 } from 'lucide-react';
 import Spinner from '@/components/Spinner';
 import Identicon from '@/components/Identicon';
 import { Button } from '@/components/ui/button';
 import { useAccount } from '@/hooks';
+import { ChatNearbyEmpty, ChatNearbyRow } from '@/features/proximity/components/chat-nearby';
+import { LEVEL_LABEL } from '@/features/proximity/labels';
 import { formatMessageTime, formatThresholdDigits } from '../utils/formatters';
 import { RoomStatusChip } from './RoomStatusChip';
 import { EditProfileDialog } from './EditProfileDialog';
@@ -19,6 +21,7 @@ const TABS: { key: ChatTab; label: string }[] = [
   { key: 'dms', label: 'Direct' },
   { key: 'communities', label: 'Communities' },
 ];
+const NEARBY_TAB = { key: 'nearby', label: 'Nearby' } as const;
 
 export const ChatSidebar = ({ isInbox, onStartChat }: {
   isInbox: boolean; onStartChat: () => void;
@@ -28,11 +31,15 @@ export const ChatSidebar = ({ isInbox, onStartChat }: {
   const [activeTab, setActiveTab] = useState<ChatTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [editOpen, setEditOpen] = useState(false);
-  const { rows, counts, roomsLoading } = useChatList({ activeTab, searchQuery });
+  const {
+    tab: shownTab, nearbyTab, rows, counts, roomsLoading,
+  } = useChatList({ activeTab, searchQuery });
 
   let emptyDescription = 'Start a new chat. Your conversations will appear here.';
-  if (activeTab === 'communities') emptyDescription = 'Hold a community token to unlock its room.';
+  if (shownTab === 'communities') emptyDescription = 'Hold a community token to unlock its room.';
   if (searchQuery) emptyDescription = 'Try a different name, message or community.';
+  // An empty Nearby tab says why itself.
+  const showEmpty = shownTab === 'nearby' ? !!searchQuery : !roomsLoading;
 
   return (
     <aside className="chat-sidebar" aria-label="Chat list">
@@ -64,8 +71,15 @@ export const ChatSidebar = ({ isInbox, onStartChat }: {
           )}
         </div>
         <div className="chat-filters" role="group" aria-label="Filter conversations">
-          {TABS.map((tab) => (
-            <button key={tab.key} type="button" aria-pressed={activeTab === tab.key} onClick={() => setActiveTab(tab.key)}>
+          {(nearbyTab ? [...TABS, NEARBY_TAB] : TABS).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              className={tab.key === 'nearby' ? 'chat-filter-nearby' : undefined}
+              aria-pressed={shownTab === tab.key}
+              onClick={() => setActiveTab(tab.key)}
+            >
+              {tab.key === 'nearby' && <MapPin size={13} aria-hidden />}
               {tab.label}
               <span>{counts[tab.key]}</span>
             </button>
@@ -74,6 +88,7 @@ export const ChatSidebar = ({ isInbox, onStartChat }: {
       </div>
 
       <div className="chat-sidebar-scroll">
+        {shownTab === 'all' && !searchQuery && <ChatNearbyRow />}
         {isInbox && <WebChatSafetyNotice />}
         {!activeAccount && <p className="chat-list-notice">Connect an account to use chat.</p>}
         {activeAccount && !session.isUnlocked && isInbox && (
@@ -86,13 +101,14 @@ export const ChatSidebar = ({ isInbox, onStartChat }: {
             </Button>
           </div>
         )}
-        {activeAccount && activeTab !== 'dms' && roomsLoading && (
+        {activeAccount && (shownTab === 'all' || shownTab === 'communities') && roomsLoading && (
           <div className="chat-list-notice flex items-center gap-2">
             <Spinner className="h-4 w-4" />
             Checking access…
           </div>
         )}
-        {activeAccount && rows.length === 0 && !roomsLoading && (
+        {shownTab === 'nearby' && rows.length === 0 && !searchQuery && <ChatNearbyEmpty />}
+        {activeAccount && rows.length === 0 && showEmpty && (
           <div className="chat-list-notice">
             <p className="mb-1 font-medium text-foreground">{searchQuery ? 'No matches found' : 'A fresh start'}</p>
             <p>{emptyDescription}</p>
@@ -125,7 +141,15 @@ export const ChatSidebar = ({ isInbox, onStartChat }: {
                 <NavLink to={`/chat/dm/${conversation.peerId}`} className="chat-list-row">
                   <Identicon address={conversation.address} size={44} />
                   <div className="chat-row-content">
-                    <div className="chat-row-title"><span>{conversation.displayName}</span></div>
+                    <div className="chat-row-title">
+                      <span>{conversation.displayName}</span>
+                      {row.near && (
+                        <em className="chat-row-near">
+                          <MapPin size={10} aria-hidden />
+                          {LEVEL_LABEL[row.near]}
+                        </em>
+                      )}
+                    </div>
                     <p>{conversation.lastMessage || conversation.bio || 'Start a conversation'}</p>
                   </div>
                   <div className="chat-row-meta">

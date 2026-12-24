@@ -58,6 +58,7 @@ jobs:
           S_WORDBAZAAR_ENABLED: ${{ secrets.WORDBAZAAR_ENABLED }}
           S_UNFINISHED_FEATURES: ${{ secrets.UNFINISHED_FEATURES }}
           S_NOSTR_RELAY_URLS: ${{ secrets.NOSTR_RELAY_URLS }}
+          S_NEARBY_RELAY_URL: ${{ secrets.NEARBY_RELAY_URL }}
           S_PROFILE_MEDIA_PUBLIC_URL: ${{ secrets.PROFILE_MEDIA_PUBLIC_URL }}
         run: scripts/render-env.sh .env.example runtime > ".env.superhero.$ENVIRONMENT"
 

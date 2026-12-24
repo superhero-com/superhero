@@ -9,6 +9,7 @@ import UserProfile from '@/views/UserProfile';
 const ADDRESS = 'ak_2bhQHRQCzfgiw5QYnNmoFiza9ZZ4iSQCrEG46pJjZfXRQ7P9x8';
 
 const mockUseAddressByChainName = vi.fn();
+const mockActiveAccount = vi.fn();
 
 vi.mock('@/hooks/useChainName', () => ({
   useAddressByChainName: (name?: string) => mockUseAddressByChainName(name),
@@ -24,13 +25,16 @@ vi.mock('@/hooks/useSocialGraph', () => ({
 }));
 
 vi.mock('@/hooks/useProfile', () => ({ useProfile: () => ({ canEdit: false }) }));
-vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => ({ activeAccount: undefined }) }));
+vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => ({ activeAccount: mockActiveAccount() }) }));
 vi.mock('@/hooks', () => ({ useModal: () => ({ openModal: vi.fn() }) }));
 vi.mock('@/hooks/useXLinkChanges', () => ({ usePendingXLinkChange: () => null }));
 vi.mock('@/hooks/useProfileEditDeepLink', () => ({ useProfileEditDeepLink: () => {} }));
 
 vi.mock('@/features/social/components/ProfileHeaderCard', () => ({
   default: ({ address }: { address: string }) => <div data-testid="profile-header">{address}</div>,
+}));
+vi.mock('@/features/proximity/components/profile-nearby', () => ({
+  ProfileNearbyCard: () => <div data-testid="nearby-card" />,
 }));
 vi.mock('@/components/Account/AccountPortfolio', () => ({ default: () => null }));
 vi.mock('@/components/Account/AccountFeed', () => ({ default: () => null }));
@@ -73,6 +77,7 @@ function renderAt(param: string) {
 describe('UserProfile', () => {
   beforeEach(() => {
     mockUseAddressByChainName.mockReset();
+    mockActiveAccount.mockReset();
     mockUseAddressByChainName.mockReturnValue({ address: null, isLoading: false, notFound: false });
   });
 
@@ -94,6 +99,16 @@ describe('UserProfile', () => {
 
     expect(screen.getByTestId('profile-header')).toHaveTextContent(ADDRESS);
     expect(screen.queryByRole('heading', { level: 1, name: '404' })).not.toBeInTheDocument();
+  });
+
+  it('offers friends nearby on the own profile only', () => {
+    const view = renderAt(ADDRESS);
+    expect(screen.queryByTestId('nearby-card')).not.toBeInTheDocument();
+    view.unmount();
+
+    mockActiveAccount.mockReturnValue(ADDRESS);
+    renderAt(ADDRESS);
+    expect(screen.getByTestId('nearby-card')).toBeInTheDocument();
   });
 
   it('shows the not-found page once a .chain name resolves to nobody', () => {

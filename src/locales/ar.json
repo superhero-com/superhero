@@ -1067,6 +1067,14 @@
         "pageTitle": "الدردشة – Superhero",
         "pageDescription": "دردش مع أصدقائك ومجتمعات الرموز على Superhero."
       },
+      "chatNearby": {
+        "pageTitle": "الأصدقاء القريبون – Superhero",
+        "pageDescription": "اعرف من من أصدقائك قريب منك واختر مدى دقة الموقع الذي تشاركه مع كل صديق."
+      },
+      "chatNearbyFriends": {
+        "pageTitle": "إعداد مختلف لبعض الأصدقاء – Superhero",
+        "pageDescription": "اختر الأصدقاء الذين يرون موقعك بدقة أكبر أو أقل من بقية أصدقائك."
+      },
       "chatRelays": {
         "pageTitle": "مرحّلات Nostr – Superhero",
         "pageDescription": "اختر مرحّلات Nostr التي تقرأ منها دردشة Superhero وتكتب إليها."

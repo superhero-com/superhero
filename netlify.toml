@@ -9,6 +9,10 @@
   SECRETS_SCAN_OMIT_KEYS = "VITE_X_OAUTH_CLIENT_ID"
   SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "sk_2CuofqWZHrABCrM7GY95YSQn8PyFvKQadnvFnpwhjUnDCFAWmf"
 
+# As the stg previews, see pr_preview.yaml.
+[context.deploy-preview.environment]
+  VITE_NEARBY_RELAY_URL = "wss://relay.superhero.chat"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

@@ -70,6 +70,17 @@ describe('relay origins', () => {
     expect(connect).not.toContain('remote.example.com');
     expect(connect).toContain('wss://ok.example.com');
   });
+
+  it('allows the friends-nearby relay only when one is configured, and only over TLS', () => {
+    const connect = (env) => directive(policy(env), 'connect-src').split(' ');
+    expect(connect({ NEARBY_RELAY_URL: 'wss://nearby.example.com/inbox' }))
+      .toContain('wss://nearby.example.com');
+    expect(connect({ VITE_NEARBY_RELAY_URL: 'wss://build.example.com', NEARBY_RELAY_URL: '' }))
+      .toContain('wss://build.example.com');
+    expect(connect({ NEARBY_RELAY_URL: 'ws://nearby.example.com' }).join(' '))
+      .not.toContain('nearby.example.com');
+    expect(connect({})).not.toContain('');
+  });
 });
 
 describe('deploy-time overrides', () => {

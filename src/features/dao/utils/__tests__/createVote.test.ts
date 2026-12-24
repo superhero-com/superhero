@@ -41,7 +41,7 @@ async function setup() {
   });
   const scope = { networkId: 'ae_uat', account: signer.address as string, saleAddress: SALE as string };
   const post = {
-    answer: 'node' as 'node' | 'reset' | 'bad-gateway',
+    answer: 'node' as 'node' | 'reset' | 'bad-gateway' | 'to-repeat',
     /** What was saved when the node received each transaction. */
     savedBefore: [] as (string | undefined)[],
   };
@@ -52,11 +52,9 @@ async function setup() {
     const url = new URL(request.url!, 'http://127.0.0.1');
     const isPost = request.method === 'POST' && url.pathname === '/v3/transactions';
     if (isPost) post.savedBefore.push(getSentVote(scope)?.hash);
-    const { status = 200, body } = fake.request(
-      request.method!,
-      url,
-      data ? JSON.parse(data) : null,
-    );
+    const ask = () => fake.request(request.method!, url, data ? JSON.parse(data) : null);
+    if (isPost && post.answer === 'to-repeat') ask();
+    const { status = 200, body } = ask();
     if (isPost && post.answer === 'reset') {
       request.socket.destroy();
       return;
@@ -119,6 +117,18 @@ describe('sendVote', () => {
 
     expect(fake.broadcasts).toHaveLength(1);
     expect(await checkSentVote(getSentVote(scope)!, node)).toMatchObject({ state: 'created' });
+  });
+
+  it.each([true, false])('keeps following a vote that the browser posted twice by itself (mined: %s)', async (mined) => {
+    const {
+      fake, post, scope, send,
+    } = await setup();
+    fake.settings.autoMine = mined;
+    post.answer = 'to-repeat';
+
+    await send();
+
+    expect(getSentVote(scope)?.hash).toBe(fake.broadcasts[0].hash);
   });
 
   it('takes one refusal by the node as final and forgets the vote', async () => {

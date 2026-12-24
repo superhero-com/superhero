@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode,
+  useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode,
 } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,8 @@ import {
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { CONFIG } from '@/config';
 import { useAeSdk } from '@/hooks/useAeSdk';
+import { useSentCall } from '@/hooks/useSentCall';
+import { SendOnceError } from '@/libs/sendOnce';
 import { imageUrl } from '@/features/profile-images/api';
 import { useImageSession } from '@/features/profile-images/useImageSession';
 import { compressPostImage, POST_IMAGE_ACCEPT } from '@/features/social/utils/postImages';
@@ -21,20 +23,24 @@ import { copyToClipboard } from '@/utils/address';
 import { AccountChangedError, pinSigner } from '@/utils/pinSigner';
 import { cachePublication } from './cache-publication';
 import {
-  ArticleNotFoundError, cleanText, fetchArticlesConfig, pinArticleDocument, toArticle,
+  ArticleNotFoundError, fetchArticle, fetchArticlesConfig, fetchArticleSummary, pinArticleDocument,
 } from './api';
 import { ArticleMarkdown } from './article-markdown';
 import { ARTICLE_ID_PATTERN, articlePath } from './article-link';
 import { ArticlePreviewLarge } from './ArticlePreviewLarge';
 import { CoverField } from './CoverField';
 import { uploadArticleImage } from './cover-upload';
-import { clearDraft, readDraft, writeDraft } from './drafts';
+import {
+  clearDraft, readDraft, sameText, writeDraft, type ArticleVersion, type DraftText,
+} from './drafts';
 import {
   TITLE_MAX, validateArticle, wordCount, type EditorErrors, type EditorIntent,
 } from './editor-rules';
 import { readingMinutes } from './reading-time';
-import { postArticle } from './share-post';
-import { useArticle } from './use-article';
+import {
+  publishedArticle, sendArticle, sentArticleKey, type SentArticle,
+} from './share-post';
+import { useArticle, versionTime } from './use-article';
 import type { Article } from './types';
 import './articles.css';
 import './article-editor.css';
@@ -97,15 +103,15 @@ const Published = ({ article }: { article: Article }) => {
 };
 
 const ConfirmDialog = ({
-  title, text, confirm, busy, onConfirm, onCancel,
+  title, text, confirm, busy, onConfirm, onCancel, onCloseAutoFocus,
 }: {
   title: string; text: string; confirm: string; busy: boolean;
-  onConfirm: () => void; onCancel: () => void;
+  onConfirm: () => void; onCancel: () => void; onCloseAutoFocus: (event: Event) => void;
 }) => {
   const { t } = useTranslation('common');
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onCancel(); }}>
-      <DialogContent hideClose={busy} className="article-editor__dialog w-[calc(100vw-2rem)] max-w-[440px] gap-0 rounded-2xl border-white/10 bg-[var(--background-color)] p-0 text-white">
+      <DialogContent hideClose={busy} onCloseAutoFocus={onCloseAutoFocus} className="article-editor__dialog w-[calc(100vw-2rem)] max-w-[440px] gap-0 rounded-2xl border-white/10 bg-[var(--background-color)] p-0 text-white">
         <div className="px-5 pb-2 pt-5 pe-12">
           <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
         </div>
@@ -127,22 +133,46 @@ const ConfirmDialog = ({
   );
 };
 
+const textOf = (article?: Article): DraftText => ({
+  title: article?.title ?? '', body: article?.body ?? '', cover: article?.cover ?? null,
+});
+
+type Base = { version?: ArticleVersion; text?: DraftText };
+
+const baseOf = (article?: Article): Base => ({
+  version: article?.reference
+    ? { reference: article.reference, time: versionTime(article) } : undefined,
+  text: textOf(article),
+});
+
+/** The API can also answer with an older version, until it has indexed the latest edit. */
+const isNewer = (article: Article, base?: ArticleVersion) => (
+  article.reference !== base?.reference && !(base && versionTime(article) <= base.time)
+);
+
 type FormProps = { initial?: Article; author: string };
 
 export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const { t, i18n } = useTranslation(['social', 'common']);
   const queryClient = useQueryClient();
-  const { sdk, isActiveAccount } = useAeSdk();
-  const { authenticate, current } = useImageSession('post');
+  const { sdk, staticAeSdk, isActiveAccount } = useAeSdk();
+  const imageSession = useImageSession('post');
+  const { authenticate, current } = imageSession;
   const id = useId();
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const articleId = initial?.id;
   const [draft] = useState(() => readDraft(author, articleId));
-  const [title, setTitle] = useState(draft?.title ?? initial?.title ?? '');
-  const [body, setBody] = useState(draft?.body ?? initial?.body ?? '');
-  const [cover, setCover] = useState<string | null>(draft ? draft.cover : initial?.cover ?? null);
+  const opened = draft ?? textOf(initial);
+  const [title, setTitle] = useState(opened.title);
+  const [body, setBody] = useState(opened.body);
+  const [cover, setCover] = useState(opened.cover);
+  // The published version the text started from. A draft can outlive its own, whose text is gone.
+  const [base, setBase] = useState<Base>(() => (
+    draft && draft.base?.reference !== initial?.reference
+      ? { version: draft.base } : baseOf(initial)
+  ));
   const [coverBusy, setCoverBusy] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const [tab, setTab] = useState<'write' | 'preview'>('write');
@@ -153,9 +183,61 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const [confirm, setConfirm] = useState(false);
   const [done, setDone] = useState<Article>();
   const publishing = useRef(false);
+  const conflictRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const failureRef = useRef<HTMLParagraphElement>(null);
+  // Both are at the end of the form, which on a phone can be far from what is on screen.
+  useEffect(() => {
+    if (notice) barRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [notice]);
+  useEffect(() => {
+    if (failure) failureRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [failure]);
+
+  const text = useMemo(() => ({ title, body, cover }), [title, body, cover]);
+  const untouched = !!base.text && sameText(text, base.text);
+  const saveError = (cause: unknown) => t('articles.editor.saveError', { message: cause instanceof Error ? cause.message : '' });
+  const { sent, refresh } = useSentCall<SentArticle>(
+    sentArticleKey(author, articleId),
+    staticAeSdk?.api,
+    (call, outcome) => {
+      if (outcome.state !== 'confirmed') {
+        setFailure(t(`articles.editor.publishError_${outcome.state === 'reverted' ? 'refused' : outcome.state}`));
+        return;
+      }
+      try {
+        const { article, postId } = publishedArticle(call, outcome.receipt);
+        clearDraft(author, articleId, call.details);
+        // Another tab can have sent it. This one's own text is not to be hidden then.
+        if (untouched || sameText(text, call.details)) setDone(article);
+        else setNotice(t('articles.editor.publishedOther', { title: article.title }));
+        cachePublication(queryClient, article, call.details.document, postId, call.hash);
+      } catch (cause) {
+        setFailure(saveError(cause));
+      }
+    },
+  );
+  const busy = !!step || !!sent;
+
+  const newer = initial && isNewer(initial, base.version) && !busy && !done ? initial : undefined;
+  const conflict = newer && !untouched && !sameText(text, textOf(newer)) ? newer : undefined;
+  const startFrom = useCallback((version: Article) => {
+    const next = textOf(version);
+    setBase(baseOf(version));
+    setTitle(next.title);
+    setBody(next.body);
+    setCover(next.cover);
+  }, []);
+  useEffect(() => {
+    if (newer && !conflict) startFrom(newer);
+  }, [conflict, newer, startFrom]);
+  const resolveConflict = (choose: () => void) => {
+    setConfirm(false);
+    choose();
+    titleRef.current?.focus();
+  };
 
   const published = !!initial;
-  const busy = !!step;
   const uploading = coverBusy || imageBusy;
   const minutes = readingMinutes(body);
   const words = body.trim() ? wordCount(body) : 0;
@@ -170,25 +252,30 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
     };
   }, []);
 
+  // The last draft this editor read or wrote: the only one it may remove.
+  const ownDraft = useRef<DraftText | null>(draft);
+  const save = useCallback(() => {
+    writeDraft(author, articleId, { ...text, base: base.version });
+    ownDraft.current = text;
+  }, [articleId, author, base, text]);
+
   // Do not save an untouched article over a newer version. Flush typing on
   // navigation and before the wallet opens, even inside the debounce window.
   useEffect(() => {
-    if (done) return undefined;
+    if (done) {
+      savePending.current = undefined;
+      return undefined;
+    }
     savePending.current = () => {
       savePending.current = undefined;
       try {
-        const unchanged = initial && title === initial.title && body === initial.body
-          && cover === (initial.cover ?? null);
-        if ((!title && !body && !cover) || unchanged) {
-          clearDraft(author, articleId);
-        } else {
-          writeDraft(author, articleId, { title, body, cover });
-        }
+        if (!untouched && (text.title || text.body || text.cover)) save();
+        else if (ownDraft.current) clearDraft(author, articleId, ownDraft.current);
       } catch { /* The manual save button reports storage errors. */ }
     };
     const timer = window.setTimeout(() => savePending.current?.(), 500);
     return () => window.clearTimeout(timer);
-  }, [articleId, author, body, cover, done, initial, title]);
+  }, [articleId, author, done, save, text, untouched]);
 
   const check = (intent: EditorIntent) => {
     const next = validateArticle({ title, body }, intent);
@@ -201,10 +288,10 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const saveDraft = () => {
     setFailure(''); setNotice('');
     try {
-      writeDraft(author, articleId, { title, body, cover });
+      save();
       setNotice(t('articles.editor.draftSaved'));
     } catch (cause) {
-      setFailure(t('articles.editor.saveError', { message: cause instanceof Error ? cause.message : '' }));
+      setFailure(saveError(cause));
     }
   };
 
@@ -237,7 +324,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
    * writer's wallet signs one Tipping post that carries its reference. An edit is a
    * new version: the same steps with `supersedes` set to the article id.
    */
-  const publish = useCallback(async () => {
+  const publish = async () => {
     if (publishing.current) return;
     publishing.current = true;
     savePending.current?.();
@@ -246,13 +333,26 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
     try {
       const config = await fetchArticlesConfig();
       if (!config.enabled || config.network !== CONFIG.NETWORK) throw new Error(t('articles.editor.publishUnavailable'));
+      // What the page loaded can be minutes old. An article that the API has yet to index has no
+      // newer version there, and pinning says so.
+      const latest = articleId && await fetchArticleSummary(articleId).catch((cause) => {
+        if (cause instanceof ArticleNotFoundError) return undefined;
+        throw cause;
+      });
+      if (latest && isNewer(latest, base.version)) {
+        const version = await fetchArticle(latest.id);
+        queryClient.setQueriesData<Article>({ queryKey: ['article'] }, (cached) => (
+          cached?.id === version.id ? version : cached
+        ));
+        return;
+      }
       const session = await authenticate();
       if (session.address !== author) throw new AccountChangedError();
       // Before the document is pinned, which it should not be without the writer's wallet to sign
       // its post. The post is then signed by this account or not at all.
       const signer = pinSigner(sdk, author, isActiveAccount);
       const language = initial?.language || i18n.resolvedLanguage?.slice(0, 2) || null;
-      const document = await pinArticleDocument({
+      const { reference, content, media } = await pinArticleDocument({
         title: title.trim(),
         body,
         cover,
@@ -260,40 +360,26 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         supersedes: articleId ?? null,
       }, session.token);
       setStep('sharing');
-      const { postId, hash } = await postArticle(signer, document);
-      const now = new Date().toISOString();
-      const [publishedTitle, excerpt] = document.content.split('\n\n');
-      const article = toArticle({
-        id: articleId ?? postId,
-        post_id: articleId ?? postId,
-        reference: document.reference,
-        title: publishedTitle,
-        excerpt,
-        body: cleanText(body).trim(),
-        cover,
+      await sendArticle(signer, author, {
+        ...text,
+        document: { reference, content, media },
         language,
-        author_address: author,
-        author_name: initial?.authorName,
-        published_at: initial?.publishedAt ?? now,
-        updated_at: now,
-        edited: !!articleId,
+        edited: initial && {
+          id: initial.id, authorName: initial.authorName, publishedAt: initial.publishedAt,
+        },
+        sentAt: new Date().toISOString(),
       });
-      savePending.current = undefined;
-      clearDraft(author, articleId);
-      setDone(article);
-      cachePublication(queryClient, article, document, postId, hash);
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : '';
-      setFailure(t('articles.editor.saveError', { message }));
+      if (!(cause instanceof SendOnceError)) setFailure(saveError(cause));
+      // Another tab's is then followed here as well, and the form says so.
+      else if (cause.code !== 'alreadySent') setFailure(t(`articles.editor.publishError_${cause.code}`));
     } finally {
       publishing.current = false;
+      refresh();
       setStep(undefined);
       setConfirm(false);
     }
-  }, [
-    articleId, authenticate, author, body, cover, i18n.resolvedLanguage,
-    initial, isActiveAccount, queryClient, sdk, t, title,
-  ]);
+  };
 
   if (done) return <Published article={done} />;
 
@@ -309,7 +395,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const titleErrorId = `${id}-title-error`;
   const bodyHintId = `${id}-body-hint`;
   const bodyErrorId = `${id}-body-error`;
-  const stepText = step && t(`articles.editor.step_${step}`);
+  const stepText = step ? t(`articles.editor.step_${step}`) : sent && t('articles.editor.step_confirming');
 
   return (
     <form
@@ -319,11 +405,44 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       onSubmit={(event) => {
         event.preventDefault();
         if (uploading || busy) return;
-        if (check('publish')) setConfirm(true);
+        if (conflict) conflictRef.current?.focus();
+        else if (check('publish')) setConfirm(true);
       }}
     >
+      {conflict && (
+        <div ref={conflictRef} className="article-editor__conflict" role="alert" tabIndex={-1}>
+          <p>{t('articles.editor.newerVersion')}</p>
+          <div className="article-reader__actions">
+            <button
+              type="button"
+              className="article-reader__button"
+              onClick={() => resolveConflict(() => setBase(baseOf(conflict)))}
+            >
+              {t('articles.editor.keepDraft')}
+            </button>
+            {/* An image that is still uploading would land in the published text. */}
+            <button
+              type="button"
+              className="article-reader__button"
+              disabled={uploading}
+              onClick={() => resolveConflict(() => startFrom(conflict))}
+            >
+              {t('articles.editor.discardDraft')}
+            </button>
+            <Link className="article-reader__button article-reader__button--ghost" to={articlePath(conflict.id)}>
+              {t('articles.editor.viewArticle')}
+            </Link>
+          </div>
+        </div>
+      )}
       <div className="article-reader__sheet article-editor__sheet">
-        <CoverField value={cover} onChange={setCover} onBusyChange={setCoverBusy} disabled={busy} />
+        <CoverField
+          value={cover}
+          onChange={setCover}
+          session={imageSession}
+          onBusyChange={setCoverBusy}
+          disabled={busy}
+        />
 
         <div className="article-editor__field">
           <div className="article-editor__label-row">
@@ -417,15 +536,20 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
             />
           </div>
           <div id={`${id}-panel-preview`} role="tabpanel" aria-labelledby={`${id}-tab-preview`} hidden={tab !== 'preview'} className="article-editor__preview">
-            {cover && <img className="article-reader__cover" src={imageUrl(cover, 'full') ?? ''} alt="" />}
-            <div className="article-editor__preview-inner">
-              <h2 className="article-reader__title" dir="auto">{title.trim() || t('articles.editor.untitled')}</h2>
-              <div className="article-reader__body" dir="auto">
-                {body.trim()
-                  ? <ArticleMarkdown>{body}</ArticleMarkdown>
-                  : <p className="article-editor__hint">{t('articles.editor.previewEmpty')}</p>}
-              </div>
-            </div>
+            {/* Rendering a long article takes longer than the time between two keystrokes. */}
+            {tab === 'preview' && (
+              <>
+                {cover && <img className="article-reader__cover" src={imageUrl(cover, 'full') ?? ''} alt="" />}
+                <div className="article-editor__preview-inner">
+                  <h2 className="article-reader__title" dir="auto">{title.trim() || t('articles.editor.untitled')}</h2>
+                  <div className="article-reader__body" dir="auto">
+                    {body.trim()
+                      ? <ArticleMarkdown>{body}</ArticleMarkdown>
+                      : <p className="article-editor__hint">{t('articles.editor.previewEmpty')}</p>}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
           {errors.body && (
             <p id={bodyErrorId} className="article-editor__error article-editor__error--block">
@@ -436,7 +560,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         </div>
       </div>
 
-      <div className="article-editor__bar">
+      <div ref={barRef} className="article-editor__bar">
         <div className="article-editor__bar-status" role="status" aria-live="polite">
           {stepText && (
             <>
@@ -468,13 +592,13 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         </div>
       </div>
       {failure && (
-        <p className="article-editor__failure" role="alert">
+        <p ref={failureRef} className="article-editor__failure" role="alert">
           <CircleAlert aria-hidden="true" />
           {failure}
         </p>
       )}
 
-      {confirm && (
+      {confirm && !conflict && (
         <ConfirmDialog
           title={t('articles.editor.publishConfirmTitle')}
           text={t('articles.editor.publishConfirmText')}
@@ -482,6 +606,11 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
           busy={busy}
           onConfirm={() => publish()}
           onCancel={() => setConfirm(false)}
+          onCloseAutoFocus={(event) => {
+            if (!conflictRef.current) return;
+            event.preventDefault();
+            conflictRef.current.focus();
+          }}
         />
       )}
     </form>

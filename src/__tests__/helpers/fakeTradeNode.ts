@@ -72,7 +72,8 @@ export function createFakeTradeNode({
       const { encodedTx } = unpackTx(raw, Tag.SignedTx);
       if (encodedTx.tag !== Tag.ContractCallTx) throw new Error('Unexpected node submission');
       broadcasts.push({ hash, call: encodedTx, retry: searchParams.get('__sdk-retry') });
-      if (!transactions.has(hash)) {
+      const known = transactions.get(hash);
+      if (!known) {
         if (encodedTx.nonce <= (accountNonces.get(encodedTx.callerId) ?? nonce)) {
           return { status: 400, body: { reason: 'Nonce already used' } };
         }
@@ -83,6 +84,10 @@ export function createFakeTradeNode({
       if (settings.lostAcks > 0) {
         settings.lostAcks -= 1;
         return { status: 503, body: { reason: 'Broadcast acknowledgement was lost' } };
+      }
+      if (known) {
+        const code = known.mined ? 'already_accepted' : 'already_known';
+        return { status: 400, body: { reason: 'Invalid tx', error_code: code } };
       }
       return { body: { tx_hash: hash } };
     }

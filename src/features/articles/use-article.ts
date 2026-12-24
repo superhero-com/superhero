@@ -28,7 +28,9 @@ export function useArticleSummary(id?: string, enabled = true) {
   });
 }
 
-const versionTime = (article: Article) => Date.parse(article.updatedAt || article.publishedAt);
+export const versionTime = (article: Article) => (
+  Date.parse(article.updatedAt || article.publishedAt)
+);
 
 /**
  * The article a feed post carries. Anyone can post an edit marker, so until the API has checked it

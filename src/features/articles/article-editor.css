@@ -126,6 +126,8 @@
 .article-editor__danger-ghost { color: var(--article-danger); border-color: transparent !important; }
 .article-editor__failure { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid light-dark(#f4b4ae, #6b2a25); background: light-dark(#fef3f2, #2a1513); color: var(--article-danger); font-size: 14px; line-height: 20px; }
 .article-editor__failure svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.article-editor__conflict { scroll-margin-top: 90px; display: grid; gap: 12px; padding: 14px; border-radius: 12px; border: 1px solid light-dark(#e3c27a, #6b5524); background: light-dark(#fffaeb, #241d0e); color: var(--article-text); font-size: 14px; line-height: 20px; }
+.article-editor__conflict p { margin: 0; }
 
 .article-editor__icon-button { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
 .article-editor__icon-button svg { width: 18px; height: 18px; }
@@ -161,6 +163,15 @@
 .article-editor__spin { width: 16px; height: 16px; flex: none; animation: article-editor-spin 1s linear infinite; }
 @keyframes article-editor-spin { to { transform: rotate(360deg); } }
 
+@media (max-width: 1023px) {
+  /* The app's bottom nav lies over the page here. */
+  .article-editor__form {
+    --article-nav-height: var(--mobile-footer-actual-height, calc(var(--mobile-footer-height) + env(safe-area-inset-bottom)));
+  }
+  .article-editor__form > .article-editor__bar { bottom: var(--article-nav-height); }
+  :is(.article-editor__bar, .article-editor__failure) { scroll-margin-bottom: calc(var(--article-nav-height) + 12px); }
+}
+
 @media (max-width: 640px) {
   .article-editor__sheet { padding: 14px; gap: 18px; border-radius: 16px; }
   .article-editor textarea.article-editor__title-input { font-size: 18px; line-height: 26px; }
@@ -168,7 +179,8 @@
   .article-editor__preview { min-height: 300px; }
   .article-editor__preview-inner { padding: 14px; }
   /* Phones already have the bottom nav; the action bar sits at the end of the form. */
-  .article-editor__form > .article-editor__bar { position: static; padding: 10px; box-shadow: none; }
+  .article-editor__form > .article-editor__bar { padding: 10px; box-shadow: none; }
+  .article-editor__form:not([aria-busy="true"]) > .article-editor__bar { position: static; }
   .article-editor__bar-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .article-editor__bar-actions > :only-child { grid-column: 1 / -1; }
   .article-editor__cover-actions { inset-inline: 8px; inset-block-end: 8px; justify-content: stretch; }
@@ -199,4 +211,4 @@
 .article-editor button.article-reader__button--primary:disabled { opacity: .45; filter: saturate(.25); }
 .article-editor [role=tabpanel] > .article-editor__hint { margin-top: 8px; }
 .article-editor__head { scroll-margin-top: 80px; }
-.article-editor__done > .article-reader__actions { margin: 0; }
+:is(.article-editor__done, .article-editor__conflict) > .article-reader__actions { margin: 0; }

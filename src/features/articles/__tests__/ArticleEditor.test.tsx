@@ -1,6 +1,7 @@
 import {
-  fireEvent, render, screen, waitFor, within,
+  act, fireEvent, render, screen, waitFor, within,
 } from '@testing-library/react';
+import { ContractByteArrayEncoder, TypeResolver } from '@aeternity/aepp-calldata';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -10,8 +11,11 @@ import {
 import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingSdk';
 import { CONFIG } from '@/config';
 import { changeLanguage } from '@/i18n';
+import { saveSentCall, SendOnceError } from '@/libs/sendOnce';
 import ArticleEditor from '../ArticleEditor';
-import { readDraft } from '../drafts';
+import { ArticleNotFoundError } from '../api';
+import { readDraft, writeDraft } from '../drafts';
+import { sentArticleKey } from '../share-post';
 import type { Article } from '../types';
 
 const CID = `bafy${'b'.repeat(55)}`;
@@ -22,9 +26,13 @@ const mocks = vi.hoisted(() => ({
   track: vi.fn(),
   insert: vi.fn(),
   fetchArticle: vi.fn(),
+  fetchSummary: vi.fn(),
+  upload: vi.fn(),
   config: vi.fn(),
   pin: vi.fn(),
-  post: vi.fn(),
+  send: vi.fn(),
+  observe: vi.fn(),
+  staticAeSdk: { api: {} },
   authenticate: vi.fn(),
 }));
 
@@ -34,6 +42,7 @@ vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
     activeAccount: mocks.account,
     sdk: wallet.sdk,
+    staticAeSdk: mocks.staticAeSdk,
     isActiveAccount: (address: string) => address === mocks.account,
   }),
 }));
@@ -45,13 +54,24 @@ vi.mock('@/features/profile-images/useImageSession', () => ({
 vi.mock('../api', async (original) => ({
   ...await original<typeof import('../api')>(),
   fetchArticle: mocks.fetchArticle,
+  fetchArticleSummary: mocks.fetchSummary,
   fetchArticlesConfig: mocks.config,
   pinArticleDocument: mocks.pin,
 }));
 vi.mock('@/features/social/utils/pendingPosts', () => ({
   trackPublishedPost: mocks.track, insertPostIntoFeeds: mocks.insert, pendingPosts: () => [],
 }));
-vi.mock('../share-post', () => ({ postArticle: mocks.post }));
+vi.mock('../share-post', async (original) => ({
+  ...await original<typeof import('../share-post')>(), sendArticle: mocks.send,
+}));
+vi.mock('@/libs/sentTransaction', async (original) => ({
+  ...await original<typeof import('@/libs/sentTransaction')>(), observeTransaction: mocks.observe,
+}));
+vi.mock('../cover-upload', () => ({ uploadArticleImage: mocks.upload }));
+vi.mock('@/features/social/utils/postImages', async (original) => ({
+  ...await original<typeof import('@/features/social/utils/postImages')>(),
+  compressPostImage: async (file: File) => file,
+}));
 vi.mock('../CoverField', () => ({
   CoverField: ({ value }: { value: string | null }) => <div data-testid="cover-field">{value ?? 'no cover'}</div>,
 }));
@@ -71,13 +91,24 @@ const stored: Article = {
   publishedAt: '2026-12-01T10:00:00.000Z',
   readingMinutes: 1,
   postId: '77_v3',
+  reference: `ipfs:superhero:articles:bafy${'1'.repeat(55)}`,
 };
+const newer: Article = {
+  ...stored,
+  title: 'Month two',
+  body: 'A new beginning',
+  reference: `ipfs:superhero:articles:bafy${'2'.repeat(55)}`,
+  updatedAt: '2026-12-20T10:00:00.000Z',
+};
+const versionOf = (article: Article) => ({
+  reference: article.reference!, time: Date.parse(article.updatedAt ?? article.publishedAt),
+});
 
-const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+let client: QueryClient;
 
 const renderAt = (path: string) => render(
   <HelmetProvider>
-    <QueryClientProvider client={client()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/articles/new" element={<ArticleEditor />} />
@@ -102,13 +133,18 @@ const confirmPublish = async () => {
 
 beforeEach(() => {
   window.scrollTo = vi.fn();
+  Element.prototype.scrollIntoView = vi.fn();
   window.localStorage.clear();
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   changeLanguage('en');
   vi.clearAllMocks();
   mocks.account = 'ak_writer';
   wallet = createSigningSdk('ak_writer');
   mocks.authenticate.mockResolvedValue({ token: 'session', address: 'ak_writer', expiresAt: Date.now() + 60000 });
   mocks.fetchArticle.mockResolvedValue(stored);
+  mocks.fetchSummary.mockImplementation(async (id) => ({
+    ...await mocks.fetchArticle(id), body: undefined,
+  }));
   mocks.config.mockResolvedValue({ enabled: true, network: CONFIG.NETWORK });
   mocks.pin.mockImplementation(async (input) => ({
     cid: CID,
@@ -116,7 +152,23 @@ beforeEach(() => {
     content: `${input.title}\n\nexcerpt`,
     media: [`ipfs:superhero:articles:${CID}`, ...(input.supersedes ? [`article-edit:${input.supersedes}`] : [])],
   }));
-  mocks.post.mockResolvedValue({ postId: '901_v3', hash: 'th_published' });
+  mocks.send.mockImplementation(async (_sdk, account, details) => saveSentCall({
+    key: sentArticleKey(account, details.edited?.id),
+    details,
+    account,
+    networkId: CONFIG.NETWORK,
+    contractAddress: CONFIG.CONTRACT_V3_ADDRESS,
+    hash: 'th_published',
+    nonce: 1,
+    ttl: 30,
+  }));
+  mocks.observe.mockResolvedValue({
+    state: 'confirmed',
+    receipt: {
+      returnType: 'ok',
+      returnValue: new ContractByteArrayEncoder().encodeWithType(901n, new TypeResolver().resolveType('int')),
+    },
+  });
 });
 
 describe('ArticleEditor', () => {
@@ -153,18 +205,18 @@ describe('ArticleEditor', () => {
     expect(screen.getByText('Write something before you publish.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.pin).not.toHaveBeenCalled();
-    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 
-  it('saves a draft in this browser only, with no request and no post', async () => {
+  it('saves the text of a draft in this browser, with no request and no post', async () => {
     renderAt('/articles/new');
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Draft idea' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(await screen.findByText('Draft saved in this browser. Only you can see it.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Draft text saved in this browser\. Images you added are already online/)).toBeInTheDocument();
     expect(readDraft('ak_writer')).toMatchObject({ title: 'Draft idea', body: '', cover: null });
     expect(mocks.authenticate).not.toHaveBeenCalled();
     expect(mocks.pin).not.toHaveBeenCalled();
-    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 
   it('reopens the saved draft', async () => {
@@ -184,10 +236,13 @@ describe('ArticleEditor', () => {
     expect(mocks.pin).toHaveBeenCalledWith({
       title: 'Free to read', body: 'Body text here.', cover: null, language: 'en', supersedes: null,
     }, 'session');
-    expect(mocks.post).toHaveBeenCalledTimes(1);
-    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ address: 'ak_writer' }), expect.objectContaining({
-      content: 'Free to read\n\nexcerpt',
-      media: [`ipfs:superhero:articles:${CID}`],
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ address: 'ak_writer' }), 'ak_writer', expect.objectContaining({
+      document: {
+        reference: `ipfs:superhero:articles:${CID}`,
+        content: 'Free to read\n\nexcerpt',
+        media: [`ipfs:superhero:articles:${CID}`],
+      },
     }));
     expect(screen.getByRole('link', { name: 'View article' })).toHaveAttribute('href', '/articles/901_v3');
     expect(screen.getByRole('link', { name: 'View post' })).toHaveAttribute('href', '/post/901');
@@ -207,7 +262,7 @@ describe('ArticleEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await confirmPublish();
     expect(await screen.findByRole('alert')).toHaveTextContent('Media host unavailable');
-    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
     expect(readDraft('ak_writer')).toMatchObject({ title: 'Title' });
   });
 
@@ -218,13 +273,13 @@ describe('ArticleEditor', () => {
     await confirmPublish();
     expect(await screen.findByRole('alert')).toHaveTextContent('Publishing is unavailable right now.');
     expect(mocks.pin).not.toHaveBeenCalled();
-    expect(mocks.post).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 
   it('asks no other account to sign the post when the wallet switches', async () => {
     const pin = mocks.pin.getMockImplementation()!;
     mocks.pin.mockImplementation(async (input) => { wallet.switchTo('ak_other'); return pin(input); });
-    mocks.post.mockImplementation(async (sdk) => { await requestSignature(sdk); return { postId: '901_v3' }; });
+    mocks.send.mockImplementation((sdk) => requestSignature(sdk));
     renderAt('/articles/new');
     fill('Title', 'Body');
     await confirmPublish();
@@ -265,8 +320,10 @@ describe('ArticleEditor', () => {
     await confirmPublish();
     expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
     expect(mocks.pin).toHaveBeenCalledWith(expect.objectContaining({ title: 'New title', cover: COVER, supersedes: '77_v3' }), 'session');
-    expect(mocks.post).toHaveBeenCalledWith(expect.objectContaining({ address: 'ak_writer' }), expect.objectContaining({
-      media: [`ipfs:superhero:articles:${CID}`, 'article-edit:77_v3'],
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ address: 'ak_writer' }), 'ak_writer', expect.objectContaining({
+      document: expect.objectContaining({
+        media: [`ipfs:superhero:articles:${CID}`, 'article-edit:77_v3'],
+      }),
     }));
     expect(screen.getByRole('link', { name: 'View article' })).toHaveAttribute('href', '/articles/77_v3');
     expect(screen.getByRole('link', { name: 'View post' })).toHaveAttribute('href', '/post/77');
@@ -279,6 +336,7 @@ describe('ArticleEditor', () => {
   it('shows the preview tab with the same safe Markdown as the reader', async () => {
     renderAt('/articles/new');
     fill('Title', '## Heading\n\n[bad](javascript:alert(1)) <script>alert(1)</script>');
+    expect(document.querySelector('.article-editor__preview')).toBeEmptyDOMElement();
     fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
     expect(screen.getByRole('tab', { name: 'Preview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('heading', { level: 2, name: 'Heading' })).toBeInTheDocument();
@@ -305,7 +363,7 @@ describe('ArticleEditor', () => {
   });
 
   it('does not cache a publication or discard the draft on a rejected signature', async () => {
-    mocks.post.mockRejectedValueOnce(new Error('Declined'));
+    mocks.send.mockRejectedValueOnce(new Error('Declined'));
     renderAt('/articles/new');
     fill('My title', 'Still writing');
     await confirmPublish();
@@ -313,6 +371,347 @@ describe('ArticleEditor', () => {
     expect(mocks.track).not.toHaveBeenCalled();
     expect(mocks.insert).not.toHaveBeenCalled();
     expect(readDraft('ak_writer')?.body).toBe('Still writing');
+  });
+
+  describe('until the network confirms the post', () => {
+    const confirmed = () => mocks.observe.getMockImplementation()!;
+    const WAITING = 'Sent. Waiting for the network to confirm it. You can leave this page.';
+    const afterCheck = () => act(() => vi.advanceTimersByTimeAsync(3000));
+    const publishUnconfirmed = async () => {
+      const confirm = confirmed();
+      mocks.observe.mockResolvedValue({ state: 'pending' });
+      const view = renderAt('/articles/new');
+      fill('Title', 'Text');
+      await confirmPublish();
+      expect(await screen.findByText(WAITING)).toBeInTheDocument();
+      return {
+        ...view,
+        confirm: () => {
+          mocks.observe.mockImplementation(confirm);
+          return afterCheck();
+        },
+      };
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      return () => { vi.useRealTimers(); };
+    });
+
+    it('lets nothing be published again, also after a reload', async () => {
+      const { unmount, confirm } = await publishUnconfirmed();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+      unmount();
+
+      renderAt('/articles/new');
+      expect(screen.getByText(WAITING)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
+      expect(screen.getByLabelText('Title')).toHaveValue('Title');
+
+      await confirm();
+      expect(screen.getByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
+      expect(readDraft('ak_writer')).toBeNull();
+      expect(mocks.send).toHaveBeenCalledOnce();
+    });
+
+    it('leaves no draft behind when the page opens after it was confirmed', async () => {
+      const details = {
+        title: 'Title', body: 'Text', cover: null, document: { reference: '', content: 'Title', media: [] }, sentAt: '2026-12-24T10:00:00.000Z',
+      };
+      writeDraft('ak_writer', undefined, details);
+      await mocks.send(wallet.sdk, 'ak_writer', details);
+
+      const { unmount } = renderAt('/articles/new');
+      expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
+      unmount();
+
+      expect(readDraft('ak_writer')).toBeNull();
+    });
+
+    it('still shows the article in the feeds when the writer left the page', async () => {
+      const { unmount, confirm } = await publishUnconfirmed();
+      unmount();
+
+      await confirm();
+
+      expect(mocks.insert).toHaveBeenCalledOnce();
+      expect(mocks.track).toHaveBeenCalledWith(expect.objectContaining({ txHash: 'th_published' }));
+      expect(readDraft('ak_writer')).toBeNull();
+    });
+
+    it.each([
+      ['expired', 'The post was not confirmed in time'],
+      ['superseded', 'Another transaction from your account took its place'],
+      ['reverted', 'The network refused the post'],
+    ])('opens the form again, with the draft, when the post is %s', async (state, message) => {
+      await publishUnconfirmed();
+
+      mocks.observe.mockResolvedValue({ state });
+      await afterCheck();
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent(message);
+      expect(vi.mocked(alert.scrollIntoView).mock.contexts).toEqual([alert]);
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+      expect(readDraft('ak_writer')).toMatchObject({ title: 'Title', body: 'Text' });
+      expect(mocks.track).not.toHaveBeenCalled();
+    });
+
+    it('says what became of a post that failed after the writer left the page', async () => {
+      const { unmount } = await publishUnconfirmed();
+      unmount();
+      mocks.observe.mockResolvedValue({ state: 'expired' });
+      await afterCheck();
+
+      renderAt('/articles/new');
+      expect(await screen.findByRole('alert')).toHaveTextContent('The post was not confirmed in time');
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+      expect(screen.getByLabelText('Title')).toHaveValue('Title');
+    });
+
+    it('shows an article in the feeds that the wallet signed after the writer left', async () => {
+      const send = mocks.send.getMockImplementation()!;
+      let sign: () => void = () => {};
+      mocks.send.mockImplementation(async (...args) => {
+        await new Promise<void>((resolve) => { sign = resolve; });
+        return send(...args);
+      });
+      const { unmount } = renderAt('/articles/new');
+      fill('Title', 'Text');
+      await confirmPublish();
+      await waitFor(() => expect(mocks.send).toHaveBeenCalled());
+      unmount();
+
+      sign();
+
+      await waitFor(() => expect(mocks.insert).toHaveBeenCalledOnce());
+      expect(readDraft('ak_writer')).toBeNull();
+    });
+
+    it('keeps its own text when another tab published a different one', async () => {
+      const save = mocks.send.getMockImplementation()!;
+      mocks.send.mockImplementation(async (sdk, account, details) => {
+        await save(sdk, account, {
+          ...details, title: 'Other', body: 'Other text', document: { ...details.document, content: 'Other\n\nOther text' },
+        });
+        throw new SendOnceError('alreadySent');
+      });
+      const { confirm, unmount } = await publishUnconfirmed();
+      await confirm();
+
+      expect(screen.getByRole('status')).toHaveTextContent('“Other” is live.');
+      expect(screen.queryByRole('heading', { name: 'Your article is live' })).toBeNull();
+      expect(screen.getByLabelText('Title')).toHaveValue('Title');
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+      expect(mocks.insert).toHaveBeenCalledOnce();
+      unmount();
+      expect(readDraft('ak_writer')).toMatchObject({ title: 'Title', body: 'Text' });
+    });
+
+    it('waits for the post of another tab instead of sending its own', async () => {
+      const save = mocks.send.getMockImplementation()!;
+      mocks.send.mockImplementation(async (...args) => {
+        await save(...args);
+        throw new SendOnceError('alreadySent');
+      });
+      const { confirm } = await publishUnconfirmed();
+      expect(screen.queryByRole('alert')).toBeNull();
+      await confirm();
+      expect(screen.getByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    ['notSaved', "Your browser couldn't save the post"],
+    ['refused', 'The network refused the post'],
+  ] as const)('says why nothing was published (%s)', async (code, message) => {
+    mocks.send.mockRejectedValue(new SendOnceError(code));
+    renderAt('/articles/new');
+    fill('Title', 'Text');
+    await confirmPublish();
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+  });
+
+  describe('when the article has a newer version', () => {
+    const { title, body } = stored;
+    const draft = { title: 'My edit', body, cover: COVER };
+    const notice = () => screen.queryByText(/The published article changed after you started/);
+    const open = async (shown: string) => {
+      const view = renderAt('/articles/77_v3/edit');
+      expect(await screen.findByDisplayValue(shown)).toBeInTheDocument();
+      return view;
+    };
+    /** What a refetch brings while the editor is open. */
+    const load = (article: Article) => act(() => { client.setQueryData(['article', '77_v3'], article); });
+    const type = (value: string) => {
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value } });
+    };
+
+    it('says so for a draft that is older, and saves which version it started from', async () => {
+      const first = await open(title);
+      type('My edit');
+      first.unmount();
+      expect(readDraft('ak_writer', '77_v3')).toMatchObject({ title: 'My edit', base: versionOf(stored) });
+      const second = await open('My edit');
+      expect(notice()).toBeNull();
+      second.unmount();
+      mocks.fetchArticle.mockResolvedValue(newer);
+      client.clear();
+
+      await open('My edit');
+
+      expect(notice()).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(screen.getByRole('alert')).toHaveFocus();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('keeps the draft when the writer chooses it, from then on as an edit of that version', async () => {
+      writeDraft('ak_writer', '77_v3', { ...draft, base: versionOf(stored) });
+      mocks.fetchArticle.mockResolvedValue(newer);
+      const first = await open('My edit');
+      fireEvent.click(screen.getByRole('button', { name: 'Keep my draft' }));
+      expect(notice()).toBeNull();
+      expect(screen.getByLabelText('Title')).toHaveFocus();
+      first.unmount();
+
+      await open('My edit');
+      expect(notice()).toBeNull();
+    });
+
+    it('removes a discarded draft and shows the published version', async () => {
+      writeDraft('ak_writer', '77_v3', { ...draft, base: versionOf(stored) });
+      mocks.fetchArticle.mockResolvedValue(newer);
+      const view = await open('My edit');
+      fireEvent.click(screen.getByRole('button', { name: 'Discard my draft' }));
+
+      expect(screen.getByLabelText('Title')).toHaveValue('Month two');
+      expect(screen.getByRole('textbox', { name: 'Article' })).toHaveValue('A new beginning');
+      expect(notice()).toBeNull();
+      view.unmount();
+      expect(readDraft('ak_writer', '77_v3')).toBeNull();
+    });
+
+    it('takes it into an untouched editor and saves no draft', async () => {
+      const view = await open(title);
+      await load(newer);
+
+      expect(await screen.findByDisplayValue('Month two')).toBeInTheDocument();
+      expect(notice()).toBeNull();
+      view.unmount();
+      expect(readDraft('ak_writer', '77_v3')).toBeNull();
+    });
+
+    it('asks before it replaces text typed in the open editor', async () => {
+      await open(title);
+      type('Typing');
+      await load(newer);
+
+      expect(await screen.findByText(/The published article changed after you started/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Title')).toHaveValue('Typing');
+    });
+
+    it('finds it before publishing, with no sign-in, and lets the writer decide', async () => {
+      await open(title);
+      type('My edit');
+      mocks.fetchArticle.mockResolvedValue(newer);
+      await confirmPublish();
+
+      expect(await screen.findByText(/The published article changed after you started/)).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
+      expect(mocks.authenticate).not.toHaveBeenCalled();
+      expect(mocks.pin).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Keep my draft' }));
+      await confirmPublish();
+      expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
+      expect(mocks.pin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'My edit' }), 'session');
+    });
+
+    it('publishes nothing when the API cannot say whether there is one', async () => {
+      await open(title);
+      type('My edit');
+      mocks.fetchSummary.mockRejectedValue(new Error('Request failed (502)'));
+      await confirmPublish();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Request failed (502)');
+      expect(mocks.authenticate).not.toHaveBeenCalled();
+    });
+
+    it('leaves it to pinning to refuse an edit of an article that the API has yet to index', async () => {
+      await open(title);
+      type('My edit');
+      mocks.fetchSummary.mockRejectedValue(new ArticleNotFoundError('77_v3'));
+      mocks.pin.mockRejectedValue(new Error('This article is not indexed yet.'));
+      await confirmPublish();
+      expect(await screen.findByRole('alert')).toHaveTextContent('This article is not indexed yet.');
+    });
+
+    it('takes an older answer of the API for no newer version', async () => {
+      client.setQueryData(['article', '77_v3'], newer);
+      const first = await open('Month two');
+      type('My edit');
+      await load(stored);
+      expect(notice()).toBeNull();
+      first.unmount();
+
+      await open('My edit');
+      expect(notice()).toBeNull();
+      await confirmPublish();
+      expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
+    });
+
+    it('keeps the draft until its image is uploaded, which would land in the published text', async () => {
+      let finish: (reference: string) => void = () => {};
+      mocks.upload.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+      writeDraft('ak_writer', '77_v3', { ...draft, base: versionOf(stored) });
+      mocks.fetchArticle.mockResolvedValue(newer);
+      await open('My edit');
+      const image = new File(['x'], 'stall.png', { type: 'image/png' });
+      fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [image] } });
+      await waitFor(() => expect(mocks.upload).toHaveBeenCalled());
+      expect(screen.getByRole('button', { name: 'Discard my draft' })).toBeDisabled();
+
+      await act(async () => finish(COVER));
+      expect(screen.getByRole('button', { name: 'Discard my draft' })).toBeEnabled();
+      expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Article' }).value).toContain(`![stall](${COVER})`);
+    });
+
+    it('drops a draft with the text that was published', async () => {
+      writeDraft('ak_writer', '77_v3', { title: newer.title, body: newer.body!, cover: COVER });
+      mocks.fetchArticle.mockResolvedValue(newer);
+      const view = await open('Month two');
+      expect(notice()).toBeNull();
+      view.unmount();
+      expect(readDraft('ak_writer', '77_v3')).toBeNull();
+    });
+  });
+
+  describe('a draft that another tab saved', () => {
+    const other = { title: 'Other tab', body: 'Other text', cover: null };
+
+    it('stays when this tab publishes its own text', async () => {
+      const { send } = mocks;
+      const sent = send.getMockImplementation()!;
+      send.mockImplementation(async (...args) => {
+        writeDraft('ak_writer', undefined, other);
+        return sent(...args);
+      });
+      renderAt('/articles/new');
+      fill('Mine', 'My text');
+      await confirmPublish();
+      expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
+      expect(readDraft('ak_writer')).toMatchObject(other);
+    });
+
+    it('stays when this tab closes with nothing typed', () => {
+      const view = renderAt('/articles/new');
+      writeDraft('ak_writer', undefined, other);
+      view.unmount();
+      expect(readDraft('ak_writer')).toMatchObject(other);
+    });
   });
 
   it('stops before wallet authentication if the API is on a different network', async () => {

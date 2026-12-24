@@ -4,6 +4,7 @@ import {
 import { useImageSession } from '@/features/profile-images/useImageSession';
 import { imageRequest, imageReference } from '@/features/profile-images/api';
 import { uploadProfileImage } from '@/features/profile-images/direct-upload';
+import { AccountChangedError } from '@/utils/pinSigner';
 import { compressPostImage, MAX_POST_IMAGES, validatePostImage } from '../utils/postImages';
 
 interface Attachment { id: string; file: File; preview: string; compressed?: Blob }
@@ -29,13 +30,17 @@ export function usePostImages() {
     try {
       if (selected.current.length + files.length + otherCount > MAX_POST_IMAGES) throw new Error('Attach up to four images per post.');
       files.forEach(validatePostImage);
-      selected.current = [...selected.current, ...files.map((file) => ({ id: crypto.randomUUID(), file, preview: URL.createObjectURL(file) }))];
+      selected.current = [...selected.current, ...files.map((file) => ({
+        id: crypto.randomUUID(), file, preview: URL.createObjectURL(file),
+      }))];
       setImages([...selected.current]);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not open this image.'); }
   };
   const remove = (id: string) => {
     if (operation.current) return;
-    selected.current.filter((item) => item.id === id).forEach((item) => URL.revokeObjectURL(item.preview));
+    selected.current
+      .filter((item) => item.id === id)
+      .forEach((item) => URL.revokeObjectURL(item.preview));
     selected.current = selected.current.filter((item) => item.id !== id);
     setImages([...selected.current]); setError('');
   };
@@ -44,16 +49,17 @@ export function usePostImages() {
     if (operation.current) throw new Error('Your images are already uploading.');
     const controller = new AbortController(); operation.current = controller;
     const address = activeAccount;
-    const check = () => {
-      controller.signal.throwIfAborted();
-      if (!address || current.current !== address) throw new Error('Your wallet changed. Please try again.');
+    const checkAccount = () => {
+      if (current.current !== address) throw new AccountChangedError();
     };
+    const check = () => { checkAccount(); controller.signal.throwIfAborted(); };
     try {
       setProgress('Approve image uploads in your wallet…');
       const session = await authenticate(); check();
       const cids: string[] = [];
       const batch = [...selected.current];
-      // eslint-disable-next-line no-restricted-syntax -- Upload sequentially within the server admission limit.
+      // Upload sequentially within the server admission limit.
+      // eslint-disable-next-line no-restricted-syntax
       for (const [index, item] of batch.entries()) {
         check();
         const label = `Image ${index + 1} of ${batch.length}`;
@@ -80,6 +86,10 @@ export function usePostImages() {
       if (!Array.isArray(result.media) || result.media.length !== unique.length
         || result.media.some((reference, index) => reference !== imageReference(unique[index]))) throw new Error('Invalid image attachment response.');
       return result.media;
+    } catch (cause) {
+      // A switch aborts the upload, which then fails with the browser's own words.
+      checkAccount();
+      throw cause;
     } finally {
       if (operation.current === controller) { operation.current = null; setProgress(''); }
     }

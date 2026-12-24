@@ -24,6 +24,7 @@ import { useAccount } from '../../../hooks/useAccount';
 import { useAeSdk } from '../../../hooks/useAeSdk';
 import { useHashtagAllowedChars } from '../../../hooks/useCommunityFactory';
 import { initializeContractTyped } from '../../../libs/initializeContractTyped';
+import { pinSigner } from '../../../utils/pinSigner';
 import { DetectedLinkPreview } from './DetectedLinkPreview';
 import TokenTagOptionsBar from './TokenTagOptionsBar';
 import { MentionSuggestionList } from './MentionSuggestionList';
@@ -119,7 +120,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
     autoFocus = false,
   } = props;
   const usesComposerSurface = isPost || appearance === 'integrated';
-  const { sdk } = useAeSdk();
+  const { sdk, isActiveAccount } = useAeSdk();
   const { activeAccount } = useAccount();
   const queryClient = useQueryClient();
   const { notifySubmitted, notifyConfirmed, notifyError } = useTransactionNotification();
@@ -157,8 +158,6 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
   const postImages = usePostImages();
   const imageInput = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
-  const accountRef = useRef(activeAccount);
-  accountRef.current = activeAccount;
   const hasContent = Boolean(text.trim() || postImages.images.length);
   const mediaFull = postImages.images.length >= MAX_POST_IMAGES;
   const [promptIndex, setPromptIndex] = useState(0);
@@ -424,17 +423,16 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
       : { type: TxPayloadType.CreateComment, postId: postId! } as const;
 
     try {
+      const signer = pinSigner(sdk, author, isActiveAccount);
       const attachedMedia = await postImages.prepare();
-      if (accountRef.current !== author) throw new Error('Your wallet changed. Please try again.');
       if (attachedMedia.length > MAX_POST_IMAGES) throw new Error('Attach up to four images per post.');
       const contract = await initializeContractTyped<TippingV3ContractApi>(
-        sdk,
+        signer,
         { aci: TIPPING_V3_ACI as any, address: CONFIG.CONTRACT_V3_ADDRESS },
       );
 
       const postMedia = isPost ? attachedMedia : [`comment:${postId}`, ...attachedMedia];
 
-      if (accountRef.current !== author) throw new Error('Your wallet changed. Please try again.');
       notifySubmitted(txPayload);
       const { decodedResult, hash } = await contract.post_without_tip(
         serialized,
@@ -815,7 +813,9 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
                         }
                         if (e.key === 'ArrowUp') {
                           e.preventDefault();
-                          setMentionIndex((i) => (i - 1 + mentionItems.length) % mentionItems.length);
+                          setMentionIndex((i) => (
+                            (i - 1 + mentionItems.length) % mentionItems.length
+                          ));
                           return;
                         }
                         if (e.key === 'Enter' || e.key === 'Tab') {
@@ -936,7 +936,9 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
                     )}
                   </div>
 
-                  {showMediaFeatures && (postImages.error || postImages.progress || postImages.images.length > 0) && (
+                  {showMediaFeatures && (
+                    postImages.error || postImages.progress || postImages.images.length > 0
+                  ) && (
                   <div className="min-w-0 space-y-2 px-3 pb-3 pt-1">
                     {postImages.images.length > 0 && (
                       <div className="grid max-w-[440px] grid-cols-4 gap-2" aria-label={ts('images.selected')}>
@@ -1016,7 +1018,9 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
                       <AeButton
                         type="submit"
                         loading={isSubmitting}
-                        disabled={isSubmitting || !hasContent || (requiredHashtag ? requiredMissing : false)}
+                        disabled={
+                          isSubmitting || !hasContent || (requiredHashtag ? requiredMissing : false)
+                        }
                         className="post-composer__primary relative bg-[#1161FE] border-none text-white font-black px-6 py-3 rounded-full cursor-pointer transition-all duration-300 shadow-[0_10px_20px_rgba(0,0,0,0.25)] hover:bg-[#1161FE] hover:-translate-y-px disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none md:min-h-[44px] md:text-base"
                       >
                         {(() => {

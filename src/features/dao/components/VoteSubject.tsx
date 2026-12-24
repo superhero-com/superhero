@@ -8,7 +8,9 @@ interface VoteSubjectProps {
   tokenSymbol?: string;
 }
 
-/** One plain line saying what happens if the vote passes, e.g. "Send 1,500 AE to organiser.chain". */
+/**
+ * One plain line saying what happens if the vote passes, e.g. "Send 1,500 AE to organiser.chain".
+ */
 const VoteSubject = ({ voteState, tokenSymbol }: VoteSubjectProps) => {
   const { t, i18n } = useTranslation('dao');
   const summary = summarizeSubject(voteState.metadata?.subject);

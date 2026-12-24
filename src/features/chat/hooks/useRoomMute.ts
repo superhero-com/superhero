@@ -60,7 +60,7 @@ export function useRoomMute(saleAddress: string | undefined) {
           muted,
           muteAll,
         );
-        const signature = await signMessage(message);
+        const signature = await signMessage(message, address);
         return RoomsService.setRoomMute({
           saleAddress,
           requestBody: {

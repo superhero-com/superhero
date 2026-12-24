@@ -1,9 +1,10 @@
 import type { Short } from './types';
 import { ShortsApiError } from './api';
+import type { ShortsText } from './shorts-text';
 
 export interface FeedPage { items: Short[]; next: string | null; revision?: string }
 export interface FeedSnapshot {
-  items: Short[]; next: string | null; ready: boolean; loading: boolean; error: string;
+  items: Short[]; next: string | null; ready: boolean; loading: boolean; error: ShortsText;
   restartVersion: number;
 }
 interface FeedIO {
@@ -26,7 +27,7 @@ export class ShortsFeedWindow {
 
   private revision?: string;
 
-  private error = '';
+  private error: ShortsText = '';
 
   private active = '';
 
@@ -70,7 +71,7 @@ export class ShortsFeedWindow {
     this.error = '';
     this.emit(true);
     this.pending = Promise.resolve().then(work).catch(() => {
-      if (!this.stopped) this.error = 'Shorts couldn’t be updated. Please try again.';
+      if (!this.stopped) this.error = { key: 'errors.feedUpdateFailed' };
     }).finally(() => {
       // A playback acknowledgement can arrive after a state read started.
       // Keep it through this response only, then trust the next authoritative read.
@@ -113,7 +114,9 @@ export class ShortsFeedWindow {
     if (this.io.revisioned && (!/^[a-f0-9]{64}$/.test(page.revision || '')
       || (!reset && this.ready && page.revision !== this.revision))) throw new Error('Invalid feed revision');
     if (page.next !== null && (typeof page.next !== 'string' || !page.next || page.next.length > 512 || page.next === cursor)) throw new Error('Invalid feed continuation');
-    const merged = reset ? items : [...this.items.filter((s) => !items.some((item) => item.id === s.id)), ...items];
+    const merged = reset
+      ? items
+      : [...this.items.filter((s) => !items.some((item) => item.id === s.id)), ...items];
     const active = merged.find((item) => item.id === this.active);
     const window = merged.slice(-WINDOW_SIZE);
     // Retaining the current ID preserves the mounted player when older metadata expires.
@@ -135,14 +138,16 @@ export class ShortsFeedWindow {
       const updated: Short[] = [];
       for (let i = 0; i < Math.max(this.items.length, this.io.revisioned ? 1 : 0); i += PAGE_SIZE) {
         const ids = this.items.slice(i, i + PAGE_SIZE).map((s) => s.id);
-        // eslint-disable-next-line no-await-in-loop -- Bound upstream concurrency to one batch per feed window.
+        // Bound upstream concurrency to one batch per feed window.
+        // eslint-disable-next-line no-await-in-loop
         const result = await this.read(() => this.io.state(ids, this.controller.signal));
         if (this.stopped) return;
         if (this.io.revisioned) {
           if (!/^[a-f0-9]{64}$/.test(result.revision || '')) throw new Error('Invalid feed revision');
           if (result.revision !== this.revision) {
             // A missed social update must also recover when this window is empty.
-            // eslint-disable-next-line no-await-in-loop -- Replace the changed selection once, then stop.
+            // Replace the changed selection once, then stop.
+            // eslint-disable-next-line no-await-in-loop
             await this.readPage(undefined, true);
             return;
           }
@@ -156,7 +161,9 @@ export class ShortsFeedWindow {
   }
 
   more(automatic = false) {
-    if (!this.ready || !this.next || this.pending || this.stopped) return this.pending || Promise.resolve();
+    if (!this.ready || !this.next || this.pending || this.stopped) {
+      return this.pending || Promise.resolve();
+    }
     if (automatic && (this.error || this.automaticPages >= 3)) return Promise.resolve();
     if (automatic) this.automaticPages += 1; else this.automaticPages = 0;
     return this.run(() => this.readPage(this.next!));

@@ -192,13 +192,25 @@ export class Decimal {
   toString(precision?: number): string {
     if (this.infinite) {
       return '∞';
-    } if (precision !== undefined) {
+    }
+    // BigNumber's mod is unsigned, so the formatters below only read magnitudes right.
+    if (this._bigNumber.isNegative()) {
+      return `-${this._magnitude().toString(precision)}`;
+    }
+    if (precision !== undefined) {
       return this._toStringWithPrecision(precision);
     }
     return this._toStringWithAutomaticPrecision();
   }
 
+  private _magnitude(): Decimal {
+    return new Decimal(this._bigNumber.abs());
+  }
+
   toStringWithoutPrecision(): string {
+    if (this._bigNumber.isNegative()) {
+      return `-${this._magnitude().toStringWithoutPrecision()}`;
+    }
     return this._toStringWithoutPrecision();
   }
 
@@ -215,6 +227,10 @@ export class Decimal {
   }
 
   smartPrettify(): string {
+    // Its precision depends on the size of the value, as does that of the two formatters below.
+    if (this._bigNumber.isNegative()) {
+      return `-${this._magnitude().smartPrettify()}`;
+    }
     const [, mantissa] = this.toString().split('.');
     // check mantissa number if all 0 decimal point is not needed
     const decimalCount = mantissa?.replace(/0/g, '').length;
@@ -223,6 +239,9 @@ export class Decimal {
   }
 
   moneyPrettify(): string {
+    if (this._bigNumber.isNegative()) {
+      return `-${this._magnitude().moneyPrettify()}`;
+    }
     const [, mantissa] = this.toString().split('.');
     const decimalCount = mantissa?.replace(/0/g, '').length;
     if (this.isZero) {
@@ -244,6 +263,9 @@ export class Decimal {
   }
 
   shorten(): string {
+    if (this._bigNumber.isNegative()) {
+      return `-${this._magnitude().shorten()}`;
+    }
     const characteristicLength = this.toString(0).length;
     const magnitude = Math.min(
       Math.floor((characteristicLength - 1) / 3),

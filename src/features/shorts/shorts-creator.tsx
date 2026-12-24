@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import AddressAvatar from '@/components/AddressAvatar';
 import ProfileIdentity from '@/features/social/components/ProfileIdentity';
 import { useChainName } from '@/hooks/useChainName';
@@ -15,11 +16,14 @@ export const HiddenCreator = ({ address }: { address: string }) => {
   return <Link className="sh-address" to={`/users/${address}`}>{chainName || address}</Link>;
 };
 
-export const ShortsCreatorAvatar = ({ address, size = 44 }: { address: string; size?: number }) => (
-  <Link className="sv-creator-avatar" to={`/users/${address}`} aria-label={`View creator ${address}`}>
-    <AddressAvatar address={address} size={size} borderRadius="14px" />
-  </Link>
-);
+export const ShortsCreatorAvatar = ({ address, size = 44 }: { address: string; size?: number }) => {
+  const { t } = useTranslation('shorts');
+  return (
+    <Link className="sv-creator-avatar" to={`/users/${address}`} aria-label={t('player.creator', { address })}>
+      <AddressAvatar address={address} size={size} borderRadius="14px" />
+    </Link>
+  );
+};
 
 /** The same identity hierarchy and address chip as the main profile. */
 export const ShortsCreator = ({
@@ -29,7 +33,9 @@ export const ShortsCreator = ({
   const { data } = useQuery<AccountAggregate>({
     queryKey: ['AccountsService.getAccount', address],
     // The generated DTO predates the account links/profile aggregate used by profiles.
-    queryFn: async () => await AccountsService.getAccount({ address }) as unknown as AccountAggregate,
+    queryFn: async () => (
+      await AccountsService.getAccount({ address }) as unknown as AccountAggregate
+    ),
     enabled,
     staleTime: 10_000,
     retry: 1,

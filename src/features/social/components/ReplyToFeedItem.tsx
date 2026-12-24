@@ -6,12 +6,16 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Languages, MessageCircle } from 'lucide-react';
+import { usePostArticle } from '@/features/articles/use-article';
+import { articleText, newestArticlePost } from '@/features/articles/post-article';
+import { ArticlePreviewSmall } from '@/features/articles/ArticlePreviewSmall';
 import { PostMediaGallery } from './PostMediaGallery';
 import { PostDto, PostsService } from '../../../api/generated';
 import { linkify } from '../../../utils/linkify';
 import { formatAddress } from '../../../utils/address';
 import SharePopover from './SharePopover';
 import PostTipButton from './PostTipButton';
+import PostLikeButton from './PostLikeButton';
 import { useWallet } from '../../../hooks';
 import { useHashtagAllowedChars } from '../../../hooks/useCommunityFactory';
 import { useStorePostSenderChainNames } from '../../../hooks/useChainName';
@@ -206,6 +210,8 @@ const ReplyToFeedItem = memo(({
   const media = Array.isArray(item.media)
     ? item.media.filter((m) => (typeof m === 'string' ? !m.startsWith('comment:') : true))
     : [];
+  const article = usePostArticle(item);
+  const content = article?.edited ? articleText(article) : item.content;
   // Compute total descendant comments (all levels) for this item
   const { data: descendantCount } = useQuery<number>({
     queryKey: ['post-desc-count', postId],
@@ -340,7 +346,7 @@ const ReplyToFeedItem = memo(({
             </span>
           </div>
           <div className="text-[12px] text-white/90 line-clamp-2">
-            {linkify(rootPost.content, {
+            {linkify(newestArticlePost(rootPost).content, {
               knownChainNames: new Set(
                 Object.values(chainNames || {}).map((n) => n?.toLowerCase()),
               ),
@@ -392,7 +398,7 @@ const ReplyToFeedItem = memo(({
           <div className="text-[12px] text-white line-clamp-2">
             {parentError || !parent
               ? t('parentUnavailable')
-              : linkify(parent.content, {
+              : linkify(newestArticlePost(parent).content, {
                 knownChainNames: new Set(
                   Object.values(chainNames || {}).map((n) => n?.toLowerCase()),
                 ),
@@ -408,7 +414,7 @@ const ReplyToFeedItem = memo(({
         )}
 
         <PostContent
-          content={item.content}
+          content={content}
           options={{
             knownChainNames: new Set(
               Object.values(chainNames || {}).map((n) => n?.toLowerCase()),
@@ -419,9 +425,9 @@ const ReplyToFeedItem = memo(({
           }}
         />
 
-        {item.content && shouldOfferTranslation((item as any)?.language, i18n.resolvedLanguage) && (
+        {content && shouldOfferTranslation((item as any)?.language, i18n.resolvedLanguage) && (
           <a
-            href={translateUrl(item.content, i18n.resolvedLanguage || 'en')}
+            href={translateUrl(content, i18n.resolvedLanguage || 'en')}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-1 inline-flex items-center gap-1 text-[12px] text-white/60 no-underline hover:text-white hover:underline"
@@ -432,10 +438,16 @@ const ReplyToFeedItem = memo(({
           </a>
         )}
 
-        {/* Link preview (YouTube embed or OG card) */}
-        <PostLinkPreview content={item.content || ''} />
-
-        <PostMediaGallery media={media} />
+        {/* An article post carries its document reference in media: show the article card. */}
+        {article ? (
+          <div className="article-post-preview mt-3"><ArticlePreviewSmall article={article} /></div>
+        ) : (
+          <>
+            {/* Link preview (YouTube embed or OG card) */}
+            <PostLinkPreview content={item.content || ''} />
+            <PostMediaGallery media={media} />
+          </>
+        )}
 
         {presentation === 'detail' && (
           <time className="feed-post__published" dateTime={item.created_at}>
@@ -472,6 +484,7 @@ const ReplyToFeedItem = memo(({
               <span>{typeof descendantCount === 'number' ? descendantCount : commentCount}</span>
               <span>{t('social:postLayout.reply')}</span>
             </button>
+            <PostLikeButton postId={postId} />
             <PostTipButton toAddress={authorAddress} postId={String(postId)} />
           </div>
           <SharePopover postId={item.id} postSlug={(item as any)?.slug} className="feed-post__share" />

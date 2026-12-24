@@ -22,6 +22,7 @@ import { useAeSdk } from './useAeSdk';
 import { openDeepLink } from '../utils/url';
 import { validateHash } from '../utils/address';
 import type { Wallet, Wallets } from '../utils/types';
+import { activeAccountAtom } from '../atoms/accountAtoms';
 import { recentActivitiesAtom } from '../atoms/dexAtoms';
 import {
   aex9BalancesAtom,
@@ -30,6 +31,8 @@ import {
   walletConnectedAtom,
   connectingWalletAtom,
   scanningForAccountsAtom,
+  reconnectWalletAtom,
+  walletNotFoundAtom,
 } from '../atoms/walletAtoms';
 import { liquidityPositionsAtom } from '../features/dex/atoms/positionsAtoms';
 import i18n from '../i18n';
@@ -41,6 +44,13 @@ import i18n from '../i18n';
  * user-initiated connect flow.
  */
 const RECONNECT_WALLET_DETECTION_TIMEOUT_MS = 15_000;
+
+/** The user may have to unlock the wallet before its connect prompt. */
+const RECONNECT_PROMPT_LIMIT_MS = 60_000;
+
+type Reconnection = { result: Promise<string | null> };
+/** The reconnect in progress. Everyone waits for the same one, so the wallet prompts once. */
+const reconnectionAtom = atom<Reconnection>();
 
 // Shared by connection entry points on this page, never persisted across reloads.
 const extensionSeenAtom = atom(false);
@@ -188,19 +198,20 @@ export function useWalletConnect() {
     }
   }, []);
 
-  async function subscribeAddress({ resetActiveAccount = true } = {}) {
+  async function subscribeAddress({ resetActiveAccount = true, limitMs = 10_000 } = {}) {
     /*
          * Reset the active account to trigger
          * watchers once the wallet is connected
          * (skipped during silent reconnection to keep the restored session visible)
          */
     if (resetActiveAccount) setActiveAccount(undefined);
+    const account = store.get(activeAccountAtom);
     return new Promise<string | undefined>((resolve, reject) => {
       setScanningForAccounts(true);
       const $timeout = setTimeout(() => {
         setScanningForAccounts(false);
         reject(new Error(i18n.t('common.messages.noWalletAccountConnected')));
-      }, 10000);
+      }, limitMs);
 
       (async () => {
         try {
@@ -210,8 +221,15 @@ export function useWalletConnect() {
             'subscribe' as any,
             'connected',
           );
+          // The user signed out or changed accounts in the app while the wallet's prompt was open.
+          const active = store.get(activeAccountAtom);
+          if (!resetActiveAccount && active !== account && active !== aeSdk.addresses()[0]) {
+            resolve(undefined);
+            return;
+          }
           const connectedAccount = await scanForAccounts();
-
+          // Here rather than in the callers, so that an answer after the limit connects as well.
+          if (connectedAccount) setWalletConnected(true);
           resolve(connectedAccount);
         } catch (error) {
           reject(error);
@@ -278,7 +296,6 @@ export function useWalletConnect() {
 
       const connectedAccount = await subscribeAddress();
       if (!connectedAccount) throw new Error(i18n.t('common.messages.noWalletAccountConnected'));
-      setWalletConnected(true);
       return connectedAccount;
     } catch (error) {
       await disconnectWallet();
@@ -301,36 +318,49 @@ export function useWalletConnect() {
    * a session the wallet doesn't take back is dropped instead.
    */
   async function reconnectWallet(): Promise<string | null> {
+    const running = store.get(reconnectionAtom);
+    if (running) return running.result;
+
     setConnectingWallet(true);
-    const connectedAccount = await reestablishWalletConnection();
-    if (!connectedAccount && IS_IN_APP_BROWSER) await disconnectWallet();
-    setConnectingWallet(false);
-    return connectedAccount;
+    const reconnection: Reconnection = {
+      result: reestablishWalletConnection().then(async (connectedAccount) => {
+        // Signing out ends it early, and another connection may be under way by now.
+        if (store.get(reconnectionAtom) !== reconnection) return null;
+        if (!connectedAccount && IS_IN_APP_BROWSER) await disconnectWallet();
+        store.set(reconnectionAtom, undefined);
+        setConnectingWallet(false);
+        return connectedAccount;
+      }),
+    };
+    store.set(reconnectionAtom, reconnection);
+    return reconnection.result;
   }
   reconnectWalletRef.current = reconnectWallet;
 
   async function reestablishWalletConnection(): Promise<string | null> {
+    const account = store.get(activeAccountAtom);
+    const accountChanged = () => store.get(activeAccountAtom) !== account;
     try {
       // Only an extension (desktop) or the wallet hosting this page can answer; elsewhere
       // keep the default (short) detection window so we fail fast to static mode.
       const detectionTimeout = (IS_MOBILE || IS_SAFARI) && !IS_IN_WALLET
         ? undefined
         : RECONNECT_WALLET_DETECTION_TIMEOUT_MS;
-      wallet.current ??= await scanForWallets(detectionTimeout);
-      if (!wallet.current) return null;
+      // An open connection is kept: closing it signs the user out, and the extension then stays
+      // silent until the page reloads.
+      if (!aeSdk.rpcClient) {
+        wallet.current ??= await scanForWallets(detectionTimeout);
+        if (accountChanged()) return null;
+        store.set(walletNotFoundAtom, !wallet.current);
+        if (!wallet.current) return null;
 
-      try {
-        await aeSdk.disconnectWallet();
-      } catch {
-        // No previous RPC session in this SDK instance — expected after refresh.
+        const newWalletInfo = await aeSdk.connectToWallet(wallet.current.getConnection());
+        if (accountChanged()) return null;
+        setWalletInfo(newWalletInfo);
       }
-      const newWalletInfo = await aeSdk.connectToWallet(wallet.current.getConnection());
-      setWalletInfo(newWalletInfo);
-
-      const connectedAccount = await subscribeAddress({ resetActiveAccount: false });
-      if (!connectedAccount) return null;
-      setWalletConnected(true);
-      return connectedAccount;
+      return await subscribeAddress({
+        resetActiveAccount: false, limitMs: RECONNECT_PROMPT_LIMIT_MS,
+      }) ?? null;
     } catch {
       return null;
     }
@@ -382,6 +412,8 @@ export function useWalletConnect() {
     // Drop cached wallet so we can't reconnect using a stale connection.
     wallet.current = undefined;
 
+    store.set(reconnectionAtom, undefined);
+    setConnectingWallet(false);
     setWalletInfo(undefined);
 
     setWalletConnected(false);
@@ -455,6 +487,10 @@ export function useWalletConnect() {
    * This is called once on app initialization to restore previous wallet connection.
    */
   const attemptReconnection = useCallback(async () => {
+    // Ahead of the early returns: a later signature reconnects through the atom, even on a page
+    // where nothing does so now.
+    store.set(reconnectWalletAtom, { reconnect: () => reconnectWalletRef.current() });
+
     // Prevent multiple reconnection attempts
     if (reconnectionAttemptedRef.current) {
       return;
@@ -474,7 +510,7 @@ export function useWalletConnect() {
 
     reconnectionAttemptedRef.current = true;
     await reconnectWalletRef.current?.();
-  }, []);
+  }, [store]);
 
   // Monitor wallet connection health - if walletInfo exists but connection is lost, clear state
   useEffect(() => {
@@ -509,7 +545,6 @@ export function useWalletConnect() {
     attemptReconnection,
     connectWallet,
     connectWalletForAction,
-    reconnectWallet,
     deepLinkWalletConnect,
     disconnectWallet,
     scanForWallets,

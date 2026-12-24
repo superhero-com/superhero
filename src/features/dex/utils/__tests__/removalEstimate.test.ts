@@ -20,7 +20,9 @@ describe('liquidity removal amounts', () => {
     expect(removalAmount('bad', 100).valid).toBe(false);
   });
   it('estimates both returns and minima in token units and rejects unavailable or dust outputs', () => {
-    const pool = { reserveA: 100n * 10n ** 18n, reserveB: 200n * 10n ** 6n, totalSupply: 10n * 10n ** 18n };
+    const pool = {
+      reserveA: 100n * 10n ** 18n, reserveB: 200n * 10n ** 6n, totalSupply: 10n * 10n ** 18n,
+    };
     const result = removalEstimate('1000000000000000000', pool, [18, 6], 5);
     expect(result?.map(({ amount, minimum }) => [amount, minimum])).toEqual([['10', '9.5'], ['20', '19']]);
     expect(removalEstimate('1', pool, [18, 6], 5)).toBeNull();

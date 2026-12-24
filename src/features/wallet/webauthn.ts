@@ -95,7 +95,9 @@ export async function evaluatePrf(opts: {
       challenge: bs(randomChallenge()),
       allowCredentials: [{ type: 'public-key', id: bs(opts.credentialId) }],
       userVerification: 'required',
-      extensions: { prf: { eval: { first: bs(opts.prfSalt) } } } as AuthenticationExtensionsClientInputs,
+      extensions: {
+        prf: { eval: { first: bs(opts.prfSalt) } },
+      } as AuthenticationExtensionsClientInputs,
     },
   }) as PublicKeyCredential;
   return extractPrfOutput(assertion.getClientExtensionResults());
@@ -147,7 +149,9 @@ export async function enrollPrfCredential(opts: {
       challenge: bs(randomChallenge()),
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       authenticatorSelection: { userVerification: 'required', residentKey: 'required' },
-      extensions: { prf: { eval: { first: bs(opts.prfSalt) } } } as AuthenticationExtensionsClientInputs,
+      extensions: {
+        prf: { eval: { first: bs(opts.prfSalt) } },
+      } as AuthenticationExtensionsClientInputs,
     },
   }) as PublicKeyCredential;
 

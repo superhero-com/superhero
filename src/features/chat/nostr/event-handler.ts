@@ -12,7 +12,11 @@ import { eventToProfile } from '../utils/converters';
 import type { NostrIdentityProvider } from '../identity/nostr-identity';
 
 export type EventHandlerCallbacks = {
-  onDirectMessage: (event: NostrEvent, decrypted: string, otherPubkey: string) => void | Promise<void>;
+  onDirectMessage: (
+    event: NostrEvent,
+    decrypted: string,
+    otherPubkey: string,
+  ) => void | Promise<void>;
   onProfile: (pubkey: string, profile: Profile) => void;
   onReaction: (event: NostrEvent) => void;
   onEventDeleted: (event: NostrEvent) => void;

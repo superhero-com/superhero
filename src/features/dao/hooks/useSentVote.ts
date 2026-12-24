@@ -15,12 +15,19 @@ const CHECK_INTERVAL_MS = 3_000;
  * Sends the active account's new vote for a sale and follows it until the chain settles it, also
  * after a reload: while `sent` is true, sending another could pay the fee twice.
  */
-export function useSentVote(saleAddress: string | undefined, onCreated: (vote?: CreatedVote) => void) {
+export function useSentVote(
+  saleAddress: string | undefined,
+  onCreated: (vote?: CreatedVote) => void,
+) {
   const { activeAccount, activeNetwork, staticAeSdk } = useAeSdk();
   const networkId = activeNetwork?.networkId ?? CONFIG.NETWORK;
   const node = staticAeSdk?.api;
   const scope = useMemo(
-    () => (saleAddress && activeAccount ? { networkId, account: activeAccount, saleAddress } : undefined),
+    () => (
+      saleAddress && activeAccount
+        ? { networkId, account: activeAccount, saleAddress }
+        : undefined
+    ),
     [networkId, activeAccount, saleAddress],
   );
   const [saved, setSaved] = useState<SentVote>();

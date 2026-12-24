@@ -18,7 +18,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { v4 as uuid } from 'uuid';
 import {
-  calculateProtocolTokenReward, formatTradeUnits, MAX_TRADE_INPUT_LENGTH, parseTradeUnits, quoteTokenTrade,
+  calculateProtocolTokenReward, formatTradeUnits, MAX_TRADE_INPUT_LENGTH, parseTradeUnits,
+  quoteTokenTrade,
 } from '../libs/exactTokenTradeQuote';
 import { executeSubmittedTrade, TradeQuoteChangedError, TradeSellNotStartedError } from '../libs/executeTokenTrade';
 import type { SubmittedTokenOrder, TradeConfirmation } from '../libs/submittedTokenOrder';
@@ -31,6 +32,14 @@ import {
   TradeTransactionPendingError, TradeTransactionRejectedError,
 } from '../libs/tradeTransactionRecovery';
 import { useTokenTradeDraft } from './useTokenTradeDraft';
+
+const FAILED_READ_RETRY_MS = 5000;
+/** Nothing else repeats a failed read while the form stays open. */
+const retryWhileFailing = {
+  refetchInterval: ({ state }: { state: { status: string } }) => (
+    state.status === 'error' ? FAILED_READ_RETRY_MS : false
+  ),
+};
 
 export function useTokenTrade({ token }: { token: TokenDto }) {
   const {
@@ -91,17 +100,23 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
     enabled: Boolean(token.sale_address && node
       && (!token.network_id || token.network_id === networkId)),
     staleTime: Infinity,
+    ...retryWhileFailing,
   });
   const decimals = Number(token.decimals ?? 18);
   const balanceKey = useMemo(() => [
     'tokenTrade', 'balance', networkId, activeAccount, token.sale_address, token.address, decimals,
   ], [networkId, activeAccount, token.sale_address, token.address, decimals]);
-  const { data: userBalance } = useQuery({
+  const { data: lastUserBalance, isError: userBalanceFailed } = useQuery({
     queryKey: balanceKey,
     queryFn: () => fetchUserTokenBalance(sale!, token, activeAccount),
     enabled: Boolean(sale && activeAccount),
     staleTime: 30_000,
+    retry: false,
+    ...retryWhileFailing,
   });
+  // An approval is signed without checking the balance, so one that may be out of date is not
+  // offered: a failed read drops it at once, hence no `retry` above.
+  const userBalance = userBalanceFailed ? undefined : lastUserBalance;
   const aeBalanceKey = useMemo(
     () => ['tokenTrade', 'aeBalance', networkId, activeAccount],
     [networkId, activeAccount],
@@ -112,6 +127,7 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
     enabled: Boolean(activeAccount && node),
     staleTime: 30_000,
     refetchOnWindowFocus: 'always',
+    ...retryWhileFailing,
   });
   // The wallet's balance is not kept per network, so it only says when to read this one again.
   const walletBalance = useAtomValue(balanceAtom)[activeAccount];
@@ -124,7 +140,8 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
     }
   }, [activeAccount, aeBalanceKey, queryClient, walletBalance]);
   const spendableAeBalance = useMemo(() => {
-    const balance = Decimal.from(formatTradeUnits(BigInt(aeBalance ?? 0)));
+    if (aeBalance === undefined) return undefined;
+    const balance = Decimal.from(formatTradeUnits(BigInt(aeBalance)));
     const available = balance.sub(balance.mul(Decimal.from(slippage).add(1)).div(100)).sub('0.001');
     return available.gt(0) ? available : Decimal.ZERO;
   }, [aeBalance, slippage]);
@@ -137,6 +154,7 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
     queryFn: () => fetchTokenSupply(sale!),
     enabled: Boolean(sale),
     staleTime: 30_000,
+    ...retryWhileFailing,
   });
   // The indexer reporting a new supply is the cue to read the chain's again.
   const indexedSupply = useRef(token.total_supply);
@@ -151,13 +169,15 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
   }), [input, sale, supply, decimals, isBuying, isTokenA, slippage]) || undefined;
   const visibleQuote = loadingTransaction ? pendingOrder?.order : quote;
   const quotedAe = visibleQuote ? formatTradeUnits(visibleQuote.quotedAe) : undefined;
-  const quotedTokens = visibleQuote ? formatTradeUnits(visibleQuote.tokenAmount, decimals) : undefined;
+  const quotedTokens = visibleQuote
+    ? formatTradeUnits(visibleQuote.tokenAmount, decimals)
+    : undefined;
   const quotedPay = isBuying ? quotedAe : quotedTokens;
   const quotedReceive = isBuying ? quotedTokens : quotedAe;
   const tokenAInput = isTokenA ? input : quotedPay;
   const tokenBInput = isTokenA ? quotedReceive : input;
   const isInsufficientBalance = Boolean(quote && (isBuying
-    ? (aeBalance !== undefined && (
+    ? (aeBalance !== undefined && spendableAeBalance !== undefined && (
       Decimal.from(quotedPay ?? 0).gt(spendableAeBalance) || quote.aeLimit > BigInt(aeBalance)
     ))
     : userBalance !== undefined
@@ -293,7 +313,9 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
         store.set(submittedTradeOperationsAtom, (current) => ({
           ...current, [transaction.hash]: operation,
         }));
-        if (isActiveAccount()) notifyPending(payload(transaction.step, approvalAmount), notification);
+        if (isActiveAccount()) {
+          notifyPending(payload(transaction.step, approvalAmount), notification);
+        }
       }, cancellation.signal);
     } catch (error) {
       const message = error instanceof Error ? error.message : t('tradePanel.failed');
@@ -305,7 +327,9 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
       const isCurrent = isActiveAccount() && currentOwner.current === owner
         && store.get(tradeDraftAtom) === submittedDraft;
       if (error instanceof TradeTransactionPendingError) {
-        if (notification.hash !== error.transaction.hash) dismissNotificationOperation(notification);
+        if (notification.hash !== error.transaction.hash) {
+          dismissNotificationOperation(notification);
+        }
       } else if (error instanceof TradeTransactionRejectedError) {
         const rejection = t('tradePanel.rejected', { reason: error.reason });
         const submission = store.set(
@@ -337,12 +361,16 @@ export function useTokenTrade({ token }: { token: TokenDto }) {
       context, isBuying, isTokenA: onPaySide, input: value,
     });
   };
-  const currentPrice = visibleQuote ? Decimal.from(formatTradeUnits(visibleQuote.currentPrice)) : Decimal.ZERO;
+  const currentPrice = visibleQuote
+    ? Decimal.from(formatTradeUnits(visibleQuote.currentPrice))
+    : Decimal.ZERO;
   const averageTokenPrice = visibleQuote
     ? Decimal.from(formatTradeUnits(visibleQuote.expectedAe)).div(quotedTokens || 0)
     : Decimal.from((isBuying ? token.price : token.sell_price) || 0);
   const priceChange = visibleQuote ? visibleQuote.nextPrice - visibleQuote.currentPrice : 0n;
-  const priceImpactDiff = Decimal.from(formatTradeUnits(priceChange < 0n ? -priceChange : priceChange));
+  const priceImpactDiff = Decimal.from(
+    formatTradeUnits(priceChange < 0n ? -priceChange : priceChange),
+  );
   const priceImpactPercent = currentPrice.isZero
     ? Decimal.ZERO : priceImpactDiff.div(currentPrice).mul(100);
   const protocolTokenReward = isBuying && visibleQuote

@@ -95,3 +95,9 @@ export function getPriceImpactForRoute(
   const pairReserves = getRouteReserves(route, tokenA);
   return getPriceImpactForPairReserves(pairReserves, amountA);
 }
+
+/** A price impact as shown to the trader: its size, without the sign the calculation gives it. */
+export function formatPriceImpact(impact: number): string {
+  const size = Math.abs(impact);
+  return size > 0 && size < 0.01 ? '<0.01%' : `${size.toFixed(2)}%`;
+}

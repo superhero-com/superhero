@@ -17,7 +17,7 @@ export const ShortsFollow = ({ address, iconOnly = false, onWalletPending }: {
   const { t } = useTranslation('common');
   const client = useQueryClient();
   const [connecting, setConnecting] = useState(false);
-  const [connectionError, setConnectionError] = useState('');
+  const [connectionFailed, setConnectionFailed] = useState(false);
   const lock = useRef(false);
   const pending = connecting || !!graph.pendingAction;
   const followingIcon = iconOnly ? UserCheck : Check;
@@ -36,7 +36,7 @@ export const ShortsFollow = ({ address, iconOnly = false, onWalletPending }: {
   const act = async () => {
     if (lock.current) return;
     lock.current = true;
-    setConnectionError('');
+    setConnectionFailed(false);
     try {
       if (!graph.viewer) {
         setConnecting(true);
@@ -44,36 +44,38 @@ export const ShortsFollow = ({ address, iconOnly = false, onWalletPending }: {
       } else if (graph.isFollowing) await graph.unfollow();
       else await graph.follow();
     } catch (error) {
-      if (!isWalletCancellation(error)) setConnectionError('Could not connect your wallet. Try again.');
+      if (!isWalletCancellation(error)) setConnectionFailed(true);
     } finally { lock.current = false; setConnecting(false); }
   };
   if (graph.isSelf) return null;
   if (graph.hasBlocked || graph.blockedByThem) {
     return (
       <p className="sv-follow-note">
-        Following is unavailable for this account.
-        <Link to={`/users/${address}`}>View profile</Link>
+        {t('shorts:follow.unavailableForAccount')}
+        <Link to={`/users/${address}`}>{t('shorts:follow.viewProfile')}</Link>
       </p>
     );
   }
   if (graph.configLoading || (graph.viewer && graph.relationshipLoading)) {
     if (iconOnly) {
-      return <Loader2 size={18} className="animate-spin mx-2" role="status" aria-label="Loading follow status" />;
+      return <Loader2 size={18} className="animate-spin mx-2" role="status" aria-label={t('shorts:follow.loading')} />;
     }
-    return <p className="sv-follow-note" role="status">Loading follow status…</p>;
+    return <p className="sv-follow-note" role="status">{t('shorts:follow.loadingText')}</p>;
   }
   if (!graph.config?.contract_address || (graph.viewer && !graph.isReady)) {
     return (
       <div className="sv-follow-note" role="status">
-        <span>Follow status is unavailable.</span>
+        <span>{t('shorts:follow.unavailable')}</span>
         <button
           type="button"
           onClick={() => {
             client.invalidateQueries({ queryKey: ['SocialGraphService.getConfig', ...socialGraphScope()] });
-            client.invalidateQueries({ queryKey: relationshipKey(graph.viewer, address, graph.config?.contract_address) });
+            client.invalidateQueries({
+              queryKey: relationshipKey(graph.viewer, address, graph.config?.contract_address),
+            });
           }}
         >
-          Try again
+          {t('shorts:common.tryAgain')}
         </button>
       </div>
     );
@@ -92,7 +94,7 @@ export const ShortsFollow = ({ address, iconOnly = false, onWalletPending }: {
         <Icon size={iconOnly ? 18 : 16} aria-hidden="true" className={pending ? 'animate-spin' : undefined} />
         {!iconOnly && label}
       </button>
-      {(graph.error || connectionError) && <p role="alert">{graph.error?.message || connectionError}</p>}
+      {(graph.error || connectionFailed) && <p role="alert">{graph.error?.message || t('shorts:follow.connectFailed')}</p>}
     </div>
   );
 };

@@ -3,13 +3,18 @@ import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import {
-  TransactionNotificationBanner, TransactionNotificationProvider, TxPayloadType, useTransactionNotification,
+  TransactionNotificationBanner, TransactionNotificationProvider, TxPayloadType,
+  useTransactionNotification,
 } from '@/features/transaction-notification';
 import { ShortsDialog } from '../shorts-dialog';
 
 beforeEach(() => {
-  HTMLDialogElement.prototype.showModal = vi.fn(function showModal(this: HTMLDialogElement) { this.open = true; });
-  HTMLDialogElement.prototype.show = vi.fn(function show(this: HTMLDialogElement) { this.open = true; });
+  HTMLDialogElement.prototype.showModal = vi.fn(function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  });
+  HTMLDialogElement.prototype.show = vi.fn(function show(this: HTMLDialogElement) {
+    this.open = true;
+  });
   HTMLDialogElement.prototype.close = function close() { this.open = false; };
 });
 

@@ -1,7 +1,6 @@
 /* eslint-disable
   react/function-component-definition,
-  react/no-unescaped-entities,
-  max-len
+  react/no-unescaped-entities
 */
 import React from 'react';
 import { useTranslation } from 'react-i18next';
@@ -278,7 +277,10 @@ export default function Landing() {
             {/* Right — visual placeholder */}
             <div className="relative">
               <img
-                src="/did-image.png"
+                src="/did-image.webp"
+                width={1057}
+                height={768}
+                loading="lazy"
                 alt={t('common.views.landing.id.imageAlt')}
                 className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-sm hue-rotate-60"
               />
@@ -307,7 +309,10 @@ export default function Landing() {
           {/* App mockup placeholder */}
           <div className="max-w-sm mx-auto">
             <img
-              src="/screen-1.png"
+              src="/screen-1.webp"
+              width={848}
+              height={870}
+              loading="lazy"
               alt={t('common.views.landing.mobile.imageAlt')}
               className="rounded-2xl border border-white/[0.08] bg-white/[0.02] backdrop-blur-sm"
             />

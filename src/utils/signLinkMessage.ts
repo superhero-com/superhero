@@ -5,19 +5,22 @@ import {
 } from '@aeternity/aepp-sdk';
 import type { AddressLinkSignRequest, ProfileSignRequest } from '@/atoms/txQueueAtoms';
 import i18n from '@/i18n';
-import { type AddressLinkIntent, buildAddressLinkMessage } from './addressLinkMessage';
+import type { AddressLinkIntent } from './addressLinkMessage';
 
-type SignMessageOptions = {
-  request?: ProfileSignRequest;
-};
-
-type SignMessageFn = (
+/** Signs `message` as `address`, or refuses. Resolves with the checked signature, in hex. */
+export type SignMessageFn = (
   message: string,
-  messageOptions?: SignMessageOptions,
+  address: string,
+  options?: { request?: ProfileSignRequest },
 ) => Promise<string>;
 
+/**
+ * The same for the message `intent` stands for. The signer is named apart from it, as the
+ * principal of a `.chain` link is the name.
+ */
 export type SignAddressLinkFn = (
   intent: AddressLinkIntent,
+  address: string,
   options?: { request?: AddressLinkSignRequest },
 ) => Promise<string>;
 
@@ -87,63 +90,15 @@ const signatureToBytes = (signature: string): Uint8Array => {
   return hexToBytes(trimmed);
 };
 
-/** Sign a challenge via the wallet signed-message flow (links: `signAndVerifyAddressLink`). */
-export async function signLinkMessage(
-  signMessage: SignMessageFn,
-  challengeMessage: string,
-  signOptions?: SignMessageOptions,
-): Promise<string> {
-  const signature = await signMessage(challengeMessage, signOptions);
-  return normalizeLinkSignature(signature);
-}
-
 /** Verify signature using aepp-sdk signed-message semantics. */
 export function verifyLinkMessageSignature(
   address: string,
   message: string,
   signature: string,
 ): boolean {
-  const isValid = verifyMessageSignature(
+  return verifyMessageSignature(
     message,
     signatureToBytes(signature),
     address as Encoded.AccountAddress,
   );
-
-  // eslint-disable-next-line no-console
-  console.log('[address-link] local signature verification', {
-    address,
-    message,
-    isValid,
-  });
-
-  return isValid;
-}
-
-// The wallet callback may finish the submission using the stored request.
-export async function signAndVerifyAddressLink(
-  address: string,
-  signAddressLink: SignAddressLinkFn,
-  intent: AddressLinkIntent,
-  request?: AddressLinkSignRequest,
-): Promise<string> {
-  const message = buildAddressLinkMessage(intent);
-  const signature = normalizeLinkSignature(await signAddressLink(intent, { request }));
-  if (!verifyLinkMessageSignature(address, message, signature)) {
-    throw new Error(i18n.t('common.messages.signatureVerificationFailed'));
-  }
-  return signature;
-}
-
-export async function signAndVerifyLinkMessage(
-  address: string,
-  signMessage: SignMessageFn,
-  challengeMessage: string,
-  signOptions?: SignMessageOptions,
-): Promise<string> {
-  const signature = await signLinkMessage(signMessage, challengeMessage, signOptions);
-  const isValid = verifyLinkMessageSignature(address, challengeMessage, signature);
-  if (!isValid) {
-    throw new Error(i18n.t('common.messages.signatureVerificationFailed'));
-  }
-  return signature;
 }

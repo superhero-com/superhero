@@ -126,7 +126,7 @@ async function buildEntries(fetchImpl, apiBase, origin) {
   for (const p of STATIC_PATHS) entries.push({ loc: `${origin}${p === '/' ? '/' : p}` });
   for (const t of tokens) entries.push({ loc: tokenLoc(origin, t.name), lastmod: toLastmod(t.created_at) });
   for (const a of accounts) entries.push({ loc: accountLoc(origin, a.address), lastmod: toLastmod(a.created_at) });
-  for (const p of posts) entries.push({ loc: postLoc(origin, p.slug || p.id), lastmod: toLastmod(p.created_at) });
+  for (const p of posts) entries.push({ loc: postLoc(origin, p.slug || p.id), lastmod: toLastmod(p.article?.updated_at || p.created_at) });
   return { entries, counts: { static: STATIC_PATHS.length, tokens: tokens.length, accounts: accounts.length, posts: posts.length } };
 }
 

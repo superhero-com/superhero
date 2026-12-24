@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { languageOf } from './vite-language-preload.mjs';
 
 const SW_FILE = 'chat-offline-sw.js';
 const ASSETS_MARKER = /^const PRECACHE_ASSETS = \[\];$/m;
@@ -19,7 +20,9 @@ const BUILD_ID_MARKER = /^const BUILD_ID = '[^']*';$/m;
 const isChatModule = (id) => id.replace(/\\/g, '/').includes('/src/features/chat/');
 
 /**
- * The entry chunk, the chat views, and everything those statically import.
+ * The entry chunk, the interface languages, the chat views, and everything those statically
+ * import. The languages are behind dynamic imports, but startup awaits the reader's one before
+ * it renders anything.
  *
  * Static only: a dynamic import is a route the user may never open, and following
  * them would pull the whole app — wallet included — into a chat-only cache.
@@ -41,7 +44,10 @@ export function collectPrecacheAssets(bundle) {
   };
 
   chunks.forEach((chunk) => {
-    if (chunk.isEntry || (chunk.moduleIds || []).some(isChatModule)) walk(chunk.fileName);
+    if (chunk.isEntry
+      || (chunk.moduleIds || []).some((id) => isChatModule(id) || languageOf(id))) {
+      walk(chunk.fileName);
+    }
   });
 
   return [...wanted].sort().map((fileName) => `/${fileName}`);

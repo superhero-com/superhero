@@ -46,7 +46,9 @@ const Daos = () => {
   });
   const communities = useMemo(() => {
     const items = data?.pages.flatMap((page) => page.items ?? []) as TokenDto[] | undefined;
-    const unique = new Map((items ?? []).map((token) => [token.sale_address || token.address, token]));
+    const unique = new Map(
+      (items ?? []).map((token) => [token.sale_address || token.address, token]),
+    );
     return [...unique.values()];
   }, [data]);
   const sorts: { value: OrderBy; label: string }[] = [

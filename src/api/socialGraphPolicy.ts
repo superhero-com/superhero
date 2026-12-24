@@ -3,7 +3,10 @@ import { request } from './generated/core/request';
 import type { CancelablePromise } from './generated/core/CancelablePromise';
 
 /** Keep unavailable social-indexer reads/prechecks from stranding wallet UI. */
-export function withSocialGraphTimeout<T>(pending: CancelablePromise<T>, timeoutMs = 12_000): Promise<T> {
+export function withSocialGraphTimeout<T>(
+  pending: CancelablePromise<T>,
+  timeoutMs = 12_000,
+): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error('Social graph is unavailable. Please try again.'));

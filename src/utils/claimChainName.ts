@@ -8,6 +8,8 @@ import {
 } from '@aeternity/aepp-sdk';
 import BigNumber from 'bignumber.js';
 import type { ChainNameClaimStatusResponse } from '@/api/backend';
+import { AccountChangedError } from './pinSigner';
+import { WalletNotConnectedError } from './walletNotConnectedError';
 
 export type ClaimNotificationStep = 'wallet' | 'queued' | 'preclaim' | 'claim' | 'update' | 'transfer';
 
@@ -69,6 +71,8 @@ export const resolveClaimErrorMessage = (
   claimError: unknown,
   t: (key: string) => string,
 ) => {
+  if (claimError instanceof AccountChangedError) return claimError.message;
+  if (claimError instanceof WalletNotConnectedError) return t('messages.connectWalletToClaimChainName');
   const rawMessage = claimError instanceof Error ? claimError.message : String(claimError || '');
   const msg = stripApiErrorPrefix(rawMessage);
   const lower = msg.toLowerCase();
@@ -93,6 +97,8 @@ export const resolveClaimErrorMessage = (
     || lower.includes('connect the wallet for this profile')
     || lower.includes('you are not connected to wallet')
     || lower.includes('you are not subscribed for an account')
+    // The wallet does not hold the account it was asked to sign with.
+    || lower.includes('you are not subscribed for account')
     || lower.includes('do not have access to account')
   ) return t('messages.connectWalletToClaimChainName');
 

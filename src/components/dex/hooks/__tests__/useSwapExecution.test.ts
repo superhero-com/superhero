@@ -2,15 +2,19 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import {
   beforeEach, describe, expect, it, vi, type Mock,
 } from 'vitest';
+import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingSdk';
 import { CONFIG } from '@/config';
 import { TxPayloadType } from '@/features/transaction-notification/transaction-notification.context';
+import { AccountChangedError } from '@/utils/pinSigner';
 import type { SwapExecutionParams } from '../../types/dex';
 import { useSwapExecution } from '../useSwapExecution';
 
 // Only the chain boundary is faked: the real toAettos/subSlippage/addSlippage run, so the
 // assertions below check the exact base-unit amounts that reach the router.
 const mocks = vi.hoisted(() => ({
-  sdk: { id: 'sdk' },
+  sdk: {} as object,
+  // The SDK the router was set up with, which signs its calls.
+  routerSdk: undefined as unknown,
   account: 'ak_trader' as string | undefined,
   router: {} as Record<string, Mock>,
   wae: {} as Record<string, Mock>,
@@ -23,12 +27,19 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/hooks', () => ({
-  useAeSdk: () => ({ sdk: mocks.sdk, activeAccount: mocks.account }),
+  useAeSdk: () => ({
+    sdk: mocks.sdk,
+    activeAccount: mocks.account,
+    isActiveAccount: (address: string) => address === mocks.account,
+  }),
   useRecentActivities: () => ({ addActivity: mocks.addActivity }),
 }));
 vi.mock('@/libs/dex', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/libs/dex')>()),
-  initDexContracts: async () => ({ router: mocks.router }),
+  initDexContracts: async (sdk: unknown) => {
+    mocks.routerSdk = sdk;
+    return { router: mocks.router };
+  },
   ensureAllowanceForRouter: (...args: unknown[]) => mocks.ensureAllowance(...args),
   getRouterTokenAllowance: (...args: unknown[]) => mocks.getAllowance(...args),
 }));
@@ -56,6 +67,7 @@ const SWAP_METHODS = [
 const NOW = 1_700_000_000_000;
 const DEADLINE = BigInt(NOW + 20 * 60_000);
 const ACCOUNT = 'ak_trader';
+const SIGNER = expect.objectContaining({ address: ACCOUNT });
 const AE = {
   address: 'AE', name: 'Aeternity', symbol: 'AE', decimals: 18, is_ae: true,
 };
@@ -111,9 +123,13 @@ async function failSwap(params: SwapExecutionParams) {
   return { result, error };
 }
 
+let wallet: ReturnType<typeof createSigningSdk>;
+
 beforeEach(() => {
   vi.spyOn(Date, 'now').mockReturnValue(NOW);
   mocks.account = ACCOUNT;
+  wallet = createSigningSdk(ACCOUNT);
+  mocks.sdk = wallet.sdk;
   mocks.router = Object.fromEntries(
     SWAP_METHODS.map((method) => [method, vi.fn().mockResolvedValue({ hash: `th_${method}` })]),
   );
@@ -221,7 +237,7 @@ describe('useSwapExecution router calls', () => {
     if (approval) {
       expect(mocks.ensureAllowance).toHaveBeenCalledTimes(1);
       expect(mocks.ensureAllowance).toHaveBeenCalledWith(
-        mocks.sdk,
+        SIGNER,
         params.tokenIn.address,
         ACCOUNT,
         approval,
@@ -341,6 +357,65 @@ describe('useSwapExecution approval step', () => {
   });
 });
 
+describe('useSwapExecution after an account switch', () => {
+  it.each([
+    ['the wallet', () => wallet.switchTo('ak_other')],
+    ['the app', () => { mocks.account = 'ak_other'; }],
+  ])('asks for no swap signature once %s moved on during the approval', async (_who, moveOn) => {
+    mocks.getAllowance.mockResolvedValue(0n);
+    mocks.ensureAllowance.mockImplementation(async (sdk: unknown) => {
+      await requestSignature(sdk);
+      moveOn();
+    });
+    mocks.router.swap_exact_tokens_for_tokens.mockImplementation(async () => {
+      await requestSignature(mocks.routerSdk);
+      return { hash: 'th_swap' };
+    });
+
+    const { error } = await failSwap(swapParams());
+
+    expect(wallet.prompts).toEqual([ACCOUNT]);
+    expect(error?.message).toBe(new AccountChangedError().message);
+    expect(mocks.notify.notifyPendingTx).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the approval of an exact-in swap', swapParams()],
+    ['the approval of an exact-out swap', swapParams({ isExactIn: false })],
+    ['the approval of an exact-out swap to AE', swapParams({ tokenOut: AE, isExactIn: false })],
+    ['a wrap', swapParams({ tokenIn: AE, tokenOut: WAE, path: [] })],
+    ['an unwrap', swapParams({ tokenIn: WAE, tokenOut: AE, path: [] })],
+  ])('does not ask for %s once the wallet moved on before it', async (_what, params) => {
+    let waeSdk: unknown;
+    const signOnWae = async () => { await requestSignature(waeSdk); return { hash: 'th_wae' }; };
+    mocks.initContract.mockImplementation((sdk: unknown) => {
+      waeSdk = sdk;
+      wallet.switchTo('ak_other');
+    });
+    mocks.wae.deposit.mockImplementation(signOnWae);
+    mocks.wae.withdraw.mockImplementation(signOnWae);
+    mocks.router.get_amounts_in.mockResolvedValue({ decodedResult: [1_000_000n, 0n] });
+    mocks.getAllowance.mockImplementation(async () => { wallet.switchTo('ak_other'); return 0n; });
+    mocks.ensureAllowance.mockImplementation(requestSignature);
+
+    const { error } = await failSwap(params);
+
+    expect(wallet.prompts).toEqual([]);
+    expect(error?.message).toBe(new AccountChangedError().message);
+  });
+
+  it('wraps nothing while the wallet is on another account than the page', async () => {
+    wallet.switchTo('ak_other');
+
+    const { error } = await failSwap(swapParams({
+      tokenIn: AE, tokenOut: WAE, amountIn: '1.5', amountOut: '1.5', path: [],
+    }));
+
+    expect(error?.message).toBe(new AccountChangedError().message);
+    expect(mocks.wae.deposit).not.toHaveBeenCalled();
+  });
+});
+
 describe('useSwapExecution wrapping', () => {
   it('wraps AE through the WAE contract instead of the router', async () => {
     const { hash } = await runSwap(swapParams({
@@ -349,7 +424,7 @@ describe('useSwapExecution wrapping', () => {
 
     expect(hash).toBe('th_wrap');
     expect(mocks.initContract).toHaveBeenCalledWith(
-      mocks.sdk,
+      SIGNER,
       expect.objectContaining({ address: CONFIG.DEX_WAE }),
     );
     expect(mocks.wae.deposit).toHaveBeenCalledWith({ amount: '1500000000000000000' });

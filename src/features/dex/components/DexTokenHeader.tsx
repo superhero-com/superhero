@@ -10,6 +10,7 @@ import { useCurrencies } from '@/hooks/useCurrencies';
 import { Decimal } from '@/libs/decimal';
 import SymbolPriceFormatter from '@/features/shared/components/SymbolPriceFormatter';
 import FiatPriceFormatter from '@/features/shared/components/FiatPriceFormatter';
+import { formatSignedPercent } from '@/utils/number';
 import './DexTokenHeader.scss';
 
 interface Props {
@@ -44,7 +45,7 @@ const DexTokenHeader = ({
   const fiat = directFiat ?? (hasPrice && currentCurrencyRate > 0
     ? Number(aePrice) * currentCurrencyRate : null);
   const change = token?.summary?.change?.['24h']?.percentage;
-  const hasChange = change != null && Number.isFinite(Number(change));
+  const shownChange = formatSignedPercent(change);
   const query = `from=AE&to=${encodeURIComponent(address)}`;
   const tokenQuery = `tokenAddress=${encodeURIComponent(address)}`;
   return (
@@ -95,14 +96,15 @@ const DexTokenHeader = ({
                     {fiat != null && Number.isFinite(Number(fiat)) && (
                     <span className="token-fiat">
                       ≈
-                      <FiatPriceFormatter fiatPrice={Decimal.from(fiat)} currencySymbol={currentCurrencyInfo.symbol} />
+                      <FiatPriceFormatter
+                        fiatPrice={Decimal.from(fiat)}
+                        currencySymbol={currentCurrencyInfo.symbol}
+                      />
                     </span>
                     )}
-                    {hasChange && (
-                    <span className={`token-change ${Number(change) < 0 ? 'is-negative' : ''}`}>
-                      {Number(change) >= 0 ? '+' : ''}
-                      {Decimal.from(change).prettify(2)}
-                      %
+                    {shownChange && (
+                    <span className={`token-change ${shownChange.startsWith('-') ? 'is-negative' : ''}`}>
+                      {shownChange}
                       <small>24h</small>
                     </span>
                     )}

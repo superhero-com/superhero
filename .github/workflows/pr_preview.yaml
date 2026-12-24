@@ -93,6 +93,7 @@ jobs:
           ALL_INPUTS: '{"VITE_WEBAUTHN_RP_ID":"stg.service.aepps.com"}'
           S_VITE_NETWORK: ${{ secrets.VITE_NETWORK }}
           S_VITE_SUPERHERO_API_URL: ${{ secrets.VITE_SUPERHERO_API_URL }}
+          S_VITE_TIMELINE_LIKES_CONTRACT: ${{ secrets.VITE_TIMELINE_LIKES_CONTRACT }}
           S_VITE_SUPERHERO_WS_URL: ${{ secrets.VITE_SUPERHERO_WS_URL }}
           S_VITE_SHORTS_SERVICE_URL: ${{ secrets.VITE_SHORTS_SERVICE_URL }}
           S_VITE_PROFILE_MEDIA_API_URL: ${{ secrets.VITE_PROFILE_MEDIA_API_URL }}

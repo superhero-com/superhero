@@ -3,7 +3,6 @@ import { DexTokenDto } from '../../../api/generated';
 export interface TransactionStatus {
   confirmed: boolean;
   blockNumber?: number;
-  confirmations?: number;
   pending?: boolean;
   failed?: boolean;
 }

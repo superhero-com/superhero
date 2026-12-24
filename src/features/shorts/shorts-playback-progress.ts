@@ -19,8 +19,10 @@ export class PlaybackProgress {
     const elapsed = Math.max(0, (now - this.at) / 1000);
     this.resetPosition(position, now);
     if (playing && delta > 0 && delta <= Math.min(2, elapsed + 0.15)) {
-      const ranges = [...this.ranges, [Math.max(0, start), Math.min(this.duration, position)] as [number, number]]
-        .sort((a, b) => a[0] - b[0]);
+      const ranges = [
+        ...this.ranges,
+        [Math.max(0, start), Math.min(this.duration, position)] as [number, number],
+      ].sort((a, b) => a[0] - b[0]);
       this.ranges = [];
       ranges.forEach(([from, to]) => {
         const last = this.ranges[this.ranges.length - 1];

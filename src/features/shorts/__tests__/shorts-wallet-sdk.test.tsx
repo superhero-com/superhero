@@ -105,7 +105,9 @@ function fixture(previous = false, v2 = true) {
   const abi = v2 ? v2Aci : aci;
   const account = AccountMemory.generate();
   const contract = encode(new Uint8Array(32).fill(9), Encoding.ContractAddress);
-  const previousContract = previous ? encode(new Uint8Array(32).fill(8), Encoding.ContractAddress) : null;
+  const previousContract = previous
+    ? encode(new Uint8Array(32).fill(8), Encoding.ContractAddress)
+    : null;
   const bytecode = encode(new Uint8Array(32).fill(7), Encoding.ContractBytearray);
   const identity = {
     compiler: '8.0.0', sourceHash: 'a'.repeat(64), bytecodeHash: digest(bytecode), aciHash: digest(JSON.stringify(abi)),
@@ -122,7 +124,9 @@ function fixture(previous = false, v2 = true) {
     ...identity,
     likeFeeAetto: '0',
     treasuryBps: 0,
-    ...(previous ? { previousArtifact: { ...identity, aciHash: digest(JSON.stringify(aci)) } } : {}),
+    ...(previous
+      ? { previousArtifact: { ...identity, aciHash: digest(JSON.stringify(aci)) } }
+      : {}),
   };
   const config = {
     release,
@@ -341,7 +345,10 @@ it('expires a stuck nonce read and refuses a late signer invocation', async () =
   let release!: () => void;
   let entered!: () => void;
   const started = new Promise<void>((resolve) => { entered = resolve; });
-  f.state.beforeNonce = () => { entered(); return new Promise<void>((resolve) => { release = resolve; }); };
+  f.state.beforeNonce = () => {
+    entered();
+    return new Promise<void>((resolve) => { release = resolve; });
+  };
   const hook = renderHook(() => useShortsWalletTransactions(f.options));
   vi.useFakeTimers();
   try {
@@ -451,7 +458,11 @@ async function extensionFixture(f: ReturnType<typeof fixture>) {
             return;
           }
           result = {
-            signedTransaction: await controls.sign(request.params.tx, request.params.networkId, request.params.innerTx),
+            signedTransaction: await controls.sign(
+              request.params.tx,
+              request.params.networkId,
+              request.params.innerTx,
+            ),
           };
         } else if (request.method === 'connection.close') return;
         else throw new Error(`Unexpected RPC method ${request.method}`);
@@ -547,7 +558,9 @@ it('keeps the exact signed Like after a lost sponsor response and retries withou
     };
   });
   const hook = renderHook(() => useShortsWalletTransactions(f.options));
-  await act(async () => { await expect(execute(hook, f)).rejects.toBeInstanceOf(WalletActionPending); });
+  await act(async () => {
+    await expect(execute(hook, f)).rejects.toBeInstanceOf(WalletActionPending);
+  });
   const first = saved(); expect(first?.rawInner).toBeDefined(); expect(first?.submission).toBe('attempted');
   await act(async () => { await expect(execute(hook, f)).rejects.toThrow(/still pending/); });
   await waitFor(() => expect(hook.result.current.action?.tx).toBe(first?.tx));
@@ -623,7 +636,9 @@ it('signs a bounded zero-payment Like at the public testnet gas price', async ()
   f.config.likeSponsorship!.gasPrice = '30300000000';
   f.config.likeSponsorship!.maxFee = '10000000000000000';
   const hook = renderHook(() => useShortsWalletTransactions(f.options));
-  await act(async () => { await expect(execute(hook, f)).rejects.toBeInstanceOf(WalletActionPending); });
+  await act(async () => {
+    await expect(execute(hook, f)).rejects.toBeInstanceOf(WalletActionPending);
+  });
   expect(f.sign).toHaveBeenCalledOnce();
   const call = unpackTx(saved()!.rawInner as `tx_${string}`, Tag.SignedTx).encodedTx;
   expect(call.tag).toBe(Tag.ContractCallTx);
@@ -646,7 +661,9 @@ it('persists a mainnet sponsored Like using the API fee quote above the old test
   f.config.likeSponsorship!.maxFee = '30000000000000000';
   const hook = renderHook(() => useShortsWalletTransactions(f.options));
   try {
-    await act(async () => { await expect(execute(hook, f)).rejects.toBeInstanceOf(WalletActionPending); });
+    await act(async () => {
+      await expect(execute(hook, f)).rejects.toBeInstanceOf(WalletActionPending);
+    });
     expect(f.sign).toHaveBeenCalledOnce();
     expect(f.sign.mock.calls[0][1]).toMatchObject({ networkId: 'ae_mainnet', innerTx: true });
     const call = unpackTx(saved()!.rawInner as `tx_${string}`, Tag.SignedTx).encodedTx;

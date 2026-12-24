@@ -10,6 +10,7 @@ import {
   verifySignature,
 } from '@aeternity/aepp-sdk';
 import { AciContractCallEncoder } from '@aeternity/aepp-calldata';
+import { ShortsError } from './shorts-text';
 
 export type WalletScope = { api: string; network: string; address: string; contract: string };
 export type WalletMethod = 'like' | 'paid_like' | 'claim' | 'withdraw' | 'add_comment' | 'delete_comment';
@@ -58,7 +59,8 @@ export const walletExecution = (observation?: WalletObservation) => {
   return undefined;
 };
 export const walletActionComplete = (observation: WalletObservation) => (
-  !!walletExecution(observation) || observation.neverSubmitted === true || observation.sponsorshipExpired === true
+  !!walletExecution(observation) || observation.neverSubmitted === true
+  || observation.sponsorshipExpired === true
 );
 export interface WalletActionStorage {
   // The callback and write must run in one serializable transaction across tabs.
@@ -144,8 +146,10 @@ function validate(value: unknown, scope: WalletScope): WalletAction | undefined 
     || (record.sponsorship !== undefined && (
       record.method !== 'like' || !Number.isSafeInteger(record.sponsorship.gasLimit)
       || record.sponsorship.gasLimit <= 0 || record.sponsorship.gasLimit > 200000
-      || !/^[1-9]\d{0,12}$/.test(record.sponsorship.gasPrice) || BigInt(record.sponsorship.gasPrice) > 100000000000n
-      || !/^[1-9]\d{0,17}$/.test(record.sponsorship.maxFee) || BigInt(record.sponsorship.maxFee) > 100000000000000000n
+      || !/^[1-9]\d{0,12}$/.test(record.sponsorship.gasPrice)
+      || BigInt(record.sponsorship.gasPrice) > 100000000000n
+      || !/^[1-9]\d{0,17}$/.test(record.sponsorship.maxFee)
+      || BigInt(record.sponsorship.maxFee) > 100000000000000000n
       || !Number.isSafeInteger(record.sponsorship.ttl) || record.sponsorship.ttl <= 0
     ))
     || !/^[0-9a-f-]{36}$/.test(record.id)
@@ -163,9 +167,7 @@ function validate(value: unknown, scope: WalletScope): WalletAction | undefined 
     || (record.rawInner !== undefined && (!record.sponsorship || record.rawInner.length > 16384
       || buildTxHash(record.rawInner) !== record.tx))
   ) {
-    throw new Error(
-      'Saved wallet activity could not be read. Check your wallet history before another transaction.',
-    );
+    throw new ShortsError('errors.walletActivityUnreadable');
   }
   return record;
 }
@@ -196,7 +198,7 @@ export function indexedWalletStorage(): WalletActionStorage {
         } catch {
           /* Already completed. */
         }
-        finish(new Error('Wallet recovery storage is unavailable. No new transaction was sent.'));
+        finish(new ShortsError('errors.walletStorageUnavailable'));
       }, 5000);
       try {
         const open = indexedDB.open('superhero-shorts-wallet-actions', 1);
@@ -204,7 +206,7 @@ export function indexedWalletStorage(): WalletActionStorage {
           open.result.createObjectStore('pending');
         };
         open.onerror = () => finish(open.error);
-        open.onblocked = () => finish(new Error('Close other Superhero tabs to open wallet recovery storage.'));
+        open.onblocked = () => finish(new ShortsError('errors.walletStorageBlocked'));
         open.onsuccess = () => {
           database = open.result;
           if (settled) {
@@ -216,7 +218,7 @@ export function indexedWalletStorage(): WalletActionStorage {
             transaction = database.transaction('pending', 'readwrite', { durability: 'strict' });
             transaction.oncomplete = () => finish();
             transaction.onabort = () => finish(
-              failure || transaction?.error || new Error('Wallet recovery could not be saved.'),
+              failure || transaction?.error || new ShortsError('errors.walletStorageNotSaved'),
             );
             transaction.onerror = () => {
               failure ||= transaction?.error;
@@ -291,9 +293,7 @@ export function validateObservation(record: WalletAction, input: unknown): Walle
       && (value.confirmations < 3
         || (value.status === 'confirmed' ? value.result !== 'ok' : value.result === 'ok')))
   ) {
-    throw new Error(
-      'Wallet status could not be verified. Keep this action pending and check again.',
-    );
+    throw new ShortsError('errors.walletStatusUnverified');
   }
   return value;
 }
@@ -301,14 +301,16 @@ export function validateObservation(record: WalletAction, input: unknown): Walle
 /** Reject unintended unsigned requests before the external wallet can display them. */
 export function assertUnsignedWalletRequest(record: WalletIntent, unsigned: `tx_${string}`, network: string) {
   const call = unpackTx(unsigned, Tag.ContractCallTx);
-  if (network !== record.network || call.callerId !== record.address || call.contractId !== record.contract
+  if (network !== record.network || call.callerId !== record.address
+    || call.contractId !== record.contract
     || BigInt(call.amount).toString() !== record.amount
     || call.callData !== calldata(record)
     || (record.sponsorship && (
-      call.gasLimit > record.sponsorship.gasLimit || BigInt(call.gasPrice) !== BigInt(record.sponsorship.gasPrice)
+      call.gasLimit > record.sponsorship.gasLimit
+      || BigInt(call.gasPrice) !== BigInt(record.sponsorship.gasPrice)
       || BigInt(call.fee) > BigInt(record.sponsorship.maxFee) || call.ttl !== record.sponsorship.ttl
     ))) {
-    throw new Error('The wallet request does not match this Shorts action. It was not opened.');
+    throw new ShortsError('errors.walletRequestMismatch');
   }
 }
 
@@ -324,7 +326,7 @@ export class WalletJournal {
       !['ae_uat', 'ae_mainnet'].includes(intent.network)
       || !isAddressValid(intent.address, Encoding.AccountAddress)
       || !isAddressValid(intent.contract, Encoding.ContractAddress)
-    ) throw new Error('Wallet recovery requires a supported network, wallet and contract.');
+    ) throw new ShortsError('errors.walletRecoveryUnsupported');
     const record: WalletAction = {
       ...intent,
       id: crypto.randomUUID(),
@@ -334,7 +336,7 @@ export class WalletJournal {
     validate(record, intent);
     await this.storage.change(intent, (value) => {
       const saved = validate(value, intent);
-      if (saved) throw new Error('Check your pending wallet action before starting another.');
+      if (saved) throw new ShortsError('errors.walletActionPending');
       return record;
     });
     return record;
@@ -355,7 +357,8 @@ export class WalletJournal {
     if (
       network !== record.network
       || envelope.signatures.length !== 1
-      // SH deep links refresh the nonce. Preserve every other requested byte,
+      // A wallet may refresh the nonce, though Superhero Wallet did so only for
+      // `replace-caller`, no longer sent. Preserve every other requested byte,
       // including fee, gas, TTL and caller, and verify the actual signed nonce.
       || buildTx({ ...call, nonce: requested.nonce }) !== unsigned
       || call.callerId !== record.address
@@ -369,7 +372,7 @@ export class WalletJournal {
         record.address as `ak_${string}`,
       ))
     ) {
-      throw new Error('The signed transaction does not match this wallet action. It was not sent.');
+      throw new ShortsError('errors.signedMismatch');
     }
     const next: WalletAction = {
       ...record,
@@ -380,7 +383,7 @@ export class WalletJournal {
     };
     await this.storage.change(record, (value) => {
       const saved = validate(value, record);
-      if (saved?.id !== record.id || saved.tx) throw new Error('This wallet request is no longer active. It was not sent.');
+      if (saved?.id !== record.id || saved.tx) throw new ShortsError('errors.requestInactiveUnsent');
       return validate(next, record);
     });
     return next;
@@ -389,7 +392,7 @@ export class WalletJournal {
   cancelUnsigned(record: WalletAction) {
     return this.storage.change(record, (value) => {
       const saved = validate(value, record);
-      if (saved?.id !== record.id || saved.tx) throw new Error('This action may have been sent. Check its status before continuing.');
+      if (saved?.id !== record.id || saved.tx) throw new ShortsError('errors.maybeSent');
       return undefined;
     });
   }
@@ -401,7 +404,7 @@ export class WalletJournal {
     return this.storage.change(record, (value) => {
       const saved = validate(value, record);
       if (saved?.id !== record.id || saved.tx !== tx || saved.submission !== 'prepared') {
-        throw new Error('This wallet request is no longer active. It was not sent.');
+        throw new ShortsError('errors.requestInactiveUnsent');
       }
       return { ...saved, submission: 'attempted' };
     });
@@ -411,7 +414,7 @@ export class WalletJournal {
     return this.storage.change(record, (value) => {
       const saved = validate(value, record);
       if (saved?.id !== record.id || (saved.tx && saved.submission !== 'prepared')) {
-        throw new Error('This action may have been sent. Check its status before continuing.');
+        throw new ShortsError('errors.maybeSent');
       }
       return undefined;
     });
@@ -420,10 +423,10 @@ export class WalletJournal {
   // Only a fresh matching terminal observation may release a signed action.
   async finish(record: WalletAction, observation: unknown) {
     const result = validateObservation(record, observation);
-    if (!walletActionComplete(result)) throw new Error('The wallet outcome is still unknown. Do not send it again.');
+    if (!walletActionComplete(result)) throw new ShortsError('errors.outcomeUnknown');
     return this.storage.change(record, (value) => {
       const saved = validate(value, record);
-      if (saved?.id !== record.id || saved.tx !== record.tx) throw new Error('Wallet activity changed. Check its status again.');
+      if (saved?.id !== record.id || saved.tx !== record.tx) throw new ShortsError('errors.walletActivityChanged');
       return undefined;
     });
   }

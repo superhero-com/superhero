@@ -12,10 +12,8 @@ const GovernancePolls = () => {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'all' | 'open' | 'closed'>('all');
   const {
-    data: allPolls, isPending, error, refetch,
-  } = usePolls({ status: 'all', search });
-  // Switching status uses the loaded list, without another registry round-trip.
-  const data = allPolls?.filter((poll) => status === 'all' || poll.status === status);
+    data, isPending, error, refetch,
+  } = usePolls({ status, search });
   const polls = data ?? [];
   const filters = ['all', 'open', 'closed'] as const;
 
@@ -63,13 +61,15 @@ const GovernancePolls = () => {
                 <h3>{poll.title || t('vote.defaultPollTitle')}</h3>
                 <div className="gov-proposal-meta">
                   <span>
-                    <Users size={14} aria-hidden="true" />
-                    {t('experience.voterCount', { count: poll.voteCount })}
-                  </span>
-                  <span>
                     <Clock3 size={14} aria-hidden="true" />
                     {poll.endDate ? t(poll.status === 'open' ? 'experience.endsOn' : 'experience.endedOn', { date: poll.endDate.toLocaleDateString(i18n.language, { month: 'short', day: 'numeric', year: 'numeric' }) }) : t('polls.noEndDate')}
                   </span>
+                  {poll.voteCount !== undefined && (
+                  <span>
+                    <Users size={14} aria-hidden="true" />
+                    {t('experience.voterCount', { count: poll.voteCount })}
+                  </span>
+                  )}
                 </div>
               </div>
               <ArrowUpRight className="gov-proposal-arrow" size={19} aria-hidden="true" />
@@ -103,7 +103,8 @@ const GovernancePolls = () => {
         </div>
         {error && data && (
         <p role="status" className="gov-inline-error">
-          {t('experience.refreshError')}
+          {t(polls.some((poll) => poll.voteCount === undefined)
+            ? 'experience.voteCountsError' : 'experience.refreshError')}
           {' '}
           <button type="button" onClick={() => refetch()}>{t('polls.retry')}</button>
         </p>

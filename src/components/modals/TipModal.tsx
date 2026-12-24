@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CONFIG } from '@/config';
 import { useTransactionNotification, TxPayloadType, type TxPayload } from '@/features/transaction-notification';
 import { waitForTip } from '@/features/social/utils/tipExecution';
+import { errorText, ShortsError, showText } from '@/features/shorts/shorts-text';
 import {
   pendingShortTips, shortTipPayload, shortTipSummary, trackShortTip, type ShortTipTarget,
 } from '@/features/shorts/shorts-tips';
@@ -21,6 +22,7 @@ import { useChainName } from '../../hooks/useChainName';
 import { tipStatusAtom, makeTipKey } from '../../atoms/tipAtoms';
 import { trackPostTip } from '../../features/social/utils/pendingTips';
 import { track } from '../../lib/journey';
+import { pinSigner } from '../../utils/pinSigner';
 
 const TipModal = ({
   toAddress,
@@ -36,7 +38,9 @@ const TipModal = ({
   onConnect?: () => unknown;
 }) => {
   const { t } = useTranslation();
-  const { sdk, activeAccount, activeNetwork } = useAeSdk();
+  const {
+    sdk, activeAccount, activeNetwork, isActiveAccount,
+  } = useAeSdk();
   const { balanceAettos } = useAccount();
   const { chainName } = useChainName(toAddress);
   const [, setTipStatus] = useAtom(tipStatusAtom);
@@ -110,16 +114,17 @@ const TipModal = ({
     const notification: TxPayload = { type: TxPayloadType.Tip, id: payload || 'profile', account: activeAccount! };
     notifySubmitted(notification);
     try {
+      const signer = pinSigner(sdk, activeAccount!, isActiveAccount);
       const memo = short ? shortTipPayload(short) : payload ?? 'TIP_PROFILE';
       if (short) {
         if (short.network !== CONFIG.NETWORK || activeNetwork.networkId !== short.network
-          || (await sdk.getNodeInfo()).nodeNetworkId !== short.network) throw new Error('Connect your wallet to the Shorts network');
-        if (activeAccount === toAddress) throw new Error('You cannot tip your own Short');
-        if (pendingShortTips(short).length >= 20) throw new Error('Wait for your earlier tips to finish indexing');
+          || (await signer.getNodeInfo()).nodeNetworkId !== short.network) throw new Error(t('common.shorts.tipNetwork'));
+        if (activeAccount === toAddress) throw new Error(t('common.shorts.tipOwn'));
+        if (pendingShortTips(short).length >= 20) throw new Error(t('common.shorts.tipQueueFull'));
         const summary = await shortTipSummary(short);
-        if (summary.creator !== toAddress) throw new Error('Short creator changed. Reload the video before tipping.');
+        if (summary.creator !== toAddress) throw new Error(t('common.shorts.tipCreatorChanged'));
       }
-      const res: any = await sdk.spend?.(
+      const res: any = await signer.spend(
         value.toString() as any,
         toAddress as Encoded.AccountAddress,
         {
@@ -129,7 +134,9 @@ const TipModal = ({
         },
       );
       const hash = res?.hash || res?.transactionHash || res?.tx?.hash || null;
-      if (!hash) throw new Error('The wallet did not return a tip transaction hash');
+      if (!hash) {
+        throw short ? new ShortsError('common:shorts.tipMissingHash') : new Error('The wallet did not return a tip transaction hash');
+      }
       const receipt = {
         txHash: hash,
         account: activeAccount!,
@@ -160,9 +167,10 @@ const TipModal = ({
         );
         const idV3 = postIdForKey ? normalizePostIdV3(postIdForKey) : null;
         if (idV3) {
-          // Read the cache value ONCE before any optimistic updates to ensure accurate expectedTotal calculation
-          // This prevents issues when multiple tips are sent rapidly - each tip calculates expectedTotal
-          // based on the actual backend value, not an optimistically updated value from a previous tip
+          // Read the cache value ONCE before any optimistic updates to ensure accurate
+          // expectedTotal calculation. This prevents issues when multiple tips are sent rapidly -
+          // each tip calculates expectedTotal based on the actual backend value, not an
+          // optimistically updated value from a previous tip.
           const currentCacheData = queryClient.getQueryData<{ totalTips?: string }>(
             ['post-tip-summary', idV3],
           );
@@ -218,8 +226,11 @@ const TipModal = ({
         timeoutRefs.current.add(successResetTimeoutId);
       }
     } catch (e: any) {
-      notifyError(e?.message || t('common.modals.tip.failedToSend'), notification);
-      setError(e?.message || t('common.modals.tip.failedToSend'));
+      const message = short
+        ? showText(errorText(e, 'common:shorts.tipFailed'))
+        : e?.message || t('common.modals.tip.failedToSend');
+      notifyError(message, notification);
+      setError(message);
       if (tipKey) {
         setTipStatus((s) => ({ ...s, [tipKey]: { status: 'error', updatedAt: Date.now() } }));
         const errorResetTimeoutId = setTimeout(() => {

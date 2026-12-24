@@ -10,6 +10,7 @@ import { OpenAPI } from '../api/generated/core/OpenAPI';
 import { getCurrentSocialGraphConfig, getSocialGraphCounts, withSocialGraphTimeout } from '../api/socialGraphPolicy';
 import { useTransactionNotification, TxPayloadType, type TxPayload } from '../features/transaction-notification';
 import { subscribeSocialGraphQueries } from '../libs/socialGraphUpdates';
+import { pinSigner } from '../utils/pinSigner';
 import { classifySocialGraphError, type SocialGraphAction } from '../utils/socialGraph';
 
 export const socialGraphScope = () => [CONFIG.NETWORK, OpenAPI.BASE];
@@ -77,7 +78,9 @@ export function useRelationship(from?: string, to?: string, contract?: string) {
   const enabled = !!from && !!to && !!contract && from !== to;
   return useQuery({
     queryKey: relationshipKey(from, to, contract),
-    queryFn: () => withSocialGraphTimeout(SocialGraphService.getSocialGraphRelationship({ from: from!, to: to! })),
+    queryFn: () => withSocialGraphTimeout(
+      SocialGraphService.getSocialGraphRelationship({ from: from!, to: to! }),
+    ),
     enabled,
     staleTime: 15_000,
   });
@@ -92,7 +95,7 @@ export type SocialGraphSurfaceError = { message: string; offerUnblock?: boolean 
  * projection and refresh on websocket updates, without speculative increments.
  */
 export function useSocialGraph(targetAddress?: string) {
-  const { activeAccount, sdk } = useAeSdk();
+  const { activeAccount, sdk, isActiveAccount } = useAeSdk();
   const {
     notifySubmitted, notifyConfirmed, notifyError, dismissNotification,
   } = useTransactionNotification();
@@ -125,7 +128,8 @@ export function useSocialGraph(targetAddress?: string) {
     (action: SocialGraphAction) => {
       if (!viewer || !targetAddress) return;
 
-      queryClient.setQueryData(relationshipKey(viewer, targetAddress, config?.contract_address), (prev: any) => {
+      const queryKey = relationshipKey(viewer, targetAddress, config?.contract_address);
+      queryClient.setQueryData(queryKey, (prev: any) => {
         const base = prev ?? {
           a_follows_b: false, b_follows_a: false, a_blocked_b: false, b_blocked_a: false,
         };
@@ -177,12 +181,19 @@ export function useSocialGraph(targetAddress?: string) {
       setPendingAction(action);
       const payload = { type: TxPayloadType.SocialGraph, action, targetAddress };
       try {
+        const signer = pinSigner(sdk, viewer, isActiveAccount);
         const fresh = await getCurrentSocialGraphConfig();
         queryClient.setQueryData(configKey(), fresh);
-        if (fresh.contract_address !== config.contract_address || fresh.network_id !== config.network_id) {
+        if (
+          fresh.contract_address !== config.contract_address
+          || fresh.network_id !== config.network_id
+        ) {
           throw new Error('CONTRACT_CHANGED');
         }
-        if (fresh.network_id !== CONFIG.NETWORK || (await sdk.getNodeInfo()).nodeNetworkId !== fresh.network_id) {
+        if (
+          fresh.network_id !== CONFIG.NETWORK
+          || (await signer.getNodeInfo()).nodeNetworkId !== fresh.network_id
+        ) {
           throw new Error('WRONG_NETWORK');
         }
         if (fresh.frozen) throw new Error('FROZEN');
@@ -199,7 +210,7 @@ export function useSocialGraph(targetAddress?: string) {
         }
 
         const contractOptions = {
-          ...sdk.getContext(),
+          ...signer.getContext(),
           aci: SOCIAL_CONTRACT_ACI as any,
           address: config.contract_address as Encoded.ContractAddress,
           checkBalanceBeforeSigning: true,
@@ -209,10 +220,16 @@ export function useSocialGraph(targetAddress?: string) {
         await contract[action](targetAddress as Encoded.AccountAddress);
         notifyConfirmed(payload);
 
-        await queryClient.cancelQueries({ queryKey: relationshipKey(viewer, targetAddress, config?.contract_address) });
+        await queryClient.cancelQueries({
+          queryKey: relationshipKey(viewer, targetAddress, config?.contract_address),
+        });
         applyOptimistic(action);
-        queryClient.invalidateQueries({ queryKey: graphCountsKey(targetAddress, config.contract_address) });
-        queryClient.invalidateQueries({ queryKey: graphCountsKey(viewer, config.contract_address) });
+        queryClient.invalidateQueries({
+          queryKey: graphCountsKey(targetAddress, config.contract_address),
+        });
+        queryClient.invalidateQueries({
+          queryKey: graphCountsKey(viewer, config.contract_address),
+        });
         queryClient.invalidateQueries({ queryKey: ['SocialGraphConnections'] });
         // The committed projection push (or reconnect/focus) refreshes this state.
         queryClient.invalidateQueries({
@@ -226,7 +243,7 @@ export function useSocialGraph(targetAddress?: string) {
       }
     },
     [
-      sdk, applyOptimistic, config, handleError, isSelf,
+      sdk, isActiveAccount, applyOptimistic, config, handleError, isSelf,
       queryClient, targetAddress, viewer,
       notifySubmitted, notifyConfirmed,
     ],
@@ -242,7 +259,8 @@ export function useSocialGraph(targetAddress?: string) {
     isFollowing,
     hasBlocked,
     blockedByThem: !!relationship?.b_blocked_a,
-    isReady: !!config?.contract_address && !!viewer && !!targetAddress && !isSelf && !relationshipQuery.isError,
+    isReady: !!config?.contract_address && !!viewer && !!targetAddress && !isSelf
+      && !relationshipQuery.isError,
     pendingAction,
     error,
     clearError: () => setScopedError(null),

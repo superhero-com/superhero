@@ -2,6 +2,7 @@
 /* istanbul ignore file */
 /* tslint:disable */
 /* eslint-disable */
+import type { PostArticleDto } from './PostArticleDto';
 import type { PostSenderDto } from './PostSenderDto';
 import type { PostTrendMentionDto } from './PostTrendMentionDto';
 export type PostDto = {
@@ -45,6 +46,10 @@ export type PostDto = {
      * Array of media URLs associated with the post
      */
     media: Array<string>;
+    /**
+     * Newest version of the article this post carries; its writer is `sender_address`. `null` when the post names an article document but is no version of one, absent on other posts.
+     */
+    article?: PostArticleDto | null;
     /**
      * Total number of comments on this post
      */

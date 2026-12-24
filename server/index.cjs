@@ -10,6 +10,7 @@ const { buildFaqPageJsonLd } = require('./lib/faq-content.cjs');
 const hubs = require('./lib/hubs.cjs');
 const { createSitemapEngine } = require('./lib/sitemap.cjs');
 const { stripTokenTagEnvelopes } = require('./lib/token-tag.cjs');
+const { articleMeta, newestArticlePost } = require('./lib/article-meta.cjs');
 
 const PORT = process.env.PORT || 80;
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
@@ -24,11 +25,11 @@ const API_BASE = process.env.SUPERHERO_API_URL || process.env.VITE_SUPERHERO_API
 // Load template once
 let indexHtml = fs.readFileSync(INDEX_HTML, 'utf8');
 
-// index.html's three first-party inline <script> tags carry a checked-in
+// index.html's first-party inline <script> tags carry a checked-in
 // `nonce="__CSP_NONCE__"` placeholder, but Vite strips a hand-authored nonce from the
 // `<script type="module" src="...">` entry tag it emits (it only adds one via its own
 // `build.html.cspNonce` option). Patch the placeholder onto that tag once at startup so the
-// per-request `replaceAll('__CSP_NONCE__', nonce)` covers all four script tags.
+// per-request `replaceAll('__CSP_NONCE__', nonce)` covers every script tag.
 indexHtml = indexHtml.replace(
   /<script type="module"(?![^>]*\bnonce=)([^>]*)>/,
   '<script type="module" nonce="__CSP_NONCE__"$1>',
@@ -97,7 +98,7 @@ async function fetchPost(segment){
     const first = Array.isArray(sdata?.items) ? sdata.items[0] : null;
     if (first?.id) data = await fetchJson(`${BASE_API}/api/posts/${encodeURIComponent(String(first.id))}`);
   }
-  return data;
+  return newestArticlePost(data);
 }
 
 async function fetchAccount(address){
@@ -176,6 +177,10 @@ async function buildMeta(pathname, origin){
     }
     return { title: 'Post – Superhero', canonical: `${origin}/post/${segment}`, ogImage: `${origin}/og-default.png`, ogType: 'article' };
   }
+
+  // Article
+  const article = await articleMeta(pathname, origin, { api: BASE_API, absolutize, truncate });
+  if (article) return article;
 
   // User
   const um = pathname.match(/^\/users\/([^/]+)/);

@@ -3,11 +3,17 @@ import {
   fireEvent, render, screen, waitFor,
 } from '@testing-library/react';
 import {
-  beforeEach, describe, expect, it, vi,
+  afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { changeLanguage } from '@/i18n';
+import { ShortsApiError } from '@/features/shorts/api';
+import shortsRu from '@/features/shorts/locales/ru.json';
+import ru from '@/locales/ru.json';
 
 import TipModal from '../TipModal';
+import { createSigningSdk, requestSignature } from '../../../__tests__/helpers/signingSdk';
 import { CONFIG } from '../../../config';
+import { AccountChangedError } from '../../../utils/pinSigner';
 
 const mockSpend = vi.fn();
 const mockWaitForTip = vi.fn();
@@ -16,6 +22,8 @@ const mockTrackShortTip = vi.fn();
 const mockNodeInfo = vi.fn();
 let mockBalance = '100000000000000000000';
 let mockActiveAccount: string | undefined = 'ak_sender';
+let wallet: ReturnType<typeof createSigningSdk>;
+let mockSdk: object;
 vi.mock('../../../features/shorts/shorts-tips', () => ({
   shortTipPayload: (target: any) => `TIP_SHORT:${target.network}:${target.contract}:${target.id}`,
   pendingShortTips: () => [],
@@ -49,8 +57,9 @@ vi.mock('../../../@components/Address/AddressAvatarWithChainName', () => ({
 
 vi.mock('../../../hooks', () => ({
   useAeSdk: () => ({
-    sdk: { spend: mockSpend, getNodeInfo: () => mockNodeInfo() },
+    sdk: mockSdk,
     activeAccount: mockActiveAccount,
+    isActiveAccount: (address: string) => address === mockActiveAccount,
     activeNetwork: { explorerUrl: 'https://explorer.example', networkId: CONFIG.NETWORK },
   }),
   useAccount: () => ({ balanceAettos: mockBalance }),
@@ -88,6 +97,8 @@ describe('TipModal', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockActiveAccount = 'ak_sender';
+    wallet = createSigningSdk('ak_sender');
+    mockSdk = Object.assign(wallet.sdk, { spend: mockSpend, getNodeInfo: () => mockNodeInfo() });
     mockBalance = '100000000000000000000';
 
     tipState = {};
@@ -109,6 +120,8 @@ describe('TipModal', () => {
     mockNodeInfo.mockResolvedValue({ nodeNetworkId: CONFIG.NETWORK });
   });
 
+  afterEach(() => changeLanguage('en'));
+
   it.each(['1', '10', '100'])('uses the selected %s AE preset only after Send tip is clicked', async (amount) => {
     render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} short={{ network: CONFIG.NETWORK, contract: 'ct_short', id: 'short-123' }} />);
     expect(screen.getByRole('button', { name: 'Send tip' })).toBeDisabled();
@@ -119,6 +132,22 @@ describe('TipModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
     await waitFor(() => expect(mockSpend).toHaveBeenCalledOnce());
     expect(mockSpend.mock.calls[0][0]).toBe(String(BigInt(amount) * 10n ** 18n));
+  });
+
+  it('tips nothing once the wallet moved to another account', async () => {
+    mockSpend.mockImplementation(async function spend(this: unknown) {
+      wallet.switchTo('ak_other');
+      await requestSignature(this);
+      return { hash: 'th_tip' };
+    });
+    render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} payload="TIP_POST:7_v3" />);
+    fireEvent.change(screen.getByLabelText('Amount (AE)'), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
+
+    await waitFor(() => expect(notify.notifyError)
+      .toHaveBeenCalledWith(new AccountChangedError().message, expect.anything()));
+    expect(wallet.prompts).toEqual([]);
+    expect(mockTrackPostTip).not.toHaveBeenCalled();
   });
 
   it('allows a custom decimal amount and blocks a preset above the wallet balance', async () => {
@@ -262,7 +291,10 @@ describe('TipModal', () => {
     render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} payload="TIP_POST:post-123" />);
     fireEvent.change(screen.getByPlaceholderText('0.0'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
-    await waitFor(() => expect(notify.notifyError).toHaveBeenCalledWith(message, expect.anything()));
+    await waitFor(() => expect(notify.notifyError).toHaveBeenCalledWith(
+      message,
+      expect.anything(),
+    ));
     expect(notify.notifyConfirmed).not.toHaveBeenCalled();
     expect(queryClient.setQueryData).not.toHaveBeenCalled();
     expect(mockTrackPostTip).not.toHaveBeenCalled();
@@ -294,6 +326,25 @@ describe('TipModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send tip' }));
     await waitFor(() => expect(notify.notifyError).toHaveBeenCalledOnce());
     expect(mockSpend).not.toHaveBeenCalled();
+    expect(mockTrackShortTip).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['API failure', () => mockShortSummary.mockRejectedValueOnce(new ShortsApiError('Short not found', 404)), shortsRu.errors.api.notFound],
+    ['missing transaction hash', () => mockSpend.mockResolvedValueOnce({}), ru.common.shorts.tipMissingHash],
+  ])('reports a Short tip %s in the selected language', async (_reason, fail, message) => {
+    fail();
+    await changeLanguage('ru');
+    const target = { network: CONFIG.NETWORK, contract: 'ct_short', id: 'short-123' };
+    render(<TipModal toAddress="ak_receiver" onClose={vi.fn()} short={target} />);
+    fireEvent.change(screen.getByPlaceholderText('0.0'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: ru.common.modals.tip.sendTip }));
+
+    await waitFor(() => expect(notify.notifyError).toHaveBeenCalledWith(
+      message,
+      expect.anything(),
+    ));
+    expect(screen.getByText(message)).toBeInTheDocument();
     expect(mockTrackShortTip).not.toHaveBeenCalled();
   });
 });

@@ -109,7 +109,9 @@ const AddLiquidityForm = () => {
   );
 
   // Helper function to find token by address or symbol
-  const findTokenByAddressOrSymbol = useCallback(async (identifier: string): Promise<DexTokenDto | null> => {
+  const findTokenByAddressOrSymbol = useCallback(async (
+    identifier: string,
+  ): Promise<DexTokenDto | null> => {
     if (!identifier) return null;
 
     // If identifier is 'AE', find the AE token
@@ -408,7 +410,6 @@ const AddLiquidityForm = () => {
     || Number(amountB) <= 0
     || !tokenA
     || !tokenB
-    || !!state.error
     || hasInsufficientBalance;
 
   const handleAddLiquidity = async () => {

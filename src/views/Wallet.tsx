@@ -1,7 +1,6 @@
 /* eslint-disable
   react/function-component-definition,
-  react/no-unescaped-entities,
-  max-len
+  react/no-unescaped-entities
 */
 import React, { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';

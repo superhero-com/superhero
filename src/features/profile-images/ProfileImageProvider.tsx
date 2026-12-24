@@ -4,7 +4,6 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CONFIG } from '@/config';
 import { type AddressLinkIntent, buildAddressLinkMessage, invalidLinkRequest } from '@/utils/addressLinkMessage';
-import { signAndVerifyAddressLink } from '@/utils/signLinkMessage';
 import { TxPayloadType, useTransactionNotification } from '@/features/transaction-notification';
 import { uploadProfileImage } from './direct-upload';
 import {
@@ -88,9 +87,17 @@ export const ProfileImageProvider = ({ children }: { children: ReactNode }) => {
       let cid: string | null = null;
       if (file) {
         setMessage('Uploading your image…');
-        cid = await uploadProfileImage(file, role, address!, auth.token, assertCurrent, (progress) => {
-          assertCurrent(); setMessage(progress);
-        }, controller.signal);
+        cid = await uploadProfileImage(
+          file,
+          role,
+          address!,
+          auth.token,
+          assertCurrent,
+          (progress) => {
+            assertCurrent(); setMessage(progress);
+          },
+          controller.signal,
+        );
       }
       assertCurrent();
       const claim = await imageRequest<{ id: string; nonce: number; message?: string }>(
@@ -112,7 +119,7 @@ export const ProfileImageProvider = ({ children }: { children: ReactNode }) => {
         throw invalidLinkRequest();
       }
       notifications.notifySubmitted(payload); setMessage('Approve the image change in your wallet…');
-      const signature = await signAndVerifyAddressLink(address!, wallet.signAddressLink, intent);
+      const signature = await wallet.signAddressLink(intent, address!);
       assertCurrent();
       const entry = { id: claim.id, role };
       // Save the non-secret operation ID before sending; a lost response is recoverable.

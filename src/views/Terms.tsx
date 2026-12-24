@@ -1,4 +1,4 @@
-/* eslint-disable max-len, react/no-unescaped-entities */
+/* eslint-disable react/no-unescaped-entities */
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { AeButton } from '@/components/ui/ae-button';

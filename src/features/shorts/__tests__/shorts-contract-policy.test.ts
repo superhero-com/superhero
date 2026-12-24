@@ -12,7 +12,9 @@ const compact = {
   likes_enabled: true,
   comments_enabled: true,
 };
-const economics = { treasury: vector.release.treasury, like_fee: 100000000000000000n, treasury_bps: 2000n };
+const economics = {
+  treasury: vector.release.treasury, like_fee: 100000000000000000n, treasury_bps: 2000n,
+};
 
 it('decodes the free contract configuration without creating a treasury recipient', () => {
   expect(shortsContractPolicy([compact, 3n], 2)).toMatchObject({
@@ -35,7 +37,10 @@ it('preserves historical paid configuration for reward verification', () => {
   expect(shortsContractPolicy([{ ...compact, ...economics }, 2n], 2)).toMatchObject({
     version: '2', treasury: economics.treasury, likeFeeAetto: '100000000000000000', treasuryBps: 2000,
   });
-  expect(shortsContractPolicy([compact.operator, economics.treasury, economics.like_fee, 2000n], 1)).toMatchObject({
+  expect(shortsContractPolicy(
+    [compact.operator, economics.treasury, economics.like_fee, 2000n],
+    1,
+  )).toMatchObject({
     treasury: economics.treasury, likeFeeAetto: '100000000000000000', commentsEnabled: false,
   });
 });
@@ -44,7 +49,10 @@ it.each(Object.keys(economics))('rejects a partially removed economics record: %
   const partial: Record<string, unknown> = { ...compact, ...economics };
   delete partial[key];
   expect(() => shortsContractPolicy([partial, 0n], 2)).toThrow();
-  expect(() => shortsContractPolicy([{ ...compact, [key]: economics[key as keyof typeof economics] }, 0n], 2)).toThrow();
+  expect(() => shortsContractPolicy(
+    [{ ...compact, [key]: economics[key as keyof typeof economics] }, 0n],
+    2,
+  )).toThrow();
 });
 
 it.each([
@@ -60,5 +68,9 @@ it('uses service upload policy only for the matching free contract interface', (
   expect(shortsContractPolicy([config, 0n], 2, SERVICE_UPLOAD_ACI).maxVideoBytes).toBe(300000000);
   expect(() => shortsContractPolicy([config, 0n], 2)).toThrow();
   expect(() => shortsContractPolicy([compact, 0n], 2, SERVICE_UPLOAD_ACI)).toThrow();
-  expect(() => shortsContractPolicy([{ ...config, ...economics }, 0n], 2, SERVICE_UPLOAD_ACI)).toThrow();
+  expect(() => shortsContractPolicy(
+    [{ ...config, ...economics }, 0n],
+    2,
+    SERVICE_UPLOAD_ACI,
+  )).toThrow();
 });

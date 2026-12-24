@@ -101,7 +101,10 @@ it('recovers a lost acknowledgement before storage preparation finishes without 
 it('recovers a lost submission acknowledgement using status reads only', async () => {
   vi.useFakeTimers(); const opts = options();
   opts.submit.mockRejectedValue(new TypeError('connection reset'));
-  opts.read.mockReset().mockResolvedValueOnce(draft).mockResolvedValueOnce(queued).mockResolvedValue(published);
+  opts.read.mockReset()
+    .mockResolvedValueOnce(draft)
+    .mockResolvedValueOnce(queued)
+    .mockResolvedValue(published);
   const promise = publishAndWait('owned', opts); await vi.runAllTimersAsync();
   expect(await promise).toEqual(published); expect(opts.submit).toHaveBeenCalledOnce();
 });
@@ -113,7 +116,8 @@ it('stops polling after an account change or unmount', async () => {
   vi.useFakeTimers(); const opts = options();
   opts.onWaiting.mockImplementation(() => opts.abort.abort());
   const promise = publishAndWait('owned', opts);
-  const rejection = expect(promise).rejects.toThrow(); await vi.runAllTimersAsync(); await rejection;
+  const rejection = expect(promise).rejects.toThrow();
+  await vi.runAllTimersAsync(); await rejection;
   expect(opts.read).toHaveBeenCalledOnce();
 });
 it('keeps pending publication recoverable when the waiting deadline expires', async () => {

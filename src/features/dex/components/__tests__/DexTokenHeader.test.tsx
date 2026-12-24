@@ -26,7 +26,11 @@ const token: DexTokenDto = {
   price,
   summary: { address, total_volume: price, change: { '24h': period, '7d': period, '30d': period } },
 };
-const setup = (overrides = {}) => render(<MemoryRouter><DexTokenHeader address={address} token={token} onRetry={vi.fn()} {...overrides} /></MemoryRouter>);
+const setup = (overrides = {}) => render(
+  <MemoryRouter>
+    <DexTokenHeader address={address} token={token} onRetry={vi.fn()} {...overrides} />
+  </MemoryRouter>,
+);
 
 describe('DeFi token header', () => {
   it('shows the full contract and keeps every existing action destination', () => {
@@ -42,6 +46,11 @@ describe('DeFi token header', () => {
     setup();
     expect(screen.getByText(/\+0.00%/)).toHaveTextContent('24h');
     expect(screen.getByText('€')).toBeInTheDocument();
+  });
+  it('shows how far a falling price fell', () => {
+    const change = { ...token.summary!.change, '24h': { ...period, percentage: '-5.25' } };
+    setup({ token: { ...token, summary: { ...token.summary, change } } });
+    expect(screen.getByText(/^-5\.25%/)).toHaveTextContent('24h');
   });
   it('distinguishes unavailable prices from zero and does not invent missing fiat or change', () => {
     const { unmount } = setup({ token: { ...token, price: { ae: null }, summary: null } });

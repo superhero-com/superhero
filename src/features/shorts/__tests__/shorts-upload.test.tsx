@@ -1,11 +1,13 @@
 import {
-  fireEvent, render, screen, within,
+  act, fireEvent, render, screen, within,
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { changeLanguage } from '@/i18n';
 import { ShortsUpload } from '../shorts-upload';
+import ru from '../locales/ru.json';
 
 type State = Parameters<typeof ShortsUpload>[0]['s'];
 const publish = vi.fn();
@@ -26,13 +28,15 @@ const state = (overrides: Partial<State> = {}) => ({
   resetUpload: vi.fn(),
   ...overrides,
 } as unknown as State);
-const selectVideo = (duration = 8) => {
-  fireEvent.change(screen.getByLabelText('Video file'), {
+const selectVideo = (duration = 8, labels = { file: 'Video file', preview: 'Preview your video' }) => {
+  fireEvent.change(screen.getByLabelText(labels.file), {
     target: { files: [new File(['owned media'], 'owned.mp4', { type: 'video/mp4' })] },
   });
-  const video = screen.getByLabelText('Preview your video');
+  const video = screen.getByLabelText(labels.preview);
   Object.defineProperties(video, {
-    duration: { configurable: true, value: duration }, videoWidth: { value: 720 }, videoHeight: { value: 1280 },
+    duration: { configurable: true, value: duration },
+    videoWidth: { value: 720 },
+    videoHeight: { value: 1280 },
   });
   fireEvent.loadedMetadata(video);
 };
@@ -50,7 +54,9 @@ beforeEach(() => {
 
 describe('Free three-step upload', () => {
   it('waits for upload limits before accepting a picker or dropped file after reload', () => {
-    const view = render(<ShortsUpload s={state({ uploadMaxBytes: 0, uploadLimitLabel: undefined })} />);
+    const view = render(
+      <ShortsUpload s={state({ uploadMaxBytes: 0, uploadLimitLabel: undefined })} />,
+    );
     expect(screen.getByLabelText('Video file')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Choose video' })).toBeDisabled();
     const files = [new File(['owned media'], 'owned.mp4', { type: 'video/mp4' })];
@@ -153,6 +159,24 @@ describe('Free three-step upload', () => {
     expect(data.has('budget')).toBe(false); expect(data.has('days')).toBe(false);
   });
 
+  it('sends the English topic when its translated name is chosen', async () => {
+    await changeLanguage('ru');
+    try {
+      render(<ShortsUpload s={state()} />);
+      selectVideo(8, { file: ru.upload.file, preview: ru.upload.previewVideo });
+      fireEvent.click(screen.getByRole('button', { name: ru.upload.nextDetails }));
+      fireEvent.change(screen.getByRole('textbox', { name: ru.upload.titleField }), { target: { value: 'Моё видео' } });
+      const topic = screen.getByRole('combobox', { name: ru.upload.mainTopic });
+      fireEvent.change(topic, {
+        target: { value: within(topic).getByRole<HTMLOptionElement>('option', { name: 'Технологии' }).value },
+      });
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(screen.getByRole('button', { name: ru.upload.nextReview }));
+      fireEvent.click(screen.getByRole('button', { name: ru.upload.publish }));
+      expect((publish.mock.calls[0][0] as FormData).get('topic')).toBe('Technology');
+    } finally { await act(async () => { await changeLanguage('en'); }); }
+  });
+
   it('connecting a guest never publishes automatically', () => {
     const { rerender } = render(<ShortsUpload s={state({ actor: '', authenticated: false })} />); details();
     fireEvent.click(screen.getByRole('button', { name: 'Connect wallet to continue' }));
@@ -181,7 +205,9 @@ describe('Free three-step upload', () => {
   );
 
   it('keeps Review, preview and footer mounted during upload, publication, failure and completion', () => {
-    const view = (overrides: Partial<State> = {}) => <MemoryRouter><ShortsUpload s={state(overrides)} /></MemoryRouter>;
+    const view = (overrides: Partial<State> = {}) => (
+      <MemoryRouter><ShortsUpload s={state(overrides)} /></MemoryRouter>
+    );
     const { rerender } = render(view()); details();
     fireEvent.click(screen.getByRole('button', { name: 'Next: Review' }));
     const preview = screen.getByLabelText('Preview your video');

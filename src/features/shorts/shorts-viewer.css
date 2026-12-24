@@ -28,7 +28,11 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
 .sv-toolbar:not([inert]) + .sv-stage .sv-frame:not(:fullscreen) :is(.sv-top-controls, .sv-skeleton-controls) {
   transform: translateY(var(--sv-toolbar-height));
 }
-.sv-toolbar-title { display: flex; gap: 10px; align-items: center; }
+.sv-toolbar-title { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.sv-toolbar svg, .sv-back, .sv-toolbar-actions { flex-shrink: 0; }
+/* Translated names can fill a narrow toolbar. They shorten so the buttons keep their size. */
+.sv-toolbar h1, .sv-toolbar .sv-discover span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-toolbar button.sv-discover { min-width: 0; }
 .sv-toolbar-title > svg { color: #4d7dff; }
 .shorts-app .sv-toolbar h1 { font-size: 21px; font-weight: 730; letter-spacing: -.6px; margin: 0; }
 .sv-testnet { padding: 3px 6px; border: 1px solid #ffffff20; border-radius: 5px; color: #9398a7; font-size: 9px; letter-spacing: .5px; text-transform: uppercase; }
@@ -104,7 +108,8 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
 .sv-caption-meta { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: 11px; color: #d9deeb; }
 .sv-caption-meta span { display: inline-flex; align-items: center; gap: 4px; }
 .sv-caption-meta span + span { opacity: .75; }
-.sv-timeline { position: absolute; bottom: 10px; left: 14px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; }
+/* Video time runs left to right in every language, for both the fill and a click on the track. */
+.sv-timeline { direction: ltr; position: absolute; bottom: 10px; left: 14px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; }
 .shorts-app .sv-timeline input { appearance: none; -webkit-appearance: none; height: 24px; min-width: 0; width: 100%; margin: 0; padding: 0; border: none; border-radius: 0; background: transparent; cursor: pointer; }
 .sv-timeline input::-webkit-slider-runnable-track { height: 3px; border-radius: 3px; background: linear-gradient(to right,#fff var(--progress),#ffffff50 var(--progress)); }
 .sv-timeline input::-moz-range-track { height: 3px; background: #ffffff50; }
@@ -183,6 +188,8 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
   .sv-toolbar-title > svg, .sv-testnet, .shorts-app .sv-toolbar .sv-studio-link { display: none; }
   .shorts-app .sv-toolbar h1 { font-size: 18px; }
   .shorts-app .sv-toolbar button { padding: 8px 10px; }
+  .shorts-app .sv-toolbar button.sv-discover { padding-inline: 4px; }
+  .sv-toolbar-actions { gap: 4px; }
   .shorts-app .sv-toolbar button.sv-upload { background: #ffffff12; }
   .sv-upload span { display: none; }
   .sv-slide { padding: 0; }

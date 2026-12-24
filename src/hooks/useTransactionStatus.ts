@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import { CONFIG } from '../config';
-import { useAeSdk } from './useAeSdk';
 import type { TransactionStatus } from '../components/dex/types/dex';
 
 interface UseTransactionStatusOptions {
@@ -8,138 +7,70 @@ interface UseTransactionStatusOptions {
   refetchInterval?: number; // milliseconds
 }
 
-const normalizeBlockHeight = (tx: any): number | undefined => (
-  tx?.blockHeight
-  ?? tx?.block_height
-  ?? undefined
-);
+const PENDING: TransactionStatus = { confirmed: false, pending: true, failed: false };
 
-const normalizeTxFailure = (tx: any, txInfo?: any): boolean => {
-  const nodeReturnType = txInfo?.callInfo?.returnType;
-  if (nodeReturnType) return nodeReturnType !== 'ok';
-
-  const result = tx?.tx?.result ?? tx?.result;
-  if (typeof result === 'string' && result.toLowerCase() !== 'ok') return true;
-
-  const returnType = tx?.tx?.return_type ?? tx?.tx?.returnType ?? tx?.return_type ?? tx?.returnType;
-  if (typeof returnType === 'string' && returnType.toLowerCase() !== 'ok') return true;
-
-  return false;
+const normalizeBlockHeight = (transaction: any): number | undefined => {
+  const height = transaction?.block_height;
+  return Number.isSafeInteger(height) && height > 0 ? height : undefined;
 };
+
+type Outcome = 'ok' | 'failed' | 'unknown';
+
+const callOutcome = (returnType: unknown): Outcome => {
+  if (returnType === 'ok') return 'ok';
+  if (returnType === 'revert' || returnType === 'error') return 'failed';
+  // null when the middleware finds no call record; "unknown" when a GA call lookup fails.
+  return 'unknown';
+};
+
+/** How a mined transaction ended, from the call result the middleware merges into it. */
+function readOutcome(tx: any): Outcome {
+  if (typeof tx?.type !== 'string') return 'unknown';
+  if (tx.type === 'PayingForTx') return readOutcome(tx.tx?.tx);
+  if (tx.type === 'GAMetaTx') {
+    return tx.return_type === 'ok' ? readOutcome(tx.tx?.tx) : callOutcome(tx.return_type);
+  }
+  if (tx.type === 'ContractCallTx' || tx.type === 'ContractCreateTx') return callOutcome(tx.return_type);
+  return 'ok';
+}
+
+async function fetchTransactionStatus(hash: string): Promise<TransactionStatus> {
+  // Neither the node nor the middleware knows hashes from other chains, such as Ethereum.
+  if (!hash.startsWith('th_')) return PENDING;
+
+  let transaction: any;
+  try {
+    const baseUrl = CONFIG.MIDDLEWARE_URL.replace(/\/$/, '');
+    const response = await fetch(`${baseUrl}/v3/transactions/${encodeURIComponent(hash)}`);
+    // 404 until a block holds the transaction; 5xx while the middleware is down.
+    if (!response.ok) return PENDING;
+    transaction = await response.json();
+  } catch {
+    return PENDING;
+  }
+
+  const blockNumber = normalizeBlockHeight(transaction);
+  if (!blockNumber) return PENDING;
+  const outcome = readOutcome(transaction.tx);
+
+  // An unknown outcome is neither, so it is looked up again the next time it is shown.
+  return {
+    confirmed: outcome === 'ok',
+    blockNumber,
+    pending: false,
+    failed: outcome === 'failed',
+  };
+}
 
 export const useTransactionStatus = (
   txHash?: string,
   options: UseTransactionStatusOptions = {},
 ) => {
-  const { sdk } = useAeSdk();
   const { enabled = true, refetchInterval = 5000 } = options;
 
   const [status, setStatus] = useState<TransactionStatus | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const fetchFromMiddleware = useCallback(async (
-    hash: string,
-    currentHeight?: number,
-  ): Promise<TransactionStatus | null> => {
-    const baseUrl = CONFIG.MIDDLEWARE_URL?.replace(/\/$/, '');
-    if (!baseUrl) return null;
-
-    const response = await fetch(`${baseUrl}/v3/transactions/${hash}`);
-    if (!response.ok) {
-      if (response.status === 404) {
-        return {
-          confirmed: false,
-          pending: true,
-          failed: false,
-        };
-      }
-      throw new Error(`Middleware status fetch failed: ${response.status}`);
-    }
-
-    const tx = await response.json();
-    const blockHeight = normalizeBlockHeight(tx);
-    const failed = normalizeTxFailure(tx);
-    const confirmations = blockHeight && currentHeight
-      ? Math.max(0, currentHeight - blockHeight + 1)
-      : undefined;
-
-    return {
-      confirmed: Boolean(blockHeight) && !failed,
-      blockNumber: blockHeight,
-      confirmations,
-      pending: !blockHeight,
-      failed,
-    };
-  }, []);
-
-  const fetchTransactionStatus = useCallback(async (hash: string)
-    : Promise<TransactionStatus | null> => {
-    if (!sdk || !hash) return null;
-    if (!hash.startsWith('th_')) {
-      // Non-aeternity tx hashes (for example Ethereum) are not queryable via AE node.
-      return {
-        confirmed: false,
-        pending: true,
-        failed: false,
-      };
-    }
-
-    try {
-      const tx = await sdk.getTransactionByHash(hash);
-
-      if (!tx) {
-        const fallback = await fetchFromMiddleware(hash);
-        return fallback ?? {
-          confirmed: false,
-          pending: true,
-          failed: false,
-        };
-      }
-
-      // Get current height to calculate confirmations
-      const currentHeight = await sdk.getHeight();
-      const blockHeight = normalizeBlockHeight(tx);
-      const confirmations = blockHeight ? currentHeight - blockHeight + 1 : 0;
-
-      let failed = false;
-      let txInfo: any;
-      try {
-        txInfo = await sdk.getTransactionInfoByHash(hash);
-        failed = normalizeTxFailure(tx, txInfo);
-      } catch {
-        failed = normalizeTxFailure(tx);
-      }
-
-      return {
-        confirmed: !!blockHeight && !failed,
-        blockNumber: blockHeight,
-        confirmations,
-        pending: !blockHeight,
-        failed,
-      };
-    } catch (err: any) {
-      // If transaction is not found on node, check middleware before keeping pending.
-      if (err.message?.includes('Transaction not found') || err.message?.includes('not found')) {
-        const fallback = await fetchFromMiddleware(hash);
-        return fallback ?? {
-          confirmed: false,
-          pending: true,
-          failed: false,
-        };
-      }
-
-      // For transient RPC/sdk errors try middleware; only if unavailable keep pending.
-      try {
-        const currentHeight = await sdk.getHeight();
-        const fallback = await fetchFromMiddleware(hash, currentHeight);
-        if (fallback) return fallback;
-      } catch {
-        // ignore middleware errors
-      }
-      return { confirmed: false, pending: true, failed: false };
-    }
-  }, [fetchFromMiddleware, sdk]);
 
   const refetch = useCallback(async () => {
     if (!txHash || !enabled) return;
@@ -155,7 +86,7 @@ export const useTransactionStatus = (
     } finally {
       setLoading(false);
     }
-  }, [txHash, enabled, fetchTransactionStatus]);
+  }, [txHash, enabled]);
 
   // Initial fetch
   useEffect(() => {

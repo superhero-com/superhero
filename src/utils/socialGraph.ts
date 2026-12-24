@@ -1,5 +1,6 @@
 import { ApiError } from '../api/generated';
 import { UNLOCK_CANCELLED } from '../features/wallet/unlock-broker';
+import { AccountChangedError } from './pinSigner';
 
 export type SocialGraphAction = 'follow' | 'unfollow' | 'block' | 'unblock';
 
@@ -129,8 +130,12 @@ export function classifySocialGraphError(
 ): SocialGraphErrorInfo {
   const message = error instanceof Error && !(error instanceof ApiError) ? error.message : '';
   if (message === UNLOCK_CANCELLED
-    || /transaction cancel(?:led|ed)|(?:rejected|denied) by user|user (?:rejected|denied)/i.test(message)) {
+    || /transaction cancel(?:led|ed)|(?:rejected|denied) by user|user (?:rejected|denied)/i
+      .test(message)) {
     return { kind: 'cancelled' };
+  }
+  if (error instanceof AccountChangedError) {
+    return { kind: 'surface', code: null, messageKey: 'accountChanged' };
   }
   if (error instanceof ApiError && error.status === 503) {
     return { kind: 'surface', code: null, messageKey: 'graphCheckUnavailable' };

@@ -1,4 +1,5 @@
 import {
+  type ComponentProps,
   type ReactNode,
   useEffect,
   useMemo,
@@ -6,7 +7,9 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAtomValue, useSetAtom } from 'jotai';
+import {
+  atom, useAtom, useAtomValue, useSetAtom,
+} from 'jotai';
 import {
   getLinkedBio,
   getLinkedPreferredAensName,
@@ -327,7 +330,12 @@ async function loadOwnedChainNamesFromMdw(address: string): Promise<OwnedChainNa
   return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const ProfileEditModal = ({
+// By account and out here, because a save or claim keeps running when the editor starts over.
+const savingAccounts = new Set<string>();
+const claimingAccountsAtom = atom<string[]>([]);
+
+const ProfileEditor = ({
+  account,
   open,
   onClose,
   onHide,
@@ -339,6 +347,8 @@ const ProfileEditModal = ({
   initialSection = 'profile',
   showSkip = false,
 }: {
+  // Whose profile this is. Unlike the active account, it stays while the wallet drops out.
+  account?: string;
   open: boolean;
   onClose: (updatedProfile?: ProfileAggregate) => void;
   // Hide the dialog WITHOUT running the parent's cancel/dismiss routing (flow flags,
@@ -416,7 +426,12 @@ const ProfileEditModal = ({
   // Stays true for the whole claim operation, including the background polling that runs after
   // `claiming` is turned off in onSubmitted. Used to keep the claim button disabled so a second
   // claim can't be triggered while the first is still being processed.
-  const [claimInFlight, setClaimInFlight] = useState(false);
+  const [claimingAccounts, setClaimingAccounts] = useAtom(claimingAccountsAtom);
+  const claimInFlight = Boolean(account && claimingAccounts.includes(account));
+  const setClaimInFlight = (inFlight: boolean) => setClaimingAccounts((prev) => {
+    const others = prev.filter((item) => item !== account);
+    return inFlight && account ? [...others, account] : others;
+  });
   const [claimValue, setClaimValue] = useState('');
   const [claimError, setClaimError] = useState<string | null>(null);
   const [availabilityStatus, setAvailabilityStatus] = useState<NameAvailabilityStatus>('idle');
@@ -427,9 +442,9 @@ const ProfileEditModal = ({
   const connectXButtonRef = useRef<HTMLButtonElement | null>(null);
   const submittedRef = useRef(false);
   // Guards against overlapping saves: rapid repeated Save clicks could otherwise start
-  // parallel link/sign flows for the same fields. Stays set for the whole background save;
-  // while set, dismissal hides the dialog silently instead of running cancel routing.
-  const savingRef = useRef(false);
+  // parallel link/sign flows for the same fields. Stays true for the whole background save;
+  // while true, dismissal hides the dialog silently instead of running cancel routing.
+  const isSaving = () => Boolean(account && savingAccounts.has(account));
   const availabilityRequestIdRef = useRef(0);
   const sponsorshipRequestIdRef = useRef(0);
 
@@ -557,16 +572,10 @@ const ProfileEditModal = ({
     load();
   }, [open, address, getProfile, getProfileOnChain, initialBio, activeAccount]);
 
-  // Every open site (profile page, header, footer, deep link) goes through this dialog.
-  useEffect(() => {
-    if (open) track('profile_edit_open');
-  }, [open]);
-
   useEffect(() => {
     if (!open) {
       setFormError(null);
       setClaiming(false);
-      setClaimInFlight(false);
       setClaimValue('');
       setClaimError(null);
       setAvailabilityStatus('idle');
@@ -954,14 +963,14 @@ const ProfileEditModal = ({
   // onboarding flow flags and kick off refetches that race the save. The save's settle
   // callbacks (onClose(updated) / onSaveError) take care of the routing instead.
   const handleClose = () => {
-    if (savingRef.current) {
+    if (isSaving()) {
       hideDialog();
       return;
     }
     onClose();
   };
   const handleSkip = () => {
-    if (savingRef.current) {
+    if (isSaving()) {
       hideDialog();
       return;
     }
@@ -975,7 +984,7 @@ const ProfileEditModal = ({
   };
 
   async function onSave() {
-    if (savingRef.current) return;
+    if (isSaving()) return;
     const targetAddress = (address as string) || (activeAccount as string);
     if (!targetAddress || !activeAccount) {
       openModal({ name: 'onboarding' });
@@ -1006,7 +1015,7 @@ const ProfileEditModal = ({
     ];
     const notifyPayload = { type: TxPayloadType.UpdateProfile, fields: changedFields } as const;
 
-    savingRef.current = true;
+    savingAccounts.add(targetAddress);
     setFormError(null);
     // The link/sign flow below can trigger one or more wallet prompts and background requests.
     // Close the dialog right away instead of blocking it on an undismissable "Saving…" state,
@@ -1161,7 +1170,7 @@ const ProfileEditModal = ({
       // Not onClose(): a failed save must not run the parents' cancel/dismiss logic.
       onSaveError?.();
     } finally {
-      savingRef.current = false;
+      savingAccounts.delete(targetAddress);
     }
   }
 
@@ -1264,7 +1273,7 @@ const ProfileEditModal = ({
             ) : null}
 
             {targetAddress && canEdit ? (
-              <ProfileImageEditor key={targetAddress} address={targetAddress} />
+              <ProfileImageEditor address={targetAddress} />
             ) : null}
             {targetAddress && !canEdit ? (
               <div className="flex items-center justify-center gap-3 p-3">
@@ -1568,6 +1577,43 @@ const ProfileEditModal = ({
         </div>
       </DialogContent>
     </Dialog>
+  );
+};
+
+/** Starts over for each account, so that one never sees or saves what was loaded for another. */
+const ProfileEditModal = (props: Omit<ComponentProps<typeof ProfileEditor>, 'account'>) => {
+  const {
+    open, address, onClose, onClaimSuccess,
+  } = props;
+  const { activeAccount } = useAeSdk();
+  const setClaimingAccounts = useSetAtom(claimingAccountsAtom);
+  // A wallet that only dropped out may come back while its save or name claim still runs.
+  const editedAccountRef = useRef<string | undefined>(undefined);
+  editedAccountRef.current = address || activeAccount || editedAccountRef.current;
+  const account = editedAccountRef.current;
+  // A save or claim that ends after a switch must not close the next account's editor.
+  const isStillEdited = () => editedAccountRef.current === account;
+
+  // Every open site (profile page, header, footer, deep link) goes through this dialog.
+  useEffect(() => {
+    if (!open) return undefined;
+    track('profile_edit_open');
+    // On closing, not while closed: another editor may be open then, with a claim running.
+    return () => setClaimingAccounts([]);
+  }, [open, setClaimingAccounts]);
+
+  return (
+    <ProfileEditor
+      key={account}
+      {...props}
+      account={account}
+      onClose={(updatedProfile) => {
+        if (!updatedProfile || isStillEdited()) onClose(updatedProfile);
+      }}
+      onClaimSuccess={() => {
+        if (isStillEdited()) onClaimSuccess?.();
+      }}
+    />
   );
 };
 

@@ -8,7 +8,7 @@ import { performanceChartTimeframeAtom } from '@/features/trending/atoms';
 import PerformanceTimeframeSelector from '@/features/trending/components/PerformanceTimeframeSelector';
 import AppSelect, { Item as AppSelectItem } from '@/components/inputs/AppSelect';
 import Spinner from '@/components/Spinner';
-import { Decimal } from '@/libs/decimal';
+import { formatSignedPercent } from '@/utils/number';
 import { DexTokenDto } from '../../../api/generated';
 import { Token } from '../types/explore';
 
@@ -53,6 +53,16 @@ interface TokenListCardsProps {
   hideControls?: boolean;
   timeframe?: '24h' | '7d' | '30d';
 }
+const PriceChange = ({ percentage }: { percentage: unknown }) => {
+  const change = formatSignedPercent(percentage);
+  const rose = change !== null && !change.startsWith('-');
+  return (
+    <div className={`text-sm font-semibold ${rose ? 'text-green-400' : 'text-red-400'}`}>
+      {change ?? '-'}
+    </div>
+  );
+};
+
 export const TokenListCards = ({
   tokens,
   sort,
@@ -273,23 +283,7 @@ export const TokenListCards = ({
                   <div className="dex-market-metric-label">
                     {t('tokenListCards.changeWithTimeframe', { timeframe: timeBase })}
                   </div>
-                  <div className={`text-sm font-semibold ${
-                    token.summary?.change?.[timeBase]?.percentage
-                    && Number(token.summary.change[timeBase].percentage) >= 0
-                      ? 'text-green-400'
-                      : 'text-red-400'
-                  }`}
-                  >
-                    {token.summary?.change?.[timeBase]?.percentage ? (
-                      <>
-                        {Number(token.summary.change[timeBase].percentage) >= 0 ? '+' : ''}
-                        {Decimal.from(token.summary.change[timeBase].percentage).prettify(2)}
-                        %
-                      </>
-                    ) : (
-                      '-'
-                    )}
-                  </div>
+                  <PriceChange percentage={token.summary?.change?.[timeBase]?.percentage} />
                 </div>
 
                 {/* 24h Volume */}

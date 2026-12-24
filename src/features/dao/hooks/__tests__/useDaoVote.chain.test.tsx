@@ -74,7 +74,9 @@ const renderVote = () => renderHook(() => useDaoVote({
   tokenSaleAddress: 'ct_sale', voteAddress: 'ct_vote', voteId: 0n, originalDao: 'ct_first',
 }), {
   wrapper: ({ children }: { children: React.ReactNode }) => (
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })}
+    >
       {children}
     </QueryClientProvider>
   ),

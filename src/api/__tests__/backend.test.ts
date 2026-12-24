@@ -222,11 +222,13 @@ describe('SuperheroApi.fetchJson', () => {
 
   it('maps aborted requests to a timeout error', async () => {
     vi.useFakeTimers();
-    mockFetch.mockImplementationOnce((_url: string, init?: RequestInit) => new Promise((_resolve, reject) => {
-      init?.signal?.addEventListener('abort', () => {
-        reject(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }));
-      });
-    }));
+    mockFetch.mockImplementationOnce((_url: string, init?: RequestInit) => (
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' }));
+        });
+      })
+    ));
 
     const request = SuperheroApi.fetchJson('/slow');
     const assertion = expect(request).rejects.toThrow(

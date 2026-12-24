@@ -11,7 +11,7 @@ vi.mock('../../../../libs/dexBackend', () => ({ getSwapRoutes: async () => [] })
 vi.mock('../../../../libs/dex', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../../libs/dex')>(),
   initDexContracts: async () => ({ factory: {}, router: { get_amounts_out: routerQuote } }),
-  fetchPairReserves: async () => ({}),
+  fetchPairReserves: async () => ({ reserveA: 1000000n, reserveB: 2000000n, token0: 'ct_input' }),
 }));
 
 const tokenIn = { address: 'ct_input', decimals: 6, symbol: 'IN' } as DexTokenDto;

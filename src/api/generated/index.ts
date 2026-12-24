@@ -51,6 +51,7 @@ export type { PeriodData } from './models/PeriodData';
 export type { PluginSyncState } from './models/PluginSyncState';
 export type { PnlAmountDto } from './models/PnlAmountDto';
 export type { PortfolioHistorySnapshotDto } from './models/PortfolioHistorySnapshotDto';
+export type { PostArticleDto } from './models/PostArticleDto';
 export type { PostDto } from './models/PostDto';
 export type { PostSenderDto } from './models/PostSenderDto';
 export type { PostTrendMentionDto } from './models/PostTrendMentionDto';

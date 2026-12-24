@@ -1,3 +1,7 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { test, expect } from '@playwright/test';
 
 /**
@@ -96,6 +100,43 @@ test.describe('enforcing CSP + Trusted Types', () => {
     });
   });
 
+  // The walk above is in English, which needs no file of its own.
+  test.describe('for a Russian reader', () => {
+    test.use({ locale: 'ru-RU' });
+    const isRussianCopy = (url: string) => /\/assets\/ru-[^/]+\.js$/.test(url);
+
+    test('starts in Russian without violations, downloading the language once', async ({ page }) => {
+      await page.addInitScript(recordCspViolations);
+      const downloads: string[] = [];
+      page.on('request', (request) => {
+        if (isRussianCopy(request.url())) downloads.push(request.url());
+      });
+
+      await page.goto('/terms', { waitUntil: 'load' });
+      await expect(page.locator('#root')).not.toBeEmpty();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+      await page.waitForTimeout(3000);
+
+      expect(downloads).toHaveLength(1);
+      const violations = await page.evaluate(
+        () => (window as Window & { cspViolationLog?: CspViolation[] }).cspViolationLog ?? [],
+      );
+      expect(violations, JSON.stringify(violations, null, 2)).toEqual([]);
+    });
+
+    test('asks for the language without waiting for the app code', async ({ page }) => {
+      await page.route(/\.js$/, (route) => (
+        isRussianCopy(route.request().url()) ? route.continue() : route.abort()
+      ));
+      const download = page.waitForRequest(
+        (request) => isRussianCopy(request.url()),
+        { timeout: 10_000 },
+      );
+      await page.goto('/terms');
+      await download;
+    });
+  });
+
   // Header assertion, separate from the violation walk above. A route can raise zero violations
   // simply because it carries no policy at all — which is exactly how `/index.html` passed while
   // bypassing enforcement. Assert the header itself on the raw response, per route.
@@ -147,6 +188,78 @@ test.describe('enforcing CSP + Trusted Types', () => {
       const body = await response.text();
       expect(body, `${route} served raw __CSP_NONCE__ placeholders`).not.toContain('__CSP_NONCE__');
       await api.dispose();
+    });
+  });
+
+  // The unit tests call the lookups directly, so only these show that the server uses them. They
+  // start a server of their own, because the one above asks the live API.
+  test.describe('for shared links', () => {
+    const ORIGIN = 'http://localhost:4320';
+    const TITLE = 'Tips </script><script>alert(1)</script>';
+    const answers: Record<string, unknown> = {
+      // An edit of 4_v3.
+      '/api/articles/5_v3/summary': { id: '4_v3', title: TITLE, excerpt: 'New lines' },
+      '/api/posts/4': {
+        id: '4_v3',
+        slug: 'old-title-4',
+        content: 'Old title',
+        article: {
+          title: TITLE, excerpt: 'New lines', updated_at: '2026-12-09T10:00:00.000Z', edited: true,
+        },
+      },
+    };
+    let api: Server;
+    let server: ChildProcess;
+
+    test.beforeAll(async () => {
+      api = createServer((request, response) => {
+        response.setHeader('Content-Type', 'application/json');
+        response.end(JSON.stringify(answers[request.url ?? ''] ?? { items: [] }));
+      }).listen(0, '127.0.0.1');
+      await once(api, 'listening');
+      server = spawn(process.execPath, ['server/index.cjs'], {
+        env: {
+          ...process.env,
+          PORT: new URL(ORIGIN).port,
+          SUPERHERO_API_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}`,
+        },
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
+      // Its first line says that it listens.
+      await once(server.stdout!, 'data');
+    });
+
+    test.afterAll(() => {
+      server?.kill();
+      api?.close();
+    });
+
+    const headOf = async (path: string) => {
+      const html = await (await fetch(`${ORIGIN}${path}`)).text();
+      const all = (pattern: RegExp) => [...html.matchAll(pattern)].map((match) => match[1]);
+      return {
+        titles: all(/<title>(.*?)<\/title>/g),
+        canonicals: all(/<link rel="canonical" href="(.*?)">/g),
+        jsonLd: all(/<script type="application\/ld\+json">(.*?)<\/script>/g).map((text) => JSON.parse(text)),
+      };
+    };
+
+    test('describes an article, whatever its title holds', async () => {
+      expect(await headOf('/articles/5_v3')).toEqual({
+        titles: ['Tips &lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt; – Superhero'],
+        canonicals: [`${ORIGIN}/articles/4_v3`],
+        jsonLd: [expect.objectContaining({ headline: TITLE, description: 'New lines' })],
+      });
+    });
+
+    test('describes the post of an edited article by its newest version', async () => {
+      expect(await headOf('/post/4')).toEqual({
+        titles: ['Tips &lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt; New lines – Superhero'],
+        canonicals: [`${ORIGIN}/post/old-title-4`],
+        jsonLd: [expect.objectContaining({
+          headline: `${TITLE} New lines`, dateModified: '2026-12-09T10:00:00.000Z',
+        })],
+      });
     });
   });
 

@@ -2,7 +2,8 @@ import {
   isLegacyKey, parseLocal, readLegacy, readLocal, storageKeys, writeLocal,
 } from './legacy-storage';
 import {
-  applyOperation, compare, expired, isOrder, isTracked, isXChange, sameTransaction, trackedOrder, xAccountFor,
+  applyOperation, compare, expired, isOrder, isTracked, isXChange, sameTransaction,
+  trackedOrder, xAccountFor,
   type Operation, type Order, type Snapshot, type Tracked,
 } from './storage-model';
 
@@ -122,7 +123,9 @@ export function persistTransaction(operation: Operation): void {
 
 export function listenForTransactionStorage(onChange: () => void): () => void {
   const storage = (event: StorageEvent) => {
-    if (event.key === null || isLegacyKey(event.key) || event.key.startsWith(JOURNAL_PREFIX)) onChange();
+    if (event.key === null || isLegacyKey(event.key) || event.key.startsWith(JOURNAL_PREFIX)) {
+      onChange();
+    }
   };
   const visible = () => {
     if (document.visibilityState === 'visible') onChange();

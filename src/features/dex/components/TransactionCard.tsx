@@ -216,13 +216,19 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({ transaction })
               <span>{t('transactions.input')}</span>
               {transaction.swap_info.amount0In !== '0' && (
                 <strong>
-                  {formatTokenAmount(transaction.swap_info.amount0In, transaction.pair.token0.decimals)}
+                  {formatTokenAmount(
+                    transaction.swap_info.amount0In,
+                    transaction.pair.token0.decimals,
+                  )}
                   <small>{transaction.pair.token0.symbol}</small>
                 </strong>
               )}
               {transaction.swap_info.amount1In !== '0' && (
                 <strong>
-                  {formatTokenAmount(transaction.swap_info.amount1In, transaction.pair.token1.decimals)}
+                  {formatTokenAmount(
+                    transaction.swap_info.amount1In,
+                    transaction.pair.token1.decimals,
+                  )}
                   <small>{transaction.pair.token1.symbol}</small>
                 </strong>
               )}
@@ -232,13 +238,19 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({ transaction })
               <span>{t('transactions.output')}</span>
               {transaction.swap_info.amount0Out !== '0' && (
                 <strong>
-                  {formatTokenAmount(transaction.swap_info.amount0Out, transaction.pair.token0.decimals)}
+                  {formatTokenAmount(
+                    transaction.swap_info.amount0Out,
+                    transaction.pair.token0.decimals,
+                  )}
                   <small>{transaction.pair.token0.symbol}</small>
                 </strong>
               )}
               {transaction.swap_info.amount1Out !== '0' && (
                 <strong>
-                  {formatTokenAmount(transaction.swap_info.amount1Out, transaction.pair.token1.decimals)}
+                  {formatTokenAmount(
+                    transaction.swap_info.amount1Out,
+                    transaction.pair.token1.decimals,
+                  )}
                   <small>{transaction.pair.token1.symbol}</small>
                 </strong>
               )}
@@ -254,7 +266,10 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({ transaction })
                 {t('transactions.amount')}
               </span>
               <strong>
-                {formatTokenAmount(transaction.pair_mint_info.amount0, transaction.pair.token0.decimals)}
+                {formatTokenAmount(
+                  transaction.pair_mint_info.amount0,
+                  transaction.pair.token0.decimals,
+                )}
                 <small>{transaction.pair.token0.symbol}</small>
               </strong>
             </div>
@@ -266,7 +281,10 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({ transaction })
                 {t('transactions.amount')}
               </span>
               <strong>
-                {formatTokenAmount(transaction.pair_mint_info.amount1, transaction.pair.token1.decimals)}
+                {formatTokenAmount(
+                  transaction.pair_mint_info.amount1,
+                  transaction.pair.token1.decimals,
+                )}
                 <small>{transaction.pair.token1.symbol}</small>
               </strong>
             </div>

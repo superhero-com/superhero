@@ -24,10 +24,18 @@ describe('Publication and feed status', () => {
   });
   it('offers one publication action during review, then shows its saved intent through approval', () => {
     const publish = vi.fn();
-    const view = render(<MemoryRouter><ShortsJourney video={video()} busy={false} publish={publish} /></MemoryRouter>);
+    const view = render(
+      <MemoryRouter>
+        <ShortsJourney video={video()} busy={false} publish={publish} />
+      </MemoryRouter>,
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
     expect(publish).toHaveBeenCalledOnce();
-    view.rerender(<MemoryRouter><ShortsJourney video={video({ publicationPending: true })} busy={false} publish={publish} /></MemoryRouter>);
+    view.rerender(
+      <MemoryRouter>
+        <ShortsJourney video={video({ publicationPending: true })} busy={false} publish={publish} />
+      </MemoryRouter>,
+    );
     expect(screen.getByRole('heading', { name: 'Queued for publication' })).toBeVisible();
     expect(screen.getByText(/automatically after approval/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
@@ -38,7 +46,11 @@ describe('Publication and feed status', () => {
   });
   it('keeps an accepted request pending without offering duplicate publication and finishes on verified execution', () => {
     const approved = video({ moderation: 'approved', guidelines: { status: 'eligible' }, publicationPending: true });
-    const view = render(<MemoryRouter><ShortsJourney video={approved} busy={false} publish={vi.fn()} /></MemoryRouter>);
+    const view = render(
+      <MemoryRouter>
+        <ShortsJourney video={approved} busy={false} publish={vi.fn()} />
+      </MemoryRouter>,
+    );
     expect(screen.getByRole('heading', { name: 'Publishing your Short' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
     view.rerender(<MemoryRouter><ShortsJourney video={{ ...approved, publicationRequest: 'signed', publicationExecution: 'ok' }} busy={false} publish={vi.fn()} /></MemoryRouter>);
@@ -51,7 +63,11 @@ describe('Publication and feed status', () => {
     const reverted = video({
       moderation: 'approved', guidelines: { status: 'eligible' }, publicationRequest: 'signed', publicationExecution: 'revert', publicationPending: true,
     });
-    render(<MemoryRouter><ShortsJourney video={reverted} busy={false} publish={vi.fn()} /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <ShortsJourney video={reverted} busy={false} publish={vi.fn()} />
+      </MemoryRouter>,
+    );
     expect(screen.getByRole('heading', { name: 'Publication needs attention' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Watch & share' })).not.toBeInTheDocument();
   });

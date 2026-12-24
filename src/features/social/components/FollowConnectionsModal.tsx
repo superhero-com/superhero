@@ -173,7 +173,8 @@ const FollowConnectionsModal = ({
       </div>
     );
   }, [
-    isLoading, isError, error, items, hasSearch, tab, t, refetch, onClose, isFetchingNextPage, hasNextPage, fetchNextPage,
+    isLoading, isError, error, items, hasSearch, tab, t, refetch, onClose, isFetchingNextPage,
+    hasNextPage, fetchNextPage,
   ]);
 
   return (

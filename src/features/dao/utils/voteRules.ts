@@ -28,7 +28,9 @@ export const DAO_VOTE_RULES = {
   descriptionMaxLength: 300,
 } as const;
 
-/** æternity key block time. Heights are converted to wall-clock time with it, so it is approximate. */
+/**
+ * æternity key block time. Heights are converted to wall-clock time with it, so it is approximate.
+ */
 export const KEY_BLOCK_MINUTES = 3;
 
 export type DaoVoteStatus = 'open' | 'passed' | 'failed' | 'applied' | 'expired';
@@ -45,7 +47,9 @@ export interface DaoVoteTally {
   meetsRules: boolean;
 }
 
-const percent = (part: bigint, whole: bigint) => (whole > 0n ? Number((part * 10000n) / whole) / 100 : 0);
+const percent = (part: bigint, whole: bigint) => (
+  whole > 0n ? Number((part * 10000n) / whole) / 100 : 0
+);
 
 export function voteTally(
   voteState: Pick<VoteState, 'vote_state'>,
@@ -115,7 +119,8 @@ export interface VoterActions {
 }
 
 /**
- * What the contracts allow this account to do now (`DAOVote.aes` vote/revoke/withdraw, `DAO.aes` apply).
+ * What the contracts allow this account to do now (`DAOVote.aes` vote/revoke/withdraw,
+ * `DAO.aes` apply).
  * Taking tokens back depends on the vote contract alone, so it works whatever became of the DAO.
  */
 export function voterActions({
@@ -139,7 +144,11 @@ export function voterActions({
 }
 
 /** Base units (18 decimals for AE and every bonding-curve token) to a short display number. */
-export function formatUnits(value: bigint | string | number | undefined, decimals = 18, locale?: string) {
+export function formatUnits(
+  value: bigint | string | number | undefined,
+  decimals = 18,
+  locale?: string,
+) {
   const n = new BigNumber((value ?? 0).toString()).shiftedBy(-decimals);
   return n.toNumber().toLocaleString(locale, { maximumFractionDigits: n.abs().lt(1) ? 4 : 2 });
 }
@@ -151,7 +160,10 @@ export function formatPercent(value: number, locale?: string) {
   return shown.toLocaleString(locale, { maximumFractionDigits: digits });
 }
 
-/** "14 days" / "40 hours" for a number of blocks, pluralised by the browser for the reader's language. */
+/**
+ * "14 days" / "40 hours" for a number of blocks, pluralised by the browser for the reader's
+ * language.
+ */
 export function formatBlockDuration(blocks: number, locale?: string) {
   const hours = Math.round((blocks * KEY_BLOCK_MINUTES) / 60);
   const [value, unit] = hours >= 48 ? [Math.round(hours / 24), 'day'] : [Math.max(1, hours), 'hour'];
@@ -182,7 +194,10 @@ export interface SubjectSummary {
 }
 
 export function summarizeSubject(subject: VoteSubject | undefined): SubjectSummary {
-  const [type, args] = (Object.entries(subject ?? {})[0] ?? []) as [string | undefined, any[] | undefined];
+  const [type, args] = (Object.entries(subject ?? {})[0] ?? []) as [
+    string | undefined,
+    any[] | undefined,
+  ];
   const values = Array.isArray(args) ? args : [];
   switch (type) {
     case VOTE_TYPE.VotePayoutAmount:
@@ -227,8 +242,13 @@ export function encodeEventDescription(event: DaoEvent, why: string) {
   return `${eventLine(event)}\n${why.trim()}`;
 }
 
-/** Splits an event vote's description into its event details and the reason; `event` is unset otherwise. */
-export function parseEventDescription(description: string | undefined): { event?: DaoEvent; text: string } {
+/**
+ * Splits an event vote's description into its event details and the reason; `event` is unset
+ * otherwise.
+ */
+export function parseEventDescription(
+  description: string | undefined,
+): { event?: DaoEvent; text: string } {
   const value = description ?? '';
   const match = EVENT_LINE.exec(value);
   if (!match) return { text: value };

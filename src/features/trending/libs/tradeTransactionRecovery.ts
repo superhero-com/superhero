@@ -468,7 +468,8 @@ async function runSubmission(
           if (call.tag === Tag.ContractCallTx && !isPositiveSafeInteger(call.nonce)) {
             throw new Error('The wallet returned an invalid transaction nonce. Try again.');
           }
-          // Delegated wallets may refresh the nonce when returning the signature.
+          // Superhero Wallet refreshed the nonce only for `replace-caller`, which the app no longer
+          // sends. Another wallet still may: the trade is recorded with the nonce it signed.
           if (call.tag !== Tag.ContractCallTx || Object.keys(requested).some((name) => {
             const field = name as keyof typeof requested;
             return field !== 'nonce' && call[field] !== requested[field];

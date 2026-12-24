@@ -10,6 +10,8 @@ import GOVERNANCE_POLL_ACI from '../api/GovernancePollACI.json';
 import { track } from '../lib/journey';
 import { pinSigner } from '../utils/pinSigner';
 
+type VoteParams = { pollAddress: Encoded.ContractAddress; option: number };
+
 // One request serves a poll's details and its results.
 const pollOverview = (id?: Encoded.ContractAddress) => ({
   queryKey: ['governance', 'poll', id],
@@ -45,7 +47,9 @@ export const useGovernance = () => {
 
   const activeAccount = activeAccountUntyped as Encoded.AccountAddress;
 
-  // Polls list (titles from the registry contract, ordering and metrics from the backend)
+  // The registry makes the list, as the governance server can take a minute to answer. Anyone can
+  // register a contract, though, and only the server checks its code, so a poll the server leaves
+  // out is hidden once it answers. Its ranking is unused: polls would move when it arrived.
   const usePolls = (params: { status: 'all' | 'open' | 'closed'; search?: string }) => {
     const registry = useQuery({
       queryKey: ['governance', 'registry'],
@@ -53,7 +57,7 @@ export const useGovernance = () => {
         const [{ decodedResult: polls }, height] = await Promise.all([
           Contract.initialize<{
             polls:() => Map<bigint, {
-              close_height: bigint;
+              close_height: bigint | undefined;
               is_listed: boolean;
               title: string;
               poll: Encoded.ContractAddress;
@@ -69,47 +73,57 @@ export const useGovernance = () => {
       },
       staleTime: 5 * 60 * 1000, // 5 minutes
     });
-    // A query per list, so when one fails the other stays on screen.
-    const orderings = useQueries({
-      queries: (params.status === 'all' ? [false, true] : [params.status === 'closed']).map((closed) => ({
+    // A query per list, so a slow or failed one does not hold back the other's counts.
+    const [openCounts, closedCounts] = useQueries({
+      queries: [false, true].map((closed) => ({
         queryKey: ['governance', 'polls', { closed }],
         queryFn: () => GovernanceApi.getPollOrdering(closed),
         staleTime: 5 * 60 * 1000, // 5 minutes
       })),
     });
-    const queries = [registry, ...orderings];
-
-    const loaded = orderings.flatMap((ordering) => ordering.data?.data ?? []);
-    // An empty list only counts once the other one had its chance to add to it.
-    const isPending = registry.isPending
-      || (loaded.length === 0 && orderings.some((ordering) => ordering.isPending));
+    const countsByStatus = { open: openCounts, closed: closedCounts };
+    const queriesOnScreen = [
+      registry,
+      ...(params.status === 'all' ? [openCounts, closedCounts] : [countsByStatus[params.status]]),
+    ];
 
     let data;
-    if (!isPending && registry.data && orderings.some((ordering) => ordering.data)) {
+    if (registry.data) {
       const height = currentBlockHeight ?? registry.data.height;
       const search = params.search?.trim().toLowerCase() ?? '';
+      // Both lists, as a poll that has just closed is still in the open one.
+      const voteCountByPoll = new Map([openCounts, closedCounts]
+        .flatMap(({ data: counts }) => counts?.data ?? [])
+        .map(({ poll, voteCount }) => [poll, voteCount]));
       // The registry can list one poll contract under several ids; show it once.
       const seen = new Set<string>();
-      data = loaded
-        .filter(({ poll }) => !seen.has(poll) && seen.add(poll))
-        .map(({ id, ...others }) => ({
-          id,
-          ...others,
-          title: registry.data.polls.get(BigInt(id))?.title ?? '',
-          endDate: others.closeHeight == null
+      data = [...registry.data.polls]
+        .filter(([, entry]) => entry.is_listed && !seen.has(entry.poll) && seen.add(entry.poll))
+        .map(([id, { poll, title, close_height: closeHeight }]) => ({
+          id: Number(id),
+          poll,
+          title,
+          voteCount: voteCountByPoll.get(poll),
+          endDate: closeHeight == null
             ? undefined
-            : new Date(Date.now() + (others.closeHeight - height) * 3 * 60 * 1000),
-          status: (others.closeHeight == null || others.closeHeight > height
+            : new Date(Date.now() + (Number(closeHeight) - height) * 3 * 60 * 1000),
+          status: (closeHeight == null || closeHeight > height
             ? 'open' : 'closed') as 'open' | 'closed',
         }))
-        .filter(({ title }) => title.toLowerCase().includes(search));
+        .filter(({ poll, title, status }) => title.toLowerCase().includes(search)
+          && (params.status === 'all' || status === params.status)
+          && (voteCountByPoll.has(poll) || !countsByStatus[status].data))
+        // Open polls first, then the newest.
+        .sort((a, b) => Number(b.status === 'open') - Number(a.status === 'open') || b.id - a.id);
     }
 
     return {
       data,
-      isPending,
-      error: queries.find((query) => query.error)?.error ?? null,
-      refetch: () => Promise.all(queries.filter((query) => query.error).map((query) => query.refetch())),
+      isPending: registry.isPending,
+      error: queriesOnScreen.find((query) => query.error)?.error ?? null,
+      refetch: () => Promise.all(
+        queriesOnScreen.filter((query) => query.error).map((query) => query.refetch()),
+      ),
     };
   };
 
@@ -161,7 +175,9 @@ export const useGovernance = () => {
   const useDelegators = () => useQuery({
     queryKey: ['governance', 'delegators', activeAccount],
     enabled: !!activeAccount,
-    queryFn: async () => (await GovernanceApi.getDelegatedPower(activeAccount)).flattenedDelegationTree,
+    queryFn: async () => (
+      (await GovernanceApi.getDelegatedPower(activeAccount)).flattenedDelegationTree
+    ),
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
 
@@ -174,7 +190,9 @@ export const useGovernance = () => {
           ? ['governance', 'poll', pollAddress]
           : ['governance', 'delegation'],
       });
-    }).catch(() => { /* Normal query refresh recovers if the indexer is temporarily unavailable. */ });
+    }).catch(() => {
+      /* Normal query refresh recovers if the indexer is temporarily unavailable. */
+    });
   };
 
   // A read started before the transaction was mined would bring the old value back if it finished
@@ -186,7 +204,7 @@ export const useGovernance = () => {
 
   // Submit vote mutation
   const useSubmitVote = () => useMutation({
-    mutationFn: async ({ pollAddress, option }: { pollAddress: Encoded.ContractAddress; option: number }) => {
+    mutationFn: async ({ pollAddress, option }: VoteParams) => {
       if (!activeAccount) throw new Error('No wallet connected');
       const signer = pinSigner(sdk, activeAccount);
 

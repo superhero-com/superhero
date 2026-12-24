@@ -1,9 +1,12 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import {
+  beforeAll, describe, expect, it,
+} from 'vitest';
 import {
   AccountMemory, buildTx, buildTxHash, decode, encode, Encoding, Tag, unpackTx,
 } from '@aeternity/aepp-sdk';
 import { AciContractCallEncoder } from '@aeternity/aepp-calldata';
+import { changeLanguage } from '@/i18n';
 import {
   WalletJournal,
   validateObservation,
@@ -12,6 +15,9 @@ import {
   type WalletActionStorage,
   type WalletIntent,
 } from '../shorts-wallet-journal';
+
+// Without a DOM the language comes from the system locale.
+beforeAll(() => changeLanguage('en'));
 
 function fixture() {
   const values = new Map<string, unknown>();
@@ -313,7 +319,10 @@ async function sponsoredFixture() {
 it('preserves bounded signed inner bytes for retries and detects damaged recovery bytes', async () => {
   const f = await sponsoredFixture();
   expect((await f.journal.read(f.action))?.rawInner).toBe(f.raw);
-  f.values.set(walletScopeKey(f.action), { ...f.action, rawInner: buildTx({ tag: Tag.SignedTx, encodedTx: f.unsigned, signatures: [] }) });
+  f.values.set(walletScopeKey(f.action), {
+    ...f.action,
+    rawInner: buildTx({ tag: Tag.SignedTx, encodedTx: f.unsigned, signatures: [] }),
+  });
   await expect(f.journal.read(f.action)).rejects.toThrow();
 });
 
@@ -330,7 +339,8 @@ it('releases only an immutable sponsor rejection and rejects contradictions', as
   };
   expect(() => validateObservation(f.action, { ...rejected, sponsoredTx: f.action.tx })).toThrow();
   expect(() => validateObservation(f.action, { ...rejected, sponsorshipStatus: 'queued' })).toThrow();
-  await expect(f.journal.finish(f.action, { ...rejected, neverSubmitted: false })).rejects.toThrow(/unknown/);
+  await expect(f.journal.finish(f.action, { ...rejected, neverSubmitted: false }))
+    .rejects.toThrow(/unknown/);
   await f.journal.finish(f.action, rejected);
   expect(await f.journal.read(f.action)).toBeUndefined();
 });
@@ -347,11 +357,20 @@ it('requires a matching expiry proof with three blocks beyond TTL before releasi
     sponsorshipStatus: 'expired',
     sponsorshipExpired: true,
     expiryProof: {
-      ttl: 100, height: 103, blockHash: encode(new Uint8Array(32).fill(4), Encoding.KeyBlockHash), payerNonce: 4,
+      ttl: 100,
+      height: 103,
+      blockHash: encode(new Uint8Array(32).fill(4), Encoding.KeyBlockHash),
+      payerNonce: 4,
     },
   };
-  expect(() => validateObservation(f.action, { ...expired, expiryProof: { ...expired.expiryProof, height: 102 } })).toThrow();
-  expect(() => validateObservation(f.action, { ...expired, expiryProof: { ...expired.expiryProof, ttl: 99 } })).toThrow();
+  expect(() => validateObservation(f.action, {
+    ...expired,
+    expiryProof: { ...expired.expiryProof, height: 102 },
+  })).toThrow();
+  expect(() => validateObservation(f.action, {
+    ...expired,
+    expiryProof: { ...expired.expiryProof, ttl: 99 },
+  })).toThrow();
   expect(() => validateObservation(f.action, { ...expired, sponsorshipStatus: 'signed' })).toThrow();
   await f.journal.finish(f.action, expired);
   expect(await f.journal.read(f.action)).toBeUndefined();
@@ -364,9 +383,12 @@ it.each(['ok', 'revert', 'error'])('releases a verified mined result (%s) withou
   const mined = {
     ...observation(saved), status: 'mined', confirmations: 1, result,
   };
-  expect(() => validateObservation(saved, { ...mined, confirmations: 0 })).toThrow(/could not be verified/);
-  expect(() => validateObservation(saved, { ...mined, blockHash: undefined })).toThrow(/could not be verified/);
-  expect(() => validateObservation(saved, { ...mined, result: undefined })).toThrow(/could not be verified/);
+  expect(() => validateObservation(saved, { ...mined, confirmations: 0 }))
+    .toThrow(/could not be verified/);
+  expect(() => validateObservation(saved, { ...mined, blockHash: undefined }))
+    .toThrow(/could not be verified/);
+  expect(() => validateObservation(saved, { ...mined, result: undefined }))
+    .toThrow(/could not be verified/);
   await f.journal.finish(saved, mined);
   expect(await f.journal.read(f.intent)).toBeUndefined();
 });

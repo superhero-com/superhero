@@ -115,12 +115,12 @@ export class PriceAlertsApi {
     saleAddress: string,
     direction: PriceAlertDirection,
     targetAe: string,
-    sign: (message: string) => Promise<string>,
+    sign: (message: string, address: string) => Promise<string>,
   ): Promise<PriceAlert> {
     const nonce = await this.challenge(address);
     const signature = await sign(buildPriceAlertMessage(address, nonce, {
       action: 'create', saleAddress, direction, targetAe,
-    }));
+    }), address);
     const res = await this.doFetch(`${this.base}/${encodeURIComponent(address)}/price-alerts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -135,12 +135,12 @@ export class PriceAlertsApi {
   async remove(
     address: string,
     alertId: number,
-    sign: (message: string) => Promise<string>,
+    sign: (message: string, address: string) => Promise<string>,
   ): Promise<void> {
     const nonce = await this.challenge(address);
     const signature = await sign(buildPriceAlertMessage(address, nonce, {
       action: 'delete', alertId,
-    }));
+    }), address);
     const res = await this.doFetch(
       `${this.base}/${encodeURIComponent(address)}/price-alerts/${alertId}`,
       {

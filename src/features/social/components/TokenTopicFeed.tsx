@@ -5,9 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Decimal } from '@/libs/decimal';
+import { newestArticlePost } from '@/features/articles/post-article';
 import ReplyToFeedItem from './ReplyToFeedItem';
 import PostSkeleton from './PostSkeleton';
-import { PostsService } from '../../../api/generated';
 import AeButton from '../../../components/AeButton';
 import { TokensService } from '../../../api/generated/services/TokensService';
 import type { TokenHolderDto } from '../../../api/generated/models/TokenHolderDto';
@@ -183,27 +183,11 @@ const TokenTopicFeed = ({
   // failure leaves it false, so we never hide posts against a broken map.
   const holdersComplete = holdersLoaded && Boolean((holdersResponse as any)?.complete);
 
-  // Include replies that reference the hashtag in their content or topics
-  const { data: repliesSearch, isFetching: isFetchingReplies, refetch: refetchReplies } = useQuery({
-    // Include baseName in queryKey to ensure different case variations get different cache entries
-    queryKey: ['posts-search-hashtag', baseName],
-    enabled: Boolean(baseName),
-    // Use full-text search for the hashtag to reduce payload to exact mentions
-    queryFn: () => PostsService.listAll({
-      orderBy: 'created_at', orderDirection: 'DESC', search: `#${baseName}`, limit: 200,
-    }) as unknown as Promise<any>,
-    refetchInterval: 120 * 1000,
-  });
-  const replyMatches: any[] = useMemo(() => {
-    const items = Array.isArray((repliesSearch as any)?.items) ? (repliesSearch as any).items : [];
-    return items.filter((p: any) => hashtagRegex.test(String(p?.content || p?.text || p?.title || '')));
-  }, [repliesSearch, hashtagRegex]);
-
   const MAX_POSTS = 200;
   const MAX_TOPIC_PAGES = 5;
 
   const postsFiltered: any[] = useMemo(
-    () => posts.filter((p: any) => hashtagRegex.test(String(p?.content || p?.text || p?.title || ''))),
+    () => posts.filter((p) => hashtagRegex.test(newestArticlePost(p).content)),
     [posts, hashtagRegex],
   );
 
@@ -216,21 +200,13 @@ const TokenTopicFeed = ({
     if (!topicPagesDone && !isFetching) fetchNextPage();
   }, [topicPagesDone, isFetching, pageCount, fetchNextPage]);
 
-  // Merge all sources, ensure uniq (by id/slug) and newest-first sorting
-  const allPosts: any[] = useMemo(() => {
-    const merged = [...postsFiltered, ...replyMatches];
-    const byKey = new Map<string, any>();
-    merged.forEach((p: any) => {
-      const key = String((p as any)?.id ?? (p as any)?.slug ?? '');
-      if (!key) return;
-      if (!byKey.has(key)) byKey.set(key, p);
-    });
-    return Array.from(byKey.values()).sort((a: any, b: any) => {
+  const allPosts: any[] = useMemo(() => (
+    [...postsFiltered].sort((a: any, b: any) => {
       const at = new Date(a?.created_at || 0).getTime();
       const bt = new Date(b?.created_at || 0).getTime();
       return bt - at;
-    }).slice(0, MAX_POSTS);
-  }, [postsFiltered, replyMatches]);
+    }).slice(0, MAX_POSTS)
+  ), [postsFiltered]);
 
   // Subset of posts authored by token holders with a positive balance
   const holderPosts: any[] = useMemo(() => {
@@ -260,7 +236,10 @@ const TokenTopicFeed = ({
   }, [holdersOnly, tokenSaleAddress, holdersComplete, holderPosts, allPosts]);
 
   // Only mount the first `visibleCount` posts to keep per-post requests bounded.
-  const visiblePosts = useMemo(() => displayPosts.slice(0, visibleCount), [displayPosts, visibleCount]);
+  const visiblePosts = useMemo(
+    () => displayPosts.slice(0, visibleCount),
+    [displayPosts, visibleCount],
+  );
   const hasMorePosts = displayPosts.length > visibleCount;
 
   // Reset pagination whenever the source list or filter context changes so we
@@ -388,7 +367,8 @@ const TokenTopicFeed = ({
       )}
 
       {/* Info banner when holders-only had no matches and we auto-switched to all posts */}
-      {autoSwitchedFromHolders && !holdersOnly && allPosts.length > 0 && holderPosts.length === 0 && (
+      {autoSwitchedFromHolders && !holdersOnly
+        && allPosts.length > 0 && holderPosts.length === 0 && (
         <div className="mt-1.5 mb-1 mx-1 md:mx-0 rounded-2xl border border-emerald-400/25 bg-emerald-500/10 px-3 md:px-4 py-2.5 text-xs text-emerald-100 flex items-start gap-2">
           <span className="text-[14px] pt-0.5" aria-hidden="true">ℹ️</span>
           <div className="text-left">
@@ -487,17 +467,14 @@ const TokenTopicFeed = ({
       )}
       <div className="text-center mt-1.5">
         <AeButton
-          onClick={() => {
-            refetch();
-            refetchReplies();
-          }}
-          disabled={isFetching || isFetchingReplies}
-          loading={isFetching || isFetchingReplies}
+          onClick={() => { refetch(); }}
+          disabled={isFetching}
+          loading={isFetching}
           variant="ghost"
           size="medium"
           className="min-w-24"
         >
-          {(isFetching || isFetchingReplies) ? t('loading') : t('tokenTopicFeed.refresh')}
+          {isFetching ? t('loading') : t('tokenTopicFeed.refresh')}
         </AeButton>
       </div>
     </div>

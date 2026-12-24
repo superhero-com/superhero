@@ -36,7 +36,10 @@ describe.skipIf(!process.env.DM_LOCAL_E2E)('authenticated token-room transport',
   it('delivers both ways, backfills history and shares concurrent connections', async () => {
     const alice = account();
     const bob = account();
-    relay.rooms.set(ROOM, { private: true, members: new Set([alice.keys.publicKey, bob.keys.publicKey]) });
+    relay.rooms.set(ROOM, {
+      private: true,
+      members: new Set([alice.keys.publicKey, bob.keys.publicKey]),
+    });
     await Promise.all([alice.client.connect(), alice.client.connect(), alice.client.connect()]);
     expect(relay.connectionCount).toBe(1);
     const receivedA: string[] = [];

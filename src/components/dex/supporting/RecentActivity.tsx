@@ -14,8 +14,10 @@ import {
 import { CONFIG } from '@/config';
 import { copyToClipboard } from '@/utils/address';
 import { useAccount } from '@/hooks/useAccount';
+import { useAeSdk } from '@/hooks/useAeSdk';
 import { useRecentActivities } from '@/hooks/useRecentActivities';
 import { useTransactionStatus } from '@/hooks/useTransactionStatus';
+import { confirmationsAt } from '@/utils/confirmations';
 import type { RecentActivity as Activity, TransactionStatus } from '../types/dex';
 import {
   activityAmount, activityKey, activityStatus, sameActivityStatus,
@@ -77,6 +79,8 @@ const ActivityRow = ({
     enabled: account === activity.account && queryable && !terminal,
   });
   const status = terminal ? activity.status : fetched || activity.status;
+  const { currentBlockHeight } = useAeSdk();
+  const confirmations = confirmationsAt(status?.blockNumber, currentBlockHeight);
   const lastSaved = useRef<TransactionStatus | null>(null);
   useEffect(() => {
     if (account !== activity.account || !activity.hash || !fetched || terminal
@@ -162,8 +166,8 @@ const ActivityRow = ({
                 <dt>{t('recent.block')}</dt>
                 <dd>
                   <bdi>{`#${status.blockNumber.toLocaleString(i18n.language)}`}</bdi>
-                  {status.confirmations != null && status.confirmations > 0 && (
-                    <span>{t('recent.confirmationCount', { count: status.confirmations })}</span>
+                  {confirmations != null && (
+                    <span>{t('recent.confirmationCount', { count: confirmations })}</span>
                   )}
                 </dd>
               </div>

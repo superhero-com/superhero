@@ -1,3 +1,4 @@
+import { loadRouteCopy } from '@/i18n';
 import { SHORTS_ENABLED } from '@/shorts-enabled';
 import React, { lazy } from 'react';
 import { RouteObject, Navigate, useParams } from 'react-router-dom';
@@ -128,9 +129,22 @@ if (import.meta.env.DEV) {
 }
 
 if (SHORTS_ENABLED) {
-  const Shorts = lazy(() => import('./features/shorts/shorts-page').then((m) => ({ default: m.ShortsPage })));
+  const Shorts = lazy(() => Promise.all([import('./features/shorts/shorts-page'), loadRouteCopy('shorts')])
+    .then(([m]) => ({ default: m.ShortsPage })));
   devRoutes.push({ path: '/shorts/*', element: <PageHead page="shorts"><Shorts /></PageHead> });
 }
+
+const ArticlesList = lazy(() => import('./features/articles/ArticlesList'));
+const ArticleReader = lazy(() => import('./features/articles/ArticleReader'));
+const ArticleEditor = lazy(() => import('./features/articles/ArticleEditor'));
+const articleRoutes: RouteObject[] = [
+  // Writers create and edit here; the editor sets its own title and is not indexed.
+  { path: 'articles/new', element: <ArticleEditor /> },
+  { path: 'articles/:id/edit', element: <ArticleEditor /> },
+  { path: 'articles', element: <PageHead page="articles"><ArticlesList /></PageHead> },
+  // The reader sets its own title and share image once the article loads.
+  { path: 'articles/:id', element: <PageHead page="articles"><ArticleReader /></PageHead> },
+];
 
 export const routes: RouteObject[] = [
   {
@@ -138,6 +152,7 @@ export const routes: RouteObject[] = [
     element: <SocialLayout />,
     children: [
       { index: true, element: <FeedList standalone={false} /> },
+      ...articleRoutes,
       // Post routes - slug-based (also handles IDs, which will redirect in PostDetail)
       { path: 'post/:slug', element: <PostDetail standalone={false} /> },
       { path: 'post/:slug/comment/:id', element: <NavigatePostComment /> },

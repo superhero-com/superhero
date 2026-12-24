@@ -14,7 +14,10 @@ async function initializeSale(
   account?: ReturnType<AeSdkBase['_resolveAccount']>,
 ) {
   const connection = sdk instanceof AeSdkAepp ? sdk.rpcClient : undefined;
-  const sale = await initAffiliationTokenGatingTokenSale(sdk, saleAddress as Encoded.ContractAddress);
+  const sale = await initAffiliationTokenGatingTokenSale(
+    sdk,
+    saleAddress as Encoded.ContractAddress,
+  );
   sale.contract.$options.onNode = node;
   sale.contract.$options.onAccount = account;
   if (connection && account) walletConnections.set(sale, connection);
@@ -24,9 +27,13 @@ async function initializeSale(
 function matchesSigner(sale: BondingCurveTokenSale, account: AccountBase) {
   const pinned = sale.contract.$options.onAccount;
   const { aeSdk: sdk } = sale;
-  if (pinned?.address !== account.address || sale.contract.$options.onNode !== sdk.api) return false;
+  if (pinned?.address !== account.address || sale.contract.$options.onNode !== sdk.api) {
+    return false;
+  }
   // AeSdkAepp creates a new account wrapper on each lookup.
-  if (sdk instanceof AeSdkAepp) return Boolean(sdk.rpcClient && walletConnections.get(sale) === sdk.rpcClient);
+  if (sdk instanceof AeSdkAepp) {
+    return Boolean(sdk.rpcClient && walletConnections.get(sale) === sdk.rpcClient);
+  }
   return pinned === account;
 }
 
@@ -39,7 +46,11 @@ export function isSigningSaleCurrent(sale: BondingCurveTokenSale) {
   }
 }
 
-export async function setupContractInstance(sdk: AeSdkBase, token: TokenDto, activeAccount?: string) {
+export async function setupContractInstance(
+  sdk: AeSdkBase,
+  token: TokenDto,
+  activeAccount?: string,
+) {
   if (!token.sale_address) throw new Error('Token sale address not found');
   const node = sdk.api;
   let account: ReturnType<AeSdkBase['_resolveAccount']> | undefined;
@@ -79,37 +90,18 @@ export async function fetchTokenSupply(saleInstance: BondingCurveTokenSale): Pro
   return BigInt(decodedResult).toString();
 }
 
-/**
- * Fetch user token balance
- */
+/** The account's balance in whole tokens. Throws when it cannot be read: a failure is not a 0. */
 export async function fetchUserTokenBalance(
   saleInstance: BondingCurveTokenSale,
   token: TokenDto,
   activeAccount: string,
 ): Promise<string> {
-  if (!saleInstance) {
-    throw new Error('Contract not initialized');
-  }
-
-  let balance = '0';
-
-  try {
-    const tokenContract = await saleInstance.tokenContractInstance();
-    if (activeAccount) {
-      const { onNode, onAccount } = saleInstance.contract.$options;
-      const result: { decodedResult?: bigint } = await tokenContract.balance(activeAccount, { onNode, onAccount });
-
-      if (!result) throw new Error('User balance not fetched');
-      const tokenBalance = result.decodedResult || 0n;
-
-      if (!token) throw new Error('Token metadata not fetched');
-
-      balance = formatTradeUnits(tokenBalance, Number(token.decimals ?? 18));
-    }
-  } catch (error) {
-    console.error('Error fetching user token balance:', error);
-    // Return '0' as fallback
-  }
-
-  return balance.toString();
+  const tokenContract = await saleInstance.tokenContractInstance();
+  const { onNode, onAccount } = saleInstance.contract.$options;
+  const { decodedResult }: { decodedResult?: bigint } = await tokenContract.balance(
+    activeAccount,
+    { onNode, onAccount },
+  );
+  // The contract answers None for an account that never held the token.
+  return formatTradeUnits(decodedResult ?? 0n, Number(token.decimals ?? 18));
 }

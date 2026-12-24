@@ -20,6 +20,7 @@ import WAE from 'dex-contracts-v2/deployment/aci/WAE.aci.json';
 import AEX9 from 'dex-contracts-v2/deployment/aci/FungibleTokenFull.aci.json';
 import REGISTRY from '../../../api/GovernanceRegistryACI.json';
 import POLL from '../../../api/GovernancePollACI.json';
+import LIKES from '../../social/utils/TimelineLikes.aci.json';
 import { summarizeTransaction } from '../tx-summary';
 
 const ME = 'ak_21SBPc3yHP7bpQDvD1KMKzZZEgLtSXpDsK97LTjVwjiskra6Ka';
@@ -50,6 +51,8 @@ const call = (
 const APP_CALLS: [string, string, string][] = [
   ['post', call(TIPPING, 'Tipping', 'post_without_tip', ['gm #superhero', []]), 'Publish a post'],
   ['comment', call(TIPPING, 'Tipping', 'post_without_tip', ['nice', ['comment:1_v3']]), 'Publish a post'],
+  ['like a post', call(LIKES, 'TimelineLikes', 'like', ['42_v3']), 'Like a post'],
+  ['unlike a post', call(LIKES, 'TimelineLikes', 'unlike', ['42_v3']), 'Remove your like'],
 
   ['buy a token', call(SALE, 'AffiliationBondingCurveTokenSale', 'buy', [ONE], 42), 'Buy tokens'],
   ['sell a token', call(SALE, 'AffiliationBondingCurveTokenSale', 'sell', [ONE, ONE]), 'Sell tokens'],
@@ -108,6 +111,12 @@ describe('summarizeTransaction — every app call is named, none cautioned', () 
     expect(summary!.title).toBe(title);
     expect(summary!.effect).toBeTruthy();
     expect(summary!.caution).toBeUndefined();
+  });
+
+  it.each(['like', 'unlike'])('shows which post a timeline %s is for', (fn) => {
+    const summary = summarizeTransaction(call(LIKES, 'TimelineLikes', fn, ['42_v3']));
+    const rows = Object.fromEntries(summary!.rows.map((r) => [r.label, r.value]));
+    expect(rows.Post).toBe('42_v3');
   });
 
   it('renders the two numbers a DAO vote actually commits', () => {

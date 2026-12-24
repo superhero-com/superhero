@@ -11,6 +11,7 @@ import { useAddressByChainName, useChainName } from '../../hooks/useChainName';
 import { Decimal } from '../../libs/decimal';
 import { toAettos } from '../../libs/dex';
 import { isAccountAddress } from '../../utils/address';
+import { pinSigner } from '../../utils/pinSigner';
 
 /**
  * Send sheet — the "move AE out" half of profile send/receive.
@@ -43,7 +44,9 @@ const SendModal = ({
   onClose: () => void;
 }) => {
   const { t } = useTranslation();
-  const { sdk, activeAccount, activeNetwork } = useAeSdk();
+  const {
+    sdk, activeAccount, activeNetwork, isActiveAccount,
+  } = useAeSdk();
   const { decimalBalance, loadAccountData } = useAccount();
 
   const [recipient, setRecipient] = useState(toAddress || '');
@@ -125,7 +128,7 @@ const SendModal = ({
     setTxHash(null);
     try {
       const aettos = toAettos(amount, AE_DECIMALS);
-      const res: any = await sdk.spend?.(
+      const res: any = await pinSigner(sdk, activeAccount!, isActiveAccount).spend(
         aettos.toString() as any,
         resolvedRecipient as Encoded.AccountAddress,
       );

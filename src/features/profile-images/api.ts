@@ -5,20 +5,30 @@ export type MediaRole = ImageRole | 'post';
 export interface ProfileImages {
   address: string; avatarurl: string; avatar_thumbnail_url: string; coverurl: string;
   avatar_cid: string | null; cover_cid: string | null;
-  avatar_ref?: string; avatar_preview_ref?: string; cover_ref?: string; cover_preview_ref?: string; cover_thumbnail_url?: string;
+  avatar_ref?: string; avatar_preview_ref?: string; cover_ref?: string; cover_preview_ref?: string;
+  cover_thumbnail_url?: string;
 }
 export interface ImageConfig {
-  enabled: boolean; network: string; contract: string; origin: string; maxBytes: number; posts?: { maxImages: number; maxDimension: number };
+  enabled: boolean; network: string; contract: string; origin: string; maxBytes: number;
+  posts?: { maxImages: number; maxDimension: number };
 }
 export interface ImageSession { token: string; address: string; expiresAt: number }
-export interface ImageWrite { id: string; role: ImageRole; cid: string | null; status: string; txHash: string | null; error: string | null }
+export interface ImageWrite {
+  id: string; role: ImageRole; cid: string | null; status: string;
+  txHash: string | null; error: string | null;
+}
 export type ImageWriteStatus = Pick<ImageWrite, 'id' | 'role' | 'status'>;
 const base = `${(import.meta.env.VITE_PROFILE_MEDIA_API_URL || API_BASE_URL).replace(/\/$/, '')}/api/profile-media`;
 export class ImageRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
-export async function imageRequest<T>(path: string, body?: unknown, token?: string, signal?: AbortSignal): Promise<T> {
+export async function imageRequest<T>(
+  path: string,
+  body?: unknown,
+  token?: string,
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await fetch(`${base}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
@@ -28,7 +38,9 @@ export async function imageRequest<T>(path: string, body?: unknown, token?: stri
     body: JSON.stringify(body),
     credentials: 'omit',
     redirect: 'error',
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(115000)]) : AbortSignal.timeout(115000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(115000)])
+      : AbortSignal.timeout(115000),
   });
   const data = await response.json();
   if (!response.ok) throw new ImageRequestError(typeof data.message === 'string' ? data.message : `Image request failed (${response.status})`, response.status);
@@ -71,7 +83,9 @@ export function imageUrl(value?: string, variant?: 'full' | 'preview'): string |
   } catch { return undefined; }
 }
 
-type PendingRead = { address: string; resolve: (value: ProfileImages) => void; reject: (error: unknown) => void };
+type PendingRead = {
+  address: string; resolve: (value: ProfileImages) => void; reject: (error: unknown) => void;
+};
 const queued: PendingRead[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 function flush() {

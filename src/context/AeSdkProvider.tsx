@@ -5,9 +5,9 @@ import { indexForAddress } from '@/features/wallet/manifest-store';
 import { requestUnlock } from '@/features/wallet/unlock-broker';
 import { createIndexedDbVaultStore } from '@/features/wallet/vault-store';
 import {
-  AeSdk, AeSdkAepp, CompilerHttp, Encoded, Node,
+  type AccountBase, AeSdk, type AeSdkAepp, CompilerHttp, Encoded, Node,
 } from '@aeternity/aepp-sdk';
-import { useAtom } from 'jotai';
+import { useAtom, useStore } from 'jotai';
 import {
   createContext,
   lazy,
@@ -20,24 +20,29 @@ import {
   TX_QUEUE_ACK_CHANNEL,
   TX_QUEUE_REQUEST_PREFIX,
   TX_QUEUE_RESULT_PREFIX,
-  type AddressLinkSignRequest,
   type MessageSignRequest,
-  type ProfileSignRequest,
   transactionsQueueAtom,
 } from '../atoms/txQueueAtoms';
-import { walletInfoAtom } from '../atoms/walletAtoms';
+import { reconnectWalletAtom, walletInfoAtom, walletNotFoundAtom } from '../atoms/walletAtoms';
 import { useModal } from '../hooks/useModal';
 import {
-  type AddressLinkIntent,
   buildAddressLinkMessage,
   invalidLinkRequest,
   isAddressLinkMessage,
 } from '../utils/addressLinkMessage';
-import { CURRENT_NETWORK, IS_MOBILE } from '../utils/constants';
-import type { SignAddressLinkFn } from '../utils/signLinkMessage';
+import { CURRENT_NETWORK, IS_IN_WALLET, IS_MOBILE } from '../utils/constants';
+import { AccountChangedError } from '../utils/pinSigner';
+import {
+  normalizeLinkSignature,
+  type SignAddressLinkFn,
+  type SignMessageFn,
+  verifyLinkMessageSignature,
+} from '../utils/signLinkMessage';
 import { safeLocalStringStorage } from '../utils/jotaiSafeLocalStorage';
+import { requireSameSender, SenderCheckedAepp } from '../utils/transactionSender';
 import { INetwork } from '../utils/types';
 import { createDeepLinkUrl, openDeepLink } from '../utils/url';
+import { WalletNotConnectedError } from '../utils/walletNotConnectedError';
 
 type TxQueueEntry = {
   status: string;
@@ -46,10 +51,6 @@ type TxQueueEntry = {
   transaction?: Encoded.Transaction;
   message?: string;
   signature?: string;
-};
-
-type SignMessageOptions = {
-  request?: ProfileSignRequest;
 };
 
 /** How long a tab waits for the wallet's answer to a delegated signing request. */
@@ -80,6 +81,10 @@ function sweepUncollectedTxQueueResults(now = Date.now()) {
   });
 }
 
+type SigningOptions = {
+  innerTx?: boolean; tradeConfirmation?: TradeConfirmation; signal?: AbortSignal;
+};
+
 export const AeSdkContext = createContext<{
   aeSdk: AeSdkAepp,
   staticAeSdk: AeSdk,
@@ -92,7 +97,7 @@ export const AeSdkContext = createContext<{
   setAccounts: (accounts: string[]) => void,
   getCurrentGeneration: () => void,
   addStaticAccount: (account: string) => void,
-  signMessage: (message: string, options?: SignMessageOptions) => Promise<string>,
+  signMessage: SignMessageFn,
   signAddressLink: SignAddressLinkFn,
   setActiveNetwork: (network: INetwork) => void,
   setTransactionsQueue: (queue: Record<string, TxQueueEntry>) => void,
@@ -107,10 +112,6 @@ const nodes: { instance: Node; name: string }[] = [
     instance: new Node(CURRENT_NETWORK.url),
   },
 ];
-
-const bytesToHex = (bytes: Uint8Array | number[]) => Array.from(bytes)
-  .map((byte) => byte.toString(16).padStart(2, '0'))
-  .join('');
 
 /** Device vault for the inline wallet. Lazy per call — no IndexedDB is opened until a signature. */
 const inlineVaultStore = createIndexedDbVaultStore();
@@ -180,16 +181,6 @@ export const makeSigner = (
   return inlineAccount(address, index, networkId);
 };
 
-const normalizeSignatureResult = (signature: any): string => {
-  if (typeof signature === 'string') return signature;
-  if (signature instanceof Uint8Array || Array.isArray(signature)) return bytesToHex(signature);
-  if (typeof signature?.signature === 'string') return signature.signature;
-  if (signature?.signature instanceof Uint8Array || Array.isArray(signature?.signature)) {
-    return bytesToHex(signature.signature);
-  }
-  throw new Error('Wallet did not return a valid signature');
-};
-
 /**
  * In-page signature for an inline account, or `null` when `address` is not one
  * and the caller must fall through to the delegated relay. Builds the account
@@ -203,7 +194,7 @@ export const signMessageInline = (
 ): Promise<string> | null => {
   const index = address ? inlineSignerIndex(address) : null;
   if (!address || index === null) return null;
-  return inlineAccount(address, index).signMessage(message).then(normalizeSignatureResult);
+  return inlineAccount(address, index).signMessage(message).then(normalizeLinkSignature);
 };
 
 export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
@@ -221,6 +212,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   const walletInfoRef = useRef<typeof walletInfo>(walletInfo);
   const generationPollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const { openModal, closeModal } = useModal();
+  const store = useStore();
 
   // Keep the refs in sync with the atom values
   useEffect(() => {
@@ -253,23 +245,56 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     });
   }, [aeSdkRef]);
 
-  const signAnyMessage = useCallback(async (
+  /**
+   * Whether an extension, or the wallet hosting this page, signs for the app rather than a link.
+   * A saved session counts until this page finds no wallet to take it back.
+   */
+  const usesExtension = useCallback(() => (
+    IS_IN_WALLET || !!aeSdkRef.current?.rpcClient
+    || (!!store.get(walletInfoAtom) && !store.get(walletNotFoundAtom))
+  ), [store]);
+
+  /**
+   * Waits for a saved extension session, which a page reload interrupts, before it has to sign as
+   * `address`. Resolves to whether the extension shares an account, and throws if the session ended
+   * or the app moved to another account meanwhile: whoever signs instead would be asked for an
+   * action that was left.
+   */
+  const connectExtension = useCallback(async (address: string): Promise<boolean> => {
+    const sharesAccount = () => !!aeSdkRef.current?.addresses().length;
+    if (sharesAccount()) return true;
+    if (!store.get(walletInfoAtom)) return false;
+    await store.get(reconnectWalletAtom).reconnect();
+    const active = store.get(activeAccountAtom);
+    if (active !== address) {
+      // A connected wallet can have no account selected.
+      throw active || sharesAccount() ? new AccountChangedError() : new WalletNotConnectedError();
+    }
+    return sharesAccount();
+  }, [store]);
+
+  const requestSignature = useCallback(async (
     message: string,
+    address: string,
     options?: { request?: MessageSignRequest },
-  ): Promise<string> => {
+  ): Promise<unknown> => {
     // Inline accounts live on the static sdk, not the AeSdkAepp, so the aepp
     // attempt below would fail "not connected" and deep-link out to the installed
     // wallet — from the very device that holds the seed.
-    const inline = signMessageInline(activeAccountRef.current, message);
+    const inline = signMessageInline(address, message);
     if (inline) return inline;
 
-    const signer = aeSdkRef.current as any;
-    if (typeof signer?.signMessage === 'function') {
+    if (usesExtension()) {
+      // No link instead: after the wait a browser may block its window.
+      if (!await connectExtension(address)) throw new WalletNotConnectedError();
+      const extension = aeSdkRef.current;
+      if (extension.addresses()[0] !== address) throw new AccountChangedError();
       try {
-        return normalizeSignatureResult(await signer.signMessage(message));
+        return await extension.signMessage(message);
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error || '');
-        if (!/not connected|not.*wallet|wallet.*not|no.*wallet/i.test(errorMessage)) {
+        // The wallet's own browser cannot open a link to it.
+        if (IS_IN_WALLET || !/not connected|not.*wallet|wallet.*not|no.*wallet/i.test(errorMessage)) {
           throw error;
         }
       }
@@ -396,37 +421,40 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
         }
       }, 500);
     });
-  }, [setTransactionsQueue]);
+  }, [connectExtension, setTransactionsQueue, usesExtension]);
+
+  const signAnyMessage = useCallback(async (
+    message: string,
+    address: string,
+    options?: { request?: MessageSignRequest },
+  ): Promise<string> => {
+    if (store.get(activeAccountAtom) !== address) throw new AccountChangedError();
+    const signature = normalizeLinkSignature(await requestSignature(message, address, options));
+    // The wallet signs as the account selected in it, which the page cannot see beforehand.
+    if (!verifyLinkMessageSignature(address, message, signature)) throw new AccountChangedError();
+    return signature;
+  }, [requestSignature, store]);
 
   // The contract accepts raw link and unlink signatures as consent.
-  const signMessage = useCallback(async (
-    message: string,
-    options?: SignMessageOptions,
-  ): Promise<string> => {
+  const signMessage = useCallback<SignMessageFn>(async (message, address, options) => {
     if (typeof message !== 'string' || isAddressLinkMessage(message)) {
       throw invalidLinkRequest();
     }
-    return signAnyMessage(message, options);
+    return signAnyMessage(message, address, options);
   }, [signAnyMessage]);
 
-  const signAddressLink = useCallback(async (
-    intent: AddressLinkIntent,
-    options?: { request?: AddressLinkSignRequest },
-  ): Promise<string> => {
+  const signAddressLink = useCallback<SignAddressLinkFn>(async (intent, address, options) => {
     const message = buildAddressLinkMessage(intent);
     const request = options?.request && { ...options.request, message };
-    return signAnyMessage(message, { request });
+    return signAnyMessage(message, address, { request });
   }, [signAnyMessage]);
 
-  /**
-   * Builds the delegated (deep-link + relay) signing account object. `makeSigner`
-   * (see above) chooses between this and the inline in-page signer.
-   */
-  const createDelegatedSignerAccount = useCallback((address: string) => ({
+  /** Builds the account that signs in the wallet app or the web wallet (deep link + relay). */
+  const createLinkSignerAccount = useCallback((address: string) => ({
     address,
     signTransaction(
       tx: Encoded.Transaction,
-      options?: { innerTx?: boolean; tradeConfirmation?: TradeConfirmation; signal?: AbortSignal },
+      options?: SigningOptions,
     ): Promise<Encoded.Transaction> {
       const signal = options?.signal;
       if (signal?.aborted) return Promise.reject(signal.reason);
@@ -453,7 +481,6 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
         transaction: tx,
         networkId: activeNetwork.networkId,
         innerTx: options?.innerTx === true ? 'true' : undefined,
-        'replace-caller': 'true',
         // decode these urls because they will be encoded again
         'x-success': decodeURI(successUrl.href),
         'x-cancel': decodeURI(cancelUrl.href),
@@ -468,7 +495,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
         },
       }));
 
-      return new Promise((resolve, reject) => {
+      return new Promise<Encoded.Transaction>((resolve, reject) => {
         let newWindow: Window | null = null;
         const ackChannel = typeof BroadcastChannel !== 'undefined'
           ? new BroadcastChannel(TX_QUEUE_ACK_CHANNEL)
@@ -541,7 +568,6 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
                 transaction: tx,
                 networkId: activeNetwork.networkId,
                 innerTx: options?.innerTx === true ? 'true' : undefined,
-                'replace-caller': 'true',
                 'x-success': decodeURI(successUrl.href),
                 'x-cancel': decodeURI(cancelUrl.href),
                 target: '_blank',
@@ -621,10 +647,47 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
             }
           }
         }, 500);
-      });
+      }).then((signedTx) => requireSameSender(tx, signedTx));
     },
-    signMessage,
-  } as any), [activeNetwork.networkId, setTransactionsQueue, openModal, closeModal, signMessage]);
+    signMessage: (message: string) => signMessage(message, address),
+  }), [activeNetwork.networkId, setTransactionsQueue, openModal, closeModal, signMessage]);
+
+  /**
+   * Builds the signing account of a wallet outside this page: its extension signs, once back after
+   * a page reload, and a link does without one. `makeSigner` (see above) chooses between this and
+   * the inline in-page signer.
+   */
+  const createDelegatedSignerAccount = useCallback((address: string) => {
+    const linkSigner = createLinkSignerAccount(address);
+    // Kept, so that a paid name claim finishes as this account after the wallet moved to another.
+    let extensionSigner: AccountBase | undefined;
+    return {
+      ...linkSigner,
+      async signTransaction(tx: Encoded.Transaction, options?: SigningOptions) {
+        if (usesExtension()) {
+          const connected = await connectExtension(address);
+          options?.signal?.throwIfAborted();
+          if (connected) {
+            const signer = address as Encoded.AccountAddress;
+            const extension = aeSdkRef.current;
+            if (extension.addresses().includes(signer)) {
+              // eslint-disable-next-line no-underscore-dangle
+              extensionSigner ??= extension._resolveAccount(signer);
+            }
+            if (extensionSigner) {
+              return extensionSigner
+                .signTransaction(tx, { ...options, networkId: activeNetwork.networkId });
+            }
+          }
+          // The wallet's own browser cannot open a link to it.
+          if (IS_IN_WALLET) {
+            throw connected ? new AccountChangedError() : new WalletNotConnectedError();
+          }
+        }
+        return linkSigner.signTransaction(tx, options);
+      },
+    };
+  }, [activeNetwork.networkId, connectExtension, createLinkSignerAccount, usesExtension]);
 
   const addStaticAccount = useCallback(async (address: string) => {
     if (!staticAeSdkRef.current) {
@@ -651,7 +714,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       return;
     }
 
-    const aeSdkInstance = new AeSdkAepp({
+    const aeSdkInstance = new SenderCheckedAepp({
       name: 'Superhero',
       nodes,
       ttl: 10000,

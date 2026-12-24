@@ -30,7 +30,10 @@ export const useRecentActivities = () => {
     });
   }, [setRecentActivities]);
 
-  const getActivitiesForAccount = useCallback((account: string): RecentActivity[] => recentActivities[account] || [], [recentActivities]);
+  const getActivitiesForAccount = useCallback(
+    (account: string): RecentActivity[] => recentActivities[account] || [],
+    [recentActivities],
+  );
 
   const clearActivitiesForAccount = useCallback((account: string) => {
     setRecentActivities((prev) => {

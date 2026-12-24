@@ -11,20 +11,21 @@ import { ProfileImageButton } from './ProfileImageButton';
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
-  sign: vi.fn(),
   upload: vi.fn(),
   wallet: {
     activeAccount: 'ak_alice', current: { current: 'ak_alice' }, signAddressLink: vi.fn(), authenticate: vi.fn(),
   },
   notifications: {
-    notifySubmitted: vi.fn(), notifyPending: vi.fn(), notifyConfirmed: vi.fn(), notifyError: vi.fn(),
+    notifySubmitted: vi.fn(),
+    notifyPending: vi.fn(),
+    notifyConfirmed: vi.fn(),
+    notifyError: vi.fn(),
   },
 }));
 vi.mock('./api', async (original) => ({ ...await original<typeof import('./api')>(), imageRequest: mocks.request }));
 vi.mock('./direct-upload', () => ({ uploadProfileImage: mocks.upload }));
 vi.mock('./useImageSession', () => ({ useImageSession: () => mocks.wallet }));
 vi.mock('./useProfileImages', () => ({ useImageConfig: () => ({ data: { enabled: true } }) }));
-vi.mock('@/utils/signLinkMessage', () => ({ signAndVerifyAddressLink: mocks.sign }));
 vi.mock('@/features/transaction-notification', () => ({ TxPayloadType: { UpdateProfile: 'update_profile' }, useTransactionNotification: () => mocks.notifications }));
 vi.mock('@/config', () => ({ CONFIG: { NETWORK: 'ae_uat' }, API_BASE_URL: 'https://profiles.example' }));
 
@@ -62,7 +63,7 @@ function mount(role?: ImageRole) {
 beforeEach(() => {
   vi.clearAllMocks(); localStorage.clear(); mocks.wallet.activeAccount = 'ak_alice'; mocks.wallet.current.current = 'ak_alice';
   mocks.wallet.authenticate.mockResolvedValue({ token: 'session', address: 'ak_alice', expiresAt: Date.now() + 300000 });
-  mocks.sign.mockResolvedValue('signature');
+  mocks.wallet.signAddressLink.mockResolvedValue('signature');
   mocks.upload.mockResolvedValue(cid);
   mocks.request.mockImplementation(async (path: string) => {
     if (path === '/claim') return { id, nonce: 4 };
@@ -95,9 +96,9 @@ describe.each(['avatar', 'cover'] as const)('%s image claims', (role) => {
 
       await waitFor(() => expect(mocks.request).toHaveBeenCalledWith('/submit', { id, signature: 'signature' }, 'session', expect.any(AbortSignal)));
       expect(mocks.request).toHaveBeenCalledWith('/claim', { role, cid: uploadCid }, 'session', expect.any(AbortSignal));
-      expect(mocks.sign).toHaveBeenCalledExactlyOnceWith('ak_alice', mocks.wallet.signAddressLink, {
+      expect(mocks.wallet.signAddressLink).toHaveBeenCalledExactlyOnceWith({
         action, principal: 'ak_alice', provider: role, nonce: 4, ...(uploadCid ? { value } : {}),
-      });
+      }, 'ak_alice');
       expect(mocks.upload).toHaveBeenCalledTimes(uploadCid ? 1 : 0);
     });
 
@@ -108,7 +109,7 @@ describe.each(['avatar', 'cover'] as const)('%s image claims', (role) => {
 
       await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(invalidRequest));
       expect(mocks.request).toHaveBeenCalledExactlyOnceWith('/claim', { role, cid: uploadCid }, 'session', expect.any(AbortSignal));
-      expect(mocks.sign).not.toHaveBeenCalled();
+      expect(mocks.wallet.signAddressLink).not.toHaveBeenCalled();
       expect(mocks.notifications.notifySubmitted).not.toHaveBeenCalled();
       expect(mocks.notifications.notifyPending).not.toHaveBeenCalled();
       expect(screen.getByTestId('pending')).toBeEmptyDOMElement();
@@ -119,7 +120,7 @@ describe.each(['avatar', 'cover'] as const)('%s image claims', (role) => {
 
 describe('recoverable profile changes', () => {
   it('leaves the current image alone when the wallet rejects the link signature', async () => {
-    mocks.sign.mockRejectedValue(new Error('Wallet declined'));
+    mocks.wallet.signAddressLink.mockRejectedValue(new Error('Wallet declined'));
     mount(); fireEvent.click(screen.getByText('Save'));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Wallet declined'));
     expect(mocks.request.mock.calls.some(([path]) => path === '/submit')).toBe(false);
@@ -150,10 +151,11 @@ describe('recoverable profile changes', () => {
     });
     fireEvent.click(screen.getByText('Resume'));
     await waitFor(() => expect(screen.getByTestId('pending').textContent).toBe(''));
-    expect(localStorage.length).toBe(0); expect(mocks.notifications.notifyConfirmed).toHaveBeenCalledOnce();
-    expect(mocks.sign).toHaveBeenCalledWith('ak_alice', mocks.wallet.signAddressLink, {
+    expect(localStorage.length).toBe(0);
+    expect(mocks.notifications.notifyConfirmed).toHaveBeenCalledOnce();
+    expect(mocks.wallet.signAddressLink).toHaveBeenCalledWith({
       action: 'link', principal: 'ak_alice', provider: 'avatar', value: `ipfs_superhero_images_${cid}`, nonce: 4,
-    });
+    }, 'ak_alice');
   });
   it('recovers a completed cover after reload without authentication or another write', async () => {
     localStorage.setItem('profile-image-write:ae_uat:ak_alice', JSON.stringify({ id, role: 'cover' }));
@@ -166,7 +168,7 @@ describe('recoverable profile changes', () => {
     expect(localStorage.getItem('profile-image-write:ae_uat:ak_alice')).toBeNull();
     expect(mocks.request).toHaveBeenCalledWith(`/writes/${id}/status?address=ak_alice`, undefined, undefined, expect.any(AbortSignal));
     expect(mocks.wallet.authenticate).not.toHaveBeenCalled();
-    expect(mocks.sign).not.toHaveBeenCalled();
+    expect(mocks.wallet.signAddressLink).not.toHaveBeenCalled();
     expect(mocks.upload).not.toHaveBeenCalled();
   });
   it('retains a pending operation through a network failure and retries without a wallet prompt', async () => {
@@ -204,7 +206,13 @@ describe('recoverable profile changes', () => {
     const { client, rerender } = mount();
     await waitFor(() => expect(mocks.request).toHaveBeenCalledOnce());
     mocks.wallet.activeAccount = 'ak_bob'; mocks.wallet.current.current = 'ak_bob';
-    rerender(<QueryClientProvider client={client}><ProfileImageProvider><Controls /></ProfileImageProvider></QueryClientProvider>);
+    rerender(
+      <QueryClientProvider client={client}>
+        <ProfileImageProvider>
+          <Controls />
+        </ProfileImageProvider>
+      </QueryClientProvider>,
+    );
     await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(otherId));
     finish({ id, role: 'avatar', status: 'confirmed' });
     await waitFor(() => expect(screen.getByTestId('pending')).toHaveTextContent(otherId));
@@ -223,13 +231,19 @@ describe('recoverable profile changes', () => {
     await waitFor(() => expect(finish).toBeTypeOf('function'));
     mocks.wallet.activeAccount = 'ak_bob';
     mocks.wallet.current.current = 'ak_bob';
-    rerender(<QueryClientProvider client={client}><ProfileImageProvider><Controls /></ProfileImageProvider></QueryClientProvider>);
-    const signatureCount = mocks.sign.mock.calls.length;
+    rerender(
+      <QueryClientProvider client={client}>
+        <ProfileImageProvider>
+          <Controls />
+        </ProfileImageProvider>
+      </QueryClientProvider>,
+    );
+    const signatureCount = mocks.wallet.signAddressLink.mock.calls.length;
     const pendingCount = mocks.notifications.notifyPending.mock.calls.length;
     await act(async () => {
       finish(await original(stage));
     });
-    expect(mocks.sign).toHaveBeenCalledTimes(signatureCount);
+    expect(mocks.wallet.signAddressLink).toHaveBeenCalledTimes(signatureCount);
     expect(mocks.notifications.notifyPending).toHaveBeenCalledTimes(pendingCount);
     expect(mocks.notifications.notifyError).not.toHaveBeenCalled();
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
@@ -243,7 +257,7 @@ describe('recoverable profile changes', () => {
     mocks.request.mockImplementation(async (path: string) => (path === '/claim' ? { id, nonce: -1 } : base(path)));
     mount(); fireEvent.click(screen.getByText('Save'));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(invalidRequest));
-    expect(mocks.sign).not.toHaveBeenCalled();
+    expect(mocks.wallet.signAddressLink).not.toHaveBeenCalled();
     expect(mocks.notifications.notifySubmitted).not.toHaveBeenCalled();
     expect(localStorage.length).toBe(0);
   });

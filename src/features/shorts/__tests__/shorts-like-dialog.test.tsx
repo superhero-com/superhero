@@ -6,8 +6,12 @@ import { ShortsLikeDialog } from '../shorts-like-dialog';
 
 beforeEach(() => {
   vi.useFakeTimers();
-  HTMLDialogElement.prototype.show = vi.fn(function show(this: HTMLDialogElement) { this.open = true; });
-  HTMLDialogElement.prototype.showModal = vi.fn(function showModal(this: HTMLDialogElement) { this.open = true; });
+  HTMLDialogElement.prototype.show = vi.fn(function show(this: HTMLDialogElement) {
+    this.open = true;
+  });
+  HTMLDialogElement.prototype.showModal = vi.fn(function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  });
   HTMLDialogElement.prototype.close = function close() { this.open = false; };
 });
 afterEach(() => vi.useRealTimers());

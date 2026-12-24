@@ -78,7 +78,7 @@ const TokenTradePanel = ({
           tokenA={tokenAInput}
           tokenB={tokenBInput}
           isBuying={isBuying}
-          userBalance={userBalance || '0'}
+          userBalance={userBalance}
           spendableAeBalance={spendableAeBalance}
           onTokenAChange={(value) => setTokenAmount(value, true)}
           onTokenBChange={(value) => setTokenAmount(value, false)}

@@ -53,8 +53,8 @@ const TokenDaosListView = () => {
   const { activeAccount, balance } = useAccount();
 
   const {
-    votes, openCount, data: votesData, isLoading: votesLoading, isError: votesError, refetch, currentBlockHeight,
-    missingCount, retryMissing, retryingMissing,
+    votes, openCount, data: votesData, isLoading: votesLoading, isError: votesError, refetch,
+    currentBlockHeight, missingCount, retryMissing, retryingMissing,
   } = useDaoVotes(saleAddress);
   const earlier = useEarlierDaoVotes(saleAddress, token?.dao_address);
 

@@ -15,7 +15,12 @@ const ready = {
 function options(read = vi.fn<() => Promise<UploadSession>>().mockResolvedValue(ready)) {
   const abort = new AbortController();
   return {
-    uploadId: queued.id, read, assertCurrent: vi.fn(), onStatus: vi.fn(), signal: abort.signal, abort,
+    uploadId: queued.id,
+    read,
+    assertCurrent: vi.fn(),
+    onStatus: vi.fn(),
+    signal: abort.signal,
+    abort,
   };
 }
 afterEach(() => vi.useRealTimers());
@@ -80,7 +85,8 @@ it('stops polling on account change, abort and authentication expiry', async () 
   aborted.abort.abort(); await abortResult;
   await vi.runAllTimersAsync(); expect(aborted.read).not.toHaveBeenCalled();
   const expired = options(vi.fn().mockRejectedValue(new ShortsApiError('sign in', 401)));
-  const expiry = expect(waitForPreparedShort(queued, expired)).rejects.toMatchObject({ status: 401 });
+  const expiry = expect(waitForPreparedShort(queued, expired))
+    .rejects.toMatchObject({ status: 401 });
   await vi.runAllTimersAsync(); await expiry;
   expect(expired.read).toHaveBeenCalledTimes(1);
 });
@@ -109,7 +115,11 @@ const partial: UploadSession = {
   ...queued, status: 'uploading', parts: [0], partSize: 4,
 };
 const transfer = () => ({
-  ...options(), progress: vi.fn(), onReconnect: vi.fn(), send: vi.fn(), finish: vi.fn().mockResolvedValue(queued),
+  ...options(),
+  progress: vi.fn(),
+  onReconnect: vi.fn(),
+  send: vi.fn(),
+  finish: vi.fn().mockResolvedValue(queued),
 });
 
 it('recovers after a long outage, counting confirmed bytes and skipping an acknowledged part', async () => {

@@ -174,7 +174,8 @@ describe('DaoVoteDetailsView ballot', () => {
     renderView();
     expect(await screen.findByRole('radio', { name: /Yes, do it/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /No, keep things as they are/ })).toBeInTheDocument();
-    expect(screen.getByText(/Voting locks your #Test Token tokens until the vote ends/)).toBeInTheDocument();
+    expect(screen.getByText(/Voting locks your #Test Token tokens until the vote ends/))
+      .toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect wallet to vote' })).toBeInTheDocument();
   });
 

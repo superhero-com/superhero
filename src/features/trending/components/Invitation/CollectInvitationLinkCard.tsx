@@ -20,6 +20,7 @@ import { useInvitation } from '@/hooks/useInvitation';
 import { cn } from '@/lib/utils';
 import { Decimal } from '@/libs/decimal';
 import { APP_NAME } from '@/config';
+import { pinSigner } from '@/utils/pinSigner';
 import { normalizeSecretKey } from '@/utils/secretKey';
 
 interface CollectInvitationLinkCardProps {
@@ -32,7 +33,7 @@ const CollectInvitationLinkCard = ({
   const { t } = useTranslation();
   const location = useLocation();
   const {
-    sdk, staticAeSdk, activeAccount, activeNetwork, nodes,
+    sdk, staticAeSdk, activeAccount, activeNetwork, nodes, isActiveAccount,
   } = useAeSdk();
   const { getAffiliationTreasury } = useCommunityFactory();
   const { invitationCode, resetInviteCode } = useInvitation();
@@ -131,7 +132,8 @@ const CollectInvitationLinkCard = ({
         // Revoke invitation
         if (!sdk) throw new Error('SDK not available');
 
-        const affiliationTreasury = await getAffiliationTreasury(sdk);
+        const signer = pinSigner(sdk, activeAccount, isActiveAccount);
+        const affiliationTreasury = await getAffiliationTreasury(signer);
         await affiliationTreasury.revokeInvitationCode(account.address);
         setSuccessMessage(t('trending.invitations.collect.revokedSuccess'));
       } else {
@@ -171,6 +173,7 @@ const CollectInvitationLinkCard = ({
   }, [
     invitationCode,
     activeAccount,
+    isActiveAccount,
     isRevoking,
     sdk,
     staticAeSdk,

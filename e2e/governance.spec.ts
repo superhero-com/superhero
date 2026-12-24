@@ -12,8 +12,8 @@ import {
 /**
  * The governance polls and their separate navigation entry, through the real app.
  *
- * The poll list joins two sources: titles from the on-chain registry (a dry-run of
- * `Registry.polls()`) and ordering/vote counts from the governance server. Both are faked
+ * The poll list joins two sources: the polls from the on-chain registry (a dry-run of
+ * `Registry.polls()`) and their vote counts from the governance server. Both are faked
  * here, with the chain height, so the list is fixed. App boot and every other call use the
  * real network, as in the other specs.
  */
@@ -113,14 +113,21 @@ const json = (route: Route, body: unknown) => route.fulfill({
   status: 200, contentType: 'application/json', body: JSON.stringify(body),
 });
 
-/** Fakes governance data and both chain-height reads; `server.down` simulates an outage. */
-async function fakeGovernance(page: Page, server: { down?: boolean; height?: number } = {}) {
+/**
+ * Fakes governance data and both chain-height reads; `server.down` simulates an outage, and
+ * the counts of closed polls wait for `server.closedCounts`.
+ */
+async function fakeGovernance(
+  page: Page,
+  server: { down?: boolean; height?: number; closedCounts?: Promise<void> } = {},
+) {
   const height = server.height ?? HEIGHT;
-  await page.route((url) => url.hostname.startsWith('governance-server'), (route) => {
+  await page.route((url) => url.hostname.startsWith('governance-server'), async (route) => {
     const url = new URL(route.request().url());
     if (server.down) return route.fulfill({ status: 503, body: '' });
     if (url.pathname.endsWith('/pollOrdering')) {
       const closed = url.searchParams.get('closed') === 'true';
+      if (closed) await server.closedCounts;
       const rows = ENTRIES
         .filter((e) => (e.closeHeight != null && e.closeHeight <= height) === closed)
         .map(orderingRow);
@@ -272,17 +279,35 @@ test.describe('æternity governance polls', () => {
     await expect(page.getByRole('progressbar', { name: 'No' })).toHaveAttribute('aria-valuenow', '40');
   });
 
-  test('a governance server outage shows a retry that recovers', async ({ page }) => {
+  test('closed polls are listed while the governance server is still answering', async ({ page }) => {
+    let answer!: () => void;
+    await fakeGovernance(page, { closedCounts: new Promise((resolve) => { answer = resolve; }) });
+    await page.goto('/voting');
+    await expect(page.getByText('Fund the explorer')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Closed', exact: true }).click();
+
+    await expect(page.getByLabel('2 results')).toBeVisible();
+    await expect(page.getByText('Adopt the new logo')).toBeVisible();
+    await expect(page.getByText('7 voters')).toBeHidden();
+
+    answer();
+
+    await expect(page.getByText('7 voters')).toBeVisible();
+  });
+
+  test('a governance server outage keeps the polls, with a retry for their counts', async ({ page }) => {
     const server = { down: true };
     await fakeGovernance(page, server);
     await page.goto('/voting');
 
-    await expect(page.getByText("Couldn't load polls.")).toBeVisible();
-    await expect(page.getByText('No polls found')).toBeHidden();
+    await expect(page.getByText('Fund the explorer')).toBeVisible();
+    await expect(page.getByText("Some vote counts couldn't be loaded.")).toBeVisible({ timeout: 15_000 });
 
     server.down = false;
     await page.getByRole('button', { name: 'Try again' }).click();
 
-    await expect(page.getByText('Fund the explorer')).toBeVisible();
+    await expect(page.getByText('4 voters')).toBeVisible();
+    await expect(page.getByText("Some vote counts couldn't be loaded.")).toBeHidden();
   });
 });

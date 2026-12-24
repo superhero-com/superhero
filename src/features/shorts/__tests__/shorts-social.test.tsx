@@ -51,16 +51,11 @@ vi.mock('@/libs/WebSocketClient', () => ({
   },
 }));
 vi.mock('@/hooks/useWalletConnect', () => ({ useWalletConnect: () => ({ connectWalletForAction: mocks.connect }) }));
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key: string) => ({
-      'socialGraph.follow': 'Follow', 'socialGraph.unfollow': 'Unfollow', 'socialGraph.following': 'Following', 'socialGraph.connectToFollow': 'Connect wallet to follow',
-    }[key] || key),
-  }),
-}));
 const wrapperFor = (client: QueryClient) => {
   const Wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}><MemoryRouter>{children}</MemoryRouter></QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{children}</MemoryRouter>
+    </QueryClientProvider>
   );
   return Wrapper;
 };
@@ -73,7 +68,9 @@ beforeEach(() => {
     viewer: 'ak_viewer', isSelf: false, isReady: true, isFollowing: false, configLoading: false, relationshipLoading: false, pendingAction: null,
   });
   Object.assign(mocks.policy, { isError: false, isPending: false });
-  mocks.request.mockImplementation(async () => ({ a_follows_b: false, a_blocked_b: false, b_blocked_a: false }));
+  mocks.request.mockImplementation(async () => ({
+    a_follows_b: false, a_blocked_b: false, b_blocked_a: false,
+  }));
 });
 
 describe('Shorts contract follows', () => {

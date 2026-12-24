@@ -76,7 +76,9 @@ describe('Shorts HLS player', () => {
     Object.defineProperties(video.current, {
       duration: { value: 6, configurable: true },
       paused: { value: false, configurable: true },
-      buffered: { value: { length: 1, start: () => 2.005333, end: () => 5.999999 }, configurable: true },
+      buffered: {
+        value: { length: 1, start: () => 2.005333, end: () => 5.999999 }, configurable: true,
+      },
     });
     const onEnded = vi.fn(() => { video.current.currentTime = 0; });
     renderHook(() => useShortHls(video, 'one', true, () => true, undefined, { onEnded }));
@@ -398,7 +400,8 @@ describe('adaptive quality and preload lifecycle', () => {
     expect(engine.loadSource).toHaveBeenLastCalledWith(expect.stringContaining('quality=high'));
     act(() => engine.handlers.get(Hls.Events.MANIFEST_PARSED)());
     expect(engine.startLevel).toBe(0); expect(engine.startLoad).toHaveBeenLastCalledWith(7);
-    expect(engine.config.maxBufferLength).toBe(6); expect(engine.config.maxBufferSize).toBe(12 * 1024 * 1024);
+    expect(engine.config.maxBufferLength).toBe(6);
+    expect(engine.config.maxBufferSize).toBe(12 * 1024 * 1024);
     expect(fetchMock).toHaveBeenCalledOnce(); expect(video.current.play).not.toHaveBeenCalled();
     view.rerender({ quality: 'data-saver', active: true });
     engine.levels = [levels[1]];

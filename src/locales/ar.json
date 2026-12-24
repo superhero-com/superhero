@@ -2382,6 +2382,7 @@
       "readTime_many": "{{count}} دقيقة قراءة",
       "readTime_other": "{{count}} دقيقة قراءة",
       "openArticle": "اقرأ «{{title}}» بقلم {{author}}، {{readTime}}",
+      "edited": "عُدّل في {{date}}",
       "loading": "جارٍ تحميل المقال",
       "title": "مقالات",
       "subtitle": "مقالات طويلة من أشخاص على Superhero. مجانية للقراءة. ادعم الكتّاب مباشرة، بلا وسيط.",

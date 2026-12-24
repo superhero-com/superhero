@@ -56,6 +56,19 @@ describe('ArticlePreviewSmall', () => {
     expect(container.querySelectorAll('a')).toHaveLength(1);
   });
 
+  it('says when the article was edited, also in the link name', () => {
+    renderCard({ ...sampleArticle, edited: true, updatedAt: '2026-12-08T10:00:00.000Z' });
+    expect(screen.getByText('Edited Dec 8, 2026')).toHaveAttribute('datetime', '2026-12-08T10:00:00.000Z');
+    expect(screen.getByRole('link', {
+      name: 'Read “Free to read, paid by tips” by writer.chain, 4 min read. Edited Dec 8, 2026',
+    })).toBeInTheDocument();
+  });
+
+  it('shows no edit date on an article nobody edited', () => {
+    renderCard({ ...sampleArticle, updatedAt: sampleArticle.publishedAt });
+    expect(screen.queryByText(/Edited/)).not.toBeInTheDocument();
+  });
+
   it('opens the reader without also opening the post around it', () => {
     const onParentClick = vi.fn();
     renderCard(sampleArticle, onParentClick);

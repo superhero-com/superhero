@@ -137,6 +137,7 @@ describe('posts that link an article', () => {
     const card = screen.getByTestId('article-preview-small');
     expect(card).toHaveAttribute('href', '/articles/9_v3');
     expect(card).toHaveTextContent('My title');
+    expect(card).not.toHaveTextContent('Edited');
   });
 
   it('offers to translate the newest text', async () => {

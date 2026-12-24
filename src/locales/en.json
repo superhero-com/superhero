@@ -2467,6 +2467,7 @@
       "readTime_one": "{{count}} min read",
       "readTime_other": "{{count}} min read",
       "openArticle": "Read “{{title}}” by {{author}}, {{readTime}}",
+      "edited": "Edited {{date}}",
       "loading": "Loading article",
       "title": "Articles",
       "subtitle": "Long reads from people on Superhero. Free to read. Tip writers directly, no middleman.",

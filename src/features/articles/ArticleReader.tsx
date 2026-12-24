@@ -13,7 +13,7 @@ import { Head } from '@/seo/Head';
 import { copyToClipboard } from '@/utils/address';
 import { buildTipPostPayload } from '@/features/social/utils/tips';
 import { ArticleNotFoundError } from './api';
-import { useArticleAuthorName } from './article-byline';
+import { useArticleAuthorName, useArticleEditedLabel } from './article-byline';
 import { ArticleMarkdown } from './article-markdown';
 import { ARTICLE_ID_PATTERN, articlePath } from './article-link';
 import { useArticle } from './use-article';
@@ -24,6 +24,7 @@ const ArticleBody = ({ article }: { article: Article }) => {
   const { t, i18n } = useTranslation('social');
   const { openModal } = useModal();
   const author = useArticleAuthorName(article);
+  const edited = useArticleEditedLabel(article, 'long');
   const [copied, setCopied] = useState(false);
   const isOwner = useAtomValue(activeAccountAtom) === article.authorAddress;
   const readTime = t('articles.readTime', { count: article.readingMinutes });
@@ -58,6 +59,7 @@ const ArticleBody = ({ article }: { article: Article }) => {
           headline: article.title,
           description: article.excerpt,
           datePublished: article.publishedAt,
+          dateModified: article.updatedAt || article.publishedAt,
           author: { '@type': 'Person', name: author, identifier: article.authorAddress },
         }}
       />
@@ -75,6 +77,7 @@ const ArticleBody = ({ article }: { article: Article }) => {
                 {date.toLocaleDateString(i18n.resolvedLanguage, { day: 'numeric', month: 'long', year: 'numeric' })}
               </time>
             )}
+            {edited && <time dateTime={article.updatedAt}>{edited}</time>}
             <span>{readTime}</span>
             <span className="article-reader__free">
               <Leaf aria-hidden="true" />

@@ -2369,6 +2369,7 @@
       "read": "阅读",
       "readTime_other": "{{count}} 分钟阅读",
       "openArticle": "阅读 {{author}} 的《{{title}}》，{{readTime}}",
+      "edited": "编辑于 {{date}}",
       "loading": "正在加载文章",
       "title": "文章",
       "subtitle": "来自 Superhero 用户的长文。免费阅读。直接打赏作者，没有中间人。",

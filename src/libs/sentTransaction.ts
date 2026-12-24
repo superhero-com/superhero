@@ -140,11 +140,15 @@ export function postTransactionOnce(
   });
 }
 
+// How the node refuses a transaction it already has, in its pool or in a block. Browsers send a
+// request again by themselves when the connection they reused was closed.
+const ALREADY_SENT: unknown[] = ['already_known', 'already_accepted'];
+
 // A 400 carrying the node's JSON reason is a refusal; anything else may have been accepted.
 export function nodeRejection(error: unknown) {
   if (!(error instanceof Error) || !('statusCode' in error) || error.statusCode !== 400) return undefined;
   const body = (error as { response?: { parsedBody?: { reason?: unknown; errorCode?: unknown } } })
     .response?.parsedBody;
-  if (typeof body?.reason !== 'string') return undefined;
+  if (typeof body?.reason !== 'string' || ALREADY_SENT.includes(body.errorCode)) return undefined;
   return typeof body.errorCode === 'string' ? `${body.reason} (${body.errorCode})` : body.reason;
 }

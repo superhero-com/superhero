@@ -6,7 +6,7 @@ import type { Article, ArticleDocument } from './types';
 export function cachePublication(
   client: QueryClient,
   article: Article,
-  document: ArticleDocument,
+  document: Pick<ArticleDocument, 'content' | 'media'>,
   postId: string,
   hash: string,
 ) {

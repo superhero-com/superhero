@@ -163,6 +163,15 @@
 .article-editor__spin { width: 16px; height: 16px; flex: none; animation: article-editor-spin 1s linear infinite; }
 @keyframes article-editor-spin { to { transform: rotate(360deg); } }
 
+@media (max-width: 1023px) {
+  /* The app's bottom nav lies over the page here. */
+  .article-editor__form {
+    --article-nav-height: var(--mobile-footer-actual-height, calc(var(--mobile-footer-height) + env(safe-area-inset-bottom)));
+  }
+  .article-editor__form > .article-editor__bar { bottom: var(--article-nav-height); }
+  :is(.article-editor__bar, .article-editor__failure) { scroll-margin-bottom: calc(var(--article-nav-height) + 12px); }
+}
+
 @media (max-width: 640px) {
   .article-editor__sheet { padding: 14px; gap: 18px; border-radius: 16px; }
   .article-editor textarea.article-editor__title-input { font-size: 18px; line-height: 26px; }
@@ -170,7 +179,8 @@
   .article-editor__preview { min-height: 300px; }
   .article-editor__preview-inner { padding: 14px; }
   /* Phones already have the bottom nav; the action bar sits at the end of the form. */
-  .article-editor__form > .article-editor__bar { position: static; padding: 10px; box-shadow: none; }
+  .article-editor__form > .article-editor__bar { padding: 10px; box-shadow: none; }
+  .article-editor__form:not([aria-busy="true"]) > .article-editor__bar { position: static; }
   .article-editor__bar-actions { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .article-editor__bar-actions > :only-child { grid-column: 1 / -1; }
   .article-editor__cover-actions { inset-inline: 8px; inset-block-end: 8px; justify-content: stretch; }

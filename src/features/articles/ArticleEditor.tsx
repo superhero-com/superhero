@@ -13,6 +13,8 @@ import {
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { CONFIG } from '@/config';
 import { useAeSdk } from '@/hooks/useAeSdk';
+import { useSentCall } from '@/hooks/useSentCall';
+import { SendOnceError } from '@/libs/sendOnce';
 import { imageUrl } from '@/features/profile-images/api';
 import { useImageSession } from '@/features/profile-images/useImageSession';
 import { compressPostImage, POST_IMAGE_ACCEPT } from '@/features/social/utils/postImages';
@@ -21,8 +23,7 @@ import { copyToClipboard } from '@/utils/address';
 import { AccountChangedError, pinSigner } from '@/utils/pinSigner';
 import { cachePublication } from './cache-publication';
 import {
-  ArticleNotFoundError, cleanText, fetchArticle, fetchArticlesConfig, fetchArticleSummary,
-  pinArticleDocument, toArticle,
+  ArticleNotFoundError, fetchArticle, fetchArticlesConfig, fetchArticleSummary, pinArticleDocument,
 } from './api';
 import { ArticleMarkdown } from './article-markdown';
 import { ARTICLE_ID_PATTERN, articlePath } from './article-link';
@@ -36,7 +37,9 @@ import {
   TITLE_MAX, validateArticle, wordCount, type EditorErrors, type EditorIntent,
 } from './editor-rules';
 import { readingMinutes } from './reading-time';
-import { postArticle } from './share-post';
+import {
+  publishedArticle, sendArticle, sentArticleKey, type SentArticle,
+} from './share-post';
 import { useArticle, versionTime } from './use-article';
 import type { Article } from './types';
 import './articles.css';
@@ -152,7 +155,7 @@ type FormProps = { initial?: Article; author: string };
 export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const { t, i18n } = useTranslation(['social', 'common']);
   const queryClient = useQueryClient();
-  const { sdk, isActiveAccount } = useAeSdk();
+  const { sdk, staticAeSdk, isActiveAccount } = useAeSdk();
   const { authenticate, current } = useImageSession('post');
   const id = useId();
   const titleRef = useRef<HTMLTextAreaElement>(null);
@@ -180,10 +183,42 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const [done, setDone] = useState<Article>();
   const publishing = useRef(false);
   const conflictRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const failureRef = useRef<HTMLParagraphElement>(null);
+  // Both are at the end of the form, which on a phone can be far from what is on screen.
+  useEffect(() => {
+    if (notice) barRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [notice]);
+  useEffect(() => {
+    if (failure) failureRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [failure]);
 
   const text = useMemo(() => ({ title, body, cover }), [title, body, cover]);
   const untouched = !!base.text && sameText(text, base.text);
-  const newer = initial && isNewer(initial, base.version) && !step && !done ? initial : undefined;
+  const saveError = (cause: unknown) => t('articles.editor.saveError', { message: cause instanceof Error ? cause.message : '' });
+  const { sent, refresh } = useSentCall<SentArticle>(
+    sentArticleKey(author, articleId),
+    staticAeSdk?.api,
+    (call, outcome) => {
+      if (outcome.state !== 'confirmed') {
+        setFailure(t(`articles.editor.publishError_${outcome.state === 'reverted' ? 'refused' : outcome.state}`));
+        return;
+      }
+      try {
+        const { article, postId } = publishedArticle(call, outcome.receipt);
+        clearDraft(author, articleId, call.details);
+        // Another tab can have sent it. This one's own text is not to be hidden then.
+        if (untouched || sameText(text, call.details)) setDone(article);
+        else setNotice(t('articles.editor.publishedOther', { title: article.title }));
+        cachePublication(queryClient, article, call.details.document, postId, call.hash);
+      } catch (cause) {
+        setFailure(saveError(cause));
+      }
+    },
+  );
+  const busy = !!step || !!sent;
+
+  const newer = initial && isNewer(initial, base.version) && !busy && !done ? initial : undefined;
   const conflict = newer && !untouched && !sameText(text, textOf(newer)) ? newer : undefined;
   const startFrom = useCallback((version: Article) => {
     const next = textOf(version);
@@ -202,7 +237,6 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   };
 
   const published = !!initial;
-  const busy = !!step;
   const uploading = coverBusy || imageBusy;
   const minutes = readingMinutes(body);
   const words = body.trim() ? wordCount(body) : 0;
@@ -227,7 +261,10 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   // Do not save an untouched article over a newer version. Flush typing on
   // navigation and before the wallet opens, even inside the debounce window.
   useEffect(() => {
-    if (done) return undefined;
+    if (done) {
+      savePending.current = undefined;
+      return undefined;
+    }
     savePending.current = () => {
       savePending.current = undefined;
       try {
@@ -253,7 +290,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       save();
       setNotice(t('articles.editor.draftSaved'));
     } catch (cause) {
-      setFailure(t('articles.editor.saveError', { message: cause instanceof Error ? cause.message : '' }));
+      setFailure(saveError(cause));
     }
   };
 
@@ -286,7 +323,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
    * writer's wallet signs one Tipping post that carries its reference. An edit is a
    * new version: the same steps with `supersedes` set to the article id.
    */
-  const publish = useCallback(async () => {
+  const publish = async () => {
     if (publishing.current) return;
     publishing.current = true;
     savePending.current?.();
@@ -314,7 +351,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       // its post. The post is then signed by this account or not at all.
       const signer = pinSigner(sdk, author, isActiveAccount);
       const language = initial?.language || i18n.resolvedLanguage?.slice(0, 2) || null;
-      const document = await pinArticleDocument({
+      const { reference, content, media } = await pinArticleDocument({
         title: title.trim(),
         body,
         cover,
@@ -322,40 +359,26 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         supersedes: articleId ?? null,
       }, session.token);
       setStep('sharing');
-      const { postId, hash } = await postArticle(signer, document);
-      const now = new Date().toISOString();
-      const [publishedTitle, excerpt] = document.content.split('\n\n');
-      const article = toArticle({
-        id: articleId ?? postId,
-        post_id: articleId ?? postId,
-        reference: document.reference,
-        title: publishedTitle,
-        excerpt,
-        body: cleanText(body).trim(),
-        cover,
+      await sendArticle(signer, author, {
+        ...text,
+        document: { reference, content, media },
         language,
-        author_address: author,
-        author_name: initial?.authorName,
-        published_at: initial?.publishedAt ?? now,
-        updated_at: now,
-        edited: !!articleId,
+        edited: initial && {
+          id: initial.id, authorName: initial.authorName, publishedAt: initial.publishedAt,
+        },
+        sentAt: new Date().toISOString(),
       });
-      savePending.current = undefined;
-      clearDraft(author, articleId, text);
-      setDone(article);
-      cachePublication(queryClient, article, document, postId, hash);
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : '';
-      setFailure(t('articles.editor.saveError', { message }));
+      if (!(cause instanceof SendOnceError)) setFailure(saveError(cause));
+      // Another tab's is then followed here as well, and the form says so.
+      else if (cause.code !== 'alreadySent') setFailure(t(`articles.editor.publishError_${cause.code}`));
     } finally {
       publishing.current = false;
+      refresh();
       setStep(undefined);
       setConfirm(false);
     }
-  }, [
-    articleId, authenticate, author, base, body, cover, i18n.resolvedLanguage,
-    initial, isActiveAccount, queryClient, sdk, t, text, title,
-  ]);
+  };
 
   if (done) return <Published article={done} />;
 
@@ -371,7 +394,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const titleErrorId = `${id}-title-error`;
   const bodyHintId = `${id}-body-hint`;
   const bodyErrorId = `${id}-body-error`;
-  const stepText = step && t(`articles.editor.step_${step}`);
+  const stepText = step ? t(`articles.editor.step_${step}`) : sent && t('articles.editor.step_confirming');
 
   return (
     <form
@@ -525,7 +548,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         </div>
       </div>
 
-      <div className="article-editor__bar">
+      <div ref={barRef} className="article-editor__bar">
         <div className="article-editor__bar-status" role="status" aria-live="polite">
           {stepText && (
             <>
@@ -557,7 +580,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         </div>
       </div>
       {failure && (
-        <p className="article-editor__failure" role="alert">
+        <p ref={failureRef} className="article-editor__failure" role="alert">
           <CircleAlert aria-hidden="true" />
           {failure}
         </p>

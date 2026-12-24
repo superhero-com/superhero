@@ -1,3 +1,4 @@
+import { ContractByteArrayEncoder, TypeResolver } from '@aeternity/aepp-calldata';
 import type { Encoded, Node } from '@aeternity/aepp-sdk';
 
 /** A contract call that is followed by the hash of its signed transaction. */
@@ -103,6 +104,18 @@ export async function observeTransaction(
     return pending;
   }
   return pending;
+}
+
+/** What the call returned, read as a Sophia `type`; undefined when it is something else. */
+export function decodeReturnValue(receipt: TransactionReceipt, type: string | object) {
+  try {
+    return new ContractByteArrayEncoder().decodeWithType(
+      receipt.returnValue as Encoded.ContractBytearray,
+      new TypeResolver().resolveType(type),
+    );
+  } catch {
+    return undefined;
+  }
 }
 
 /** `node` with its own way to post; everything else still goes to the node. */

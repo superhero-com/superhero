@@ -163,6 +163,20 @@ describe('in the wallet in-app browser (integration)', () => {
     expect(openWindow).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['message', () => app.signMessage('Mute this room', ACCOUNT)],
+    ['transaction', () => signWith(app.sdk, 'tx_unsigned')],
+  ])('refuses to sign a %s when the wallet does not take the session back', async (_name, sign) => {
+    seedPersistedSession();
+    fakeWallet.rejectsSubscription = true;
+    renderApp();
+    await waitFor(() => expect(screen.getByTestId('sdk').textContent).toBe('ready'));
+
+    await act(() => expect(sign()).rejects.toThrow('Your wallet is not connected'));
+    expect(fakeWallet.subscriptions).toBe(1);
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
   it('opens no link to sign once the wallet no longer knows the app', async () => {
     seedPersistedSession();
     fakeWallet.signMessage = vi.fn()

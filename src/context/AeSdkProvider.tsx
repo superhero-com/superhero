@@ -256,15 +256,21 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
 
   /**
    * Waits for a saved extension session, which a page reload interrupts, before it has to sign as
-   * `address`. Resolves to whether the extension shares an account.
+   * `address`. Resolves to whether the extension shares an account, and throws if the session ended
+   * or the app moved to another account meanwhile: whoever signs instead would be asked for an
+   * action that was left.
    */
   const connectExtension = useCallback(async (address: string): Promise<boolean> => {
     const sharesAccount = () => !!aeSdkRef.current?.addresses().length;
     if (sharesAccount()) return true;
-    if (store.get(walletInfoAtom)) await store.get(reconnectWalletAtom).reconnect();
-    if (!sharesAccount()) return false;
-    if (store.get(activeAccountAtom) !== address) throw new AccountChangedError();
-    return true;
+    if (!store.get(walletInfoAtom)) return false;
+    await store.get(reconnectWalletAtom).reconnect();
+    const active = store.get(activeAccountAtom);
+    if (active !== address) {
+      // A connected wallet can have no account selected.
+      throw active || sharesAccount() ? new AccountChangedError() : new WalletNotConnectedError();
+    }
+    return sharesAccount();
   }, [store]);
 
   const requestSignature = useCallback(async (

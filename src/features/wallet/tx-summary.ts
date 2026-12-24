@@ -278,14 +278,28 @@ const boolRow = (
  * `Contract` row is what identifies who is really being called.
  */
 const KNOWN_FUNCTIONS: Record<string, readonly KnownFn[]> = {
-  like: [{
-    title: 'Like a Short',
-    effect: 'Calls like for this video and policy version on the contract shown below.',
-    argTypes: [isStringArg, isIntArg],
-    argRows: (a) => [textRow('Video', a[0], true), textRow('Policy version', stringify(a[1]))],
+  like: [
+    {
+      title: 'Like a Short',
+      effect: 'Calls like for this video and policy version on the contract shown below.',
+      argTypes: [isStringArg, isIntArg],
+      argRows: (a) => [textRow('Video', a[0], true), textRow('Policy version', stringify(a[1]))],
+    },
+    {
+      title: 'Like a post',
+      effect: 'Calls like for this post on the contract shown below.',
+      argTypes: [isStringArg],
+      argRows: (a) => [textRow('Post', a[0], true)],
+    },
+  ],
+  unlike: [{
+    title: 'Remove your like',
+    effect: 'Calls unlike for this post on the contract shown below.',
+    argTypes: [isStringArg],
+    argRows: (a) => [textRow('Post', a[0], true)],
   }],
-  // The one entry here that moves no value: without it every post and comment -
-  // the app's primary action - lands on the unrecognised-contract caution path.
+  // Without this one every post and comment - the app's primary action - lands
+  // on the unrecognised-contract caution path.
   post_without_tip: [{
     title: 'Publish a post',
     effect: 'Records this text on the Superhero content contract, publicly and permanently.',

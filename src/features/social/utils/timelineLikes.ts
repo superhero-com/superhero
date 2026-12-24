@@ -4,8 +4,9 @@ import {
 import { API_BASE_URL, CONFIG } from '@/config';
 import { readPostLike, validTimelineId } from '@/api/timelineLikes';
 import {
-  findPendingTransaction, registerPendingExecutionObserver, registerPendingTransactionResolver,
-  removePendingTransaction, trackPendingTransaction, type PendingTransaction,
+  findPendingTransaction, listPendingTransactions, registerPendingExecutionObserver,
+  registerPendingTransactionResolver, removePendingTransaction, trackPendingTransaction,
+  type PendingTransaction,
 } from '@/features/pending-transactions/store';
 import {
   nodeRejection, observeTransaction, postTransactionOnce, withPostTransaction,
@@ -39,8 +40,14 @@ export async function likeExecution(tx: PendingTransaction) {
 registerPendingExecutionObserver('timeline_like', likeExecution);
 registerPendingTransactionResolver('timeline_like', async (tx) => {
   if (!currentLike(tx) || !tx.meta.postId || tx.step !== 'confirmed') return undefined;
-  const latest = pendingLike(tx.meta.postId, tx.account);
-  if (latest?.step === 'confirmed' && latest.startedAt > tx.startedAt) return {};
+  // Older ones go as soon as this one is confirmed. The API can settle this one before it has seen
+  // any of them, and one left behind would then count as the newest.
+  listPendingTransactions({
+    kind: 'timeline_like',
+    account: tx.account,
+    match: (other) => currentLike(other) && other.meta.postId === tx.meta.postId
+      && other.startedAt < tx.startedAt,
+  }).forEach((older) => removePendingTransaction(older.txHash));
   const indexed = await readPostLike(tx.meta.postId, tx.account);
   return indexed.liked === (tx.meta.action === 'like')
     ? { postId: tx.meta.postId, count: String(indexed.count) } : undefined;

@@ -1,7 +1,6 @@
 import { useCallback } from 'react';
 import { useAtom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
-import { useTranslation } from 'react-i18next';
 import i18n, { initialLanguage, toSupportedLanguage, type LanguageCode } from '@/i18n';
 
 export type PostLanguageFilter = 'all' | LanguageCode;
@@ -39,12 +38,13 @@ function writePreference(value: StoredPreference | null) {
 
 // A UI-language change starts a fresh content preference, including when neither
 // feed is mounted. Switching back must not resurrect an old "All languages" choice.
-// Startup's switch from English to the reader's own language is not such a change.
-let previousUi = initialLanguage;
+// Startup's switch from English to the reader's own language is not such a change, however late
+// it comes: the feeds use that language from the start.
+let readerLanguage = initialLanguage;
 i18n.on('languageChanged', (language) => {
   const ui = toSupportedLanguage(language);
-  if (ui !== previousUi) {
-    previousUi = ui;
+  if (ui !== readerLanguage) {
+    readerLanguage = ui;
     writePreference({ ui, filter: ui });
   }
 });
@@ -79,9 +79,9 @@ const preferenceAtom = atomWithStorage<StoredPreference | null>(STORAGE_KEY, nul
 
 /** Shared by Home and Explore. All languages never changes the interface locale. */
 export function usePostLanguageFilter() {
-  const { i18n: activeI18n } = useTranslation();
-  const uiLanguage = toSupportedLanguage(activeI18n.resolvedLanguage || activeI18n.language);
+  // Every change of the reader's language rewrites it, so this renders again for that too.
   const [stored, setStored] = useAtom(preferenceAtom);
+  const uiLanguage = readerLanguage;
   const filter = stored?.ui === uiLanguage ? stored.filter : uiLanguage;
   const setFilter = useCallback((value: PostLanguageFilter) => {
     setStored({ ui: uiLanguage, filter: value });

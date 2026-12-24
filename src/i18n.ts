@@ -157,8 +157,25 @@ async function switchLanguage(language: LanguageCode): Promise<boolean> {
   return true;
 }
 
-/** Await before the first render, which would otherwise be in English. Never rejects. */
-export const i18nReady = switchLanguage(initialLanguage);
+let startupEnded = false;
+
+/** The switch to `initialLanguage`. Never rejects, and resolves like `changeLanguage`. */
+export const startupSwitch = switchLanguage(initialLanguage)
+  .finally(() => { startupEnded = true; });
+
+/** Whether the page is still to switch to `initialLanguage`. Picking another language ends it. */
+export const isStarting = () => !startupEnded && requestedLanguage === initialLanguage;
+
+const FIRST_RENDER_WAIT_MS = 3000;
+
+/**
+ * Await before the first render, which would otherwise be in English. Never rejects, and stops
+ * waiting for a stalled download: the page then switches language when the copy arrives.
+ */
+export const i18nReady = Promise.race([
+  startupSwitch,
+  new Promise((resolve) => { setTimeout(resolve, FIRST_RENDER_WAIT_MS); }),
+]);
 
 /** Saves the choice, which the next visit starts in even if the switch fails now. */
 export function changeLanguage(code: LanguageCode): Promise<boolean> {

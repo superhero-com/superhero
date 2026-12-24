@@ -1,3 +1,4 @@
+import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
 // Alone in its file: i18next is one instance for the whole file, so the listeners of a copy of
@@ -14,13 +15,18 @@ it('keeps the saved filter when the app starts in a language other than English'
   });
   vi.resetModules();
 
-  const { default: i18n, i18nReady } = await import('@/i18n');
+  const { default: i18n, startupSwitch } = await import('@/i18n');
   // In the app, too, the hook is there before the reader's language is.
-  await import('../usePostLanguageFilter');
+  const { usePostLanguageFilter } = await import('../usePostLanguageFilter');
+  const { result } = renderHook(() => usePostLanguageFilter());
   expect(i18n.language).toBe('en');
-  releaseCopy();
-  await i18nReady;
+  expect(result.current).toMatchObject({ uiLanguage: 'ru', filter: 'all' });
+  await act(async () => {
+    releaseCopy();
+    await startupSwitch;
+  });
 
   expect(i18n.language).toBe('ru');
+  expect(result.current).toMatchObject({ uiLanguage: 'ru', filter: 'all' });
   expect(localStorage.getItem('postLanguageFilter')).toBe(saved);
 });

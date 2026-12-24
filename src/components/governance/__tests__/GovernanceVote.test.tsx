@@ -29,7 +29,8 @@ function renderGovernanceVote() {
   );
 }
 
-let mockCloseHeight = 200;
+let mockCloseHeight: number | undefined = 200;
+let mockHeight: number | null = 100;
 
 function makePoll(link: string) {
   return {
@@ -60,7 +61,7 @@ vi.mock('@/components/ConnectWalletButton', () => ({ ConnectWalletButton: () => 
 let mockPollLink = 'https://example.com/proposal';
 
 vi.mock('@/hooks', () => ({
-  useAeSdk: () => ({ activeAccount: mockAccount, currentBlockHeight: 100 }),
+  useAeSdk: () => ({ activeAccount: mockAccount, currentBlockHeight: mockHeight }),
   useAccount: () => ({ decimalBalance: undefined }),
   useGovernance: () => ({
     usePoll: () => ({ data: makePoll(mockPollLink), error: mockPollError }),
@@ -113,6 +114,7 @@ describe('GovernanceVote ballot and weighted results', () => {
     mockSubmit.mockReset().mockResolvedValue(undefined);
     mockAccount = 'ak_test';
     mockCloseHeight = 200;
+    mockHeight = 100;
     mockMyVote = null;
     mockPollError = undefined;
     mockResults = {
@@ -168,6 +170,26 @@ describe('GovernanceVote ballot and weighted results', () => {
     renderGovernanceVote();
     expect(screen.queryByRole('button', { name: 'Submit vote' })).not.toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  });
+
+  it('says neither open nor closed until the block height is known', () => {
+    mockHeight = null;
+    renderGovernanceVote();
+    expect(screen.getByRole('heading', { name: 'Should we do the thing?' })).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Yes' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading…');
+    expect(screen.queryByText('Active')).not.toBeInTheDocument();
+    expect(screen.queryByText('Closed')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cast Your Vote' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  });
+
+  it('needs no block height to open a poll without an end date', () => {
+    mockHeight = null;
+    mockCloseHeight = undefined;
+    renderGovernanceVote();
+    expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Yes' })).toBeEnabled();
   });
 
   it('keeps a rejected vote editable and reports the failure', async () => {

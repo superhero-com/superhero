@@ -2589,6 +2589,7 @@
       "endsOn": "结束于 {{date}}",
       "endedOn": "已于 {{date}} 结束",
       "refreshError": "暂时无法更新，显示最近加载的结果。",
+      "voteCountsError": "无法加载部分投票的投票人数。",
       "yourVoice": "投票与委托",
       "powerIntro": "您的 AE 余额和委托决定投票权重。AE 留在您的钱包中。",
       "explorePower": "管理投票权",

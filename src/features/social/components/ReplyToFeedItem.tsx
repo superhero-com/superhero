@@ -6,8 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Languages, MessageCircle } from 'lucide-react';
-import { useArticleSummary } from '@/features/articles/use-article';
-import { articleFromPost } from '@/features/articles/api';
+import { usePostArticle } from '@/features/articles/use-article';
 import { ArticlePreviewSmall } from '@/features/articles/ArticlePreviewSmall';
 import { PostMediaGallery } from './PostMediaGallery';
 import { PostDto, PostsService } from '../../../api/generated';
@@ -210,11 +209,7 @@ const ReplyToFeedItem = memo(({
   const media = Array.isArray(item.media)
     ? item.media.filter((m) => (typeof m === 'string' ? !m.startsWith('comment:') : true))
     : [];
-  const original = useMemo(() => articleFromPost(item as any), [item]);
-  // Look up the actual post so the index can verify the author of any edit marker.
-  const sourceId = original ? `${String(postId).replace(/_v3$/, '')}_v3` : undefined;
-  const { data: summary } = useArticleSummary(sourceId);
-  const article = summary && summary.authorAddress === original?.authorAddress ? summary : original;
+  const article = usePostArticle(item);
   const content = article?.edited
     ? [article.title, article.excerpt].filter(Boolean).join('\n\n')
     : item.content;

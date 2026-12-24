@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { pendingPosts } from '@/features/social/utils/pendingPosts';
 import type { Article } from './types';
@@ -23,6 +24,23 @@ export function useArticleSummary(id?: string) {
     staleTime: 60 * 1000,
     retry: false,
   });
+}
+
+/**
+ * The article a feed post carries. Anyone can post an edit marker, so until the API has checked it
+ * the card shows this post's own text and links to this post's own id, which opens the original
+ * when the edit is real.
+ */
+export function usePostArticle(post: Parameters<typeof articleFromPost>[0]): Article | null {
+  const own = useMemo(() => {
+    const article = articleFromPost(post);
+    const id = `${String(post.id).replace(/_v3$/, '')}_v3`;
+    return article && {
+      ...article, id, postId: id, edited: false, updatedAt: undefined,
+    };
+  }, [post]);
+  const { data: summary } = useArticleSummary(own?.id);
+  return summary && summary.authorAddress === own?.authorAddress ? summary : own;
 }
 
 // The contract has executed, but the post index can be several seconds behind.

@@ -45,10 +45,10 @@ const article = {
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-const renderPost = (content: string, media?: string[]) => render(
+const renderPost = (content: string, media?: string[], fields = {}) => render(
   <QueryClientProvider client={newClient()}>
     <MemoryRouter>
-      <ReplyToFeedItem item={post(content, media) as any} onOpenPost={() => {}} />
+      <ReplyToFeedItem item={{ ...post(content, media), ...fields } as any} onOpenPost={() => {}} />
     </MemoryRouter>
   </QueryClientProvider>,
 );
@@ -112,11 +112,38 @@ describe('posts that link an article', () => {
   it('show the article card for an on-chain article post, read from its media', async () => {
     const reference = `ipfs:superhero:articles:bafy${'a'.repeat(55)}`;
     fetchMock.mockImplementation(async () => Response.json({}, { status: 503 }));
-    renderPost('Free to read, paid by tips\n\nThe article is free to read.', [reference, 'article-edit:4_v3']);
+    renderPost('Free to read, paid by tips\n\nThe article is free to read.', [reference]);
     const card = await screen.findByTestId('article-preview-small');
-    expect(card).toHaveAttribute('href', '/articles/4_v3');
+    expect(card).toHaveAttribute('href', '/articles/9_v3');
     expect(card).toHaveTextContent('Free to read, paid by tips');
     expect(screen.queryByText(/web preview/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the API cannot check it', async () => Response.json({}, { status: 503 })],
+    ['another writer owns the article', async () => Response.json({ ...article, id: '4_v3', title: 'Their title' })],
+  ])('do not link an edit to the article it names when %s', async (_case, answer) => {
+    const reference = `ipfs:superhero:articles:bafy${'a'.repeat(55)}`;
+    fetchMock.mockImplementation(answer);
+    const client = newClient();
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ReplyToFeedItem item={post('My title', [reference, 'article-edit:4_v3']) as any} onOpenPost={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(client.getQueryState(['article-summary', '9_v3'])?.status).not.toBe('pending'));
+    const card = screen.getByTestId('article-preview-small');
+    expect(card).toHaveAttribute('href', '/articles/9_v3');
+    expect(card).toHaveTextContent('My title');
+  });
+
+  it('offers to translate the newest text', async () => {
+    const reference = `ipfs:superhero:articles:bafy${'b'.repeat(55)}`;
+    renderPost('The old title', [reference], { language: 'de' });
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Translate' }))
+      .toHaveAttribute('href', expect.stringContaining('text=An+edited+title')));
   });
 
   it('refreshes both text and card from the summary without downloading the body', async () => {

@@ -14,7 +14,7 @@ function makePoll(id: number, status: 'open' | 'closed') {
     poll: `ct_${id}`,
     title: `Poll ${id}`,
     status,
-    voteCount: 1,
+    voteCount: 1 as number | undefined,
     endDate: new Date(0) as Date | undefined,
   };
 }
@@ -96,6 +96,37 @@ describe('GovernancePolls', () => {
 
     expect(screen.getByText("Couldn't load polls.")).toBeInTheDocument();
     expect(screen.queryByText('No polls found')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a poll whose vote count has not arrived, without calling it a failure', () => {
+    mockPolls = [makePoll(1, 'closed'), { ...makePoll(2, 'closed'), voteCount: undefined }];
+    renderPolls();
+
+    expect(screen.getByRole('link', { name: /Poll #1.*1 voter/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Poll #2/ })).not.toHaveTextContent('voter');
+    expect(screen.queryByText("Some vote counts couldn't be loaded.")).not.toBeInTheDocument();
+  });
+
+  it('shows that nobody has voted yet', () => {
+    mockPolls = [{ ...makePoll(1, 'open'), voteCount: 0 }];
+    renderPolls();
+
+    expect(screen.getByRole('link', { name: /Poll #1.*0 voters/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['vote counts are missing', undefined, "Some vote counts couldn't be loaded."],
+    ['only a refresh failed', 1, 'Updates are unavailable. Showing the last loaded results.'],
+  ])('keeps the polls after an error, with one notice and a retry, when %s', (_name, voteCount, notice) => {
+    mockPolls = [{ ...makePoll(1, 'closed'), voteCount }];
+    mockError = new Error('Governance request failed: 503');
+    renderPolls();
+
+    expect(screen.getByRole('link', { name: /Poll #1/ })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(notice);
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(mockRefetch).toHaveBeenCalledTimes(1);

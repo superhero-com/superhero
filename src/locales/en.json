@@ -2694,6 +2694,7 @@
       "endsOn": "Ends {{date}}",
       "endedOn": "Ended {{date}}",
       "refreshError": "Updates are unavailable. Showing the last loaded results.",
+      "voteCountsError": "Some vote counts couldn't be loaded.",
       "yourVoice": "Voting and delegation",
       "powerIntro": "Your AE balance and delegations determine your voting weight. AE stays in your wallet.",
       "explorePower": "Manage voting power",

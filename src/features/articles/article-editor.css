@@ -126,6 +126,8 @@
 .article-editor__danger-ghost { color: var(--article-danger); border-color: transparent !important; }
 .article-editor__failure { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 12px; border: 1px solid light-dark(#f4b4ae, #6b2a25); background: light-dark(#fef3f2, #2a1513); color: var(--article-danger); font-size: 14px; line-height: 20px; }
 .article-editor__failure svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.article-editor__conflict { scroll-margin-top: 90px; display: grid; gap: 12px; padding: 14px; border-radius: 12px; border: 1px solid light-dark(#e3c27a, #6b5524); background: light-dark(#fffaeb, #241d0e); color: var(--article-text); font-size: 14px; line-height: 20px; }
+.article-editor__conflict p { margin: 0; }
 
 .article-editor__icon-button { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
 .article-editor__icon-button svg { width: 18px; height: 18px; }
@@ -199,4 +201,4 @@
 .article-editor button.article-reader__button--primary:disabled { opacity: .45; filter: saturate(.25); }
 .article-editor [role=tabpanel] > .article-editor__hint { margin-top: 8px; }
 .article-editor__head { scroll-margin-top: 80px; }
-.article-editor__done > .article-reader__actions { margin: 0; }
+:is(.article-editor__done, .article-editor__conflict) > .article-reader__actions { margin: 0; }

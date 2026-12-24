@@ -1,5 +1,5 @@
 import {
-  fireEvent, render, screen, waitFor, within,
+  act, fireEvent, render, screen, waitFor, within,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HelmetProvider } from 'react-helmet-async';
@@ -11,7 +11,8 @@ import { createSigningSdk, requestSignature } from '@/__tests__/helpers/signingS
 import { CONFIG } from '@/config';
 import { changeLanguage } from '@/i18n';
 import ArticleEditor from '../ArticleEditor';
-import { readDraft } from '../drafts';
+import { ArticleNotFoundError } from '../api';
+import { readDraft, writeDraft } from '../drafts';
 import type { Article } from '../types';
 
 const CID = `bafy${'b'.repeat(55)}`;
@@ -22,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   track: vi.fn(),
   insert: vi.fn(),
   fetchArticle: vi.fn(),
+  fetchSummary: vi.fn(),
+  upload: vi.fn(),
   config: vi.fn(),
   pin: vi.fn(),
   post: vi.fn(),
@@ -45,6 +48,7 @@ vi.mock('@/features/profile-images/useImageSession', () => ({
 vi.mock('../api', async (original) => ({
   ...await original<typeof import('../api')>(),
   fetchArticle: mocks.fetchArticle,
+  fetchArticleSummary: mocks.fetchSummary,
   fetchArticlesConfig: mocks.config,
   pinArticleDocument: mocks.pin,
 }));
@@ -52,6 +56,11 @@ vi.mock('@/features/social/utils/pendingPosts', () => ({
   trackPublishedPost: mocks.track, insertPostIntoFeeds: mocks.insert, pendingPosts: () => [],
 }));
 vi.mock('../share-post', () => ({ postArticle: mocks.post }));
+vi.mock('../cover-upload', () => ({ uploadArticleImage: mocks.upload }));
+vi.mock('@/features/social/utils/postImages', async (original) => ({
+  ...await original<typeof import('@/features/social/utils/postImages')>(),
+  compressPostImage: async (file: File) => file,
+}));
 vi.mock('../CoverField', () => ({
   CoverField: ({ value }: { value: string | null }) => <div data-testid="cover-field">{value ?? 'no cover'}</div>,
 }));
@@ -71,13 +80,24 @@ const stored: Article = {
   publishedAt: '2026-12-01T10:00:00.000Z',
   readingMinutes: 1,
   postId: '77_v3',
+  reference: `ipfs:superhero:articles:bafy${'1'.repeat(55)}`,
 };
+const newer: Article = {
+  ...stored,
+  title: 'Month two',
+  body: 'A new beginning',
+  reference: `ipfs:superhero:articles:bafy${'2'.repeat(55)}`,
+  updatedAt: '2026-12-20T10:00:00.000Z',
+};
+const versionOf = (article: Article) => ({
+  reference: article.reference!, time: Date.parse(article.updatedAt ?? article.publishedAt),
+});
 
-const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+let client: QueryClient;
 
 const renderAt = (path: string) => render(
   <HelmetProvider>
-    <QueryClientProvider client={client()}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/articles/new" element={<ArticleEditor />} />
@@ -103,12 +123,16 @@ const confirmPublish = async () => {
 beforeEach(() => {
   window.scrollTo = vi.fn();
   window.localStorage.clear();
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   changeLanguage('en');
   vi.clearAllMocks();
   mocks.account = 'ak_writer';
   wallet = createSigningSdk('ak_writer');
   mocks.authenticate.mockResolvedValue({ token: 'session', address: 'ak_writer', expiresAt: Date.now() + 60000 });
   mocks.fetchArticle.mockResolvedValue(stored);
+  mocks.fetchSummary.mockImplementation(async (id) => ({
+    ...await mocks.fetchArticle(id), body: undefined,
+  }));
   mocks.config.mockResolvedValue({ enabled: true, network: CONFIG.NETWORK });
   mocks.pin.mockImplementation(async (input) => ({
     cid: CID,
@@ -313,6 +337,186 @@ describe('ArticleEditor', () => {
     expect(mocks.track).not.toHaveBeenCalled();
     expect(mocks.insert).not.toHaveBeenCalled();
     expect(readDraft('ak_writer')?.body).toBe('Still writing');
+  });
+
+  describe('when the article has a newer version', () => {
+    const { title, body } = stored;
+    const draft = { title: 'My edit', body, cover: COVER };
+    const notice = () => screen.queryByText(/The published article changed after you started/);
+    const open = async (shown: string) => {
+      const view = renderAt('/articles/77_v3/edit');
+      expect(await screen.findByDisplayValue(shown)).toBeInTheDocument();
+      return view;
+    };
+    /** What a refetch brings while the editor is open. */
+    const load = (article: Article) => act(() => { client.setQueryData(['article', '77_v3'], article); });
+    const type = (value: string) => {
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value } });
+    };
+
+    it('says so for a draft that is older, and saves which version it started from', async () => {
+      const first = await open(title);
+      type('My edit');
+      first.unmount();
+      expect(readDraft('ak_writer', '77_v3')).toMatchObject({ title: 'My edit', base: versionOf(stored) });
+      const second = await open('My edit');
+      expect(notice()).toBeNull();
+      second.unmount();
+      mocks.fetchArticle.mockResolvedValue(newer);
+      client.clear();
+
+      await open('My edit');
+
+      expect(notice()).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(screen.getByRole('alert')).toHaveFocus();
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('keeps the draft when the writer chooses it, from then on as an edit of that version', async () => {
+      writeDraft('ak_writer', '77_v3', { ...draft, base: versionOf(stored) });
+      mocks.fetchArticle.mockResolvedValue(newer);
+      const first = await open('My edit');
+      fireEvent.click(screen.getByRole('button', { name: 'Keep my draft' }));
+      expect(notice()).toBeNull();
+      expect(screen.getByLabelText('Title')).toHaveFocus();
+      first.unmount();
+
+      await open('My edit');
+      expect(notice()).toBeNull();
+    });
+
+    it('removes a discarded draft and shows the published version', async () => {
+      writeDraft('ak_writer', '77_v3', { ...draft, base: versionOf(stored) });
+      mocks.fetchArticle.mockResolvedValue(newer);
+      const view = await open('My edit');
+      fireEvent.click(screen.getByRole('button', { name: 'Discard my draft' }));
+
+      expect(screen.getByLabelText('Title')).toHaveValue('Month two');
+      expect(screen.getByRole('textbox', { name: 'Article' })).toHaveValue('A new beginning');
+      expect(notice()).toBeNull();
+      view.unmount();
+      expect(readDraft('ak_writer', '77_v3')).toBeNull();
+    });
+
+    it('takes it into an untouched editor and saves no draft', async () => {
+      const view = await open(title);
+      await load(newer);
+
+      expect(await screen.findByDisplayValue('Month two')).toBeInTheDocument();
+      expect(notice()).toBeNull();
+      view.unmount();
+      expect(readDraft('ak_writer', '77_v3')).toBeNull();
+    });
+
+    it('asks before it replaces text typed in the open editor', async () => {
+      await open(title);
+      type('Typing');
+      await load(newer);
+
+      expect(await screen.findByText(/The published article changed after you started/)).toBeInTheDocument();
+      expect(screen.getByLabelText('Title')).toHaveValue('Typing');
+    });
+
+    it('finds it before publishing, with no sign-in, and lets the writer decide', async () => {
+      await open(title);
+      type('My edit');
+      mocks.fetchArticle.mockResolvedValue(newer);
+      await confirmPublish();
+
+      expect(await screen.findByText(/The published article changed after you started/)).toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveFocus());
+      expect(mocks.authenticate).not.toHaveBeenCalled();
+      expect(mocks.pin).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Keep my draft' }));
+      await confirmPublish();
+      expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
+      expect(mocks.pin).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'My edit' }), 'session');
+    });
+
+    it('publishes nothing when the API cannot say whether there is one', async () => {
+      await open(title);
+      type('My edit');
+      mocks.fetchSummary.mockRejectedValue(new Error('Request failed (502)'));
+      await confirmPublish();
+      expect(await screen.findByRole('alert')).toHaveTextContent('Request failed (502)');
+      expect(mocks.authenticate).not.toHaveBeenCalled();
+    });
+
+    it('leaves it to pinning to refuse an edit of an article that the API has yet to index', async () => {
+      await open(title);
+      type('My edit');
+      mocks.fetchSummary.mockRejectedValue(new ArticleNotFoundError('77_v3'));
+      mocks.pin.mockRejectedValue(new Error('This article is not indexed yet.'));
+      await confirmPublish();
+      expect(await screen.findByRole('alert')).toHaveTextContent('This article is not indexed yet.');
+    });
+
+    it('takes an older answer of the API for no newer version', async () => {
+      client.setQueryData(['article', '77_v3'], newer);
+      const first = await open('Month two');
+      type('My edit');
+      await load(stored);
+      expect(notice()).toBeNull();
+      first.unmount();
+
+      await open('My edit');
+      expect(notice()).toBeNull();
+      await confirmPublish();
+      expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
+    });
+
+    it('keeps the draft until its image is uploaded, which would land in the published text', async () => {
+      let finish: (reference: string) => void = () => {};
+      mocks.upload.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+      writeDraft('ak_writer', '77_v3', { ...draft, base: versionOf(stored) });
+      mocks.fetchArticle.mockResolvedValue(newer);
+      await open('My edit');
+      const image = new File(['x'], 'stall.png', { type: 'image/png' });
+      fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [image] } });
+      await waitFor(() => expect(mocks.upload).toHaveBeenCalled());
+      expect(screen.getByRole('button', { name: 'Discard my draft' })).toBeDisabled();
+
+      await act(async () => finish(COVER));
+      expect(screen.getByRole('button', { name: 'Discard my draft' })).toBeEnabled();
+      expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Article' }).value).toContain(`![stall](${COVER})`);
+    });
+
+    it('drops a draft with the text that was published', async () => {
+      writeDraft('ak_writer', '77_v3', { title: newer.title, body: newer.body!, cover: COVER });
+      mocks.fetchArticle.mockResolvedValue(newer);
+      const view = await open('Month two');
+      expect(notice()).toBeNull();
+      view.unmount();
+      expect(readDraft('ak_writer', '77_v3')).toBeNull();
+    });
+  });
+
+  describe('a draft that another tab saved', () => {
+    const other = { title: 'Other tab', body: 'Other text', cover: null };
+
+    it('stays when this tab publishes its own text', async () => {
+      const { post } = mocks;
+      const published = post.getMockImplementation()!;
+      post.mockImplementation(async (...args) => {
+        writeDraft('ak_writer', undefined, other);
+        return published(...args);
+      });
+      renderAt('/articles/new');
+      fill('Mine', 'My text');
+      await confirmPublish();
+      expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
+      expect(readDraft('ak_writer')).toMatchObject(other);
+    });
+
+    it('stays when this tab closes with nothing typed', () => {
+      const view = renderAt('/articles/new');
+      writeDraft('ak_writer', undefined, other);
+      view.unmount();
+      expect(readDraft('ak_writer')).toMatchObject(other);
+    });
   });
 
   it('stops before wallet authentication if the API is on a different network', async () => {

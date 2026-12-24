@@ -845,6 +845,7 @@
       "readTime_many": "{{count}} мин чтения",
       "readTime_other": "{{count}} мин чтения",
       "openArticle": "Читать «{{title}}», автор {{author}}, {{readTime}}",
+      "edited": "Изменено {{date}}",
       "loading": "Загрузка статьи",
       "title": "Статьи",
       "subtitle": "Длинные тексты от людей на Superhero. Читать бесплатно. Чаевые авторам напрямую, без посредников.",

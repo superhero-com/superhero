@@ -8,6 +8,7 @@
  * rendering and the surfacing gate can be unit-tested in isolation. */
 
 const { escapeHtml, escapeAttr } = require('./head.cjs');
+const { newestArticlePost } = require('./article-meta.cjs');
 
 // One API page == one hub page. The list endpoints cap at 100 items/request.
 const HUB_PAGE_SIZE = 100;
@@ -46,7 +47,7 @@ function accountHubLink(account, origin) {
 function postHubLink(post, origin) {
   // Prefer the slug the /post canonical uses; fall back to the resolvable id.
   const key = String(post.slug || post.id || '');
-  const label = truncate(post.content, 80) || key;
+  const label = truncate(newestArticlePost(post).content, 80) || key;
   return { href: `${origin}/post/${key}`, label };
 }
 

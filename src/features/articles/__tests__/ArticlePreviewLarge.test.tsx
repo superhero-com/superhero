@@ -16,7 +16,7 @@ const article: Article = {
   excerpt: 'Here is what worked in the first month.',
   coverUrl: 'https://media.example/market.webp',
   authorAddress: 'ak_2tiKUfTBQM2pDfZy7wvKamUa9uG9bF2Amhp3utLPTxVvLtsb8T',
-  publishedAt: '2026-12-05T16:10:00.000Z',
+  publishedAt: '2026-12-05T10:00:00.000Z',
   readingMinutes: 1,
 };
 
@@ -42,6 +42,14 @@ describe('ArticlePreviewLarge', () => {
   it('can use an h3 when it sits under another section heading', () => {
     render(<MemoryRouter><ArticlePreviewLarge article={article} headingLevel={3} /></MemoryRouter>);
     expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent(article.title);
+  });
+
+  it('says when the article was edited, next to the day it was published', () => {
+    const edited = { ...article, edited: true, updatedAt: '2026-12-08T10:00:00.000Z' };
+    render(<MemoryRouter><ArticlePreviewLarge article={edited} /></MemoryRouter>);
+    expect(screen.getByText('Dec 5, 2026')).toBeInTheDocument();
+    expect(screen.getByText('Edited Dec 8, 2026')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /1 min read\. Edited Dec 8, 2026$/ })).toBeInTheDocument();
   });
 
   it('uses the language of the page for the read time', async () => {

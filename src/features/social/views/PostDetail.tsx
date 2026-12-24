@@ -11,6 +11,7 @@ import { Decimal } from '@/libs/decimal';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useWallet } from '@/hooks';
 import AddressAvatar from '@/components/AddressAvatar';
+import { newestArticlePost } from '@/features/articles/post-article';
 import { postMediaUrls } from '../utils/postImages';
 import { Head } from '../../../seo/Head';
 import { PostsService, PostDto } from '../../../api/generated';
@@ -276,21 +277,22 @@ const PostDetail = ({ standalone = true }: { standalone?: boolean } = {}) => {
     </div>
   );
 
-  const media = postMediaUrls(postData?.media);
+  const shown = postData ? newestArticlePost(postData as PostDto) : null;
+  const media = postMediaUrls(shown?.media);
   const content = (
     <div className="post-detail">
       {postData ? (
         <Head
-          title={`Post on Superhero.com: "${(postData as any)?.content?.slice(0, 100) || 'Post'}"`}
-          description={(postData as any)?.content?.slice(0, 160) || t('social:viewPostDefaultDescription')}
+          title={`Post on Superhero.com: "${shown?.content?.slice(0, 100) || 'Post'}"`}
+          description={shown?.content?.slice(0, 160) || t('social:viewPostDefaultDescription')}
           canonicalPath={`/post/${(postData as any)?.slug || String((postData as any)?.id || slug).replace(/_v3$/, '')}`}
           ogImage={media[0]}
           jsonLd={{
             '@context': 'https://schema.org',
             '@type': 'SocialMediaPosting',
-            headline: (postData as any)?.content?.slice(0, 120) || 'Post',
+            headline: shown?.content?.slice(0, 120) || 'Post',
             datePublished: (postData as any)?.created_at,
-            dateModified: (postData as any)?.updated_at || (postData as any)?.created_at,
+            dateModified: shown?.updated_at || (postData as any)?.created_at,
             author: {
               '@type': 'Person',
               name: (postData as any)?.sender_address,

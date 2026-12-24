@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
@@ -212,6 +212,25 @@ describe('pending posts', () => {
     expect(listPendingTransactions({ kind: 'create_post' })).toEqual([]);
     expect(settled).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'settled' }));
     unsubscribe();
+  });
+
+  it('then replaces the copy of an edited article that cards only read', async () => {
+    const queryKey = ['article-summary', '4_v3'];
+    queryClient.setQueryData(queryKey, { id: '4_v3', updatedAt: '2027-01-01T00:00:00.000Z' });
+    const card = new QueryObserver(queryClient, { queryKey, enabled: false });
+    const closeCard = card.subscribe(() => {});
+    const fetchMock = vi.fn<typeof fetch>(async () => Response.json({
+      id: '4_v3', title: 'New title', author_address: 'ak_author', updated_at: '2026-12-09T10:00:00.000Z', edited: true,
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const edit = trackPublishedPost({
+      account: 'ak_author', txHash: 'th_mined', post: mine, articleId: '4_v3',
+    });
+    refreshAfterPostSettled(queryClient, edit);
+    await vi.waitFor(() => expect(card.getCurrentResult().data).toMatchObject({ updatedAt: '2026-12-09T10:00:00.000Z' }));
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([expect.stringMatching(/\/api\/articles\/4_v3\/summary$/)]);
+    closeCard();
   });
 
   it('then refetches the feeds, or the thread and its parent for a reply', () => {

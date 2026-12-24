@@ -1,5 +1,5 @@
 import {
-  fireEvent, render, screen, within,
+  fireEvent, render, screen, waitFor, within,
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HelmetProvider } from 'react-helmet-async';
@@ -71,6 +71,19 @@ describe('ArticleReader', () => {
     const images = container.querySelectorAll('.article-reader__body img');
     expect(images).toHaveLength(1);
     expect(images[0].getAttribute('src')).toMatch(new RegExp(`/images/bafy${'d'.repeat(55)}/image\\.webp$`));
+  });
+
+  it('says when the article was edited, to readers and to search engines', async () => {
+    const updatedAt = '2026-12-08T10:00:00.000Z';
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...article, edited: true, updated_at: updatedAt })));
+    renderAt('/articles/1_v3');
+    expect(await screen.findByText('Edited December 8, 2026')).toHaveAttribute('datetime', updatedAt);
+    await waitFor(() => {
+      const jsonLd = document.querySelector('script[type="application/ld+json"]')?.textContent ?? '{}';
+      expect(JSON.parse(jsonLd)).toMatchObject({
+        datePublished: article.published_at, dateModified: updatedAt,
+      });
+    });
   });
 
   it('tips the writer on the post that shared the article and links to its replies', async () => {

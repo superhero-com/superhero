@@ -6,13 +6,15 @@ import {
 } from 'vitest';
 import { changeLanguage } from '@/i18n';
 import { PostsService } from '@/api/generated';
+import { formatAddress } from '@/utils/address';
 import ReplyToFeedItem from '../ReplyToFeedItem';
 
 vi.mock('@/hooks', () => ({ useWallet: () => ({ chainNames: {}, profileDisplayNames: {} }) }));
 vi.mock('@/hooks/useCommunityFactory', () => ({ useHashtagAllowedChars: () => undefined }));
+const chain = vi.hoisted(() => ({ name: 'writer.chain' }));
 vi.mock('@/hooks/useChainName', () => ({
   useStorePostSenderChainNames: () => {},
-  useChainName: () => ({ chainName: 'writer.chain' }),
+  useChainName: () => ({ chainName: chain.name }),
 }));
 vi.mock('@/@components/Address/AddressAvatarWithChainName', () => ({ AddressAvatarWithChainName: () => null }));
 vi.mock('@/components/AddressAvatar', () => ({ default: () => null }));
@@ -45,10 +47,10 @@ const article = {
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-const renderPost = (content: string, media?: string[]) => render(
+const renderPost = (content: string, media?: string[], fields = {}) => render(
   <QueryClientProvider client={newClient()}>
     <MemoryRouter>
-      <ReplyToFeedItem item={post(content, media) as any} onOpenPost={() => {}} />
+      <ReplyToFeedItem item={{ ...post(content, media), ...fields } as any} onOpenPost={() => {}} />
     </MemoryRouter>
   </QueryClientProvider>,
 );
@@ -56,6 +58,7 @@ const renderPost = (content: string, media?: string[]) => render(
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   changeLanguage('en');
+  chain.name = 'writer.chain';
   vi.spyOn(PostsService, 'getById').mockResolvedValue(null as any);
   vi.spyOn(PostsService, 'getComments')
     .mockResolvedValue({ items: [], meta: { currentPage: 1, totalPages: 1 } } as any);
@@ -112,11 +115,112 @@ describe('posts that link an article', () => {
   it('show the article card for an on-chain article post, read from its media', async () => {
     const reference = `ipfs:superhero:articles:bafy${'a'.repeat(55)}`;
     fetchMock.mockImplementation(async () => Response.json({}, { status: 503 }));
-    renderPost('Free to read, paid by tips\n\nThe article is free to read.', [reference, 'article-edit:4_v3']);
+    renderPost('Free to read, paid by tips\n\nThe article is free to read.', [reference]);
     const card = await screen.findByTestId('article-preview-small');
-    expect(card).toHaveAttribute('href', '/articles/4_v3');
+    expect(card).toHaveAttribute('href', '/articles/9_v3');
     expect(card).toHaveTextContent('Free to read, paid by tips');
     expect(screen.queryByText(/web preview/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the API cannot check it', async () => Response.json({}, { status: 503 })],
+    ['another writer owns the article', async () => Response.json({ ...article, id: '4_v3', title: 'Their title' })],
+  ])('do not link an edit to the article it names when %s', async (_case, answer) => {
+    const reference = `ipfs:superhero:articles:bafy${'a'.repeat(55)}`;
+    fetchMock.mockImplementation(answer);
+    const client = newClient();
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <ReplyToFeedItem item={post('My title', [reference, 'article-edit:4_v3']) as any} onOpenPost={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(client.getQueryState(['article-summary', '9_v3'])?.status).not.toBe('pending'));
+    const card = screen.getByTestId('article-preview-small');
+    expect(card).toHaveAttribute('href', '/articles/9_v3');
+    expect(card).toHaveTextContent('My title');
+    expect(card).not.toHaveTextContent('Edited');
+  });
+
+  const newest = {
+    id: '4_v3',
+    reference: `ipfs:superhero:articles:bafy${'d'.repeat(55)}`,
+    title: 'The newest title',
+    excerpt: 'The newest lines.',
+    cover: null,
+    published_at: '2026-12-07T10:00:00.000Z',
+    updated_at: '2026-12-09T10:00:00.000Z',
+    edited: true,
+  };
+  const summaryUrls = () => fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/api/articles/'));
+
+  // Post 9 is an earlier edit of article 4.
+  const editMedia = [`ipfs:superhero:articles:bafy${'b'.repeat(55)}`, 'article-edit:4_v3'];
+
+  it('show the version the API sends with the post, without asking for it', () => {
+    renderPost('The old title', editMedia, { article: newest });
+    const card = screen.getByTestId('article-preview-small');
+    expect(card).toHaveAttribute('href', '/articles/4_v3');
+    expect(card).toHaveTextContent('The newest title');
+    expect(card).toHaveTextContent('Edited Dec 9, 2026');
+    expect(screen.queryByText('The old title')).not.toBeInTheDocument();
+    expect(summaryUrls()).toEqual([]);
+  });
+
+  it('show an edit the API rejected as an ordinary post, without asking again', () => {
+    renderPost('My title', editMedia, { article: null });
+    expect(screen.getByText('My title')).toBeInTheDocument();
+    expect(screen.queryByTestId('article-preview-small')).not.toBeInTheDocument();
+    expect(summaryUrls()).toEqual([]);
+  });
+
+  it('shorten the address of a writer without a name', () => {
+    chain.name = '';
+    const address = article.author_address;
+    // The API sends the address as the name of such a writer.
+    const sender = { address, public_name: address };
+    renderPost('The old title', editMedia, { sender_address: address, sender, article: newest });
+    const { textContent, ariaLabel } = screen.getByTestId('article-preview-small');
+    expect(textContent).toContain(formatAddress(address, 6));
+    expect(`${textContent} ${ariaLabel}`).not.toContain(address);
+  });
+
+  it.each([
+    ['the edit just published here until the API has it', '2026-12-10T10:00:00.000Z', 'My new title'],
+    ['the API version once it is newer', '2026-12-08T10:00:00.000Z', 'The newest title'],
+  ])('show %s', (_case, updatedAt, title) => {
+    const client = newClient();
+    client.setQueryData(['article-summary', '4_v3'], {
+      id: '4_v3',
+      title: 'My new title',
+      excerpt: '',
+      authorAddress: 'ak_author',
+      publishedAt: newest.published_at,
+      updatedAt,
+      edited: true,
+    });
+    const item = { ...post('The old title', editMedia), article: newest };
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter><ReplyToFeedItem item={item as any} onOpenPost={() => {}} /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId('article-preview-small')).toHaveTextContent(title);
+  });
+
+  it('show a reply under the newest text of the article it answers', async () => {
+    vi.mocked(PostsService.getById).mockResolvedValue({ ...post('The old title', [newest.reference]), id: '4_v3', article: newest } as any);
+    renderPost('Nice read', ['comment:4_v3']);
+    expect(await screen.findByText(/The newest title/)).toBeInTheDocument();
+    expect(screen.queryByText('The old title')).not.toBeInTheDocument();
+  });
+
+  it('offers to translate the newest text', async () => {
+    const reference = `ipfs:superhero:articles:bafy${'b'.repeat(55)}`;
+    renderPost('The old title', [reference], { language: 'de' });
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Translate' }))
+      .toHaveAttribute('href', expect.stringContaining('text=An+edited+title')));
   });
 
   it('refreshes both text and card from the summary without downloading the body', async () => {

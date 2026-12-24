@@ -67,6 +67,11 @@ describe('postHubLink', () => {
     expect(postHubLink({ id: '12_v3', content: '' }, ORIGIN).label).toBe('12_v3');
     expect(postHubLink({ id: '12_v3', content: 'x'.repeat(200) }, ORIGIN).label.length).toBeLessThanOrEqual(80);
   });
+
+  it('labels an edited article with its newest text', () => {
+    const article = { title: 'New title', excerpt: 'New lines', edited: true };
+    expect(postHubLink({ id: '12_v3', content: 'Old title', article }, ORIGIN).label).toBe('New title New lines');
+  });
 });
 
 describe('hubListPage — rendered directory page', () => {

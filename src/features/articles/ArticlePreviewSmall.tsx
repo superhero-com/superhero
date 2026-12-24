@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { FileText } from 'lucide-react';
-import { ArticleAuthor, useArticleAuthorName } from './article-byline';
+import { ArticleAuthor, useArticleAuthorName, useArticleEditedLabel } from './article-byline';
 import { articlePath } from './article-link';
 import type { Article } from './types';
 import './articles.css';
@@ -11,6 +11,7 @@ import './articles.css';
 export const ArticlePreviewSmall = memo(({ article }: { article: Article }) => {
   const { t } = useTranslation('social');
   const author = useArticleAuthorName(article);
+  const edited = useArticleEditedLabel(article);
   const readTime = article.readingMinutes
     ? t('articles.readTime', { count: article.readingMinutes })
     : t('articles.freeToRead');
@@ -18,7 +19,7 @@ export const ArticlePreviewSmall = memo(({ article }: { article: Article }) => {
     <Link
       to={articlePath(article.id)}
       className="article-card article-card--small"
-      aria-label={t('articles.openArticle', { title: article.title, author, readTime })}
+      aria-label={[t('articles.openArticle', { title: article.title, author, readTime }), edited].filter(Boolean).join('. ')}
       data-testid="article-preview-small"
       onClick={(event) => event.stopPropagation()}
     >
@@ -37,6 +38,12 @@ export const ArticlePreviewSmall = memo(({ article }: { article: Article }) => {
           </span>
           <span aria-hidden="true">·</span>
           <span>{readTime}</span>
+          {edited && (
+            <>
+              <span aria-hidden="true">·</span>
+              <time dateTime={article.updatedAt}>{edited}</time>
+            </>
+          )}
         </span>
         <span className="article-card__title" dir="auto">{article.title}</span>
         {article.excerpt && <span className="article-card__excerpt" dir="auto">{article.excerpt}</span>}

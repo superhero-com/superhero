@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, FileText } from 'lucide-react';
-import { ArticleAuthor, useArticleAuthorName } from './article-byline';
+import { ArticleAuthor, useArticleAuthorName, useArticleEditedLabel } from './article-byline';
 import { articlePath } from './article-link';
 import type { Article } from './types';
 import './articles.css';
@@ -16,6 +16,7 @@ type Props = {
 export const ArticlePreviewLarge = ({ article, headingLevel = 2 }: Props) => {
   const { t, i18n } = useTranslation('social');
   const author = useArticleAuthorName(article);
+  const edited = useArticleEditedLabel(article);
   const readTime = article.readingMinutes
     ? t('articles.readTime', { count: article.readingMinutes })
     : t('articles.freeToRead');
@@ -25,7 +26,7 @@ export const ArticlePreviewLarge = ({ article, headingLevel = 2 }: Props) => {
     <Link
       to={articlePath(article.id)}
       className="article-card article-card--large"
-      aria-label={t('articles.openArticle', { title: article.title, author, readTime })}
+      aria-label={[t('articles.openArticle', { title: article.title, author, readTime }), edited].filter(Boolean).join('. ')}
       data-testid="article-preview-large"
     >
       <span className="article-card__media" aria-hidden="true">
@@ -49,6 +50,12 @@ export const ArticlePreviewLarge = ({ article, headingLevel = 2 }: Props) => {
               <time dateTime={article.publishedAt}>
                 {date.toLocaleDateString(i18n.resolvedLanguage, { day: 'numeric', month: 'short', year: 'numeric' })}
               </time>
+            </>
+          )}
+          {edited && (
+            <>
+              <span aria-hidden="true">·</span>
+              <time dateTime={article.updatedAt}>{edited}</time>
             </>
           )}
         </span>

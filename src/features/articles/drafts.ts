@@ -1,4 +1,4 @@
-/** Drafts stay in this browser only. Nothing is sent anywhere until Publish. */
+/** Stays in this browser until Publish, except its images: they are uploaded once added. */
 export type DraftText = {
   title: string;
   body: string;

@@ -208,11 +208,11 @@ describe('ArticleEditor', () => {
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
-  it('saves a draft in this browser only, with no request and no post', async () => {
+  it('saves the text of a draft in this browser, with no request and no post', async () => {
     renderAt('/articles/new');
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Draft idea' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-    expect(await screen.findByText('Draft saved in this browser. Only you can see it.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Draft text saved in this browser\. Images you added are already online/)).toBeInTheDocument();
     expect(readDraft('ak_writer')).toMatchObject({ title: 'Draft idea', body: '', cover: null });
     expect(mocks.authenticate).not.toHaveBeenCalled();
     expect(mocks.pin).not.toHaveBeenCalled();

@@ -156,7 +156,8 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const { t, i18n } = useTranslation(['social', 'common']);
   const queryClient = useQueryClient();
   const { sdk, staticAeSdk, isActiveAccount } = useAeSdk();
-  const { authenticate, current } = useImageSession('post');
+  const imageSession = useImageSession('post');
+  const { authenticate, current } = imageSession;
   const id = useId();
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -435,7 +436,13 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         </div>
       )}
       <div className="article-reader__sheet article-editor__sheet">
-        <CoverField value={cover} onChange={setCover} onBusyChange={setCoverBusy} disabled={busy} />
+        <CoverField
+          value={cover}
+          onChange={setCover}
+          session={imageSession}
+          onBusyChange={setCoverBusy}
+          disabled={busy}
+        />
 
         <div className="article-editor__field">
           <div className="article-editor__label-row">

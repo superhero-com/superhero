@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { imageUrl } from '@/features/profile-images/api';
 import { exportImageCrop } from '@/features/profile-images/crop';
-import { useImageSession } from '@/features/profile-images/useImageSession';
+import type { useImageSession } from '@/features/profile-images/useImageSession';
 import { uploadArticleImage, type CoverProgress } from './cover-upload';
 import {
   COVER_ASPECT, COVER_HEIGHT, COVER_TYPES, COVER_WIDTH,
@@ -81,6 +81,8 @@ type Props = {
   /** Cover image reference (`ipfs:superhero:images:<cid>`). */
   value: string | null;
   onChange: (reference: string | null) => void;
+  /** The form's own, so that the cover and the article take one sign-in. */
+  session: Pick<ReturnType<typeof useImageSession>, 'authenticate' | 'current'>;
   /** True while a cover is being cropped or uploaded, so the form can wait for it. */
   onBusyChange?: (busy: boolean) => void;
   disabled?: boolean;
@@ -88,11 +90,10 @@ type Props = {
 
 /** Cover picker: choose or drop an image, crop it to 1.91:1, upload it, then replace or remove. */
 export const CoverField = ({
-  value, onChange, onBusyChange, disabled,
+  value, onChange, session, onBusyChange, disabled,
 }: Props) => {
   const { t } = useTranslation(['social', 'common']);
   const id = useId();
-  const { authenticate, current } = useImageSession('post');
   const input = useRef<HTMLInputElement>(null);
   const operation = useRef<AbortController | null>(null);
   const [selected, setSelected] = useState<Selected>();
@@ -137,8 +138,8 @@ export const CoverField = ({
       setSelected(undefined);
       setProgress({ stage: 'uploading', percent: 0, preview });
       const reference = await uploadArticleImage(blob, {
-        authenticate,
-        isCurrent: (address) => current.current === address,
+        authenticate: session.authenticate,
+        isCurrent: (address) => session.current.current === address,
         onProgress: (next) => setProgress({ ...next, preview }),
         signal: controller.signal,
       });

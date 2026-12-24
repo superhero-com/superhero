@@ -15,10 +15,12 @@ import { chatStoreOwner, subscribeChatStore } from '@/features/chat/storage/chat
 import { useAccount } from '@/hooks';
 
 import { isNearbyConfigured } from './config';
+import { NearbySummaryProvider } from './nearby-summary';
 import type { OwnArea } from './protocol';
 import type { NearbySnapshot, SettingsChange } from './service';
 import type { startNearby } from './start';
 import { NEARBY_STORE_PREFIX, nearbyChatStore } from './store';
+import type { nearbyNow } from './view';
 
 export interface NearbyContextValue {
   /** Configured, with an account whose chat is unlocked. */
@@ -71,9 +73,15 @@ export const NearbyProvider = ({ children }: { children: ReactNode }) => {
   const available = isNearbyConfigured() && !!address && !!pubkey;
   const scope = useMemo(() => ({ address, pubkey, available }), [address, pubkey, available]);
 
-  const [used, setUsed] = useState<typeof scope | null>(null);
+  /** Whether this account used friends nearby on this device; null until its store answered. */
+  const [usage, setUsage] = useState<{ scope: typeof scope; used: boolean } | null>(null);
+  const used = usage?.scope === scope ? usage.used : null;
   const [failed, setFailed] = useState<typeof scope | null>(null);
-  const [ready, setReady] = useState<typeof scope | null>(null);
+  const [engine, setEngine] = useState<{
+    scope: typeof scope;
+    nearbyNow: typeof nearbyNow;
+  } | null>(null);
+  const ready = engine?.scope === scope;
   const [view, setView] = useState<(Report & { scope: typeof scope }) | null>(null);
   const sessionRef = useRef<(Running & { scope: typeof scope }) | null>(null);
 
@@ -84,7 +92,11 @@ export const NearbyProvider = ({ children }: { children: ReactNode }) => {
     const check = () => {
       nearbyChatStore(key).getItem(`${NEARBY_STORE_PREFIX}${key}`).then(
         (row) => {
-          if (!cancelled && row !== null) setUsed(scope);
+          if (cancelled) return;
+          setUsage((current) => {
+            const known = current?.scope === scope && (current.used || row === null);
+            return known ? current : { scope, used: row !== null };
+          });
         },
         () => undefined,
       );
@@ -101,12 +113,12 @@ export const NearbyProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [scope]);
 
-  const running = scope.available && used === scope;
+  const running = scope.available && used === true;
   useEffect(() => {
     if (!running || !scope.address || !scope.pubkey) return undefined;
     const { address: account, pubkey: key } = scope;
     let stopped = false;
-    import('./start').then(({ startNearby: start }) => {
+    Promise.all([import('./start'), import('./view')]).then(([{ startNearby: start }, rows]) => {
       if (stopped) return;
       sessionRef.current = {
         scope,
@@ -122,7 +134,7 @@ export const NearbyProvider = ({ children }: { children: ReactNode }) => {
           },
         }),
       };
-      setReady(scope);
+      setEngine({ scope, nearbyNow: rows.nearbyNow });
     }).catch(() => {
       if (!stopped) setFailed(scope);
     });
@@ -133,12 +145,12 @@ export const NearbyProvider = ({ children }: { children: ReactNode }) => {
         sessionRef.current = null;
       }
       setView((current) => (current?.scope === scope ? null : current));
-      setReady((current) => (current === scope ? null : current));
+      setEngine((current) => (current?.scope === scope ? null : current));
     };
   }, [running, scope]);
 
   const open = useCallback(() => {
-    if (scope.available) setUsed(scope);
+    if (scope.available) setUsage({ scope, used: true });
   }, [scope]);
 
   const refresh = useCallback(async () => {
@@ -172,7 +184,7 @@ export const NearbyProvider = ({ children }: { children: ReactNode }) => {
   const shown = view?.scope === scope ? view : null;
   const value = useMemo<NearbyContextValue>(() => ({
     available: scope.available,
-    ready: ready === scope,
+    ready,
     snapshot: shown?.snapshot ?? null,
     foregroundArea: shown?.foregroundArea ?? null,
     fixChecked: shown?.fixChecked ?? false,
@@ -182,7 +194,21 @@ export const NearbyProvider = ({ children }: { children: ReactNode }) => {
     refresh,
     updateSettings,
   }), [scope, ready, shown, failed, open, refresh, updateSettings]);
-  return <NearbyContext.Provider value={value}>{children}</NearbyContext.Provider>;
+  return (
+    <NearbyContext.Provider value={value}>
+      <NearbySummaryProvider
+        available={isNearbyConfigured() && !!address}
+        locked={!session.isUnlocked}
+        unused={scope.available && used === false}
+        snapshot={value.snapshot}
+        foregroundArea={value.foregroundArea}
+        fixChecked={value.fixChecked}
+        nearbyNow={ready ? engine.nearbyNow : null}
+      >
+        {children}
+      </NearbySummaryProvider>
+    </NearbyContext.Provider>
+  );
 };
 
 export function useNearbyContext(): NearbyContextValue {

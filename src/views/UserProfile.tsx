@@ -36,6 +36,7 @@ import { AccountTokensService } from '../api/generated/services/AccountTokensSer
 import { TokensService } from '../api/generated/services/TokensService';
 import { TransactionsService } from '../api/generated/services/TransactionsService';
 import { PostApiResponse } from '../features/social/types';
+import { ProfileNearbyCard } from '../features/proximity/components/profile-nearby';
 import ProfileHeaderCard from '../features/social/components/ProfileHeaderCard';
 import '../features/social/views/FeedList.scss';
 import { useAddressByChainName, useChainName } from '../hooks/useChainName';
@@ -385,6 +386,8 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
         onPostsClick={() => handleTabChange('feed')}
         errorSlotRef={socialErrorSlotRef}
       />
+
+      {isOwnProfile && <ProfileNearbyCard />}
 
       {/* Wallet actions — installed PWA on mobile only. On your own profile this
           is the wallet home pair; on someone else's it is a pre-addressed Send. */}

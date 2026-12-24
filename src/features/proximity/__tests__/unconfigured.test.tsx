@@ -12,6 +12,7 @@ import { ChatSidebar } from '@/features/chat/components/ChatSidebar';
 import { clearChatStore, setChatStore } from '@/features/chat/storage/chat-store';
 import { createInMemoryKeyValueStore } from '@/features/chat/storage/kv-store';
 
+import { ProfileNearbyButton, ProfileNearbyCard } from '../components/profile-nearby';
 import { NearbyProvider } from '../NearbyProvider';
 import NearbyView from '../NearbyView';
 import { NEARBY_STORE_PREFIX } from '../store';
@@ -27,7 +28,13 @@ vi.mock('@/features/chat/hooks/useRoomSession', () => ({
 }));
 vi.mock('@/features/chat/hooks/useChatList', () => ({
   useChatList: () => ({
-    rows: [], counts: { all: 0, dms: 0, communities: 0 }, roomsLoading: false,
+    tab: 'all',
+    nearbyTab: false,
+    rows: [],
+    counts: {
+      all: 0, dms: 0, communities: 0, nearby: 0,
+    },
+    roomsLoading: false,
   }),
 }));
 vi.mock('@/features/chat/components/EditProfileDialog', () => ({ EditProfileDialog: () => null }));
@@ -60,8 +67,18 @@ afterEach(() => {
 });
 
 describe('Friends nearby without a relay', () => {
+  it('links to nothing from the profile', () => {
+    renderIn((
+      <NearbyProvider>
+        <ProfileNearbyButton className="" />
+        <ProfileNearbyCard />
+      </NearbyProvider>
+    ));
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('links to nothing from the chat list', () => {
-    renderIn(<ChatSidebar isInbox onStartChat={() => {}} />);
+    renderIn(<NearbyProvider><ChatSidebar isInbox onStartChat={() => {}} /></NearbyProvider>);
     expect(screen.getByRole('complementary', { name: 'Chat list' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Friends nearby/ })).not.toBeInTheDocument();
   });

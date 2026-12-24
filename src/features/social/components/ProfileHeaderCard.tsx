@@ -5,9 +5,10 @@ import { ArrowLeft } from 'lucide-react';
 import AddressAvatarWithChainName from '@/@components/Address/AddressAvatarWithChainName';
 import { ProfileImageButton } from '@/features/profile-images/ProfileImageButton';
 import { ProfileImageStatus } from '@/features/profile-images/ProfileImageStatus';
+import { ProfileNearbyButton } from '@/features/proximity/components/profile-nearby';
 import ProfileActionBar from './ProfileActionBar';
 import ProfileBand from './ProfileBand';
-import ProfileCoverActions from './ProfileCoverActions';
+import ProfileCoverActions, { coverControl } from './ProfileCoverActions';
 import ProfileIdentity from './ProfileIdentity';
 import ProfileFirstActivity from './ProfileFirstActivity';
 import ProfileSocialStats from './ProfileSocialStats';
@@ -100,6 +101,7 @@ const ProfileHeaderCard = ({
           </button>
           <div className="flex items-center gap-2">
             {ownProfile && <ProfileImageButton key={address} imageRole="cover" className="h-9 w-9 border border-white/20 bg-black/50 text-white" />}
+            {ownProfile && <ProfileNearbyButton className={coverControl} />}
             <ProfileCoverActions address={address} />
           </div>
         </div>

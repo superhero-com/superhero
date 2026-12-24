@@ -536,15 +536,20 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
             />
           </div>
           <div id={`${id}-panel-preview`} role="tabpanel" aria-labelledby={`${id}-tab-preview`} hidden={tab !== 'preview'} className="article-editor__preview">
-            {cover && <img className="article-reader__cover" src={imageUrl(cover, 'full') ?? ''} alt="" />}
-            <div className="article-editor__preview-inner">
-              <h2 className="article-reader__title" dir="auto">{title.trim() || t('articles.editor.untitled')}</h2>
-              <div className="article-reader__body" dir="auto">
-                {body.trim()
-                  ? <ArticleMarkdown>{body}</ArticleMarkdown>
-                  : <p className="article-editor__hint">{t('articles.editor.previewEmpty')}</p>}
-              </div>
-            </div>
+            {/* Rendering a long article takes longer than the time between two keystrokes. */}
+            {tab === 'preview' && (
+              <>
+                {cover && <img className="article-reader__cover" src={imageUrl(cover, 'full') ?? ''} alt="" />}
+                <div className="article-editor__preview-inner">
+                  <h2 className="article-reader__title" dir="auto">{title.trim() || t('articles.editor.untitled')}</h2>
+                  <div className="article-reader__body" dir="auto">
+                    {body.trim()
+                      ? <ArticleMarkdown>{body}</ArticleMarkdown>
+                      : <p className="article-editor__hint">{t('articles.editor.previewEmpty')}</p>}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
           {errors.body && (
             <p id={bodyErrorId} className="article-editor__error article-editor__error--block">

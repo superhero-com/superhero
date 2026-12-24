@@ -336,6 +336,7 @@ describe('ArticleEditor', () => {
   it('shows the preview tab with the same safe Markdown as the reader', async () => {
     renderAt('/articles/new');
     fill('Title', '## Heading\n\n[bad](javascript:alert(1)) <script>alert(1)</script>');
+    expect(document.querySelector('.article-editor__preview')).toBeEmptyDOMElement();
     fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
     expect(screen.getByRole('tab', { name: 'Preview' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('heading', { level: 2, name: 'Heading' })).toBeInTheDocument();

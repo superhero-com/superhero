@@ -9,7 +9,7 @@ import {
   subscribePendingTransactions, type PendingTransaction,
 } from '@/features/pending-transactions/store';
 import { useTransactionNotification, TxPayloadType } from '@/features/transaction-notification';
-import { currentLike } from '../utils/timelineLikes';
+import { currentLike, pendingLike } from '../utils/timelineLikes';
 
 const payloadFor = (tx: PendingTransaction) => ({
   type: TxPayloadType.TimelineLike, id: tx.meta.postId!, account: tx.account, like: tx.meta.action === 'like',
@@ -55,7 +55,8 @@ export const TimelineLikeSync = () => {
       pending.forEach((tx) => {
         if (seen.get(tx.txHash) === tx.step) return;
         seen.set(tx.txHash, tx.step);
-        if (!canShow(tx)) return;
+        const newest = pendingLike(tx.meta.postId!, tx.account);
+        if (newest?.txHash !== tx.txHash || !canShow(tx)) return;
         if (tx.step === 'confirmed') live.current.notifyConfirmed(payloadFor(tx));
         else live.current.notifyPending(payloadFor(tx));
       });

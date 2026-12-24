@@ -9,7 +9,9 @@ import {
   afterEach, describe, expect, it, vi,
 } from 'vitest';
 import { createFakeTradeNode } from '@/__tests__/helpers/fakeTradeNode';
-import { clearPendingTransactions, recheckPendingTransactions } from '@/features/pending-transactions/store';
+import {
+  clearPendingTransactions, recheckPendingTransactions, trackPendingTransaction,
+} from '@/features/pending-transactions/store';
 import { likeExecution, pendingLike, sendPostLike } from '../timelineLikes';
 
 const config = vi.hoisted(() => ({
@@ -90,6 +92,60 @@ describe('timeline wallet execution', () => {
     read.mockResolvedValue({ id: '42_v3', count: 1, liked: true });
     recheckPendingTransactions();
     await vi.waitFor(() => expect(pendingLike('42_v3', account)).toBeNull());
+  });
+
+  it('goes by the newest action when the API skips an older one', async () => {
+    const { fake, sdk, account } = await setup();
+    const confirm = async (like: boolean) => {
+      await sendPostLike(sdk, account, '42_v3', like);
+      fake.mine(fake.broadcasts.at(-1)!.hash);
+      recheckPendingTransactions();
+    };
+    await confirm(true);
+    await vi.waitFor(() => expect(pendingLike('42_v3', account)?.step).toBe('confirmed'));
+    // The API has seen neither yet, which it answers the same as after both.
+    await confirm(false);
+
+    await vi.waitFor(() => expect(pendingLike('42_v3', account)).toBeNull());
+  });
+
+  it('leaves the likes of other posts and other wallets alone', async () => {
+    const { fake, sdk, account } = await setup();
+    await sendPostLike(sdk, account, '43_v3', true);
+    fake.mine(fake.broadcasts[0].hash);
+    trackPendingTransaction({
+      kind: 'timeline_like',
+      account: 'ak_other',
+      txHash: 'th_other',
+      meta: { ...pendingLike('43_v3', account)!.meta, postId: '42_v3' },
+    });
+    await sendPostLike(sdk, account, '42_v3', false);
+    fake.mine(fake.broadcasts[1].hash);
+    recheckPendingTransactions();
+
+    await vi.waitFor(() => expect(pendingLike('42_v3', account)).toBeNull());
+    expect(pendingLike('43_v3', account)).not.toBeNull();
+    expect(pendingLike('42_v3', 'ak_other')).not.toBeNull();
+  });
+
+  it('goes back to the like when the unlike after it fails', async () => {
+    const {
+      fake, sdk, account, status,
+    } = await setup();
+    await sendPostLike(sdk, account, '42_v3', true);
+    fake.mine(fake.broadcasts[0].hash);
+    recheckPendingTransactions();
+    await vi.waitFor(() => expect(pendingLike('42_v3', account)?.step).toBe('confirmed'));
+
+    await sendPostLike(sdk, account, '42_v3', false);
+    expect(pendingLike('42_v3', account)?.meta.action).toBe('unlike');
+    status.result = 'revert';
+    fake.mine(fake.broadcasts[1].hash);
+    // Only the unlike: the fake node now gives the same result for every call.
+    recheckPendingTransactions({ match: (tx) => tx.meta.action === 'unlike' });
+
+    await vi.waitFor(() => expect(pendingLike('42_v3', account)?.meta.action).toBe('like'));
+    expect(pendingLike('42_v3', account)?.step).toBe('confirmed');
   });
 
   it.each(['error', 'revert'])('treats a mined %s as failed', async (result) => {

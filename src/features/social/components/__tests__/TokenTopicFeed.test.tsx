@@ -17,9 +17,6 @@ import { insertPostIntoFeeds } from '../../utils/pendingPosts';
 const backendMocks = vi.hoisted(() => ({
   listPosts: vi.fn(),
 }));
-const postsServiceMocks = vi.hoisted(() => ({
-  listAll: vi.fn(),
-}));
 const tokensServiceMocks = vi.hoisted(() => ({
   listTokenHolders: vi.fn(),
 }));
@@ -27,12 +24,6 @@ const tokensServiceMocks = vi.hoisted(() => ({
 vi.mock('../../../../api/backend', () => ({
   SuperheroApi: {
     listPosts: (...args: any[]) => backendMocks.listPosts(...args),
-  },
-}));
-
-vi.mock('../../../../api/generated', () => ({
-  PostsService: {
-    listAll: (...args: any[]) => postsServiceMocks.listAll(...args),
   },
 }));
 
@@ -120,7 +111,6 @@ describe('TokenTopicFeed — holders-only filtering', () => {
       items: [makePost(HOLDER), makePost(STRANGER)],
       meta: { currentPage: 1, totalPages: 1, totalItems: 2 },
     });
-    postsServiceMocks.listAll.mockResolvedValue({ items: [] });
   });
 
   it('filters to holder posts for popular tokens whose holder set fills the MAX_PAGES cap', async () => {
@@ -230,7 +220,6 @@ describe('TokenTopicFeed — paged topic posts', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    postsServiceMocks.listAll.mockResolvedValue({ items: [] });
     tokensServiceMocks.listTokenHolders.mockResolvedValue({ items: [] });
   });
 
@@ -306,7 +295,6 @@ describe('TokenTopicFeed: opening a post', () => {
       items: [{ ...makePost(HOLDER), slug: 'gm-from-holder' }],
       meta: { currentPage: 1, totalPages: 1, totalItems: 1 },
     });
-    postsServiceMocks.listAll.mockResolvedValue({ items: [] });
   });
 
   // A full page load would restart the app and start a new journey id, so the token page

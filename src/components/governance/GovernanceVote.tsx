@@ -32,9 +32,12 @@ const GovernanceVote = ({ pollId, setActiveTab }: GovernanceVoteProps) => {
   const [working, setWorking] = useState(false);
   const [completedAction, setCompletedAction] = useState<{ kind: 'vote' | 'revoke'; account: string } | null>(null);
   const closeHeight = poll?.pollState.close_height;
-  const heightKnown = currentBlockHeight != null;
-  const closed = closeHeight != null && heightKnown && currentBlockHeight >= closeHeight;
-  const canVote = !!poll && (closeHeight == null || (heightKnown && !closed));
+  // Null until the block height arrives: guessing would flash "Active" on a closed poll.
+  let closed: boolean | null = false;
+  if (closeHeight != null) {
+    closed = currentBlockHeight == null ? null : currentBlockHeight >= closeHeight;
+  }
+  const canVote = !!poll && closed === false;
   const proposalLink = safeHref(poll?.pollState.metadata.link);
 
   const castVote = async () => {
@@ -95,12 +98,14 @@ const GovernanceVote = ({ pollId, setActiveTab }: GovernanceVoteProps) => {
       <div className="gov-layout">
         <div className="gov-detail-stack">
           <header>
+            {closed !== null && (
             <div className="gov-proposal-meta">
               <span className={`gov-status gov-status-${closed ? 'closed' : 'open'}`}>
                 {closed ? <Check size={12} aria-hidden="true" /> : <span className="gov-status-dot" />}
                 {t(closed ? 'experience.filters.closed' : 'experience.filters.open')}
               </span>
             </div>
+            )}
             <h1 className="gov-detail-title">{poll.pollState.metadata.title || t('vote.defaultPollTitle')}</h1>
             {poll.pollState.author && (
             <div className="gov-proposal-meta">
@@ -161,10 +166,17 @@ const GovernanceVote = ({ pollId, setActiveTab }: GovernanceVoteProps) => {
           </section>
         </div>
         <aside className="gov-panel gov-ballot" aria-busy={working}>
-          <h2>{t(closed ? 'experience.voteClosed' : 'vote.castYourVote')}</h2>
-          {closed ? <p>{t('experience.voteClosedText')}</p> : (
+          {closed === null && <p role="status">{t('polls.loading')}</p>}
+          {closed && (
             <>
-              <fieldset className="gov-ballot-options" disabled={working || !canVote}>
+              <h2>{t('experience.voteClosed')}</h2>
+              <p>{t('experience.voteClosedText')}</p>
+            </>
+          )}
+          {closed === false && (
+            <>
+              <h2>{t('vote.castYourVote')}</h2>
+              <fieldset className="gov-ballot-options" disabled={working}>
                 <legend>{t('experience.chooseOption')}</legend>
                 {Object.entries(poll.pollState.vote_options).map(([value, label]) => (
                   <label key={value} htmlFor={`governance-choice-${value}`} className="gov-ballot-choice">
@@ -174,8 +186,8 @@ const GovernanceVote = ({ pollId, setActiveTab }: GovernanceVoteProps) => {
                   </label>
                 ))}
               </fieldset>
-              {activeAccount ? <button type="button" className="gov-button ui-primary" disabled={working || choice == null || !canVote} onClick={castVote}>{t(working ? 'experience.sendingVote' : 'experience.submitVote')}</button> : <ConnectWalletButton className="gov-button ui-primary" label={t('experience.connectToVote')} />}
-              {myVote != null && activeAccount && <button type="button" className="gov-button ui-secondary mt-3" disabled={working || !canVote} onClick={revokeVote}>{t('vote.revokeVote')}</button>}
+              {activeAccount ? <button type="button" className="gov-button ui-primary" disabled={working || choice == null} onClick={castVote}>{t(working ? 'experience.sendingVote' : 'experience.submitVote')}</button> : <ConnectWalletButton className="gov-button ui-primary" label={t('experience.connectToVote')} />}
+              {myVote != null && activeAccount && <button type="button" className="gov-button ui-secondary mt-3" disabled={working} onClick={revokeVote}>{t('vote.revokeVote')}</button>}
             </>
           )}
           {myVoteError && <p role="alert" className="gov-inline-error">{t('experience.refreshError')}</p>}

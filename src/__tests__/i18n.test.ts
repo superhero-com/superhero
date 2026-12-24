@@ -6,6 +6,7 @@ import {
 import i18n, { changeLanguage, SUPPORTED_LANGUAGES, toSupportedLanguage } from '../i18n';
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.doUnmock('../locales/ar.json');
   vi.doUnmock('../features/shorts/locales/ru.json');
@@ -42,6 +43,8 @@ describe('supported interface languages', () => {
   it('starts in the saved language, loading only its copy', async () => {
     localStorage.setItem('lng', 'ar');
     vi.resetModules();
+    // Its time limit then never passes, so only the switch itself can end the wait.
+    vi.useFakeTimers();
     const fresh = await import('../i18n');
     await fresh.i18nReady;
     expect(fresh.default.t('common.nav.home')).toBe('الرئيسية');
@@ -56,7 +59,7 @@ describe('supported interface languages', () => {
     vi.resetModules();
     vi.doMock('../locales/ar.json', () => { throw new Error('Chunk blocked'); });
     const fresh = await import('../i18n');
-    await fresh.i18nReady;
+    expect(await fresh.startupSwitch).toBe(false);
     expect(fresh.default.t('common.nav.home')).toBe('Home');
     expect(document.documentElement.lang).toBe('en');
     expect(document.documentElement.dir).toBe('ltr');
@@ -64,6 +67,34 @@ describe('supported interface languages', () => {
     expect((1234.5).toLocaleString(fresh.default.language)).toBe('1,234.5');
     await fresh.loadRouteCopy('shorts');
     expect(fresh.default.t('shorts:viewer.nextShort')).toBe('Next Short');
+  });
+
+  it('starts in English when the saved language stalls, then switches once it arrives', async () => {
+    localStorage.setItem('lng', 'ar');
+    vi.resetModules();
+    let releaseCopy!: () => void;
+    const heldCopy = new Promise<void>((resolve) => { releaseCopy = resolve; });
+    vi.doMock('../locales/ar.json', async (importOriginal) => {
+      await heldCopy;
+      return importOriginal();
+    });
+    vi.useFakeTimers();
+    const fresh = await import('../i18n');
+    const ready = vi.fn();
+    fresh.i18nReady.then(ready);
+
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(ready).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ready).toHaveBeenCalledOnce();
+    expect(fresh.default.t('common.nav.home')).toBe('Home');
+    expect(fresh.isStarting()).toBe(true);
+
+    releaseCopy();
+    await fresh.startupSwitch;
+    expect(fresh.default.t('common.nav.home')).toBe('الرئيسية');
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(fresh.isStarting()).toBe(false);
   });
 
   it('keeps the current language, but saves the choice, when the new one fails to load', async () => {

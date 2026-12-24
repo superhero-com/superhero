@@ -3,7 +3,7 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 // Provide a default CONFIG for tests unless overridden
 import { CONFIG } from './src/config';
-import i18n, { i18nReady } from './src/i18n';
+import i18n, { startupSwitch } from './src/i18n';
 import ar from './src/features/shorts/locales/ar.json';
 import en from './src/features/shorts/locales/en.json';
 import ru from './src/features/shorts/locales/ru.json';
@@ -11,8 +11,9 @@ import zh from './src/features/shorts/locales/zh.json';
 
 (global as any).CONFIG = CONFIG;
 
-// As the app does before it renders. Node takes the language from the operating system.
-await i18nReady;
+// Node takes the language from the operating system. The app renders without it after a while, but
+// a late switch would change the language in the middle of a test.
+await startupSwitch;
 
 // The app loads this copy with the Shorts route. Specs render its parts without the route.
 Object.entries({

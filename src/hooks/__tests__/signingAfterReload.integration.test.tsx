@@ -343,6 +343,31 @@ describe('signing after a page reload', () => {
       expect(requests()).toEqual([]);
     });
 
+    it('is left alone when the user signs out during the wait', async () => {
+      useFakeTimeouts();
+      await reloadToPrompt();
+      const signing = watch(signWith(await restoredSdk(), spend()));
+
+      await act(() => signOut());
+      await advance(60_000);
+
+      expect(signing.value).toBe(NOT_CONNECTED);
+      expect(requests()).toEqual([]);
+    });
+
+    it('is refused when the user changes to an account the extension does not share', async () => {
+      useFakeTimeouts();
+      await reloadToPrompt();
+      const signing = expect(signWith(await restoredSdk(), spend()))
+        .rejects.toThrow(AccountChangedError);
+
+      act(() => store.set(activeAccountAtom, AccountMemory.generate().address));
+      await advance(60_000);
+
+      await signing;
+      expect(requests()).toEqual([]);
+    });
+
     it('asks to confirm in the web wallet when the prompt is declined', async () => {
       await reloadAndDecline();
       const sdk = await restoredSdk();

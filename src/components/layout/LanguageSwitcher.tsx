@@ -8,7 +8,8 @@ import {
   SelectTrigger,
 } from '@/components/ui/select';
 import {
-  changeLanguage, SUPPORTED_LANGUAGES, toSupportedLanguage, type LanguageCode,
+  changeLanguage, initialLanguage, isStarting, startupSwitch, SUPPORTED_LANGUAGES,
+  toSupportedLanguage, type LanguageCode,
 } from '@/i18n';
 // Side-effect import: that module's `languageChanged` listener resets the post
 // language preference, but the module lives in the lazily loaded feed chunks
@@ -39,7 +40,11 @@ const LanguageSwitcher = ({
   const compact = variant === 'compact';
   const [picked, setPicked] = useState<LanguageCode | null>(null);
   const [failed, setFailed] = useState(false);
-  const current = picked ?? toSupportedLanguage(i18n.resolvedLanguage || i18n.language);
+  const [mountedAtStartup] = useState(isStarting);
+  // While it still loads, for the same reason as a pick below.
+  const pageLanguage = isStarting()
+    ? initialLanguage : toSupportedLanguage(i18n.resolvedLanguage || i18n.language);
+  const current = picked ?? pageLanguage;
   const active = SUPPORTED_LANGUAGES.find((l) => l.code === current)
     ?? SUPPORTED_LANGUAGES.find((l) => l.code === 'en');
 
@@ -52,6 +57,12 @@ const LanguageSwitcher = ({
     setPicked((latest) => (latest === language ? null : latest));
     if (!switched) setFailed(true);
   };
+
+  useEffect(() => {
+    if (mountedAtStartup) {
+      startupSwitch.then((switched) => { if (!switched) setFailed(true); });
+    }
+  }, [mountedAtStartup]);
 
   // The message covers what is below the switcher, so it doesn't stay.
   useEffect(() => {

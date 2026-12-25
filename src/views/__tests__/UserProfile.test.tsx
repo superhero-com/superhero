@@ -103,11 +103,13 @@ describe('UserProfile', () => {
     expect(screen.getByRole('heading', { level: 1, name: '404' })).toBeInTheDocument();
   });
 
-  it('keeps the profile while a .chain name is still resolving', () => {
+  it('waits for the account while a .chain name is still resolving', () => {
     mockUseAddressByChainName.mockReturnValue({ address: null, isLoading: true, notFound: false });
     renderAt('someone.chain');
 
-    expect(screen.getByTestId('profile-header')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByTestId('profile-header')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: '404' })).not.toBeInTheDocument();
   });
 
   it('shows the profile of the account a .chain name points to', () => {

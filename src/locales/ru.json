@@ -316,6 +316,8 @@
     },
     "account": {
       "firstBlockchainActivity": "Дата присоединения:",
+      "nameLookupFailed": "Не удалось найти адрес {{name}}",
+      "nameLookupFailedHint": "Проверьте подключение и попробуйте ещё раз.",
       "xVerifiedTitle": "Аккаунт X подтверждён: @{{username}}",
       "xVerified": "Аккаунт X подтверждён"
     },

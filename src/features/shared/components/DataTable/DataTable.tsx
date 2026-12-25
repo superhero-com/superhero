@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
 import Spinner from '@/components/Spinner';
 import { DataTablePagination } from './DataTablePagination';
 
@@ -27,6 +27,8 @@ export interface DataTableProps<T> {
   queryFn: (params: DataTableParams) => Promise<DataTableResponse<T>>;
   renderRow: (props: { item: T; index: number }) => React.ReactNode;
   initialParams?: DataTableParams;
+  // For `useQuery`. Everything in initialParams goes to queryFn instead.
+  queryOptions?: Pick<UseQueryOptions<DataTableResponse<T>>, 'enabled' | 'staleTime' | 'throwOnError'>;
   className?: string;
   emptyMessage?: string;
   // Replaces the whole table, renderFrame included, so an empty list shows no column header.
@@ -35,7 +37,6 @@ export interface DataTableProps<T> {
   renderFrame?: (content: React.ReactNode) => React.ReactNode;
   loadingComponent?: React.ReactNode;
   fetchingOverlayComponent?: React.ReactNode;
-  errorComponent?: (error: Error) => React.ReactNode;
   showPagination?: boolean;
   itemsPerPage?: number;
 }
@@ -44,13 +45,13 @@ export const DataTable = <T, >({
   queryFn,
   renderRow,
   initialParams = {},
+  queryOptions,
   className = '',
   emptyMessage,
   emptyComponent,
   renderFrame,
   loadingComponent,
   fetchingOverlayComponent,
-  errorComponent,
   showPagination = true,
   itemsPerPage = 10,
 }: DataTableProps<T>) => {
@@ -61,12 +62,13 @@ export const DataTable = <T, >({
   });
   const [isPageTransitioning, setIsPageTransitioning] = useState(false);
 
-  // Create a stable query key that includes the queryFn to trigger refetch when filters change
-  const queryKey = useMemo(() => ['DataTable', params, initialParams, queryFn], [params, initialParams, queryFn]);
+  // UserProfile prefetches under this key.
+  const queryKey = useMemo(() => ['DataTable', params, initialParams], [params, initialParams]);
 
   const {
-    data, isLoading, isFetching, error, refetch,
+    data, isLoading, isPending, isFetching, error, refetch,
   } = useQuery({
+    ...queryOptions,
     queryKey,
     queryFn: () => queryFn({
       ...params,
@@ -100,7 +102,7 @@ export const DataTable = <T, >({
 
   const frame = (content: React.ReactNode) => (renderFrame ? renderFrame(content) : content);
 
-  if (isLoading && !data) {
+  if (isPending) {
     return frame(
       <div className={`flex items-center justify-center p-8 ${className}`}>
         {loadingComponent || (
@@ -113,26 +115,23 @@ export const DataTable = <T, >({
     );
   }
 
-  if (error) {
+  // A failed refresh leaves the loaded rows in place.
+  if (error && !data) {
     return frame(
       <div className={`p-8 text-center ${className}`}>
-        {errorComponent ? (
-          errorComponent(error as Error)
-        ) : (
-          <div className="text-destructive">
-            <p className="font-medium">{t('dataTable.errorLoadingData')}</p>
-            <p className="text-sm text-muted-foreground mt-1">
-              {error instanceof Error ? error.message : t('dataTable.unknownError')}
-            </p>
-            <button
-              type="button"
-              onClick={() => refetch()}
-              className="mt-2 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
-            >
-              {t('dataTable.tryAgain')}
-            </button>
-          </div>
-        )}
+        <div className="text-destructive">
+          <p className="font-medium">{t('dataTable.errorLoadingData')}</p>
+          <p className="text-sm text-muted-foreground mt-1">
+            {error instanceof Error ? error.message : t('dataTable.unknownError')}
+          </p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="mt-2 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
+          >
+            {t('dataTable.tryAgain')}
+          </button>
+        </div>
       </div>,
     );
   }

@@ -308,6 +308,8 @@
     },
     "account": {
       "firstBlockchainActivity": "加入时间：",
+      "nameLookupFailed": "无法查询 {{name}}",
+      "nameLookupFailedHint": "请检查网络连接后重试。",
       "token": "代币",
       "price": "价格",
       "totalValue": "总价值",
@@ -316,7 +318,6 @@
       "volume": "数量",
       "date": "日期",
       "transaction": "交易",
-      "failedToLoadTransactions": "加载交易失败",
       "tokenLabel": "代币：",
       "typeLabel": "类型：",
       "volumeLabel": "数量：",

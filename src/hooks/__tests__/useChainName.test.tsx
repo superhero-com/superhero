@@ -299,12 +299,18 @@ describe('useAddressByChainName', () => {
     expect(result.current).toMatchObject({ address: null, notFound: true });
   });
 
-  it('does not report notFound when the request fails', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 500 }));
+  it('reports a failed request as such, and can try again', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 500 }));
     const result = renderLookup('someone.chain');
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.notFound).toBe(false);
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(result.current).toMatchObject({ address: null, isLoading: false, notFound: false });
+
+    fetch.mockResolvedValue(new Response('{}', { status: 404 }));
+    act(() => result.current.retry());
+    expect(result.current).toMatchObject({ isLoading: true, failed: false });
+    await waitFor(() => expect(result.current.notFound).toBe(true));
+    expect(result.current.failed).toBe(false);
   });
 
   it('resolves an active name to its account', async () => {

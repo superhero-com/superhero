@@ -37,11 +37,6 @@ export function getChatStore(): KeyValueStore {
   return store;
 }
 
-/** Whether a session store is currently bound. */
-export function hasChatStore(): boolean {
-  return store !== null;
-}
-
 let lastChange: Promise<unknown> = Promise.resolve();
 
 /**

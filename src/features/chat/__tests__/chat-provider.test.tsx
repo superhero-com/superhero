@@ -21,9 +21,11 @@ const identity = {
   nip04Decrypt: async (_peer: string, content: string) => content,
 };
 const UNLOCKED = { pubkey: 'me', identity, isUnlocked: true };
+const OTHER_UNLOCKED = { ...UNLOCKED, pubkey: 'other' };
 const LOCKED = { pubkey: null, identity: null, isUnlocked: false };
 
 const mocks = vi.hoisted(() => ({
+  account: 'ak_me' as string | undefined,
   session: null as unknown,
   store: null as unknown,
   fetchEvents: vi.fn(),
@@ -32,7 +34,7 @@ const mocks = vi.hoisted(() => ({
   clients: 0,
 }));
 
-vi.mock('@/hooks', () => ({ useAccount: () => ({ activeAccount: 'ak_me' }) }));
+vi.mock('@/hooks', () => ({ useAccount: () => ({ activeAccount: mocks.account }) }));
 vi.mock('../hooks/useRoomSession', () => ({ useRoomSession: () => mocks.session }));
 vi.mock('../hooks/useChatServiceWorker', () => ({ useChatServiceWorker: () => {} }));
 vi.mock('../session/room-session', () => ({
@@ -83,6 +85,7 @@ const Probe = () => {
 
 const state = () => JSON.parse(screen.getByTestId('state').textContent || '{}');
 const flush = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const device = () => mocks.store as KeyValueStore;
 const ui = () => (
   <ChatProvider><Probe /></ChatProvider>
 );
@@ -92,13 +95,18 @@ const renderChat = async (store = createStore()) => {
   await flush();
   return {
     store,
-    rerender: () => view.rerender(<Provider store={store}>{ui()}</Provider>),
+    become: async (account: string | undefined, session: unknown) => {
+      Object.assign(mocks, { account, session });
+      view.rerender(<Provider store={store}>{ui()}</Provider>);
+      await flush();
+    },
     unmount: view.unmount,
   };
 };
 
 beforeEach(async () => {
   vi.useFakeTimers();
+  mocks.account = 'ak_me';
   mocks.session = UNLOCKED;
   mocks.clients = 0;
   mocks.fetchEvents.mockReset();
@@ -129,12 +137,10 @@ describe('ChatProvider startup', () => {
 
   it('wipes the kept history and stops retrying when the session locks', async () => {
     mocks.fetchEvents.mockRejectedValue(new Error('relay down'));
-    const { rerender } = await renderChat();
+    const { become } = await renderChat();
     expect(state().messages).toBe(1);
 
-    mocks.session = LOCKED;
-    rerender();
-    await flush();
+    await become('ak_me', LOCKED);
     expect(state()).toMatchObject({ isConnected: false, messages: 0 });
 
     await flush(60_000);
@@ -168,6 +174,52 @@ describe('ChatProvider startup', () => {
     const reads = [...mocks.fetchEvents.mock.calls, ...mocks.subscribe.mock.calls]
       .flatMap(([filters]: [NostrFilter[]]) => filters);
     expect(reads.filter((f) => f.authors?.includes('me') && !f.kinds)).toEqual([]);
+  });
+});
+
+describe('whose chats the device keeps', () => {
+  beforeEach(() => { mocks.fetchEvents.mockResolvedValue([]); });
+
+  it.each([
+    ['locks', 'ak_me'],
+    ['logs out', undefined],
+    ['switches to an account that does not open chat', 'ak_other'],
+  ])('clears the screen of an account that %s, and has its chats when it is back', async (_case, account) => {
+    const { become } = await renderChat();
+    expect(state().messages).toBe(1);
+
+    await become(account, LOCKED);
+    expect(state()).toMatchObject({ isConnected: false, messages: 0 });
+
+    await become('ak_me', UNLOCKED);
+    expect(state()).toEqual({ isConnected: true, error: null, messages: 1 });
+  });
+
+  it.each([
+    ['switched to directly', 'ak_other'],
+    ['switched to after a lock', 'ak_me'],
+  ])('removes them once an account %s opens chat', async (_case, lockedAccount) => {
+    const { become } = await renderChat();
+
+    await become(lockedAccount, LOCKED);
+    await become('ak_other', LOCKED);
+    await become('ak_other', OTHER_UNLOCKED);
+
+    expect(state()).toEqual({ isConnected: true, error: null, messages: 0 });
+    expect(await device().getAllKeys()).toEqual(['CHAT_OWNER']);
+  });
+
+  it('tries again by itself when removing them fails, and shows none of them meanwhile', async () => {
+    const { become } = await renderChat();
+    await become('ak_other', LOCKED);
+    vi.spyOn(device(), 'multiRemove').mockRejectedValueOnce(new Error('disk busy'));
+
+    await become('ak_other', OTHER_UNLOCKED);
+    expect(state()).toEqual({ isConnected: false, error: 'disk busy', messages: 0 });
+
+    await flush(5000);
+    expect(state()).toEqual({ isConnected: true, error: null, messages: 0 });
+    expect(await device().getAllKeys()).toEqual(['CHAT_OWNER']);
   });
 });
 

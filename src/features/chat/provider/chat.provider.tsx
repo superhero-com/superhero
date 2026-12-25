@@ -41,7 +41,7 @@ import { loadContacts } from '../domains/contacts/contacts.storage';
 import { loadMessages as loadDMMessages } from '../domains/direct-messages/dm.storage';
 import { loadProfiles, saveProfile } from '../domains/profiles/profiles.storage';
 import {
-  incrementUnreadCount, getChatManifest, loadUnreadCounts, clearAllConversationData,
+  incrementUnreadCount, getChatManifest, loadUnreadCounts, claimStoredChats,
 } from '../domains/conversations/conversations.storage';
 import { getDMConversationId } from '../utils/converters';
 import { Timing } from '../core/constants';
@@ -173,7 +173,9 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     const privateKey = roomKeySession.keys?.privateKey;
     if (!privateKey) throw new Error('Chat session is locked.');
     const storageKey = await deriveMessageStorageKey(privateKey);
-    setChatStore(createEncryptedKeyValueStore(createIndexedDbKeyValueStore(), storageKey));
+    const device = createIndexedDbKeyValueStore();
+    await claimStoredChats(device, pubkey);
+    setChatStore(createEncryptedKeyValueStore(device, storageKey));
 
     const client = new NostrClient(identity, relays);
     clientRef.current = client;
@@ -334,12 +336,11 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     let cancelled = false;
     const sync = async () => {
       // Account switch: fires even if the (stale) session still holds the old
-      // key. Drop the key, wipe persisted + in-memory data, then wait for a
-      // fresh unlock of the new account.
+      // key. Drop the key, clear the screen, then wait for a fresh unlock of the
+      // new account, which wipes what the old one stored (`claimStoredChats`).
       if (startedAccountRef.current && startedAccountRef.current !== activeAccount) {
         lockRoomSession();
         stopServices();
-        await clearAllConversationData();
         startedAccountRef.current = null;
         startedPubkeyRef.current = null;
         return;

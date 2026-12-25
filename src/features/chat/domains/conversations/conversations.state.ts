@@ -8,7 +8,9 @@
  * tracing is dropped).
  */
 import { atom } from 'jotai';
-import type { Conversation, StoredUnreadCounts, ChatManifest } from '../../core/types';
+import type {
+  Conversation, ConversationMessage, StoredUnreadCounts, ChatManifest,
+} from '../../core/types';
 import { contactsAtom } from '../contacts/contacts.state';
 import { dmMessagesAtom } from '../direct-messages/dm.state';
 import { hexToNpub } from '../../utils/converters';
@@ -18,6 +20,8 @@ export const unreadCountsAtom = atom<StoredUnreadCounts>({});
 
 /** Which conversations exist + last activity. */
 export const chatManifestAtom = atom<ChatManifest>({});
+
+const sentAt = (message: ConversationMessage) => message.createdAt || message.timestamp;
 
 /** DM conversations (those with at least one message), newest activity first. */
 export const conversationsAtom = atom<Conversation[]>((get) => {
@@ -30,7 +34,10 @@ export const conversationsAtom = atom<Conversation[]>((get) => {
     const messages = dmMessages[pubkey];
     if (!messages || messages.length === 0) return;
 
-    const lastMessage = messages[messages.length - 1];
+    // Kept in the order they arrived, and relays send stored messages newest first.
+    const lastMessage = messages.reduce(
+      (latest, message) => (sentAt(message) >= sentAt(latest) ? message : latest),
+    );
     const conversationId = `dm_${pubkey}`;
     // A conversation with no contact record yet is a chat request — synthesise a
     // minimal contact so it still shows in the inbox.
@@ -42,7 +49,7 @@ export const conversationsAtom = atom<Conversation[]>((get) => {
       contact,
       lastMessage,
       unreadCount: unreadCounts[conversationId] || 0,
-      lastActivity: lastMessage.createdAt || lastMessage.timestamp,
+      lastActivity: sentAt(lastMessage),
     });
   });
 

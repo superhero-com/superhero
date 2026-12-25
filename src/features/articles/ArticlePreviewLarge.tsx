@@ -1,3 +1,4 @@
+import { CatalogImage } from '@/features/profile-images/CatalogImage';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, FileText } from 'lucide-react';
@@ -14,6 +15,7 @@ type Props = {
 
 /** Full-width article card: cover, title, excerpt, writer, read time and a Read button. */
 export const ArticlePreviewLarge = ({ article, headingLevel = 2 }: Props) => {
+  const emptyCover = <span className="article-card__cover article-card__cover--empty"><FileText size={40} /></span>;
   const { t, i18n } = useTranslation('social');
   const author = useArticleAuthorName(article);
   const edited = useArticleEditedLabel(article);
@@ -31,9 +33,9 @@ export const ArticlePreviewLarge = ({ article, headingLevel = 2 }: Props) => {
     >
       <span className="article-card__media" aria-hidden="true">
         {article.coverUrl ? (
-          <img className="article-card__cover" src={article.coverUrl} alt="" loading="lazy" decoding="async" />
+          <CatalogImage fallback={emptyCover} className="article-card__cover" src={article.coverUrl} alt="" loading="lazy" decoding="async" />
         ) : (
-          <span className="article-card__cover article-card__cover--empty"><FileText size={40} /></span>
+          emptyCover
         )}
       </span>
       <span className="article-card__body">

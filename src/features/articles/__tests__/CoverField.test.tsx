@@ -5,6 +5,7 @@ import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import { changeLanguage } from '@/i18n';
+import { ImageProcessingError } from '@/features/profile-images/direct-upload';
 import { CoverField } from '../CoverField';
 import type { CoverProgress } from '../cover-upload';
 
@@ -115,6 +116,15 @@ describe('CoverField', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The cover didn\'t upload.');
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /Add a cover/ })).toBeInTheDocument();
+  });
+
+  it('shows the content check message when the cover was withheld', async () => {
+    mocks.upload.mockRejectedValue(new ImageProcessingError('Please choose another image.'));
+    render(<CoverField session={session} value={null} onChange={vi.fn()} />);
+    pick(file('market.jpg', 'image/jpeg'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use this cover' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please choose another image.');
+    expect(screen.queryByTestId('cover-preview')).toBeNull();
   });
 
   it('replaces or removes an uploaded cover', () => {

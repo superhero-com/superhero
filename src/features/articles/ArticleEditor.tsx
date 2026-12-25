@@ -1,3 +1,4 @@
+import { CatalogImage } from '@/features/profile-images/CatalogImage';
 import {
   useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode,
 } from 'react';
@@ -539,7 +540,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
             {/* Rendering a long article takes longer than the time between two keystrokes. */}
             {tab === 'preview' && (
               <>
-                {cover && <img className="article-reader__cover" src={imageUrl(cover, 'full') ?? ''} alt="" />}
+                {cover && <CatalogImage className="article-reader__cover" src={imageUrl(cover, 'full') ?? ''} alt="" />}
                 <div className="article-editor__preview-inner">
                   <h2 className="article-reader__title" dir="auto">{title.trim() || t('articles.editor.untitled')}</h2>
                   <div className="article-reader__body" dir="auto">

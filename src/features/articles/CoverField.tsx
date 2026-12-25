@@ -1,3 +1,5 @@
+import { ImageProcessingError } from '@/features/profile-images/direct-upload';
+import { CatalogImage } from '@/features/profile-images/CatalogImage';
 import {
   useEffect, useId, useRef, useState, type DragEvent,
 } from 'react';
@@ -144,9 +146,13 @@ export const CoverField = ({
         signal: controller.signal,
       });
       onChange(reference);
-    } catch {
+    } catch (cause) {
       setSelected(undefined);
-      if (!controller.signal.aborted) setError({ key: 'articles.editor.coverUploadError' });
+      if (!controller.signal.aborted) {
+        setError(cause instanceof ImageProcessingError
+          ? { key: 'articles.editor.imageError', values: { message: cause.message } }
+          : { key: 'articles.editor.coverUploadError' });
+      }
     } finally {
       if (operation.current === controller) operation.current = null;
       setProgress(undefined);
@@ -171,7 +177,7 @@ export const CoverField = ({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const describedBy = [hintId, error ? errorId : ''].filter(Boolean).join(' ');
-  const shown = progress?.preview || (value ? imageUrl(value, 'full') ?? value : null);
+  const shown = progress?.preview || (value ? imageUrl(value, 'full') : null);
 
   return (
     <div className="article-editor__field" role="group" aria-labelledby={`${id}-label`} aria-describedby={describedBy}>
@@ -179,7 +185,7 @@ export const CoverField = ({
       <p id={hintId} className="article-editor__hint">{t('articles.editor.coverHint')}</p>
       {shown ? (
         <div className={`article-editor__cover${progress ? ' is-uploading' : ''}`} data-testid="cover-preview" {...dropProps}>
-          <img src={shown} alt={t('articles.editor.coverAlt')} />
+          <CatalogImage src={shown} alt={t('articles.editor.coverAlt')} />
           {progress ? (
             <div className="article-editor__cover-progress" role="status">
               <span className="article-editor__cover-progress-text">

@@ -2903,6 +2903,7 @@
       "loading": "Loading...",
       "searchingTrends": "Searching trends...",
       "searchError": "Unable to load search results right now. Please try again.",
+      "tokensError": "Unable to load tokens right now. Please try again.",
       "inputAria": "Search tokens, users and posts",
       "searchPlaceholder": "Search trends, users or posts",
       "resultsCount_one": "{{count}} result",

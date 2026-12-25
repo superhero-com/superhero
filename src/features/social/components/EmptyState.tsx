@@ -22,7 +22,7 @@ const EmptyState = memo(({
       case 'error':
         return {
           title: t('social.emptyState.failedToLoadPosts'),
-          subtitle: error instanceof Error ? error.message : t('social.emptyState.errorFetchingPosts'),
+          subtitle: error?.message ?? (titleOverride ? undefined : t('social.emptyState.errorFetchingPosts')),
           showRetry: true,
         };
       case 'empty':

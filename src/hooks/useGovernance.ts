@@ -1,5 +1,5 @@
 import {
-  QueryKey, useMutation, useQueries, useQuery, useQueryClient,
+  QueryKey, useIsMutating, useMutation, useQueries, useQuery, useQueryClient,
 } from '@tanstack/react-query';
 import { Contract, Encoded } from '@aeternity/aepp-sdk';
 import { GovernanceApi, PollOverviewResponse } from '../api/governance';
@@ -247,8 +247,16 @@ export const useGovernance = () => {
     },
   });
 
+  // By account, not by component: the page is remounted when the account changes, and must still
+  // know of a delegation sent before.
+  const delegationKey = ['governance', 'delegation', activeAccount];
+  const useIsDelegating = (action: 'set' | 'revoke') => (
+    useIsMutating({ mutationKey: [...delegationKey, action] }) > 0
+  );
+
   // Set delegation mutation
   const useSetDelegation = () => useMutation({
+    mutationKey: [...delegationKey, 'set'],
     mutationFn: async (delegateTo: Encoded.AccountAddress) => {
       if (!activeAccount) throw new Error('No wallet connected');
       const signer = pinSigner(sdk, activeAccount);
@@ -272,6 +280,7 @@ export const useGovernance = () => {
 
   // Revoke delegation mutation
   const useRevokeDelegation = () => useMutation({
+    mutationKey: [...delegationKey, 'revoke'],
     mutationFn: async () => {
       if (!activeAccount) throw new Error('No wallet connected');
       const signer = pinSigner(sdk, activeAccount);
@@ -301,6 +310,7 @@ export const useGovernance = () => {
     useMyVote,
     useDelegation,
     useDelegators,
+    useIsDelegating,
 
     // Mutations
     useSubmitVote,

@@ -3,13 +3,14 @@
  * `superhero-app/src/features/chat/domains/conversations/conversations.storage.ts`.
  *
  * Unread counts + chat manifest over the session's encrypted KV store, plus the
- * account-switch data wipe. `clearAllConversationData` is the security-critical
- * one: it removes every `CHAT_`/`NOSTR_` record so one account's DMs never leak
- * into another's inbox after a wallet switch.
+ * account-switch data wipe. `claimStoredChats` is the security-critical one: it
+ * removes every `CHAT_`/`NOSTR_` record of another account, so one account's DMs
+ * never leak into another's inbox after a wallet switch.
  */
 import type { StoredUnreadCounts, ChatManifest } from '../../core/types';
 import { StorageKeys } from '../../core/constants';
-import { getChatStore, hasChatStore } from '../../storage/chat-store';
+import { getChatStore, inTurn, readRecord } from '../../storage/chat-store';
+import type { KeyValueStore } from '../../storage/kv-store';
 
 // ---- Unread counts ----------------------------------------------------------
 
@@ -17,55 +18,57 @@ export async function saveUnreadCounts(counts: StoredUnreadCounts): Promise<void
   await getChatStore().setItem(StorageKeys.UNREAD_COUNTS, JSON.stringify(counts));
 }
 
-export async function loadUnreadCounts(): Promise<StoredUnreadCounts> {
-  try {
-    const data = await getChatStore().getItem(StorageKeys.UNREAD_COUNTS);
-    return data ? JSON.parse(data) : {};
-  } catch {
-    return {};
-  }
+const readUnreadCounts = () => readRecord<StoredUnreadCounts>(StorageKeys.UNREAD_COUNTS, {});
+
+export function loadUnreadCounts(): Promise<StoredUnreadCounts> {
+  return readUnreadCounts().catch(() => ({}));
 }
 
-export async function incrementUnreadCount(conversationId: string): Promise<void> {
-  const counts = await loadUnreadCounts();
-  counts[conversationId] = (counts[conversationId] || 0) + 1;
-  await saveUnreadCounts(counts);
+export function incrementUnreadCount(conversationId: string): Promise<void> {
+  return inTurn(async () => {
+    const counts = await readUnreadCounts();
+    counts[conversationId] = (counts[conversationId] || 0) + 1;
+    await saveUnreadCounts(counts);
+  });
 }
 
-export async function clearUnreadCount(conversationId: string): Promise<void> {
-  const counts = await loadUnreadCounts();
-  counts[conversationId] = 0;
-  await saveUnreadCounts(counts);
+export function clearUnreadCount(conversationId: string): Promise<void> {
+  return inTurn(async () => {
+    const counts = await readUnreadCounts();
+    counts[conversationId] = 0;
+    await saveUnreadCounts(counts);
+  });
 }
 
 // ---- Chat manifest ----------------------------------------------------------
 
 /** Read the chat manifest (which conversations exist). */
-export async function getChatManifest(): Promise<ChatManifest> {
-  try {
-    const data = await getChatStore().getItem(StorageKeys.CHAT_MANIFEST);
-    return data ? JSON.parse(data) : {};
-  } catch {
-    return {};
-  }
+export function getChatManifest(): Promise<ChatManifest> {
+  return readRecord<ChatManifest>(StorageKeys.CHAT_MANIFEST, {}).catch(() => ({}));
 }
 
 export async function saveChatManifest(manifest: ChatManifest): Promise<void> {
   await getChatStore().setItem(StorageKeys.CHAT_MANIFEST, JSON.stringify(manifest));
 }
 
-// ---- Cleanup ----------------------------------------------------------------
+// ---- Owner ------------------------------------------------------------------
 
 /**
- * Remove every chat record from the store (the account-switch wipe). No-op when
- * no session store is bound (already locked).
+ * Makes `pubkey` the owner of the chats on this device, removing those of another account. For
+ * when chat opens, not when the account changes: the same account often comes back, and logging
+ * out reloads the page, which can cut a wipe short. Chats with no recorded owner are older than
+ * this record, and stay.
  */
-export async function clearAllConversationData(): Promise<void> {
-  if (!hasChatStore()) return;
-  const store = getChatStore();
-  const keys = await store.getAllKeys();
-  const chatKeys = keys.filter((key) => key.startsWith('CHAT_') || key.startsWith('NOSTR_'));
-  if (chatKeys.length > 0) {
-    await store.multiRemove(chatKeys);
-  }
+export function claimStoredChats(device: KeyValueStore, pubkey: string): Promise<void> {
+  return inTurn(async () => {
+    const owner = await device.getItem(StorageKeys.OWNER);
+    if (owner === pubkey) return;
+    if (owner) {
+      const keys = await device.getAllKeys();
+      await device.multiRemove(
+        keys.filter((key) => key.startsWith('CHAT_') || key.startsWith('NOSTR_')),
+      );
+    }
+    await device.setItem(StorageKeys.OWNER, pubkey);
+  });
 }

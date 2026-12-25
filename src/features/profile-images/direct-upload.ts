@@ -2,6 +2,8 @@ import { CONFIG } from '@/config';
 import { encryptUploadPart, uploadHash, UploadEncryption } from '@/features/shorts/shorts-direct-upload';
 import { MediaRole, imageRequest, ImageRequestError } from './api';
 
+export class ImageProcessingError extends Error {}
+
 interface Upload {
   id: string; status: string; cid: string | null; partSize: number; parts: number[];
   expiresAt: number; error?: string;
@@ -101,7 +103,7 @@ export async function uploadProfileImage(
   const deadline = Date.now() + 240000;
   while (upload.status !== 'ready') {
     check();
-    if (upload.status === 'failed') throw new Error(upload.error || 'This image could not be prepared.');
+    if (upload.status === 'failed') throw new ImageProcessingError(upload.error || 'This image could not be prepared.');
     if (Date.now() > deadline) throw new Error('Your image is still processing. Choose the same image again to check its progress.');
     // eslint-disable-next-line no-await-in-loop
     await new Promise((resolve) => { setTimeout(resolve, 1500); });

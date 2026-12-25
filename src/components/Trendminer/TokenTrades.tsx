@@ -458,7 +458,7 @@ export default function TokenTrades({ token }: TokenTradesProps) {
         )}
 
         {/* Empty State */}
-        {!isFetching && !transactions.length && (
+        {!isFetching && !error && !transactions.length && (
           <div className="text-center py-12">
             <div className="text-white/40 text-lg mb-2">📈</div>
             <div className="text-white/60 text-sm">{t('tokenTrades.noTransactionsYet')}</div>

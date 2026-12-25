@@ -151,7 +151,7 @@ const PostDetail = ({ standalone = true }: { standalone?: boolean } = {}) => {
         const nextId = extractParentId(p as any);
         return fetchChain(nextId, nextChain, seen, safety + 1);
       };
-      return fetchChain(parentId || null, [], new Set<string>(), 0);
+      return fetchChain(parentId || null, [], new Set([postData!.id]), 0);
     },
   });
 

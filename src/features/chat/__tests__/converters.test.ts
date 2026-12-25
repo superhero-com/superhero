@@ -1,5 +1,7 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import {
+  describe, expect, it, vi,
+} from 'vitest';
 import {
   npubToHex, hexToNpub, normalizeNostrId, eventToDirectMessage, eventToProfile,
   getDMConversationId, parseConversationId,
@@ -46,6 +48,25 @@ describe('converters', () => {
     expect(sent.isFromMe).toBe(true);
     expect(sent.toPubkey).toBe('me');
     expect(sent.status).toEqual({ type: 'sent', eventId: 'e1' });
+  });
+
+  it.each([
+    ['absurdly far ahead', 'arrival', 1e13],
+    ['two days ahead', 'arrival', 2_000_000_000 + 2 * 86_400],
+    ['before 1970', 'arrival', -1],
+    ['at no real time', 'arrival', NaN],
+    ['a little ahead, by a clock that is off', 'own', 2_000_000_000 + 3_600],
+    ['long ago', 'own', 1],
+  ])('eventToDirectMessage dates a message sent %s by its %s date', (_case, by, createdAt) => {
+    const now = 2_000_000_000_000;
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    const event = { id: 'e1', pubkey: 'sender', created_at: createdAt } as NostrEvent;
+
+    const dm = eventToDirectMessage(event, 'hi', 'me');
+
+    const date = by === 'own' ? createdAt * 1000 : now;
+    expect(dm.createdAt).toBe(date);
+    expect(dm.status).toEqual({ type: 'delivered', at: date });
   });
 
   it('DM conversation id round-trips', () => {

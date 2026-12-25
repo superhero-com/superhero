@@ -15,6 +15,9 @@
  * at rest.
  */
 
+/** The record was read, but its content cannot be: it is damaged or sealed with another key. */
+export class UnreadableRecordError extends Error {}
+
 /** The AsyncStorage-compatible async KV surface. */
 export interface KeyValueStore {
   getItem(key: string): Promise<string | null>;

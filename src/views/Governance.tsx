@@ -8,6 +8,7 @@ import GovernancePolls from '@/components/governance/GovernancePolls';
 import GovernanceVote from '@/components/governance/GovernanceVote';
 import GovernanceCreate from '@/components/governance/GovernanceCreate';
 import GovernanceHeader from '@/components/governance/GovernanceHeader';
+import { useAeSdk } from '@/hooks/useAeSdk';
 
 const Governance = () => {
   const { t } = useTranslation('governance');
@@ -15,10 +16,11 @@ const Governance = () => {
   const navigate = useNavigate();
   const creating = useMatch('/voting/create');
   const account = useMatch('/voting/account');
+  const { activeAccount } = useAeSdk();
 
   let content = <GovernancePolls />;
   if (pollId) content = <GovernanceVote key={pollId} pollId={pollId} setActiveTab={() => navigate('/voting')} />;
-  else if (account) content = <GovernanceAccount />;
+  else if (account) content = <GovernanceAccount key={activeAccount} />;
   else if (creating) content = <GovernanceCreate />;
 
   return (

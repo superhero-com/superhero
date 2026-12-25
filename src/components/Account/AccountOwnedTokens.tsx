@@ -179,8 +179,11 @@ const AccountOwnedTokens = ({
           address,
           orderBy: 'balance',
           orderDirection: ownedOrderDirection,
+        }}
+        queryOptions={{
           enabled: !!address && tab === 'owned',
           staleTime: 60_000,
+          throwOnError: (_error, query) => query.state.data === undefined,
         }}
         itemsPerPage={10}
         emptyComponent={(

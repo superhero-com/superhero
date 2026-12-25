@@ -16,7 +16,7 @@ import {
   useEffect, useMemo, useRef, useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toTokenLookupParam } from '@/utils/address';
+import { isTokenAddressParam, toTokenLookupParam } from '@/utils/address';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { cn } from '@/lib/utils';
@@ -303,6 +303,9 @@ const TokenSaleDetails = () => {
     switchTradeView(buy);
     openTradePanel();
   };
+
+  // Posts are found by the token's name, which a link by address does not tell.
+  const feedName = token.name || (isTokenAddressParam(tokenName || '') ? '' : tokenName);
 
   // Derived states
   const isTokenPending = isTokenNewlyCreated && !token?.sale_address;
@@ -659,12 +662,12 @@ const TokenSaleDetails = () => {
               )
             )}
 
-            {activeTab === TAB_CHAT && (
+            {activeTab === TAB_CHAT && feedName && (
               <TokenFeedTab
                 token={{
                   ...(token || {}),
-                  symbol: tokenName,
-                  name: tokenName,
+                  symbol: feedName,
+                  name: feedName,
                 } as TokenDto}
                 isMobile={isMobile}
                 showComposer={showComposer}

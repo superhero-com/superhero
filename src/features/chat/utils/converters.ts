@@ -54,6 +54,8 @@ export function normalizeNostrId(identifier: string): { pubkey: string; npub: st
   throw new Error('Invalid Nostr identifier');
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** Convert a Nostr event + decrypted content to a DirectMessage. */
 export function eventToDirectMessage(
   event: NostrEvent,
@@ -64,6 +66,11 @@ export function eventToDirectMessage(
   const otherPubkey = isFromMe
     ? event.tags.find((t) => t[0] === 'p')?.[1] || ''
     : event.pubkey;
+  const arrivedAt = Date.now();
+  // The sender picks the date, and the chat list shows and sorts by the latest one: a date that is
+  // no date breaks the list, and one far ahead would stay on top of it for good.
+  const claimed = event.created_at * 1000;
+  const sentAt = claimed > 0 && claimed <= arrivedAt + DAY_MS ? claimed : arrivedAt;
 
   return {
     type: 'dm',
@@ -73,11 +80,11 @@ export function eventToDirectMessage(
     fromPubkey: event.pubkey,
     toPubkey: otherPubkey,
     isFromMe,
-    timestamp: Date.now(),
-    createdAt: event.created_at * 1000,
+    timestamp: arrivedAt,
+    createdAt: sentAt,
     status: isFromMe
       ? { type: 'sent', eventId: event.id }
-      : { type: 'delivered', at: event.created_at * 1000 },
+      : { type: 'delivered', at: sentAt },
   };
 }
 
@@ -95,6 +102,7 @@ export function eventToProfile(event: NostrEvent): Profile {
       website: parsed.website,
       // `ae_address` (snake_case per Nostr metadata convention) → camelCase.
       aeAddress: parsed.ae_address,
+      createdAt: event.created_at,
     };
   } catch {
     return {};

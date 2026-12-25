@@ -3,7 +3,6 @@ import { ArrowLeftRight } from 'lucide-react';
 import { TX_FUNCTIONS } from '@/utils/constants';
 import { formatLongDate, formatVolume } from '@/utils/common';
 import PriceDataFormatter from '@/features/shared/components/PriceDataFormatter';
-import { useAddressByChainName } from '@/hooks/useChainName';
 import { TransactionsService } from '@/api/generated/services/TransactionsService';
 import {
   DataTable,
@@ -18,25 +17,8 @@ interface AccountTradesProps {
   tab: string;
 }
 
-const ErrorComponent = () => {
-  const { t } = useTranslation('common');
-  return (
-    <div className="text-center py-12">
-      <div className="text-red-400 text-lg mb-2">⚠️</div>
-      <div className="text-red-400 text-sm">
-        {t('account.failedToLoadTransactions')}
-      </div>
-    </div>
-  );
-};
-
 const AccountTrades = ({ address, tab }: AccountTradesProps) => {
   const { t } = useTranslation('common');
-  const isChainName = address?.endsWith('.chain');
-  const { address: resolvedAddress } = useAddressByChainName(
-    isChainName ? address : undefined,
-  );
-  const effectiveAddress = isChainName ? (resolvedAddress || '') : (address as string);
 
   const fetchTransactions = async (params: any) => {
     const response = (await TransactionsService.listTransactions({
@@ -217,11 +199,13 @@ const AccountTrades = ({ address, tab }: AccountTradesProps) => {
         }}
         itemsPerPage={10}
         initialParams={{
-          accountAddress: effectiveAddress,
+          accountAddress: address,
           includes: 'token',
-          enabled: !!effectiveAddress && tab === 'transactions',
+        }}
+        queryOptions={{
+          enabled: !!address && tab === 'transactions',
           staleTime: 30_000,
-          refetchInterval: 60_000,
+          throwOnError: (_error, query) => query.state.data === undefined,
         }}
         emptyComponent={(
           <AccountEmptyState
@@ -231,7 +215,6 @@ const AccountTrades = ({ address, tab }: AccountTradesProps) => {
           />
         )}
         className="space-y-4 mb-4"
-        errorComponent={ErrorComponent}
         loadingComponent={(
           <div className="flex items-center justify-center py-12">
             <Spinner className="w-6 h-6" />

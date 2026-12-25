@@ -1,3 +1,4 @@
+import { CatalogImage } from '@/features/profile-images/CatalogImage';
 import { memo } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +10,7 @@ import './articles.css';
 
 /** Compact article card shown inside a feed post. */
 export const ArticlePreviewSmall = memo(({ article }: { article: Article }) => {
+  const emptyCover = <span className="article-card__cover article-card__cover--empty"><FileText size={22} /></span>;
   const { t } = useTranslation('social');
   const author = useArticleAuthorName(article);
   const edited = useArticleEditedLabel(article);
@@ -25,9 +27,9 @@ export const ArticlePreviewSmall = memo(({ article }: { article: Article }) => {
     >
       <span className="article-card__media" aria-hidden="true">
         {article.coverUrl ? (
-          <img className="article-card__cover" src={article.coverUrl} alt="" loading="lazy" decoding="async" />
+          <CatalogImage fallback={emptyCover} className="article-card__cover" src={article.coverUrl} alt="" loading="lazy" decoding="async" />
         ) : (
-          <span className="article-card__cover article-card__cover--empty"><FileText size={22} /></span>
+          emptyCover
         )}
       </span>
       <span className="article-card__body">

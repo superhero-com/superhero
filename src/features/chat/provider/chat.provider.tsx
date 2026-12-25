@@ -39,9 +39,9 @@ import {
 } from '../domains/ui.state';
 import { loadContacts } from '../domains/contacts/contacts.storage';
 import { loadMessages as loadDMMessages } from '../domains/direct-messages/dm.storage';
-import { loadProfiles, saveProfile } from '../domains/profiles/profiles.storage';
+import { loadProfiles, saveProfile, withProfile } from '../domains/profiles/profiles.storage';
 import {
-  incrementUnreadCount, getChatManifest, loadUnreadCounts, clearAllConversationData,
+  incrementUnreadCount, getChatManifest, loadUnreadCounts, claimStoredChats,
 } from '../domains/conversations/conversations.storage';
 import { getDMConversationId } from '../utils/converters';
 import { Timing } from '../core/constants';
@@ -52,7 +52,7 @@ import type {
 import { deriveMessageStorageKey } from '../storage/message-storage-key';
 import { createIndexedDbKeyValueStore } from '../storage/kv-store';
 import { createEncryptedKeyValueStore } from '../storage/encrypted-kv-store';
-import { setChatStore, clearChatStore } from '../storage/chat-store';
+import { setChatStore, clearChatStore, watchChatStore } from '../storage/chat-store';
 import { roomKeySession, lockRoomSession } from '../session/room-session';
 import { useRoomSession } from '../hooks/useRoomSession';
 import { useChatServiceWorker } from '../hooks/useChatServiceWorker';
@@ -72,6 +72,8 @@ export interface ChatContextValue {
 }
 
 export const ChatContext = createContext<ChatContextValue | null>(null);
+
+const lockedError = () => new Error('Chat session is locked.');
 
 export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
   const { activeAccount } = useAccount();
@@ -170,10 +172,19 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     setStatus((prev) => ({ ...prev, isInitializing: true }));
 
     // Seal history at rest under the session-derived, non-extractable key.
-    const privateKey = roomKeySession.keys?.privateKey;
-    if (!privateKey) throw new Error('Chat session is locked.');
-    const storageKey = await deriveMessageStorageKey(privateKey);
-    setChatStore(createEncryptedKeyValueStore(createIndexedDbKeyValueStore(), storageKey));
+    const { keys } = roomKeySession;
+    if (!keys) throw lockedError();
+    const storageKey = await deriveMessageStorageKey(keys.privateKey);
+    const device = createIndexedDbKeyValueStore();
+    await claimStoredChats(device, pubkey);
+    if (roomKeySession.keys !== keys) throw lockedError();
+    setChatStore(createEncryptedKeyValueStore(device, storageKey));
+    const isStillOpen = watchChatStore();
+    const whileOpen = async <T, >(work: Promise<T>): Promise<T> => {
+      const result = await work;
+      if (!isStillOpen()) throw lockedError();
+      return result;
+    };
 
     const client = new NostrClient(identity, relays);
     clientRef.current = client;
@@ -191,7 +202,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
       client.subscribe([{ authors: [peer], kinds: [0] }]);
       profileService.fetchProfile(peer)
         .then((profile) => {
-          if (profile) setProfiles((prev) => ({ ...prev, [peer]: profile }));
+          if (profile && isStillOpen()) setProfiles((prev) => withProfile(prev, peer, profile));
         })
         .catch(() => {});
     };
@@ -199,10 +210,8 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     const eventHandler = new NostrEventHandler(identity, {
       onDirectMessage: async (event, decrypted, otherPubkey) => {
         try {
-          const message = await dmServiceRef.current!.processIncomingDM(
-            event,
-            decrypted,
-            otherPubkey,
+          const { message, isNew } = await whileOpen(
+            dmServiceRef.current!.processIncomingDM(event, decrypted, otherPubkey),
           );
           setDMMessages((prev) => {
             const existing = prev[otherPubkey] || [];
@@ -218,27 +227,29 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
             [conversationId]: { type: 'dm', pubkey: otherPubkey, lastActivity: Date.now() },
           }));
 
-          if (activeConversationIdRef.current !== conversationId && !message.isFromMe) {
-            await incrementUnreadCount(conversationId);
+          if (isNew && !message.isFromMe
+            && activeConversationIdRef.current !== conversationId) {
+            await whileOpen(incrementUnreadCount(conversationId).catch(() => {}));
             setUnreadCounts((prev) => ({
               ...prev,
               [conversationId]: (prev[conversationId] || 0) + 1,
             }));
           }
 
-          const contact = await contactServiceRef.current!.ensureContact(otherPubkey);
+          const contact = await whileOpen(contactServiceRef.current!.ensureContact(otherPubkey));
           setContacts((prev) => ({ ...prev, [otherPubkey]: contact }));
 
           // Not awaited: the queue runs one DM at a time, and a relay round-trip
           // per peer would hold up every DM behind it.
           if (!profilesRef.current[otherPubkey]) lookUpProfile(otherPubkey);
         } catch {
-          // a single malformed DM must not break the queue
+          // a single malformed DM, or a lock, must not break the queue
         }
       },
       onProfile: async (pubkey_, profile) => {
-        setProfiles((prev) => ({ ...prev, [pubkey_]: { ...profile } }));
-        await saveProfile(pubkey_, profile);
+        if (!isStillOpen()) return;
+        setProfiles((prev) => withProfile(prev, pubkey_, profile));
+        await saveProfile(pubkey_, profile).catch(() => {});
       },
       onReaction: () => {},
       onEventDeleted: () => {},
@@ -254,19 +265,19 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     });
 
     // Phase 0 — load persisted state.
-    const storedContacts = await loadContacts();
+    const storedContacts = await whileOpen(loadContacts());
     const contactPubkeys = Object.keys(storedContacts);
     if (contactPubkeys.length > 0) setContacts(storedContacts);
-    const storedProfiles = await loadProfiles();
+    const storedProfiles = await whileOpen(loadProfiles());
     if (Object.keys(storedProfiles).length > 0) setProfiles(storedProfiles);
-    const storedUnread = await loadUnreadCounts();
+    const storedUnread = await whileOpen(loadUnreadCounts());
     if (Object.keys(storedUnread).length > 0) setUnreadCounts(storedUnread);
 
-    const manifest = await getChatManifest();
+    const manifest = await whileOpen(getChatManifest());
     setChatManifest(manifest);
     await Promise.all(Object.values(manifest).map(async (info) => {
       if (info && info.type === 'dm' && info.pubkey) {
-        const messages = await loadDMMessages(info.pubkey);
+        const messages = await whileOpen(loadDMMessages(info.pubkey));
         if (messages.length > 0) {
           setDMMessages((prev) => ({ ...prev, [info.pubkey!]: messages }));
         }
@@ -274,19 +285,19 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     }));
 
     if (contactPubkeys.length > 0) {
-      const profileEvents = await client.fetchEvents([
+      const profileEvents = await whileOpen(client.fetchEvents([
         { authors: contactPubkeys, kinds: [0], limit: contactPubkeys.length },
-      ]);
+      ]));
       profileEvents.forEach((e) => eventHandler.queueEvent(e));
     }
 
     // Phase 1 — own events.
-    const userEvents = await client.fetchEvents([ownEventsFilter(pubkey)]);
+    const userEvents = await whileOpen(client.fetchEvents([ownEventsFilter(pubkey)]));
     userEvents.forEach((e) => eventHandler.queueEvent(e));
     setSyncReady(true);
 
     // Phase 2 — incoming DMs.
-    const incomingDMs = await client.fetchEvents([incomingDMsFilter(pubkey)]);
+    const incomingDMs = await whileOpen(client.fetchEvents([incomingDMsFilter(pubkey)]));
     incomingDMs.forEach((e) => eventHandler.queueEvent(e));
     setSyncDone(true);
 
@@ -333,12 +344,11 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     let cancelled = false;
     const sync = async () => {
       // Account switch: fires even if the (stale) session still holds the old
-      // key. Drop the key, wipe persisted + in-memory data, then wait for a
-      // fresh unlock of the new account.
+      // key. Drop the key, clear the screen, then wait for a fresh unlock of the
+      // new account, which wipes what the old one stored (`claimStoredChats`).
       if (startedAccountRef.current && startedAccountRef.current !== activeAccount) {
         lockRoomSession();
         stopServices();
-        await clearAllConversationData();
         startedAccountRef.current = null;
         startedPubkeyRef.current = null;
         return;

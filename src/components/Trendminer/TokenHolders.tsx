@@ -247,7 +247,7 @@ export default function TokenHolders({ token }: TokenHoldersProps) {
         )}
 
         {/* Empty State */}
-        {!isFetching && !holders.length && (
+        {!isFetching && !error && !holders.length && (
           <div className="text-center py-12">
             <div className="text-white/40 text-lg mb-2">👥</div>
             <div className="text-white/60 text-sm">{t('trending.tokenHolders.noHoldersFound')}</div>

@@ -87,13 +87,13 @@ function AdvancedComponent() {
 |------|------|---------|-------------|
 | `queryFn` | `(params: DataTableParams) => Promise<DataTableResponse<T>>` | **Required** | Function that fetches data |
 | `renderRow` | `(props: { item: T; index: number }) => React.ReactNode` | **Required** | Function to render each row |
-| `initialParams` | `DataTableParams` | `{}` | Initial query parameters |
+| `initialParams` | `DataTableParams` | `{}` | Initial query parameters, all passed to `queryFn` |
+| `queryOptions` | `{ enabled, staleTime, throwOnError }` | `undefined` | As in `useQuery` |
 | `className` | `string` | `''` | Additional CSS classes |
 | `emptyMessage` | `string` | `'No data found'` | Message when no data |
 | `emptyComponent` | `React.ReactNode` | `undefined` | Replaces the whole table, `renderFrame` included, when no data |
 | `renderFrame` | `(content: React.ReactNode) => React.ReactNode` | `undefined` | Wraps the table in every state except `emptyComponent`, e.g. with a column header |
 | `loadingComponent` | `React.ReactNode` | `undefined` | Custom loading component |
-| `errorComponent` | `(error: Error) => React.ReactNode` | `undefined` | Custom error component |
 | `showPagination` | `boolean` | `true` | Show/hide pagination |
 | `itemsPerPage` | `number` | `10` | Default items per page |
 
@@ -172,15 +172,8 @@ The pagination component is automatically included but can be customized:
 <DataTable
   queryFn={myQueryFn}
   renderRow={({ item }) => <MyRow item={item} />}
-  errorComponent={(error) => (
-    <div className="text-center p-8">
-      <h3 className="text-lg font-semibold text-destructive">Error</h3>
-      <p className="text-muted-foreground">{error.message}</p>
-      <Button onClick={() => window.location.reload()}>
-        Retry
-      </Button>
-    </div>
-  )}
+  // Hands a failed first load to the nearest error boundary. A failed refresh keeps the rows.
+  queryOptions={{ throwOnError: (_error, query) => query.state.data === undefined }}
 />
 ```
 
@@ -189,7 +182,7 @@ The pagination component is automatically included but can be customized:
 The DataTable uses Tailwind CSS classes and follows your design system. You can customize the appearance by:
 
 1. **Passing custom className**: Add your own CSS classes
-2. **Custom components**: Override loading, error, and empty states
+2. **Custom components**: Override loading and empty states
 3. **Tailwind customization**: Modify the default classes in your Tailwind config
 
 ## Integration with Your API

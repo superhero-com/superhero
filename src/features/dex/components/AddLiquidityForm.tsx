@@ -13,7 +13,8 @@ import { useAddLiquidity } from '../hooks';
 import { useReferenceRatio } from '../hooks/useReferenceRatio';
 import { useTokenList } from '../../../components/dex/hooks/useTokenList';
 import { useTokenBalances } from '../../../components/dex/hooks/useTokenBalances';
-import { DexTokenDto, DexService } from '../../../api/generated';
+import { resolveTokenByAddress } from '../../../components/dex/hooks/useCustomTokens';
+import type { DexTokenDto } from '../../../api/generated';
 import SwapAmountField from '../../../components/dex/core/SwapAmountField';
 import SwapInlineSettings from '../../../components/dex/core/SwapInlineSettings';
 import SlippageWarning from '../../../components/dex/core/SlippageWarning';
@@ -95,19 +96,6 @@ const AddLiquidityForm = () => {
     return null;
   }, [tokens]);
 
-  // Function to fetch token metadata from middleware
-  const fetchTokenFromMiddleware = useCallback(
-    async (tokenAddress: string): Promise<DexTokenDto | null> => {
-      try {
-        const tokenResult = DexService.getDexTokenByAddress({ address: tokenAddress });
-        return await tokenResult;
-      } catch {
-        return null;
-      }
-    },
-    [],
-  );
-
   // Helper function to find token by address or symbol
   const findTokenByAddressOrSymbol = useCallback(async (
     identifier: string,
@@ -123,13 +111,10 @@ const AddLiquidityForm = () => {
     const token = tokens.find((tokenItem) => tokenItem.address === identifier);
     if (token) return token;
 
-    // If not found locally and it looks like a contract address, fetch from middleware
-    if (identifier.startsWith('ct_')) {
-      return fetchTokenFromMiddleware(identifier);
-    }
+    if (identifier.startsWith('ct_')) return resolveTokenByAddress(identifier);
 
     return null;
-  }, [tokens, fetchTokenFromMiddleware]);
+  }, [tokens]);
 
   // Function to update URL parameters based on current token selection
   const updateUrlParams = useCallback((

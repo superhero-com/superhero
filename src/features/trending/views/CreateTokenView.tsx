@@ -44,6 +44,19 @@ import type {
   ICollectionData,
 } from '../../../utils/types';
 
+/** How many tokens of a new sale `ae` buys, fee included. */
+const tokensForAe = (ae: string) => (
+  Number(ae) > 0 ? calculateBuyTokensFromAE(new BigNumber(0), Number(ae)).toFixed() : '0'
+);
+
+/** What the first `tokens` of a new sale cost in AE, fee included. */
+const costOfTokens = (tokens: string) => (
+  Number(tokens) > 0 ? Decimal.from(toAe(calculateBuyPriceWithAffiliationFee(
+    new BigNumber(0),
+    new BigNumber(toDecimals(Number(tokens), 18).toString()),
+  ))) : Decimal.ZERO
+);
+
 interface TokenMetaInfo {
   collection: string;
   description: string;
@@ -95,8 +108,8 @@ const CreateTokenView = () => {
   const [errorMessage, setErrorMessage] = useState<string>();
   const [alreadyRegisteredName, setAlreadyRegisteredName] = useState<string>();
   const [alreadyRegisteredAs, setAlreadyRegisteredAs] = useState<string>();
-  const [loadingPrice, setLoadingPrice] = useState(false);
-  const [price, setPrice] = useState(Decimal.ZERO);
+  const price = useMemo(() => costOfTokens(initialBuyVolume), [initialBuyVolume]);
+  const estimatedTokens = useMemo(() => Decimal.from(tokensForAe(aeAmount)), [aeAmount]);
   const [nameStatus, setNameStatus] = useState<'idle' | 'checking' | 'available' | 'taken' | 'unsupported'>('idle');
   const [foundToken, setFoundToken] = useState<{
     address: string;
@@ -108,8 +121,6 @@ const CreateTokenView = () => {
 
   const [loading, setLoading] = useState(true);
 
-  const initialBuyVolumeDebounced = useDebouncedValue(initialBuyVolume, 300);
-  const aeAmountDebounced = useDebouncedValue(aeAmount, 300);
   const tokenNameDebounced = useDebouncedValue(tokenName, 400);
 
   // Computed values
@@ -179,59 +190,6 @@ const CreateTokenView = () => {
     return detectedCollections.find((c) => c.id === collectionModel)
       ?? preferredCollection(detectedCollections);
   }, [detectedCollections, activeFactoryCollectionsArr, collectionModel]);
-
-  // Price calculation effects
-  useEffect(() => {
-    if (inputMode !== 'TOKEN') return;
-    const run = async () => {
-      if (!initialBuyVolumeDebounced || Number.isNaN(Number(initialBuyVolumeDebounced))) {
-        setPrice(Decimal.ZERO);
-        return;
-      }
-      setLoadingPrice(true);
-      try {
-        const tokenCount = Number(initialBuyVolumeDebounced);
-        const cost = !tokenCount || Number.isNaN(tokenCount) ? Decimal.ZERO : Decimal.from(
-          toAe(
-            calculateBuyPriceWithAffiliationFee(
-              new BigNumber(0),
-              new BigNumber(toDecimals(tokenCount, 18).toString()),
-            ),
-          ),
-        );
-        setPrice(cost);
-      } catch (error) {
-        console.error('Price calculation error:', error);
-        setPrice(Decimal.ZERO);
-      } finally {
-        setLoadingPrice(false);
-      }
-    };
-    run();
-  }, [inputMode, initialBuyVolumeDebounced]);
-
-  const [estimatedTokens, setEstimatedTokens] = useState<Decimal>(Decimal.ZERO);
-  useEffect(() => {
-    if (inputMode !== 'AE') return;
-    const run = async () => {
-      if (!aeAmountDebounced || Number.isNaN(Number(aeAmountDebounced))) {
-        setEstimatedTokens(Decimal.ZERO);
-        return;
-      }
-      setLoadingPrice(true);
-      try {
-        const ae = Number(aeAmountDebounced);
-        const tokensBn = calculateBuyTokensFromAE(new BigNumber(0), ae);
-        setEstimatedTokens(Decimal.from(tokensBn.toString()));
-      } catch (error) {
-        console.error('Token estimation error:', error);
-        setEstimatedTokens(Decimal.ZERO);
-      } finally {
-        setLoadingPrice(false);
-      }
-    };
-    run();
-  }, [inputMode, aeAmountDebounced]);
 
   // Collections carry their own casing rules (WORDS is A–Z, RUSSIAN is А–Я), so
   // uppercasing is what makes a typed name detectable at all.
@@ -405,6 +363,9 @@ const CreateTokenView = () => {
     // submitted around it, and a rejected deploy costs the user a signature.
     if (!canSubmitName) return;
 
+    const initialBuyCount = inputMode === 'AE'
+      ? tokensForAe(aeAmount) : Number(initialBuyVolume || 0);
+
     setTransactionType('create-token');
     setCreateTokenDetails({
       tokenName,
@@ -434,17 +395,6 @@ const CreateTokenView = () => {
 
       if (!selectedCollection?.id) {
         throw new Error('Collection not found');
-      }
-
-      let initialBuyCount: number | string = 0;
-      if (inputMode === 'AE') {
-        const ae = Number(aeAmount || 0);
-        if (ae > 0) {
-          const tokensBn = calculateBuyTokensFromAE(new BigNumber(0), ae);
-          initialBuyCount = tokensBn.toFixed();
-        }
-      } else {
-        initialBuyCount = Number(initialBuyVolume || 0);
       }
 
       notifySubmitted(notificationPayload);
@@ -484,10 +434,10 @@ const CreateTokenView = () => {
             search: tokenName,
           });
           const searchItems = searchResult?.items || [];
+          const registeredAs = searchItems.find(({ name }: any) => name === tokenName)?.address;
           setAlreadyRegisteredName(tokenName);
-          setAlreadyRegisteredAs(
-            searchItems.find(({ name }: any) => name === tokenName)?.address,
-          );
+          setAlreadyRegisteredAs(registeredAs);
+          if (registeredAs) setNameStatus('taken');
         } catch {
           // ignore
         }
@@ -648,6 +598,8 @@ const CreateTokenView = () => {
                           placeholder="TREND"
                           maxLength={20}
                           required
+                          // What comes back from the wallet is about this name.
+                          readOnly={isCreating}
                           className="flex-1 bg-transparent text-white text-2xl md:text-3xl font-extrabold leading-tight border-0 border-none outline-none focus-visible:outline-none shadow-none placeholder:text-white/30 focus:border-0 focus:ring-0 focus-visible:ring-0 px-0 autofill:bg-transparent autofill:text-white"
                         />
 
@@ -890,7 +842,6 @@ const CreateTokenView = () => {
                                 row
                                 aePrice={price}
                                 watchPrice={false}
-                                priceLoading={loadingPrice}
                               />
                               <span>{t('trending.createToken.inclFees')}</span>
                             </div>

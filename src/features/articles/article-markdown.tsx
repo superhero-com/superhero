@@ -1,3 +1,4 @@
+import { CatalogImage } from '@/features/profile-images/CatalogImage';
 import type { ComponentProps } from 'react';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -19,7 +20,7 @@ const markdownComponents: ComponentProps<typeof ReactMarkdown>['components'] = {
     // Article images are `ipfs:superhero:images:<cid>` references, served by the media host.
     const url = typeof src === 'string' && parseImageReference(src) ? imageUrl(src) : undefined;
     const safe = url && /^https?:/i.test(url) ? safeHref(url) : undefined;
-    return safe ? <img src={safe} alt={alt ?? ''} loading="lazy" decoding="async" /> : null;
+    return safe ? <CatalogImage src={safe} alt={alt ?? ''} loading="lazy" decoding="async" /> : null;
   },
 };
 

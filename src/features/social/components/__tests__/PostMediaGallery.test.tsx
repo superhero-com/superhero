@@ -49,3 +49,13 @@ it('opens the full image without navigating the feed and supports keyboard brows
   await waitFor(() => expect(opener).toHaveFocus());
   expect(navigate).not.toHaveBeenCalled();
 });
+
+it('keeps unavailable previews out of the full-size viewer', () => {
+  const urls = ['https://images.example/1.webp', 'https://images.example/2.webp'];
+  const { container } = render(<PostMediaGallery media={urls} />);
+  fireEvent.error(container.querySelector('img')!);
+  expect(screen.getByRole('button', { name: 'social.images.open1' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'social.images.open2' }));
+  expect(screen.getByRole('dialog').querySelector('img')?.src).toBe(urls[1]);
+  expect(screen.queryByRole('button', { name: 'social.images.next' })).toBeNull();
+});

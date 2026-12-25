@@ -1,3 +1,4 @@
+import { CatalogImage } from '@/features/profile-images/CatalogImage';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -63,7 +64,7 @@ const ArticleBody = ({ article }: { article: Article }) => {
           author: { '@type': 'Person', name: author, identifier: article.authorAddress },
         }}
       />
-      {article.coverUrl && <img className="article-reader__cover" src={article.coverUrl} alt="" />}
+      {article.coverUrl && <CatalogImage className="article-reader__cover" src={article.coverUrl} alt="" />}
       <div className="article-reader__inner">
         <h1 className="article-reader__title" dir="auto">{article.title}</h1>
         <div className="article-reader__byline">

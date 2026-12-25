@@ -1,5 +1,11 @@
 {
   "common": {
+    "viewer": {
+      "show": "Show NSFW content",
+      "scope": "Images and Shorts for 30 minutes on this wallet.",
+      "confirm": "Confirm in your wallet.",
+      "failed": "Couldn’t verify your wallet. Try again."
+    },
     "shorts": {
       "tipNetwork": "Connect your wallet to the Shorts network",
       "tipOwn": "You cannot tip your own Short",

@@ -13,6 +13,7 @@ import ToastProvider from './components/ToastProvider';
 import { TransactionNotificationProvider, TransactionNotificationBanner } from './features/transaction-notification';
 import { PendingTransactionsSync } from './features/pending-transactions/PendingTransactionsSync';
 import { TradeRecoverySync } from './features/trending/components/TradeRecoverySync';
+import { ViewerAccessProvider } from './features/profile-images/ViewerAccess';
 import { ProfileImageProvider } from './features/profile-images/ProfileImageProvider';
 import { AeSdkProvider } from './context/AeSdkProvider';
 import { AePricePollingProvider } from './context/AePricePollingProvider';
@@ -58,7 +59,7 @@ const queryClient = new QueryClient({
                       <AeSdkProvider>
                         <TradeRecoverySync />
                         <ProfileImageProvider>
-                          <App />
+                          <ViewerAccessProvider><App /></ViewerAccessProvider>
                         </ProfileImageProvider>
                       </AeSdkProvider>
                     </ErrorBoundary>

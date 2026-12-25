@@ -1,3 +1,4 @@
+import { ViewerSetting } from '@/features/profile-images/ViewerAccess';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import {
@@ -109,6 +110,7 @@ const HeaderWalletButton = () => {
             </span>
           </div>
 
+          <ViewerSetting />
           <DropdownMenuItem
             onClick={handleLogout}
             className="w-full justify-center text-destructive hover:text-destructive-foreground hover:bg-destructive"

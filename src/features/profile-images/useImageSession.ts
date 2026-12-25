@@ -3,7 +3,7 @@ import { useAeSdk } from '@/hooks/useAeSdk';
 import { CONFIG } from '@/config';
 import { imageRequest, ImageConfig, ImageSession } from './api';
 
-export function useImageSession(purpose?: 'post') {
+export function useImageSession(purpose?: 'post' | 'nsfw') {
   const {
     activeAccount, signMessage, signAddressLink, sdk,
   } = useAeSdk();
@@ -23,18 +23,25 @@ export function useImageSession(purpose?: 'post') {
     if (config.network !== CONFIG.NETWORK || (await sdk.getNodeInfo()).nodeNetworkId !== config.network) throw new Error('Switch your wallet to the website’s network.');
     assertCurrent();
     if (config.origin !== window.location.origin) throw new Error('Profile image sign-in is unavailable on this origin.');
-    if (session.current && session.current.expiresAt > Date.now() + 30000) return session.current;
+    if (purpose !== 'nsfw' && session.current && session.current.expiresAt > Date.now() + 30000) return session.current;
     const challenge = await imageRequest<{ id: string; message: string; expiresAt: number }>('/auth/challenge', { address, purpose });
     assertCurrent();
-    const title = purpose === 'post' ? 'Superhero post images' : 'Superhero profile images';
+    const uploadTitle = purpose === 'post' ? 'Superhero post images' : 'Superhero profile images';
+    const title = purpose === 'nsfw' ? 'Superhero NSFW viewing' : uploadTitle;
     const action = purpose === 'post' ? 'Publishing a post requires a separate signature.' : 'Changing your avatar or cover requires a separate signature.';
-    const expected = `${title}\nOrigin: ${config.origin}\nNetwork: ${config.network}\nContract: ${config.contract}\nAddress: ${address}\nNonce: ${challenge.id}\nExpires: ${new Date(challenge.expiresAt).toISOString()}\nAllow image uploads for 30 minutes. ${action} No tokens are transferred.`;
+    const permission = purpose === 'nsfw'
+      ? 'Show flagged images and Shorts for 30 minutes. This grants no upload or spending permission.'
+      : `Allow image uploads for 30 minutes. ${action}`;
+    const expected = `${title}\nOrigin: ${config.origin}\nNetwork: ${config.network}\nContract: ${config.contract}\nAddress: ${address}\nNonce: ${challenge.id}\nExpires: ${new Date(challenge.expiresAt).toISOString()}\n${permission} No tokens are transferred.`;
     if (challenge.message !== expected || !/^[a-f0-9]{48}$/.test(challenge.id) || challenge.expiresAt < Date.now()) throw new Error('Invalid image sign-in request.');
     const signature = await signMessage(challenge.message, address);
     if (current.current !== address) throw new Error('Your wallet changed. Please try again.');
-    const result = await imageRequest<ImageSession>('/auth/verify', { id: challenge.id, signature });
+    const result = await imageRequest<ImageSession>('/auth/verify', { id: challenge.id, signature, ...(purpose === 'nsfw' ? { purpose } : {}) });
     if (result.address !== address || current.current !== address) throw new Error('Your wallet changed. Please try again.');
-    session.current = result;
+    if (purpose === 'nsfw') {
+      if (!/^[a-f0-9]{64}$/.test(result.token) || !Number.isSafeInteger(result.expiresAt)
+        || result.expiresAt <= Date.now()) throw new Error('Invalid viewing session.');
+    } else session.current = result;
     return result;
   };
   return {

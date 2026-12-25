@@ -13,6 +13,7 @@ import {
   hasFactor, passkeyUnlockProvider, passphraseUnlockProvider, recoveryUnlockProvider,
 } from '../wallet-lifecycle';
 import { RECOVERY_CODE_DIGITS, recoveryCodeDigits } from '../recovery';
+import { passkeyErrorMessage } from '../webauthn';
 import { summarizeTransaction, type TxSummary } from '../tx-summary';
 import type { SigningContext, UnlockProvider } from '../inline-signer';
 
@@ -173,7 +174,7 @@ const WalletSignPrompt = () => {
       // Stay on the prompt so the user can retry a mistyped passphrase or a
       // dismissed biometric prompt; the request is NOT settled here. A withdrawn
       // request is off screen already, and its error must not land on the next one.
-      if (!request.signal?.aborted) setError((e as Error).message || 'Could not verify — try again.');
+      if (!request.signal?.aborted) setError(passkeyErrorMessage(e) || 'Could not verify — try again.');
     } finally {
       if (!request.signal?.aborted) setBusy(false);
     }

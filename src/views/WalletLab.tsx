@@ -109,7 +109,7 @@ const WalletLab = () => {
     const pp = await passphraseUnlockProvider(passphrase)(record);
     const { dek } = await unlockVault(record, pp.factorId, pp.kek);
     const updated = await addPasskeyFactor(store, record, dek, {
-      userId: crypto.getRandomValues(new Uint8Array(16)), userName: 'superhero-lab', label: 'This device', now: Date.now(),
+      userName: 'superhero-lab', label: 'This device', now: Date.now(),
     });
     say(`passkey factor enrolled · ${updated.factors.length} factor(s) — PRF WORKS on this device 🎉`);
   });

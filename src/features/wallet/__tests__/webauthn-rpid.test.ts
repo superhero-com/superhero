@@ -106,7 +106,11 @@ describe('the finding: a bundle served from an unexpected host', () => {
       rawId,
       getClientExtensionResults: () => ({ prf: { enabled: true, results: { first: prfFirst } } }),
     });
-    vi.stubGlobal('navigator', { credentials: { create } });
+    const get = vi.fn().mockResolvedValue({
+      rawId,
+      getClientExtensionResults: () => ({ prf: { results: { first: prfFirst } } }),
+    });
+    vi.stubGlobal('navigator', { credentials: { create, get } });
 
     const { rpId } = await enrollPrfCredential({
       userId: new Uint8Array(16),
@@ -121,5 +125,6 @@ describe('the finding: a bundle served from an unexpected host', () => {
     const passed = create.mock.calls[0][0].publicKey.rp.id;
     expect(passed).toBe(RP_ID);
     expect(passed).not.toBe('attacker.example.com');
+    expect(get.mock.calls[0][0].publicKey.rpId).toBe(RP_ID);
   });
 });

@@ -38,6 +38,8 @@ export async function imageRequest<T>(
     body: JSON.stringify(body),
     credentials: 'omit',
     redirect: 'error',
+    cache: 'no-store',
+    keepalive: path === '/auth/viewer/logout',
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(115000)])
       : AbortSignal.timeout(115000),
@@ -84,22 +86,28 @@ export function imageUrl(value?: string, variant?: 'full' | 'preview'): string |
 }
 
 type PendingRead = {
-  address: string; resolve: (value: ProfileImages) => void; reject: (error: unknown) => void;
+  address: string; token?: string;
+  resolve: (value: ProfileImages) => void; reject: (error: unknown) => void;
 };
 const queued: PendingRead[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 function flush() {
+  const token = queued[0]?.token;
   const batch = queued.splice(0, 50);
+  const other = batch.findIndex((row) => row.token !== token);
+  if (other !== -1) queued.unshift(...batch.splice(other));
   timer = queued.length ? setTimeout(flush, 20) : undefined;
-  imageRequest<ProfileImages[]>(`/batch?addresses=${encodeURIComponent([...new Set(batch.map((row) => row.address))].join(','))}`)
+  imageRequest<ProfileImages[]>(`/batch?addresses=${encodeURIComponent([...new Set(batch.map((row) => row.address))].join(','))}`, undefined, token)
     .then((rows) => batch.forEach((request) => {
       const row = rows.find((item) => item.address === request.address);
       if (row) request.resolve(row); else request.reject(new Error('Image lookup returned no profile'));
     })).catch((error) => batch.forEach((request) => request.reject(error)));
 }
-export function readProfileImages(address: string): Promise<ProfileImages> {
+export function readProfileImages(address: string, token?: string): Promise<ProfileImages> {
   return new Promise((resolve, reject) => {
-    queued.push({ address, resolve, reject });
+    queued.push({
+      address, token, resolve, reject,
+    });
     timer ??= setTimeout(flush, 20);
   });
 }

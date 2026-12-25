@@ -8,7 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { shortsMediaUrl } from './shorts-media';
+import { ShortPoster } from './ShortPoster';
 import { StudioContent as Content } from './shorts-studio-content';
 import { ShortsUpload } from './shorts-upload';
 import { StudioAnalytics as Analytics } from './shorts-studio-analytics';
@@ -141,7 +141,7 @@ const VideoDetail = ({ s }: { s: State }) => {
     <>
       <Link className="ss-text-link" to="/shorts/studio/content">{t('video.allContent')}</Link>
       <div className="ss-video-context">
-        {video.status === 'active' ? <img src={shortsMediaUrl(video.id, 'poster.jpg')} alt="" /> : <span className="ss-thumbnail"><Clapperboard size={22} /></span>}
+        {video.status === 'active' ? <ShortPoster video={video} /> : <span className="ss-thumbnail"><Clapperboard size={22} /></span>}
         <div>
           <h2><bdi>{video.title}</bdi></h2>
           <small>{`${topicLabel(video.topic)} · ${t('video.duration', { value: formatDecimal(video.duration) })}`}</small>

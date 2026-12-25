@@ -2,6 +2,7 @@ import {
   useEffect, useRef, useState, type RefObject,
 } from 'react';
 import Hls from 'hls.js';
+import { useViewerAccess } from '../profile-images/useViewerAccess';
 import type { QualitySignal, QualityFailure } from './shorts-qoe';
 import { shortsPlaybackSession } from './shorts-media';
 import { ShortsHlsLoader, shortsLoadPolicy } from './shorts-hls-loader';
@@ -22,10 +23,12 @@ export function useShortHls(
   shouldPlay: () => boolean,
   measurementSession?: string,
   options: {
-    quality?: ShortsQuality; active?: boolean;
+    quality?: ShortsQuality; active?: boolean; nsfw?: boolean;
     observe?: (event: QualitySignal) => void; onEnded?: () => void;
   } = {},
 ) {
+  const { session: viewer } = useViewerAccess();
+  const consent = options.nsfw ? viewer?.token : undefined;
   const sourceScope = useRef({ id, value: '' });
   const observe = useRef(options.observe); observe.current = options.observe;
   const ended = useRef(options.onEnded); ended.current = options.onEnded;
@@ -145,7 +148,12 @@ export function useShortHls(
       if (controller.signal.aborted || pending) return;
       pending = true;
       try {
-        const session = await shortsPlaybackSession(id, controller.signal, measurementSession);
+        const session = await shortsPlaybackSession(
+          id,
+          controller.signal,
+          measurementSession,
+          consent,
+        );
         if (controller.signal.aborted) return;
         const nextToken = session.status === 'ready' ? session.token : (!attached && session.quality?.token);
         if (nextToken) {
@@ -305,7 +313,7 @@ export function useShortHls(
       eos?.destroy(); hls?.destroy();
       element.pause(); element.removeAttribute('src'); element.load();
     };
-  }, [id, warm, attempt, video, measurementSession]);
+  }, [id, warm, attempt, video, measurementSession, consent]);
   useEffect(() => {
     manual.current.key = ''; setSelection('');
     controls.current?.apply();

@@ -10,7 +10,7 @@ import {
   Flag, Info, Maximize2, Pause, Play, Plus, Share2, SlidersHorizontal,
   Volume2, VolumeX, X, EyeOff, Eye, RefreshCw,
 } from 'lucide-react';
-import { shortsMediaUrl } from './shorts-media';
+import { useShortAsset } from './use-short-asset';
 import type { ShortsQuality } from './shorts-quality';
 import { useShortsQoe } from './use-shorts-qoe';
 import { useShortHls } from './use-short-hls';
@@ -83,6 +83,8 @@ const ShortPlayer = ({
 }) => {
   const { t } = useTranslation('shorts');
   const video = useRef<HTMLVideoElement>(null);
+  const poster = useShortAsset(short.id, 'poster.jpg', short.nsfw);
+  const track = useShortAsset(short.id, 'captions.vtt', short.nsfw, !!short.captions);
   const [paused, setPaused] = useState(true);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(short.duration);
@@ -141,7 +143,7 @@ const ShortPlayer = ({
     () => active && !manuallyPaused.current,
     measurementSession,
     {
-      quality, active, observe: observeQuality, onEnded: loop,
+      quality, active, observe: observeQuality, onEnded: loop, nsfw: short.nsfw,
     },
   );
   if (hls.token) measurementToken.current = hls.token;
@@ -227,12 +229,16 @@ const ShortPlayer = ({
     <div className={`sv-composition ${covered ? 'sv-composition--covered' : ''}`}>
       <div className="sv-frame">
         {covered ? (
-          <ShortsContentWarning warning={warning!} posterUrl={shortsMediaUrl(short.id, 'poster.jpg')} onReveal={() => setRevealedFor(warningKey)} />
+          <ShortsContentWarning
+            warning={warning!}
+            posterUrl={poster}
+            onReveal={() => setRevealedFor(warningKey)}
+          />
         ) : (
           <>
             <video
               ref={video}
-              poster={shortsMediaUrl(short.id, 'poster.jpg')}
+              poster={poster}
               playsInline
               crossOrigin="anonymous"
               muted={muted}
@@ -270,7 +276,7 @@ const ShortPlayer = ({
               onSeeking={() => { progress.current.resetPosition(video.current?.currentTime || 0); }}
               onSeeked={() => { progress.current.resetPosition(video.current?.currentTime || 0); }}
             >
-              <track kind="captions" src={short.captions ? shortsMediaUrl(short.id, 'captions.vtt') : undefined} srcLang={short.language || 'en'} label={t('player.captionsTrack')} />
+              <track kind="captions" src={track} srcLang={short.language || 'en'} label={t('player.captionsTrack')} />
             </video>
             <button type="button" className="sv-play-surface" aria-label={t(paused ? 'player.playTitle' : 'player.pauseTitle', { title: short.title })} onClick={toggle} disabled={!active || hasFailed} tabIndex={active ? 0 : -1} />
             <div className="sv-top-controls">

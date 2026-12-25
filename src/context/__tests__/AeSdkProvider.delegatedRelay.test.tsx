@@ -464,6 +464,76 @@ describe('AeSdkProvider signing', () => {
       expect(store.get(transactionsQueueAtom)).toEqual({});
     });
 
+    describe('without a signature', () => {
+      const startSigning = async () => {
+        const store = renderAppTab();
+        await connectDeepLinkWallet();
+        let signing!: Outcome<string>;
+        act(() => { signing = watch(appSdk.signMessage('Mute this room', ADDRESS)); });
+        return { store, signing, callbacks: openedWalletPage().searchParams };
+      };
+      const nothingLeft = (store: ReturnType<typeof createStore>) => {
+        expect(store.get(transactionsQueueAtom)).toEqual({});
+        expect(Object.keys(localStorage).filter((key) => (
+          key.startsWith(TX_QUEUE_RESULT_PREFIX) || key.startsWith(TX_QUEUE_REQUEST_PREFIX)
+        ))).toEqual([]);
+      };
+
+      it('rejects when the user cancels in the wallet', async () => {
+        const { store, signing, callbacks } = await startSigning();
+        renderWalletCallback(callbacks.get('x-cancel')!);
+        await advance(POLL_MS);
+
+        expect(signing).toEqual({ status: 'rejected', reason: 'Message signing cancelled' });
+        expect(popup.close).toHaveBeenCalled();
+        nothingLeft(store);
+      });
+
+      it('takes a callback that carries none as a cancellation', async () => {
+        const { store, signing, callbacks } = await startSigning();
+        renderWalletCallback(callbacks.get('x-success')!.replace('{signature}', ''));
+        await advance(POLL_MS);
+
+        expect(signing).toEqual({ status: 'rejected', reason: 'Message signing cancelled' });
+        nothingLeft(store);
+      });
+
+      it('rejects a completed answer whose signature is blank', async () => {
+        const { store, signing, callbacks } = await startSigning();
+        localStorage.setItem(
+          `${TX_QUEUE_RESULT_PREFIX}${requestIdOf(callbacks.get('x-success')!)}`,
+          JSON.stringify({ status: 'completed', signature: ' ', storedAt: Date.now() }),
+        );
+        await advance(POLL_MS);
+
+        expect(signing).toEqual({ status: 'rejected', reason: 'Wallet did not return a signature' });
+        nothingLeft(store);
+      });
+
+      it('gives up after five minutes without an answer', async () => {
+        const { signing } = await startSigning();
+        await advance(SIGNING_TIMEOUT_MS - 1);
+        expect(signing.status).toBe('pending');
+
+        await advance(1);
+        expect(signing).toEqual({ status: 'rejected', reason: 'Message signing timeout' });
+        expect(popup.close).toHaveBeenCalled();
+      });
+
+      it('keeps waiting after an unreadable answer', async () => {
+        const { signing, callbacks } = await startSigning();
+        const key = `${TX_QUEUE_RESULT_PREFIX}${requestIdOf(callbacks.get('x-success')!)}`;
+        localStorage.setItem(key, '{"status":"comp');
+        await advance(POLL_MS);
+        expect(signing.status).toBe('pending');
+        expect(localStorage.getItem(key)).toBeNull();
+
+        renderWalletCallback(callbacks.get('x-cancel')!);
+        await advance(POLL_MS);
+        expect(signing.status).toBe('rejected');
+      });
+    });
+
     it('refuses the signature of another account selected in the wallet app', async () => {
       const { address } = AccountMemory.generate();
       const signature = await signatureOf(AccountMemory.generate(), 'Mute this room');

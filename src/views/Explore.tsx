@@ -232,7 +232,7 @@ export default function ExploreRefactored() {
                           {t('swap')}
                         </button>
                         <button
-                          onClick={() => navigate(`/pool/add?from=${pair.token0 || pair.token0Address}&to=${pair.token1 || pair.token1Address}`)}
+                          onClick={() => navigate(`/defi/pool?from=${pair.token0 || pair.token0Address}&to=${pair.token1 || pair.token1Address}`)}
                           style={{
                             padding: '4px 8px',
                             borderRadius: 6,

@@ -5,11 +5,10 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import {
-  DexPairService, DexService, DexTokenDto, PairDto,
-} from '../../../api/generated';
+import { DexPairService, DexTokenDto, PairDto } from '../../../api/generated';
 import { CONFIG } from '../../../config';
 import ConnectWalletButton from '../../ConnectWalletButton';
+import { resolveTokenByAddress } from '../hooks/useCustomTokens';
 import { useSwapExecution } from '../hooks/useSwapExecution';
 import { useSwapQuote } from '../hooks/useSwapQuote';
 import { useTokenBalances } from '../hooks/useTokenBalances';
@@ -94,16 +93,6 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsId = useId();
 
-  // Function to fetch token metadata from middleware
-  const fetchTokenFromMiddleware = useCallback(async (address: string): Promise<DexTokenDto | null> => {
-    try {
-      const _token = await DexService.getDexTokenByAddress({ address });
-      return _token;
-    } catch (error) {
-      return null;
-    }
-  }, []);
-
   // Helper function to find token by address or symbol
   const findTokenByAddressOrSymbol = useCallback(async (identifier: string): Promise<DexTokenDto | null> => {
     if (!identifier) return null;
@@ -117,13 +106,10 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
     const localToken = tokens.find((t) => t.address === identifier);
     if (localToken) return localToken;
 
-    // If not found locally and it looks like a contract address, fetch from middleware
-    if (identifier.startsWith('ct_')) {
-      return await fetchTokenFromMiddleware(identifier);
-    }
+    if (identifier.startsWith('ct_')) return resolveTokenByAddress(identifier);
 
     return null;
-  }, [tokens, fetchTokenFromMiddleware]);
+  }, [tokens]);
 
   // Function to update URL parameters based on current token selection
   const updateUrlParams = useCallback((newTokenIn: DexTokenDto | null, newTokenOut: DexTokenDto | null) => {

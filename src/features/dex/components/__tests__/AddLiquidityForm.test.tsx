@@ -6,6 +6,7 @@ import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import { useState } from 'react';
+import { DexService } from '@/api/generated';
 import type { AddLiquidityState } from '../../types/pool';
 import { liquidityEstimate } from '../../utils/liquidityEstimate';
 import AddLiquidityForm from '../AddLiquidityForm';
@@ -67,8 +68,8 @@ vi.mock('../../hooks', () => ({
 }));
 // Like the real hook, no ratio unless enabled (the last argument).
 vi.mock('../../hooks/useReferenceRatio', () => ({ useReferenceRatio: (...args: unknown[]) => (args[4] ? mocks.reference : undefined) }));
-function mount() {
-  return render(<MemoryRouter initialEntries={['/defi/pool?from=AE&to=ct_test']}><AddLiquidityForm /></MemoryRouter>);
+function mount(to = 'ct_test') {
+  return render(<MemoryRouter initialEntries={[`/defi/pool?from=AE&to=${to}`]}><AddLiquidityForm /></MemoryRouter>);
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -77,6 +78,27 @@ beforeEach(() => {
 });
 
 describe('Add liquidity form', () => {
+  it('opens for a token the DEX does not know yet, as "Create pool" links to', async () => {
+    mocks.exists = false;
+    vi.mocked(DexService.getDexTokenByAddress).mockRejectedValue(new Error('Not Found'));
+    const fetch = vi.fn(async () => Response.json({
+      contract_id: 'ct_lonely', name: 'Lonely token', symbol: 'LONELY', decimals: 6,
+    }));
+    vi.stubGlobal('fetch', fetch);
+    mount('ct_lonely');
+
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Deposit LONELY' }), { target: { value: '3' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Deposit AE' }), { target: { value: '2' } });
+    const review = await screen.findByRole('button', { name: 'Review liquidity' });
+    await waitFor(() => expect(review).toBeEnabled());
+    fireEvent.click(review);
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm test deposit' }));
+    await waitFor(() => expect(mocks.execute).toHaveBeenCalledWith(expect.objectContaining({
+      tokenA: 'AE', tokenB: 'ct_lonely', amountA: '2', amountB: '3',
+    })));
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/v3\/aex9\/ct_lonely$/));
+    vi.unstubAllGlobals();
+  });
   it('links either deposit, blocks insufficient balances and waits for review confirmation', async () => {
     mount();
     const first = await screen.findByRole('textbox', { name: 'Deposit AE' });

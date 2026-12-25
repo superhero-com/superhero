@@ -23,6 +23,8 @@ import PostForm from '../PostForm';
 
 const mockInitializeContractTyped = vi.fn();
 const mockGetById = vi.fn();
+const mockSearchAccounts = vi.fn();
+const mockListTokens = vi.fn();
 let wallet: ReturnType<typeof createSigningSdk>;
 const account = vi.hoisted(() => ({ current: 'ak_author' }));
 
@@ -99,10 +101,15 @@ vi.mock('../../../../api/generated', () => ({
   PostsService: {
     getById: (...args: any[]) => mockGetById(...args),
   },
+  AccountsService: { searchAccounts: (...args: any[]) => mockSearchAccounts(...args) },
   // TokenTagOptionsBar reads the live collection alphabet, which loads the factory schema.
   AppService: {
     getFactory: vi.fn().mockResolvedValue({ address: 'ct_factory' }),
   },
+}));
+
+vi.mock('@/api/backend', () => ({
+  SuperheroApi: { listTokens: (...args: any[]) => mockListTokens(...args) },
 }));
 
 vi.mock('../../../../config', async (importOriginal) => {
@@ -367,6 +374,88 @@ describe('PostForm', () => {
     expect(topicFeed.meta.totalItems).toBe(2);
     // Already indexed: nothing left to wait for.
     expect(listPendingTransactions({ kind: 'create_post' })).toEqual([]);
+  });
+
+  describe('mentions', () => {
+    const FAN = 'ak_2bhQHRQCzfgiw5QYnNmoFiza9ZZ4iSQCrEG46pJjZfXRQ7P9x8';
+    const NAMELESS = 'ak_2gRYBK9pjUwB7AmAn45enyZy38fQUSgYHRPiTJnDYj8iJuJ4NG';
+    const publish = vi.fn();
+
+    beforeEach(() => {
+      publish.mockReset().mockResolvedValue({ decodedResult: 'th_post' });
+      mockInitializeContractTyped.mockResolvedValue({ post_without_tip: publish });
+      mockSearchAccounts.mockImplementation(async ({ q }: { q: string }) => [
+        { address: FAN, chain_name: 'fan.chain' }, { address: NAMELESS, chain_name: null },
+      ].filter((item) => `${item.chain_name} ${item.address}`.includes(q)));
+      mockListTokens.mockResolvedValue({
+        items: [{ name: 'AE-FANS', symbol: 'AE-FANS' }, { name: 'BAD.NAME', symbol: 'BAD.NAME' }],
+      });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <TransactionNotificationProvider>
+            <PostForm showMediaFeatures={false} />
+          </TransactionNotificationProvider>
+        </QueryClientProvider>,
+      );
+    });
+
+    const composer = () => screen.getByRole<HTMLTextAreaElement>('textbox');
+    /** Types at the end of the text, where the caret stays. */
+    const type = (text: string) => fireEvent.change(composer(), {
+      target: { value: text, selectionStart: text.length, selectionEnd: text.length },
+    });
+    const publishedText = async () => {
+      fireEvent.submit(composer().closest('form')!);
+      await waitFor(() => expect(publish).toHaveBeenCalledOnce());
+      return publish.mock.calls[0][0];
+    };
+
+    it('shows the picked name while writing and publishes the account address', async () => {
+      type('Thanks @fan');
+      fireEvent.mouseDown(await screen.findByRole('option', { name: /fan\.chain/ }));
+
+      expect(composer()).toHaveValue('Thanks @fan.chain ');
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      type('Thanks @fan.chain for this');
+      expect(await publishedText()).toBe(`Thanks [account:${FAN}] for this`);
+    });
+
+    it('picks with the keyboard, without sending the post', async () => {
+      type('Thanks @ak_');
+      await screen.findByRole('listbox');
+      fireEvent.keyDown(composer(), { key: 'ArrowDown' });
+      fireEvent.keyDown(composer(), { key: 'Enter' });
+
+      expect(publish).not.toHaveBeenCalled();
+      expect(await publishedText()).toBe(`Thanks [account:${NAMELESS}]`);
+    });
+
+    it('publishes a name that was typed but not picked as plain text', async () => {
+      type('Thanks @fan');
+      await screen.findByRole('listbox');
+      fireEvent.keyDown(composer(), { key: 'Escape' });
+
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+      expect(await publishedText()).toBe('Thanks @fan');
+    });
+
+    it('tags a token by name, and offers only names that work as a tag', async () => {
+      type('Buying #');
+      const usable = await screen.findByRole('option', { name: /AE-FANS/ });
+      expect(screen.getAllByRole('option')).toEqual([usable]);
+      fireEvent.mouseDown(usable);
+
+      expect(await publishedText()).toBe('Buying #AE-FANS');
+    });
+
+    it('refuses a mention whose address no longer fits the post', async () => {
+      const text = `${'a'.repeat(250)} @fan`;
+      type(text);
+      fireEvent.mouseDown(await screen.findByRole('option', { name: /fan\.chain/ }));
+
+      expect(composer()).toHaveValue(text);
+      expect(await publishedText()).toBe(text);
+    });
   });
 
   describe('before the backend has it', () => {

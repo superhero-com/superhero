@@ -97,6 +97,15 @@ describe('the conversation around a post', () => {
     expect(await screen.findByText('52 replies')).toBeInTheDocument();
   });
 
+  it('shows each post of a circle that name each other once', async () => {
+    post('1', 'Chicken', '2');
+    post('2', 'Egg', '1');
+    openPost('1_v3');
+
+    expect(await screen.findByText('Earlier in this conversation')).toBeInTheDocument();
+    expect(shown()).toEqual(['Egg', 'Chicken']);
+  });
+
   it('still shows a post whose parent is gone', async () => {
     post('2', 'Answer', '1');
     openPost('2_v3');

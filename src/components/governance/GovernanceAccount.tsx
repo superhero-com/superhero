@@ -12,7 +12,7 @@ const GovernanceAccount = () => {
   const { activeAccount } = useAeSdk();
   const { decimalBalance } = useAccount();
   const {
-    useDelegation, useDelegators, useSetDelegation, useRevokeDelegation,
+    useDelegation, useDelegators, useSetDelegation, useRevokeDelegation, useIsDelegating,
   } = useGovernance();
   const { data: delegation, error: delegationError } = useDelegation();
   const { data: delegators = [], isLoading, error: delegatorsError } = useDelegators();
@@ -20,7 +20,9 @@ const GovernanceAccount = () => {
   const revoke = useRevokeDelegation();
   const [address, setAddress] = useState(delegation || '');
   useEffect(() => { setAddress(delegation || ''); }, [delegation]);
-  const pending = save.isPending || revoke.isPending;
+  const saving = useIsDelegating('set');
+  const revoking = useIsDelegating('revoke');
+  const pending = saving || revoking;
   const valid = isAddressValid(address.trim(), Encoding.AccountAddress)
     && address.trim() !== activeAccount;
 
@@ -87,8 +89,8 @@ const GovernanceAccount = () => {
                     <input id="governance-delegate" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="ak_…" autoComplete="off" spellCheck={false} dir="ltr" />
                   </label>
                   <div className="gov-form-actions">
-                    <button className="gov-button ui-primary" type="submit" disabled={!valid || pending}>{save.isPending ? t('account.savingDelegation') : t('account.saveDelegation')}</button>
-                    {delegation && <button type="button" className="gov-button ui-secondary" disabled={pending} onClick={() => { save.reset(); revoke.mutate(); }}>{revoke.isPending ? t('account.revokingDelegation') : t('account.revokeDelegation')}</button>}
+                    <button className="gov-button ui-primary" type="submit" disabled={!valid || pending}>{saving ? t('account.savingDelegation') : t('account.saveDelegation')}</button>
+                    {delegation && <button type="button" className="gov-button ui-secondary" disabled={pending} onClick={() => { save.reset(); revoke.mutate(); }}>{revoking ? t('account.revokingDelegation') : t('account.revokeDelegation')}</button>}
                   </div>
                 </form>
                 {(save.isError || revoke.isError) && <p role="alert" className="gov-inline-error">{t('account.transactionFailedDesc')}</p>}

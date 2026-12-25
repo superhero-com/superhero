@@ -159,12 +159,17 @@ describe('a direct message thread', () => {
     expect(texts).toEqual(['First', 'Second']);
   });
 
-  it('clears the unread badge of the open thread, for good', async () => {
+  it.each([
+    ['opened', false],
+    ['open already when chat is unlocked', true],
+  ])('clears the unread badge of a thread that is %s, for good', async (_case, openFirst) => {
     await incrementUnreadCount(`dm_${PEER}`);
     const store = createStore();
-    store.set(unreadCountsAtom, await loadUnreadCounts());
 
-    openThread({}, store);
+    if (openFirst) openThread({}, store);
+    const counts = await loadUnreadCounts();
+    act(() => store.set(unreadCountsAtom, counts));
+    if (!openFirst) openThread({}, store);
 
     await waitFor(() => expect(store.get(totalUnreadCountAtom)).toBe(0));
     await waitFor(async () => expect(await loadUnreadCounts()).toEqual({ [`dm_${PEER}`]: 0 }));

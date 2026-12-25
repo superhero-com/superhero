@@ -66,14 +66,17 @@ export function useMessages(conversationId?: string) {
       }).catch(() => {});
     }
 
-    if ((unreadCounts[conversationId] || 0) > 0) {
-      setUnreadCounts((prev) => ({ ...prev, [conversationId]: 0 }));
-      clearUnreadCount(conversationId).catch(() => {});
-    }
-
     return () => setActiveConversationId(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, conversationType]);
+
+  // Not only on open: the counts load after an unlock, when the thread may be open already.
+  const unreadCount = conversationId ? unreadCounts[conversationId] || 0 : 0;
+  useEffect(() => {
+    if (!conversationId || unreadCount === 0) return;
+    setUnreadCounts((prev) => ({ ...prev, [conversationId]: 0 }));
+    clearUnreadCount(conversationId).catch(() => {});
+  }, [conversationId, unreadCount, setUnreadCounts]);
 
   const sendMessage = useCallback(async (content: string) => {
     if (!conversationType) throw new Error('No active conversation');
@@ -97,7 +100,6 @@ export function useMessages(conversationId?: string) {
     await persistReadReceipt(conversationType.id, messageId);
   }, [conversationType]);
 
-  const unreadCount = conversationId ? unreadCounts[conversationId] || 0 : 0;
   const lastMessage = sortedMessages[sortedMessages.length - 1];
 
   return {

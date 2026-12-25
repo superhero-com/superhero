@@ -1,5 +1,5 @@
 import {
-  fireEvent, render, screen, waitFor,
+  act, fireEvent, render, screen, waitFor,
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import {
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   execute: vi.fn(),
   refresh: vi.fn(),
   clear: vi.fn(),
+  position: null as { selectedTokenA: string; selectedTokenB: string } | null,
   ready: true,
   exists: true,
   reference: undefined as string | undefined,
@@ -31,7 +32,14 @@ const tokens = [
 vi.mock('@/hooks', () => ({ useAccount: () => ({ activeAccount: mocks.account }), useDex: () => ({ slippagePct: 5, deadlineMins: 30 }) }));
 vi.mock('@/components/dex/hooks/useTokenList', () => ({ useTokenList: () => ({ tokens, loading: false }) }));
 vi.mock('@/components/dex/hooks/useTokenBalances', () => ({ useTokenBalances: () => ({ balances: { in: '100', out: '200' } }) }));
-vi.mock('../../context/PoolProvider', () => ({ usePool: () => ({ currentAction: null, onPositionUpdated: mocks.refresh, clearSelection: mocks.clear }) }));
+vi.mock('../../context/PoolProvider', () => ({
+  usePool: () => ({
+    ...mocks.position,
+    currentAction: mocks.position ? 'add' : null,
+    onPositionUpdated: mocks.refresh,
+    clearSelection: mocks.clear,
+  }),
+}));
 vi.mock('@/api/generated', () => ({ DexService: { getDexTokenByAddress: vi.fn() } }));
 vi.mock('@/components/ConnectWalletButton', () => ({ ConnectWalletButton: () => <button type="button">Connect wallet</button> }));
 vi.mock('@/components/dex/core/TokenSelector', () => ({ default: ({ selected }: { selected: { symbol: string } }) => <button type="button">{selected?.symbol}</button> }));
@@ -71,20 +79,28 @@ vi.mock('../../hooks/useReferenceRatio', () => ({ useReferenceRatio: (...args: u
 function mount(to = 'ct_test') {
   return render(<MemoryRouter initialEntries={[`/defi/pool?from=AE&to=${to}`]}><AddLiquidityForm /></MemoryRouter>);
 }
+function mockNewToken(lookup?: Promise<void>) {
+  mocks.exists = false;
+  vi.mocked(DexService.getDexTokenByAddress).mockRejectedValue(new Error('Not Found'));
+  const fetch = vi.fn(async () => {
+    if (lookup) await lookup;
+    return Response.json({
+      contract_id: 'ct_lonely', name: 'Lonely token', symbol: 'LONELY', decimals: 6,
+    });
+  });
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.position = null;
   mocks.account = 'ak_test'; mocks.ready = true; mocks.exists = true; mocks.reference = undefined;
   mocks.execute.mockResolvedValue('th_result');
 });
 
 describe('Add liquidity form', () => {
   it('opens for a token the DEX does not know yet, as "Create pool" links to', async () => {
-    mocks.exists = false;
-    vi.mocked(DexService.getDexTokenByAddress).mockRejectedValue(new Error('Not Found'));
-    const fetch = vi.fn(async () => Response.json({
-      contract_id: 'ct_lonely', name: 'Lonely token', symbol: 'LONELY', decimals: 6,
-    }));
-    vi.stubGlobal('fetch', fetch);
+    const fetch = mockNewToken();
     mount('ct_lonely');
 
     fireEvent.change(await screen.findByRole('textbox', { name: 'Deposit LONELY' }), { target: { value: '3' } });
@@ -97,7 +113,32 @@ describe('Add liquidity form', () => {
       tokenA: 'AE', tokenB: 'ct_lonely', amountA: '2', amountB: '3',
     })));
     expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/v3\/aex9\/ct_lonely$/));
-    vi.unstubAllGlobals();
+  });
+  it('keeps a deposit entered while the other token is loading', async () => {
+    let finishLookup!: () => void;
+    const lookup = new Promise<void>((resolve) => { finishLookup = resolve; });
+    mockNewToken(lookup);
+    mount('ct_lonely');
+
+    const first = await screen.findByRole('textbox', { name: 'Deposit AE' });
+    fireEvent.change(first, { target: { value: '2' } });
+    expect(first).toHaveValue('2');
+    await act(async () => { finishLookup(); });
+
+    expect(screen.getByRole('textbox', { name: 'Deposit LONELY' })).toHaveValue('');
+    expect(first).toHaveValue('2');
+  });
+  it('clears both deposits when switching to a different position', async () => {
+    mockNewToken();
+    const view = mount('ct_lonely');
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Deposit LONELY' }), { target: { value: '3' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Deposit AE' }), { target: { value: '2' } });
+    expect(await screen.findByRole('button', { name: 'Review liquidity' })).toBeEnabled();
+
+    mocks.position = { selectedTokenA: 'AE', selectedTokenB: 'ct_test' };
+    view.rerender(<MemoryRouter><AddLiquidityForm /></MemoryRouter>);
+    expect(screen.getByRole('textbox', { name: 'Deposit TEST' })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: 'Deposit AE' })).toHaveValue('');
   });
   it('links either deposit, blocks insufficient balances and waits for review confirmation', async () => {
     mount();

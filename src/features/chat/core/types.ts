@@ -52,6 +52,8 @@ export interface Profile {
    * metadata under the `ae_address` field. Optional — not all profiles carry it.
    */
   aeAddress?: string;
+  /** `created_at` of the kind-0 event it came from. Kept on the device, never published. */
+  createdAt?: number;
 }
 
 /** A Nostr user you can message. */

@@ -39,7 +39,7 @@ import {
 } from '../domains/ui.state';
 import { loadContacts } from '../domains/contacts/contacts.storage';
 import { loadMessages as loadDMMessages } from '../domains/direct-messages/dm.storage';
-import { loadProfiles, saveProfile } from '../domains/profiles/profiles.storage';
+import { loadProfiles, saveProfile, withProfile } from '../domains/profiles/profiles.storage';
 import {
   incrementUnreadCount, getChatManifest, loadUnreadCounts, claimStoredChats,
 } from '../domains/conversations/conversations.storage';
@@ -202,7 +202,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
       client.subscribe([{ authors: [peer], kinds: [0] }]);
       profileService.fetchProfile(peer)
         .then((profile) => {
-          if (profile && isStillOpen()) setProfiles((prev) => ({ ...prev, [peer]: profile }));
+          if (profile && isStillOpen()) setProfiles((prev) => withProfile(prev, peer, profile));
         })
         .catch(() => {});
     };
@@ -248,7 +248,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
       },
       onProfile: async (pubkey_, profile) => {
         if (!isStillOpen()) return;
-        setProfiles((prev) => ({ ...prev, [pubkey_]: { ...profile } }));
+        setProfiles((prev) => withProfile(prev, pubkey_, profile));
         await saveProfile(pubkey_, profile).catch(() => {});
       },
       onReaction: () => {},

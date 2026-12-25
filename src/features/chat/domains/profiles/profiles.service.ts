@@ -9,12 +9,16 @@
  * `aeAddress` is serialised to the snake_case `ae_address` wire field; all decode
  * routes through the shared `eventToProfile()`.
  */
-import type { Profile } from '../../core/types';
+import type { NostrEvent, Profile } from '../../core/types';
 import type { NostrClient } from '../../nostr/nostr-client';
 import type { NostrIdentityProvider } from '../../identity/nostr-identity';
 import { eventToProfile } from '../../utils/converters';
 import { sanitizeProfileField, isValidProfileName, isValidUrl } from '../../utils/validators';
 import { saveProfile, getProfile } from './profiles.storage';
+
+/** Each relay sends the version it has. */
+const oldestFirst = (events: NostrEvent[]) => [...events]
+  .sort((a, b) => a.created_at - b.created_at);
 
 export class ProfileService {
   private client: NostrClient;
@@ -45,12 +49,11 @@ export class ProfileService {
 
   private async doFetchProfile(pubkey: string): Promise<Profile | null> {
     const events = await this.client.fetchEvents([{ authors: [pubkey], kinds: [0], limit: 1 }]);
-    if (events.length > 0) {
-      const profile = eventToProfile(events[0]);
-      await saveProfile(pubkey, profile);
-      return profile;
-    }
-    return null;
+    const newest = oldestFirst(events).at(-1);
+    if (!newest) return null;
+    const profile = eventToProfile(newest);
+    await saveProfile(pubkey, profile);
+    return profile;
   }
 
   /** Cache-first read, fetching from relays on a miss. */
@@ -62,29 +65,37 @@ export class ProfileService {
     return this.fetchProfile(pubkey);
   }
 
-  /** Merge, validate, publish, and cache the current user's kind-0 profile. */
+  /**
+   * Merge, validate, publish, and cache the current user's kind-0 profile. Only the updates are
+   * checked: the rest may come from another app, with values this one has no field to correct.
+   */
   async updateMyProfile(updates: Partial<Profile>): Promise<void> {
     const myPubkey = await this.identity.getPublicKey();
-    const current = (await getProfile(myPubkey)) || {};
-    const next: Profile = { ...current, ...updates };
+    const current: Profile = (await this.getProfile(myPubkey)) || {};
+    const next: Profile = {
+      ...current,
+      ...updates,
+      // Relays drop an event that is not newer than the one they have.
+      createdAt: Math.max(Math.floor(Date.now() / 1000), (current.createdAt ?? 0) + 1),
+    };
 
-    if (next.name && !isValidProfileName(next.name)) {
+    if (updates.name && !isValidProfileName(updates.name)) {
       throw new Error('Invalid profile name');
     }
-    if (next.website && !isValidUrl(next.website)) {
+    if (updates.website && !isValidUrl(updates.website)) {
       throw new Error('Invalid website URL');
     }
-    if (next.name) next.name = sanitizeProfileField(next.name, 50);
-    if (next.about) next.about = sanitizeProfileField(next.about, 500);
+    if (updates.name) next.name = sanitizeProfileField(updates.name, 50);
+    if (updates.about) next.about = sanitizeProfileField(updates.about, 500);
 
     // Domain `aeAddress` (camelCase) → wire `ae_address` (snake_case). All other
     // fields keep their names; the cached domain profile keeps `aeAddress`.
-    const { aeAddress, ...rest } = next;
+    const { aeAddress, createdAt, ...rest } = next;
     const content = { ...rest, ...(aeAddress ? { ae_address: aeAddress } : {}) };
 
     await this.client.publishEvent({
       kind: 0,
-      created_at: Math.floor(Date.now() / 1000),
+      created_at: createdAt!,
       tags: [],
       content: JSON.stringify(content),
     });
@@ -99,7 +110,7 @@ export class ProfileService {
     const events = await this.client.fetchEvents([
       { authors: pubkeys, kinds: [0], limit: pubkeys.length },
     ]);
-    await Promise.all(events.map(async (event) => {
+    await Promise.all(oldestFirst(events).map(async (event) => {
       const profile = eventToProfile(event);
       results.set(event.pubkey, profile);
       await saveProfile(event.pubkey, profile);

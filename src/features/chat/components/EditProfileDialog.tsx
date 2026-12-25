@@ -4,9 +4,10 @@
  * address into `aeAddress` is an explicit, confirmed choice: the user opts in, then
  * confirms in a second dialog showing the exact address before it is published to
  * public relays (the confirm-and-review shape from the app's
- * `transaction-sign-dialog.tsx`). Leaving the choice off clears any previously
- * published address from future updates. Requires an unlocked session (the publish
- * path signs through the revocable identity).
+ * `transaction-sign-dialog.tsx`). Turning the choice off removes the address from
+ * the profile. Only the fields the user changed are published: the profile may not
+ * have loaded yet, and an empty field would then erase what is there. Requires an
+ * unlocked session (the publish path signs through the revocable identity).
  */
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
@@ -29,14 +30,22 @@ export interface EditProfileDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
+type Edits = {
+  name?: string;
+  about?: string;
+  picture?: string;
+  shareAddress?: boolean;
+};
+
 export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps) => {
   const { profile, profileService } = useChat();
   const { activeAccount } = useAccount();
 
-  const [name, setName] = useState('');
-  const [about, setAbout] = useState('');
-  const [picture, setPicture] = useState('');
-  const [shareAddress, setShareAddress] = useState(false);
+  const [edits, setEdits] = useState<Edits>({});
+  // Until the profile has loaded, an empty field is one not filled in yet, not one cleared.
+  const edit = (field: keyof Edits, value: string | boolean) => setEdits((prev) => ({
+    ...prev, [field]: value || profile ? value : undefined,
+  }));
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,14 +56,11 @@ export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps
 
   useEffect(() => {
     if (open) {
-      setName(profile?.name ?? '');
-      setAbout(profile?.about ?? '');
-      setPicture(profile?.picture ?? '');
-      setShareAddress(!!profile?.aeAddress);
+      setEdits({});
       setConfirmOpen(false);
       setError(null);
     }
-  }, [open, profile]);
+  }, [open]);
 
   const commit = async () => {
     if (!profileService) {
@@ -64,15 +70,15 @@ export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps
     setIsSaving(true);
     setError(null);
     try {
-      const updates: Partial<Profile> = {
-        name: name.trim(),
-        about: about.trim(),
-        picture: picture.trim(),
-        // Publish the æ address only on an explicit choice; otherwise clear it so a
-        // previously published address stops going out on future profile updates.
-        aeAddress: shareAddress ? publishableAddress : undefined,
-      };
-      await profileService.updateMyProfile(updates);
+      const updates: Partial<Profile> = {};
+      (['name', 'about', 'picture'] as const).forEach((field) => {
+        const value = edits[field];
+        if (value !== undefined) updates[field] = value.trim();
+      });
+      if (edits.shareAddress !== undefined) {
+        updates.aeAddress = edits.shareAddress ? publishableAddress : undefined;
+      }
+      if (Object.keys(updates).length) await profileService.updateMyProfile(updates);
       setConfirmOpen(false);
       onOpenChange(false);
     } catch (e) {
@@ -84,7 +90,7 @@ export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps
 
   const onSave = () => {
     // Opting to publish the address needs an explicit confirm; turning it off does not.
-    if (shareAddress && publishableAddress) {
+    if (edits.shareAddress && publishableAddress) {
       setConfirmOpen(true);
       return;
     }
@@ -104,8 +110,8 @@ export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps
               <Label htmlFor="chat-profile-name">Name</Label>
               <Input
                 id="chat-profile-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                value={edits.name ?? profile?.name ?? ''}
+                onChange={(e) => edit('name', e.target.value)}
                 placeholder="Display name"
                 maxLength={50}
               />
@@ -114,8 +120,8 @@ export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps
               <Label htmlFor="chat-profile-about">About</Label>
               <Textarea
                 id="chat-profile-about"
-                value={about}
-                onChange={(e) => setAbout(e.target.value)}
+                value={edits.about ?? profile?.about ?? ''}
+                onChange={(e) => edit('about', e.target.value)}
                 placeholder="A short bio"
                 maxLength={500}
               />
@@ -124,8 +130,8 @@ export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps
               <Label htmlFor="chat-profile-picture">Picture URL</Label>
               <Input
                 id="chat-profile-picture"
-                value={picture}
-                onChange={(e) => setPicture(e.target.value)}
+                value={edits.picture ?? profile?.picture ?? ''}
+                onChange={(e) => edit('picture', e.target.value)}
                 placeholder="https://…"
               />
             </div>
@@ -133,8 +139,8 @@ export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps
               <Checkbox
                 id="chat-profile-share-ae"
                 className="mt-0.5"
-                checked={shareAddress}
-                onCheckedChange={(v) => setShareAddress(v === true)}
+                checked={edits.shareAddress ?? !!profile?.aeAddress}
+                onCheckedChange={(v) => edit('shareAddress', v === true)}
                 disabled={isSaving || !publishableAddress}
               />
               <div className="flex flex-col gap-0.5">

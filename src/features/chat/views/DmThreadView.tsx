@@ -19,6 +19,7 @@ import { MessageComposer } from '../components/MessageComposer';
 
 import { contactsAtom } from '../domains/contacts/contacts.state';
 import { profilesAtom } from '../domains/profiles/profiles.state';
+import { withProfile } from '../domains/profiles/profiles.storage';
 import { getDMConversationId, hexToNpub } from '../utils/converters';
 import { formatContactName, shortenNpub } from '../utils/formatters';
 import { useChat } from '../hooks/useChat';
@@ -55,7 +56,7 @@ const DmThreadView = () => {
     if (!profile && profileService && pubkey) {
       profileService.fetchProfile(pubkey)
         .then((fetched) => {
-          if (fetched) setProfiles((prev) => ({ ...prev, [pubkey]: fetched }));
+          if (fetched) setProfiles((prev) => withProfile(prev, pubkey, fetched));
         })
         .catch(() => {});
     }

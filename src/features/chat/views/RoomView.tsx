@@ -11,7 +11,7 @@
  * and — once eligible — on the local room session being unlocked to sign.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Info, Loader2,
 } from 'lucide-react';
@@ -29,6 +29,7 @@ import { PostingBannerCard } from '../components/PostingBannerCard';
 
 const RoomView = () => {
   const { saleAddress = '' } = useParams();
+  const navigate = useNavigate();
   // The canonical link dialog is hosted by the persistent ChatLayout.
   useRequestNostrLinkPrompt();
 
@@ -95,6 +96,7 @@ const RoomView = () => {
         <PostingBannerCard
           banner={banner}
           onLink={requestLink}
+          onBuy={() => navigate(`/trends/tokens/${encodeURIComponent(saleAddress)}`)}
           onCheckAgain={refresh}
         />
       );

@@ -52,7 +52,7 @@ vi.mock('@/features/trending/components/TokenTradeCard', async () => {
   };
 });
 vi.mock('@/features/trending/components/tabs', () => ({
-  TokenFeedTab: () => <p>Token feed</p>,
+  TokenFeedTab: ({ token }: { token: TokenDto }) => <p>{`Feed of #${token.name}`}</p>,
   TokenInfoTab: () => <p>Token info</p>,
   TokenTransactionsTab: () => <p>Token transactions</p>,
   TokenHoldersTab: () => <p>Token holders</p>,
@@ -209,8 +209,29 @@ describe('a token the API does not know', () => {
     await lookupGivesUp();
 
     expect(screen.queryByRole('button', { name: 'Buy' })).not.toBeInTheDocument();
-    expect(screen.getByText('Token feed')).toBeInTheDocument();
+    expect(screen.getByText(`Feed of #${name}`)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Trade' })).toBeDisabled();
+  });
+});
+
+describe('the posts of a token', () => {
+  it('are there at once for a link by name', () => {
+    api.findByAddress.mockReturnValue(new Promise(() => {}));
+    renderPage('/trends/tokens/SUPER');
+
+    expect(screen.getByText('Feed of #SUPER')).toBeInTheDocument();
+  });
+
+  it('are looked up by its name when the link holds its address', async () => {
+    let answer: (token: TokenDto) => void = () => {};
+    api.findByAddress.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    renderPage('/trends/tokens/ct_sale');
+    await waitFor(() => expect(api.findByAddress).toHaveBeenCalledWith({ address: 'ct_sale' }));
+    expect(screen.queryByText(/Feed of/)).not.toBeInTheDocument();
+
+    answer(knownToken());
+
+    expect(await screen.findByText('Feed of #SUPER')).toBeInTheDocument();
   });
 });
 

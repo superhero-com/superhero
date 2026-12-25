@@ -9,7 +9,9 @@ import { ChatProvider } from '../provider/chat.provider';
 import { useChat } from '../hooks/useChat';
 import { dmMessagesAtom } from '../domains/direct-messages/dm.state';
 import { saveMessages } from '../domains/direct-messages/dm.storage';
+import { totalUnreadCountAtom, unreadCountsAtom } from '../domains/conversations/conversations.state';
 import { saveChatManifest } from '../domains/conversations/conversations.storage';
+import { activeConversationIdAtom } from '../domains/ui.state';
 import { clearChatStore, setChatStore } from '../storage/chat-store';
 import { createInMemoryKeyValueStore, type KeyValueStore } from '../storage/kv-store';
 import type { DirectMessage, NostrEvent, NostrFilter } from '../core/types';
@@ -85,11 +87,14 @@ const ui = () => (
   <ChatProvider><Probe /></ChatProvider>
 );
 
-const renderChat = async () => {
-  const store = createStore();
+const renderChat = async (store = createStore()) => {
   const view = render(<Provider store={store}>{ui()}</Provider>);
   await flush();
-  return { store, rerender: () => view.rerender(<Provider store={store}>{ui()}</Provider>) };
+  return {
+    store,
+    rerender: () => view.rerender(<Provider store={store}>{ui()}</Provider>),
+    unmount: view.unmount,
+  };
 };
 
 beforeEach(async () => {
@@ -168,8 +173,9 @@ describe('ChatProvider startup', () => {
 
 describe('ChatProvider DM receive', () => {
   const PEER = 'a'.repeat(64);
-  const dm = (id: string): NostrEvent => ({
-    id, kind: 4, pubkey: PEER, tags: [['p', 'me']], content: id, created_at: 1, sig: '',
+  const OTHER = 'b'.repeat(64);
+  const dm = (id: string, from = PEER, to = 'me'): NostrEvent => ({
+    id, kind: 4, pubkey: from, tags: [['p', to]], content: id, created_at: 1, sig: '',
   });
   const isProfileLookup = (filters: NostrFilter[]) => (
     filters.length === 1 && filters[0].kinds?.[0] === 0 && filters[0].authors?.[0] === PEER
@@ -189,5 +195,33 @@ describe('ChatProvider DM receive', () => {
     );
     expect(lookups(mocks.fetchEvents)).toHaveLength(1);
     expect(lookups(mocks.subscribe)).toHaveLength(1);
+  });
+
+  it('counts a message as unread once, although relays send the history at every start', async () => {
+    mocks.fetchEvents.mockImplementation(async (filters: NostrFilter[]) => (
+      filters[0]['#p'] ? [dm('d1'), dm('d2')] : []
+    ));
+    const first = await renderChat();
+    await flush(100);
+    expect(first.store.get(totalUnreadCountAtom)).toBe(2);
+    first.unmount();
+
+    const afterReload = await renderChat();
+    await flush(100);
+    expect(afterReload.store.get(totalUnreadCountAtom)).toBe(2);
+  });
+
+  it('counts neither own messages nor those of the open chat as unread', async () => {
+    mocks.fetchEvents.mockImplementation(async (filters: NostrFilter[]) => (
+      filters[0]['#p'] ? [dm('theirs'), dm('from-other', OTHER)] : [dm('mine', 'me', OTHER)]
+    ));
+    const store = createStore();
+    store.set(activeConversationIdAtom, `dm_${PEER}`);
+    await renderChat(store);
+    await flush(100);
+
+    expect(store.get(dmMessagesAtom)[OTHER]?.map((m) => m.content)).toEqual(['mine', 'from-other']);
+    expect(store.get(dmMessagesAtom)[PEER]?.map((m) => m.content)).toEqual(['theirs']);
+    expect(store.get(unreadCountsAtom)).toEqual({ [`dm_${OTHER}`]: 1 });
   });
 });

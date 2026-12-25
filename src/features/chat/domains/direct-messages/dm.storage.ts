@@ -10,7 +10,7 @@
  */
 import type { DirectMessage, ChatManifest } from '../../core/types';
 import { StorageKeys } from '../../core/constants';
-import { getChatStore } from '../../storage/chat-store';
+import { getChatStore, inTurn, readRecord } from '../../storage/chat-store';
 
 function getMessagesKey(pubkey: string): string {
   return `${StorageKeys.MESSAGES_PREFIX}_dm_${pubkey}`;
@@ -25,78 +25,81 @@ export async function saveMessages(pubkey: string, messages: DirectMessage[]): P
   await getChatStore().setItem(getMessagesKey(pubkey), JSON.stringify(messages));
 }
 
-/** Load the message array for a DM conversation (empty on miss / parse error). */
-export async function loadMessages(pubkey: string): Promise<DirectMessage[]> {
-  try {
-    const data = await getChatStore().getItem(getMessagesKey(pubkey));
-    return data ? (JSON.parse(data) as DirectMessage[]) : [];
-  } catch {
-    return [];
-  }
+const readMessages = (pubkey: string) => readRecord<DirectMessage[]>(getMessagesKey(pubkey), []);
+
+/** Load the message array for a DM conversation, to show it (empty when it cannot be read). */
+export function loadMessages(pubkey: string): Promise<DirectMessage[]> {
+  return readMessages(pubkey).catch(() => []);
 }
 
 /** Update the manifest entry for a DM (best-effort — never throws). */
-async function updateManifestForDM(pubkey: string): Promise<void> {
+async function updateManifestForDM(pubkey: string, isNew: boolean): Promise<void> {
   try {
-    const store = getChatStore();
-    const data = await store.getItem(StorageKeys.CHAT_MANIFEST);
-    const manifest: ChatManifest = data ? JSON.parse(data) : {};
-    manifest[`dm_${pubkey}`] = { type: 'dm', pubkey, lastActivity: Date.now() };
-    await store.setItem(StorageKeys.CHAT_MANIFEST, JSON.stringify(manifest));
+    const manifest = await readRecord<ChatManifest>(StorageKeys.CHAT_MANIFEST, {});
+    const id = `dm_${pubkey}`;
+    if (!isNew && manifest[id]) return;
+    manifest[id] = { type: 'dm', pubkey, lastActivity: Date.now() };
+    await getChatStore().setItem(StorageKeys.CHAT_MANIFEST, JSON.stringify(manifest));
   } catch {
     // manifest is a convenience index; a write failure is non-fatal
   }
 }
 
-/** Append one message and refresh the manifest. */
-export async function appendMessage(pubkey: string, message: DirectMessage): Promise<void> {
-  const messages = await loadMessages(pubkey);
-  messages.push(message);
-  await saveMessages(pubkey, messages);
-  await updateManifestForDM(pubkey);
+/** Append one message and refresh the manifest. Returns false when it was already there. */
+export function appendMessage(pubkey: string, message: DirectMessage): Promise<boolean> {
+  return inTurn(async () => {
+    const messages = await readMessages(pubkey);
+    const isNew = !message.eventId || !messages.some(({ eventId }) => eventId === message.eventId);
+    if (isNew) {
+      messages.push(message);
+      await saveMessages(pubkey, messages);
+    }
+    // Also for a kept message: the manifest may have been another account's, and unreadable.
+    await updateManifestForDM(pubkey, isNew);
+    return isNew;
+  });
 }
 
 /** Patch a single message in place (by `id`). */
-export async function updateMessage(
+export function updateMessage(
   pubkey: string,
   messageId: string,
   updates: Partial<DirectMessage>,
 ): Promise<void> {
-  const messages = await loadMessages(pubkey);
-  const index = messages.findIndex((m) => m.id === messageId);
-  if (index !== -1) {
-    messages[index] = { ...messages[index], ...updates };
-    await saveMessages(pubkey, messages);
-  }
+  return inTurn(async () => {
+    const messages = await readMessages(pubkey);
+    const index = messages.findIndex((m) => m.id === messageId);
+    if (index !== -1) {
+      messages[index] = { ...messages[index], ...updates };
+      await saveMessages(pubkey, messages);
+    }
+  });
 }
 
 /** Remove a single message (by `id`). */
-export async function deleteMessage(pubkey: string, messageId: string): Promise<void> {
-  const messages = await loadMessages(pubkey);
-  await saveMessages(pubkey, messages.filter((m) => m.id !== messageId));
+export function deleteMessage(pubkey: string, messageId: string): Promise<void> {
+  return inTurn(async () => {
+    const messages = await readMessages(pubkey);
+    await saveMessages(pubkey, messages.filter((m) => m.id !== messageId));
+  });
 }
 
 /** Clear all messages for a conversation. */
-export async function clearMessages(pubkey: string): Promise<void> {
-  await getChatStore().removeItem(getMessagesKey(pubkey));
+export function clearMessages(pubkey: string): Promise<void> {
+  return inTurn(() => getChatStore().removeItem(getMessagesKey(pubkey)));
 }
 
 /** Record a local read receipt for a message. */
-export async function markAsRead(pubkey: string, messageId: string): Promise<void> {
-  const store = getChatStore();
-  const key = getReadReceiptsKey(pubkey);
-  const data = await store.getItem(key);
-  const receipts: Record<string, number> = data ? JSON.parse(data) : {};
-  receipts[messageId] = Date.now();
-  await store.setItem(key, JSON.stringify(receipts));
+export function markAsRead(pubkey: string, messageId: string): Promise<void> {
+  return inTurn(async () => {
+    const key = getReadReceiptsKey(pubkey);
+    const receipts = await readRecord<Record<string, number>>(key, {});
+    receipts[messageId] = Date.now();
+    await getChatStore().setItem(key, JSON.stringify(receipts));
+  });
 }
 
 /** Read the local read receipts for a conversation. */
-export async function getReadReceipts(pubkey: string): Promise<Record<string, number>> {
-  try {
-    const data = await getChatStore().getItem(getReadReceiptsKey(pubkey));
-    return data ? JSON.parse(data) : {};
-  } catch {
-    return {};
-  }
+export function getReadReceipts(pubkey: string): Promise<Record<string, number>> {
+  return readRecord<Record<string, number>>(getReadReceiptsKey(pubkey), {}).catch(() => ({}));
 }

@@ -15,7 +15,7 @@
  * ciphertext, never partner names / profile fields in the clear. Only the KEY
  * NAMES leak (the accepted R-09 residual).
  */
-import type { KeyValueStore } from './kv-store';
+import { UnreadableRecordError, type KeyValueStore } from './kv-store';
 
 let store: KeyValueStore | null = null;
 
@@ -40,4 +40,32 @@ export function getChatStore(): KeyValueStore {
 /** Whether a session store is currently bound. */
 export function hasChatStore(): boolean {
   return store !== null;
+}
+
+let lastChange: Promise<unknown> = Promise.resolve();
+
+/**
+ * Runs a change of a stored record after the ones asked for before it. Each change reads a whole
+ * record and writes it back, so two at once would drop one of them. Do not nest: the inner change
+ * would wait for the outer one forever.
+ */
+export function inTurn<T>(change: () => Promise<T>): Promise<T> {
+  const result = lastChange.then(change);
+  lastChange = result.catch(() => {});
+  return result;
+}
+
+/**
+ * Reads the record a change starts from. Rejects when the read fails: taken as empty, the record
+ * would be written back with nothing but the change in it. One whose content cannot be read is
+ * lost already, so that does count as empty.
+ */
+export async function readRecord<T>(key: string, empty: T): Promise<T> {
+  try {
+    const data = await getChatStore().getItem(key);
+    return data ? JSON.parse(data) : empty;
+  } catch (error) {
+    if (error instanceof UnreadableRecordError || error instanceof SyntaxError) return empty;
+    throw error;
+  }
 }

@@ -9,7 +9,9 @@
  */
 import type { StoredUnreadCounts, ChatManifest } from '../../core/types';
 import { StorageKeys } from '../../core/constants';
-import { getChatStore, hasChatStore } from '../../storage/chat-store';
+import {
+  getChatStore, hasChatStore, inTurn, readRecord,
+} from '../../storage/chat-store';
 
 // ---- Unread counts ----------------------------------------------------------
 
@@ -17,37 +19,33 @@ export async function saveUnreadCounts(counts: StoredUnreadCounts): Promise<void
   await getChatStore().setItem(StorageKeys.UNREAD_COUNTS, JSON.stringify(counts));
 }
 
-export async function loadUnreadCounts(): Promise<StoredUnreadCounts> {
-  try {
-    const data = await getChatStore().getItem(StorageKeys.UNREAD_COUNTS);
-    return data ? JSON.parse(data) : {};
-  } catch {
-    return {};
-  }
+const readUnreadCounts = () => readRecord<StoredUnreadCounts>(StorageKeys.UNREAD_COUNTS, {});
+
+export function loadUnreadCounts(): Promise<StoredUnreadCounts> {
+  return readUnreadCounts().catch(() => ({}));
 }
 
-export async function incrementUnreadCount(conversationId: string): Promise<void> {
-  const counts = await loadUnreadCounts();
-  counts[conversationId] = (counts[conversationId] || 0) + 1;
-  await saveUnreadCounts(counts);
+export function incrementUnreadCount(conversationId: string): Promise<void> {
+  return inTurn(async () => {
+    const counts = await readUnreadCounts();
+    counts[conversationId] = (counts[conversationId] || 0) + 1;
+    await saveUnreadCounts(counts);
+  });
 }
 
-export async function clearUnreadCount(conversationId: string): Promise<void> {
-  const counts = await loadUnreadCounts();
-  counts[conversationId] = 0;
-  await saveUnreadCounts(counts);
+export function clearUnreadCount(conversationId: string): Promise<void> {
+  return inTurn(async () => {
+    const counts = await readUnreadCounts();
+    counts[conversationId] = 0;
+    await saveUnreadCounts(counts);
+  });
 }
 
 // ---- Chat manifest ----------------------------------------------------------
 
 /** Read the chat manifest (which conversations exist). */
-export async function getChatManifest(): Promise<ChatManifest> {
-  try {
-    const data = await getChatStore().getItem(StorageKeys.CHAT_MANIFEST);
-    return data ? JSON.parse(data) : {};
-  } catch {
-    return {};
-  }
+export function getChatManifest(): Promise<ChatManifest> {
+  return readRecord<ChatManifest>(StorageKeys.CHAT_MANIFEST, {}).catch(() => ({}));
 }
 
 export async function saveChatManifest(manifest: ChatManifest): Promise<void> {

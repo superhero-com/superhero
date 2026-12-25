@@ -15,7 +15,7 @@
  * app's key layout. Content confidentiality is delivered; partner-metadata
  * confidentiality is not, and is called out rather than papered over.
  */
-import type { KeyValueStore } from './kv-store';
+import { UnreadableRecordError, type KeyValueStore } from './kv-store';
 
 const ALG = 'AES-GCM';
 const IV_BYTES = 12; // 96-bit GCM nonce
@@ -53,12 +53,16 @@ async function encryptValue(key: CryptoKey, plaintext: string): Promise<string> 
 async function decryptValue(key: CryptoKey, envelope: string): Promise<string> {
   const parts = envelope.split('.');
   if (parts.length !== 3 || parts[0] !== PREFIX) {
-    throw new Error('encrypted-kv: unrecognized envelope format');
+    throw new UnreadableRecordError('encrypted-kv: unrecognized envelope format');
   }
-  const iv = fromB64(parts[1]);
-  const ct = fromB64(parts[2]);
-  const pt = await crypto.subtle.decrypt({ name: ALG, iv: bs(iv) }, key, bs(ct));
-  return dec.decode(pt);
+  try {
+    const iv = fromB64(parts[1]);
+    const ct = fromB64(parts[2]);
+    const pt = await crypto.subtle.decrypt({ name: ALG, iv: bs(iv) }, key, bs(ct));
+    return dec.decode(pt);
+  } catch (cause) {
+    throw new UnreadableRecordError('encrypted-kv: cannot decrypt', { cause });
+  }
 }
 
 /**

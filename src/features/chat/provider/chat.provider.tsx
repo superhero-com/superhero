@@ -199,7 +199,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     const eventHandler = new NostrEventHandler(identity, {
       onDirectMessage: async (event, decrypted, otherPubkey) => {
         try {
-          const message = await dmServiceRef.current!.processIncomingDM(
+          const { message, isNew } = await dmServiceRef.current!.processIncomingDM(
             event,
             decrypted,
             otherPubkey,
@@ -218,8 +218,9 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
             [conversationId]: { type: 'dm', pubkey: otherPubkey, lastActivity: Date.now() },
           }));
 
-          if (activeConversationIdRef.current !== conversationId && !message.isFromMe) {
-            await incrementUnreadCount(conversationId);
+          if (isNew && !message.isFromMe
+            && activeConversationIdRef.current !== conversationId) {
+            await incrementUnreadCount(conversationId).catch(() => {});
             setUnreadCounts((prev) => ({
               ...prev,
               [conversationId]: (prev[conversationId] || 0) + 1,
@@ -238,7 +239,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
       },
       onProfile: async (pubkey_, profile) => {
         setProfiles((prev) => ({ ...prev, [pubkey_]: { ...profile } }));
-        await saveProfile(pubkey_, profile);
+        await saveProfile(pubkey_, profile).catch(() => {});
       },
       onReaction: () => {},
       onEventDeleted: () => {},

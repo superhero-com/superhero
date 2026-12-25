@@ -28,3 +28,10 @@ export function fillDiskOnNextWrite() {
     },
   );
 }
+
+/** Makes the next read fail, as a browser under memory pressure or with a broken profile does. */
+export function failNextRead() {
+  vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementationOnce(() => {
+    throw new DOMException('Could not read.', 'UnknownError');
+  });
+}

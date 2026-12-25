@@ -7,37 +7,28 @@
  */
 import type { Profile, StoredProfiles } from '../../core/types';
 import { StorageKeys } from '../../core/constants';
-import { getChatStore } from '../../storage/chat-store';
+import { getChatStore, inTurn, readRecord } from '../../storage/chat-store';
 
 export async function saveProfiles(profiles: StoredProfiles): Promise<void> {
   await getChatStore().setItem(StorageKeys.PROFILES, JSON.stringify(profiles));
 }
 
-export async function loadProfiles(): Promise<StoredProfiles> {
-  try {
-    const data = await getChatStore().getItem(StorageKeys.PROFILES);
-    return data ? JSON.parse(data) : {};
-  } catch {
-    return {};
-  }
+const readProfiles = () => readRecord<StoredProfiles>(StorageKeys.PROFILES, {});
+
+export function loadProfiles(): Promise<StoredProfiles> {
+  return readProfiles().catch(() => ({}));
 }
 
-// Each save rewrites the whole map, so concurrent profile lookups would drop
-// each other's entries.
-let saving: Promise<void> = Promise.resolve();
-
 export function saveProfile(pubkey: string, profile: Profile): Promise<void> {
-  const save = saving.then(async () => {
-    const profiles = await loadProfiles();
+  return inTurn(async () => {
+    const profiles = await readProfiles();
     profiles[pubkey] = profile;
     await saveProfiles(profiles);
   });
-  saving = save.catch(() => {});
-  return save;
 }
 
-/** Read one cached profile, or null. */
+/** Read one cached profile, or null. Rejects when the read fails: callers publish it edited. */
 export async function getProfile(pubkey: string): Promise<Profile | null> {
-  const profiles = await loadProfiles();
+  const profiles = await readProfiles();
   return profiles[pubkey] || null;
 }

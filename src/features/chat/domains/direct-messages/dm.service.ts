@@ -18,7 +18,7 @@ import {
   eventToDirectMessage, generateMessageId, createOptimisticStatus, createSentStatus,
 } from '../../utils/converters';
 import { sanitizeMessageContent, isValidMessageContent } from '../../utils/validators';
-import { appendMessage, loadMessages } from './dm.storage';
+import { appendMessage } from './dm.storage';
 
 export class DirectMessageService {
   private client: NostrClient;
@@ -51,39 +51,40 @@ export class DirectMessageService {
       status: createOptimisticStatus(),
     };
 
+    let eventId: string;
     try {
       const encrypted = await this.identity.nip04Encrypt(toPubkey, sanitized);
-      const eventId = await this.client.publishEvent({
+      eventId = await this.client.publishEvent({
         kind: 4,
         created_at: Math.floor(Date.now() / 1000),
         tags: [['p', toPubkey]],
         content: encrypted,
       });
-      const sent: DirectMessage = { ...optimistic, eventId, status: createSentStatus(eventId) };
-      await appendMessage(toPubkey, sent);
-      return sent;
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Unknown error';
-      await appendMessage(toPubkey, { ...optimistic, status: { type: 'failed', reason } });
+      await appendMessage(toPubkey, { ...optimistic, status: { type: 'failed', reason } })
+        .catch(() => {});
       throw error;
     }
+    const sent: DirectMessage = { ...optimistic, eventId, status: createSentStatus(eventId) };
+    // Not a failure to send, which would have the user send it twice. The relay has the message
+    // and returns it at the next start.
+    await appendMessage(toPubkey, sent).catch(() => {});
+    return sent;
   }
 
-  /** De-dupe by event id, persist, and return the domain message for an inbound DM. */
+  /**
+   * Persist the domain message for an inbound DM. `isNew` is false for one kept before: relays
+   * send the whole history again at every start.
+   */
   async processIncomingDM(
     event: NostrEvent,
     decrypted: string,
     otherPubkey: string,
-  ): Promise<DirectMessage> {
+  ): Promise<{ message: DirectMessage; isNew: boolean }> {
     const myPubkey = await this.identity.getPublicKey();
     const message = eventToDirectMessage(event, decrypted, myPubkey);
-
-    const existing = await loadMessages(otherPubkey);
-    if (existing.some((m) => m.eventId === event.id)) {
-      return message;
-    }
-
-    await appendMessage(otherPubkey, message);
-    return message;
+    const isNew = await appendMessage(otherPubkey, message);
+    return { message, isNew };
   }
 }

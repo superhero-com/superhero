@@ -43,6 +43,8 @@ import { usePreferredChainName } from '../hooks/usePreferredChainName';
 
 import AccountPortfolio from '@/components/Account/AccountPortfolio';
 import ProfileTabPanel from '../features/social/components/ProfileTabPanel';
+import { TabErrorState } from '../features/social/components/ProfileTabStates';
+import Spinner from '../components/Spinner';
 import ProfileEditModal from '../components/modals/ProfileEditModal';
 import { useProfileEditDeepLink } from '../hooks/useProfileEditDeepLink';
 import { usePendingXLinkChange } from '../hooks/useXLinkChanges';
@@ -90,7 +92,7 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
   const showWalletActions = walletActionsEnabled && !!activeAccount && !!effectiveAddress;
 
   const { data } = useQuery({
-    queryKey: ['PostsService.listAll', address],
+    queryKey: ['PostsService.listAll', effectiveAddress],
     queryFn: () => PostsService.listAll({
       limit: 100,
       page: 1,
@@ -503,7 +505,7 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
         {/* No desktop pill group; using the same layout across breakpoints */}
       </div>
 
-      <ProfileTabPanel activeTab={tab}>
+      <ProfileTabPanel key={`tabs-${effectiveAddress}`} activeTab={tab}>
         {tab === 'feed' && (<AccountFeed address={effectiveAddress} tab="feed" />)}
 
         {tab === 'owned' && <AccountOwnedTokens address={effectiveAddress} tab="owned" />}
@@ -579,24 +581,54 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
 export default function UserProfile({
   standalone = true,
 }: { standalone?: boolean } = {}) {
+  const { t } = useTranslation('common');
   const { address = '' } = useParams();
 
   // Support AENS chain name route: /users/<name.chain>
   const isChainName = address.endsWith('.chain');
-  const { address: resolvedAddress, notFound: unknownName } = useAddressByChainName(
-    isChainName ? address : undefined,
-  );
+  const {
+    address: resolvedAddress, notFound: unknownName, failed: lookupFailed, retry: retryLookup,
+  } = useAddressByChainName(isChainName ? address : undefined);
   const unknownUser = isChainName
     ? unknownName
     : !isAddressValid(address, Encoding.AccountAddress);
+  // Kept while the same name is looked up again, which happens once the account turns out to
+  // own a newer one.
+  const [found, setFound] = useState({ name: '', account: '' });
+  if (resolvedAddress && (found.name !== address || found.account !== resolvedAddress)) {
+    setFound({ name: address, account: resolvedAddress });
+  }
+  const namedAccount = resolvedAddress || (found.name === address && found.account);
   if (unknownUser) return <NotFound />;
 
-  const effectiveAddress = isChainName && resolvedAddress ? resolvedAddress : address;
+  // The API knows accounts only by address, so nothing loads before the name is resolved.
+  if (isChainName && !namedAccount) {
+    const lookup = (
+      <>
+        <Head title={`${address} – Profile – Superhero`} canonicalPath={`/users/${address}`} />
+        {lookupFailed ? (
+          <TabErrorState
+            onRetry={retryLookup}
+            title={t('account.nameLookupFailed', { name: address })}
+            subtitle={t('account.nameLookupFailedHint')}
+          />
+        ) : (
+          <div role="status" className="flex justify-center py-16">
+            <Spinner className="w-8 h-8" />
+          </div>
+        )}
+      </>
+    );
+    return standalone ? (
+      <Shell right={<RightRail />} containerClassName="max-w-[1080px] mx-auto">{lookup}</Shell>
+    ) : lookup;
+  }
+
   return (
     <ProfileView
       standalone={standalone}
       address={address}
-      effectiveAddress={effectiveAddress}
+      effectiveAddress={namedAccount || address}
     />
   );
 }

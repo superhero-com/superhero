@@ -1,6 +1,4 @@
-import React, {
-  useMemo, useState, useRef, useEffect, useId,
-} from 'react';
+import React, { useMemo, useState, useId } from 'react';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import { useTranslation } from 'react-i18next';
 import { encode, Encoded, Encoding } from '@aeternity/aepp-sdk';
@@ -19,7 +17,7 @@ import { Decimal } from '../../libs/decimal';
 import AeButton from '../AeButton';
 import { IconDiamond } from '../../icons';
 import { useChainName } from '../../hooks/useChainName';
-import { tipStatusAtom, makeTipKey } from '../../atoms/tipAtoms';
+import { tipStatusAtom, makeTipKey, type TipStatus } from '../../atoms/tipAtoms';
 import { trackPostTip } from '../../features/social/utils/pendingTips';
 import { track } from '../../lib/journey';
 import { pinSigner } from '../../utils/pinSigner';
@@ -59,21 +57,13 @@ const TipModal = ({
   const [txHash, setTxHash] = useState<string | null>(null);
   const amountInputId = useId();
 
-  // Refs to track polling timers and component mount status
-  const timeoutRefs = useRef<Set<NodeJS.Timeout>>(new Set());
-  const isMountedRef = useRef(true);
-
-  // Cleanup effect to clear all timers on unmount
-  useEffect(() => {
-    isMountedRef.current = true;
-    const timeouts = timeoutRefs.current;
-    return () => {
-      isMountedRef.current = false;
-      // Clear all pending timeouts
-      timeouts.forEach((timeoutId) => clearTimeout(timeoutId));
-      timeouts.clear();
-    };
-  }, []);
+  /** Leaves the status of another tip to the same post, sent in the meantime. */
+  const clearTipStatus = (tipKey: string, own: TipStatus) => setTipStatus((s) => {
+    if (s[tipKey] !== own) return s;
+    const next = { ...s };
+    delete next[tipKey];
+    return next;
+  });
 
   const { value, error: formatError } = parseTipAmount(amount);
   const insufficient = activeAccount && value && available !== undefined && value > available;
@@ -107,9 +97,8 @@ const TipModal = ({
     // Derive postId from payload when in TIP_POST mode so external button can reflect state
     const postIdForKey = (payload && payload.startsWith('TIP_POST:')) ? payload.split(':')[1] : '';
     const tipKey = postIdForKey ? makeTipKey(toAddress, postIdForKey) : '';
-    if (tipKey) {
-      setTipStatus((s) => ({ ...s, [tipKey]: { status: 'pending', updatedAt: Date.now() } }));
-    }
+    const pending: TipStatus = { status: 'pending' };
+    if (tipKey) setTipStatus((s) => ({ ...s, [tipKey]: pending }));
     onClose();
     const notification: TxPayload = { type: TxPayloadType.Tip, id: payload || 'profile', account: activeAccount! };
     notifySubmitted(notification);
@@ -156,17 +145,17 @@ const TipModal = ({
       setTxHash(hash);
       track('tip_sent');
       if (tipKey) {
-        setTipStatus((s) => ({
-          ...s,
-          [tipKey]: { status: 'success', updatedAt: Date.now() },
-        }));
+        const success: TipStatus = { status: 'success' };
+        setTipStatus((s) => ({ ...s, [tipKey]: success }));
+        setTimeout(() => clearTipStatus(tipKey, success), 2500);
         // Ensure the button reflects the new total immediately by optimistically updating cache
         // Normalize postId the same way usePostTipSummary does to ensure cache key matches
         const normalizePostIdV3 = (postId: string): string => (
           String(postId).endsWith('_v3') ? String(postId) : `${postId}_v3`
         );
         const idV3 = postIdForKey ? normalizePostIdV3(postIdForKey) : null;
-        if (idV3) {
+        // The backend never counts a tip to yourself.
+        if (idV3 && activeAccount && toAddress !== activeAccount) {
           // Read the cache value ONCE before any optimistic updates to ensure accurate
           // expectedTotal calculation. This prevents issues when multiple tips are sent rapidly -
           // each tip calculates expectedTotal based on the actual backend value, not an
@@ -198,32 +187,15 @@ const TipModal = ({
 
           // Kept until the backend counts it, reloads included: a total
           // loaded without it meanwhile is raised back to this one, and the
-          // real total is fetched once it lands. The backend never counts a
-          // tip to yourself, so there is nothing to wait for then.
-          if (hash && activeAccount && toAddress !== activeAccount) {
-            trackPostTip({
-              account: activeAccount,
-              txHash: hash,
-              postId: idV3,
-              amount: String(deltaNum),
-              expectedTotal,
-            });
-          }
+          // real total is fetched once it lands.
+          trackPostTip({
+            account: activeAccount,
+            txHash: hash,
+            postId: idV3,
+            amount: String(deltaNum),
+            expectedTotal,
+          });
         }
-        // Auto-reset success state after 2.5s
-        const successResetTimeoutId = setTimeout(() => {
-          timeoutRefs.current.delete(successResetTimeoutId);
-          if (isMountedRef.current) {
-            setTipStatus((s) => {
-              const current = s[tipKey];
-              if (!current || current.status !== 'success') return s;
-              const next = { ...s } as any;
-              delete next[tipKey];
-              return next;
-            });
-          }
-        }, 2500);
-        timeoutRefs.current.add(successResetTimeoutId);
       }
     } catch (e: any) {
       const message = short
@@ -231,22 +203,7 @@ const TipModal = ({
         : e?.message || t('common.modals.tip.failedToSend');
       notifyError(message, notification);
       setError(message);
-      if (tipKey) {
-        setTipStatus((s) => ({ ...s, [tipKey]: { status: 'error', updatedAt: Date.now() } }));
-        const errorResetTimeoutId = setTimeout(() => {
-          timeoutRefs.current.delete(errorResetTimeoutId);
-          if (isMountedRef.current) {
-            setTipStatus((s) => {
-              const current = s[tipKey];
-              if (!current || current.status !== 'error') return s;
-              const next = { ...s } as any;
-              delete next[tipKey];
-              return next;
-            });
-          }
-        }, 2500);
-        timeoutRefs.current.add(errorResetTimeoutId);
-      }
+      if (tipKey) clearTipStatus(tipKey, pending);
     } finally {
       setSending(false);
     }

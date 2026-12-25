@@ -246,6 +246,36 @@ describe('TokenList search experience', () => {
     expect(screen.getByText('Popular Posts')).toBeInTheDocument();
   });
 
+  it.each([
+    ['Tokens', tokenServiceMocks.listAll, 'Unable to load tokens right now. Please try again.', 'No token sales are available right now.', 'DEFAULT'],
+    ['Users', searchApiMocks.fetchTopTraders, 'Unable to load leaderboard. Please try again.', 'No leaderboard data is available right now.', 'alpha.chain'],
+  ])('says that %s failed to load rather than that there are none, and can retry', async (tab, load, failed, none, shown) => {
+    load.mockRejectedValueOnce(new Error('Service unavailable'));
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: tab }));
+
+    expect(await screen.findByText(failed)).toBeInTheDocument();
+    expect(screen.queryByText(none)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(failed)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['Tokens', tokenServiceMocks.listAll, 'No token sales are available right now.'],
+    ['Users', searchApiMocks.fetchTopTraders, 'No leaderboard data is available right now.'],
+  ])('says that there are no %s when there are none', async (tab, load, none) => {
+    load.mockResolvedValueOnce({
+      items: [], meta: { totalItems: 0, totalPages: 0, currentPage: 1 },
+    });
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: tab }));
+
+    expect(await screen.findByText(none)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
   it('opens one category with view all and returns to all results', async () => {
     renderView();
 

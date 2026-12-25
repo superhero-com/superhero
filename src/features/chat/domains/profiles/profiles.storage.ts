@@ -19,11 +19,19 @@ export function loadProfiles(): Promise<StoredProfiles> {
   return readProfiles().catch(() => ({}));
 }
 
+/** Relays answer in any order, and one that missed an update still sends the old profile. */
+export function withProfile(
+  profiles: StoredProfiles,
+  pubkey: string,
+  profile: Profile,
+): StoredProfiles {
+  if ((profiles[pubkey]?.createdAt ?? 0) > (profile.createdAt ?? 0)) return profiles;
+  return { ...profiles, [pubkey]: profile };
+}
+
 export function saveProfile(pubkey: string, profile: Profile): Promise<void> {
   return inTurn(async () => {
-    const profiles = await readProfiles();
-    profiles[pubkey] = profile;
-    await saveProfiles(profiles);
+    await saveProfiles(withProfile(await readProfiles(), pubkey, profile));
   });
 }
 

@@ -238,24 +238,14 @@ export default function AddTokens() {
                 </td>
                 <td className="text-right p-3">
                   <div className="flex gap-1 justify-end">
-                    {poolExists[item.address] ? (
-                      <AeButton
-                        onClick={() => navigate(`/pool/add?from=AE&to=${item.address}`)}
-                        variant="secondary-dark"
-                        size="small"
-                      >
-                        {tDex('addLiquidityButton')}
-                      </AeButton>
-                    ) : (
-                      <AeButton
-                        onClick={() => navigate(`/pool/deploy?token=${item.address}`)}
-                        title={tDex('createNewPoolAndLiquidity')}
-                        variant="secondary-dark"
-                        size="small"
-                      >
-                        {tDex('createPool')}
-                      </AeButton>
-                    )}
+                    <AeButton
+                      onClick={() => navigate(`/defi/pool?from=AE&to=${item.address}`)}
+                      title={poolExists[item.address] ? undefined : tDex('createNewPoolAndLiquidity')}
+                      variant="secondary-dark"
+                      size="small"
+                    >
+                      {tDex(poolExists[item.address] ? 'addLiquidityButton' : 'createPool')}
+                    </AeButton>
                     <AeButton
                       onClick={() => navigate(`/defi/swap?from=AE&to=${item.address}`)}
                       variant="secondary-dark"

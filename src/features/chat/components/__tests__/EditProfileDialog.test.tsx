@@ -47,11 +47,12 @@ describe('EditProfileDialog — æ address is a confirmed choice', () => {
   it('saving without opting in never publishes an address and needs no confirm', async () => {
     render(<EditProfileDialog open onOpenChange={() => {}} />);
 
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Alice' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(screen.queryByText('Publish your æternity address?')).not.toBeInTheDocument();
     await waitFor(() => expect(updateMyProfile).toHaveBeenCalledTimes(1));
-    expect(updateMyProfile.mock.calls[0][0].aeAddress).toBeUndefined();
+    expect(updateMyProfile.mock.calls[0][0]).toStrictEqual({ name: 'Alice' });
   });
 
   it('shows why a confirmed publish failed instead of looking like a no-op', async () => {
@@ -82,6 +83,6 @@ describe('EditProfileDialog — æ address is a confirmed choice', () => {
     // No confirm needed to stop publishing.
     expect(screen.queryByText('Publish your æternity address?')).not.toBeInTheDocument();
     await waitFor(() => expect(updateMyProfile).toHaveBeenCalledTimes(1));
-    expect(updateMyProfile.mock.calls[0][0].aeAddress).toBeUndefined();
+    expect(updateMyProfile.mock.calls[0][0]).toStrictEqual({ aeAddress: undefined });
   });
 });

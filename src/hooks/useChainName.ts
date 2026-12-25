@@ -1,6 +1,8 @@
 import { useAtom, useAtomValue, useStore } from 'jotai';
 import { selectAtom } from 'jotai/utils';
-import { useEffect, useMemo, useState } from 'react';
+import {
+  useCallback, useEffect, useMemo, useState,
+} from 'react';
 import { AccountsService } from '../api/generated/services/AccountsService';
 import { activeAccountAtom } from '../atoms/accountAtoms';
 import {
@@ -282,6 +284,9 @@ export function useAddressByChainName(chainNameInput?: string) {
   // True only once the middleware answered that no active name points anywhere,
   // never while loading or after a failed request.
   const [notFound, setNotFound] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((count) => count + 1), []);
   const chainName = normalizeChainName(chainNameInput);
   const chainNameKey = chainName.toLowerCase();
 
@@ -297,6 +302,7 @@ export function useAddressByChainName(chainNameInput?: string) {
     if (!chainName || cachedAddress) {
       setResolvedAddress(null);
       setNotFound(false);
+      setFailed(false);
       setIsLoading(false);
       return undefined;
     }
@@ -304,6 +310,7 @@ export function useAddressByChainName(chainNameInput?: string) {
     const controller = new AbortController();
     setResolvedAddress(null);
     setNotFound(false);
+    setFailed(false);
     setIsLoading(true);
     fetchAddressByChainName(chainName, controller.signal)
       .then((address) => {
@@ -320,6 +327,7 @@ export function useAddressByChainName(chainNameInput?: string) {
       .catch((err) => {
         if (err?.name !== 'AbortError') {
           setResolvedAddress(null);
+          setFailed(true);
         }
       })
       .finally(() => {
@@ -329,11 +337,13 @@ export function useAddressByChainName(chainNameInput?: string) {
     return () => {
       controller.abort();
     };
-  }, [cachedAddress, chainName, chainNameKey, setChainNames]);
+  }, [attempt, cachedAddress, chainName, chainNameKey, setChainNames]);
 
   return {
     address: cachedAddress || resolvedAddress,
     isLoading,
     notFound: !cachedAddress && notFound,
+    failed: !cachedAddress && failed,
+    retry,
   };
 }

@@ -102,6 +102,7 @@ export function eventToProfile(event: NostrEvent): Profile {
       website: parsed.website,
       // `ae_address` (snake_case per Nostr metadata convention) → camelCase.
       aeAddress: parsed.ae_address,
+      createdAt: event.created_at,
     };
   } catch {
     return {};

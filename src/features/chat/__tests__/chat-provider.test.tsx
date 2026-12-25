@@ -293,6 +293,30 @@ describe('chat locked while something is under way', () => {
   });
 });
 
+describe('my profile', () => {
+  const version = (createdAt: number, name: string) => ({
+    id: name, kind: 0, pubkey: 'me', tags: [], sig: '', created_at: createdAt, content: JSON.stringify({ name }),
+  }) as NostrEvent;
+  const [older, newer] = [version(100, 'Older'), version(200, 'Newer')];
+
+  it.each([
+    ['last', [newer, older]],
+    ['first', [older, newer]],
+  ])('is the newest version when a relay that missed the change answers %s', async (_, events) => {
+    mocks.fetchEvents.mockImplementation(async (filters: NostrFilter[]) => (
+      filters[0].authors?.includes('me') ? events : []
+    ));
+    const { store, unmount } = await renderChat();
+    await flush(100);
+    expect(store.get(profilesAtom).me.name).toBe('Newer');
+    unmount();
+
+    mocks.fetchEvents.mockResolvedValue([]);
+    const afterReload = await renderChat();
+    expect(afterReload.store.get(profilesAtom).me.name).toBe('Newer');
+  });
+});
+
 describe('ChatProvider DM receive', () => {
   const isProfileLookup = (filters: NostrFilter[]) => (
     filters.length === 1 && filters[0].kinds?.[0] === 0 && filters[0].authors?.[0] === PEER

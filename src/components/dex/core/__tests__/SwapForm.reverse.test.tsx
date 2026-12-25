@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import {
-  beforeEach, describe, expect, it, vi,
+  afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import type { DexTokenDto } from '../../../../api/generated';
 import SwapForm from '../SwapForm';
@@ -39,15 +39,33 @@ vi.mock('../../../../api/generated', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   DexPairService: { getPairByFromTokenAndToToken: () => Promise.resolve(null) },
 }));
-vi.mock('../TokenSelector', () => ({ default: () => <button type="button">Choose token</button> }));
+vi.mock('../TokenSelector', () => ({
+  default: ({ selected }: { selected?: DexTokenDto }) => <button type="button">{selected?.symbol ?? 'Choose token'}</button>,
+}));
 
-const renderSwap = () => render(
+const renderSwap = (to = 'ct_out') => render(
   <QueryClientProvider client={new QueryClient()}>
-    <MemoryRouter initialEntries={['/defi/swap?from=AE&to=ct_out']}>
+    <MemoryRouter initialEntries={[`/defi/swap?from=AE&to=${to}`]}>
       <SwapForm />
     </MemoryRouter>
   </QueryClientProvider>,
 );
+
+describe('opening the swap from a link', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('selects a token the DEX does not know yet', async () => {
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => (String(input).endsWith('/v3/aex9/ct_lonely')
+      ? Response.json({
+        contract_id: 'ct_lonely', name: 'Lonely token', symbol: 'LONELY', decimals: 6,
+      })
+      : new Response(null, { status: 404 })));
+    renderSwap('ct_lonely');
+
+    expect(await screen.findByRole('button', { name: 'LONELY' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'AE' })).toBeInTheDocument();
+  });
+});
 
 describe('reversing the swap direction', () => {
   beforeEach(() => { quote.amountOut = undefined; });

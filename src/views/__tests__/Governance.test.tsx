@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import Governance from '../Governance';
 
+vi.mock('@/hooks/useAeSdk', () => ({ useAeSdk: () => ({ activeAccount: 'ak_me' }) }));
 vi.mock('@/components/governance/GovernancePolls', () => ({ default: () => <div>polls view</div> }));
 vi.mock('@/components/governance/GovernanceAccount', () => ({ default: () => <div>account view</div> }));
 vi.mock('@/components/governance/GovernanceCreate', () => ({ default: () => <div>create view</div> }));

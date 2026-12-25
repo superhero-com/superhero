@@ -19,7 +19,13 @@ export const TabOfflineBanner = memo(() => {
 });
 TabOfflineBanner.displayName = 'TabOfflineBanner';
 
-export const TabErrorState = memo(({ onRetry }: { onRetry: () => void }) => {
+type TabErrorStateProps = {
+  onRetry: () => void;
+  title?: string;
+  subtitle?: string;
+};
+
+export const TabErrorState = memo(({ onRetry, title, subtitle }: TabErrorStateProps) => {
   const { t } = useTranslation('social');
   return (
     <div className="mt-3 flex flex-col items-center gap-3 rounded-2xl border border-solid border-white/10 bg-white/[0.02] px-6 py-10 text-center">
@@ -27,8 +33,8 @@ export const TabErrorState = memo(({ onRetry }: { onRetry: () => void }) => {
         <TriangleAlert className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
       </span>
       <div>
-        <h3 className="text-base font-semibold text-white">{t('profileTabs.loadFailedTitle')}</h3>
-        <p className="mt-1 text-sm text-white/60">{t('profileTabs.loadFailedSubtitle')}</p>
+        <h3 className="text-base font-semibold text-white">{title ?? t('profileTabs.loadFailedTitle')}</h3>
+        <p className="mt-1 text-sm text-white/60">{subtitle ?? t('profileTabs.loadFailedSubtitle')}</p>
       </div>
       <button
         type="button"

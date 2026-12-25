@@ -374,6 +374,8 @@ const TokenList = () => {
   const {
     data: tokenPages,
     isFetching: isFetchingTokens,
+    isError: tokensFailed,
+    refetch: refetchTokens,
     fetchNextPage,
     hasNextPage,
   } = useInfiniteQuery({
@@ -799,18 +801,25 @@ const TokenList = () => {
                 </div>
               </div>
 
-              {(!tokenPages?.pages?.length || !tokenPages.pages[0].items.length)
-              && !isFetchingTokens ? (
+              {tokenPages && !tokenPages.pages[0]?.items.length && !isFetchingTokens ? (
                 <EmptyPanel message={t('tokenList.noTokenSales')} />
-                ) : null}
+              ) : null}
 
-              <TokenListTable
-                pages={tokenPages?.pages}
-                loading={isFetchingTokens}
-                orderBy={orderBy}
-                orderDirection={finalOrderDirection}
-                onSort={handleSort}
-              />
+              {tokensFailed && !tokenPages ? (
+                <EmptyState
+                  type="error"
+                  title={t('tokenList.tokensError')}
+                  onRetry={() => refetchTokens()}
+                />
+              ) : (
+                <TokenListTable
+                  pages={tokenPages?.pages}
+                  loading={isFetchingTokens}
+                  orderBy={orderBy}
+                  orderDirection={finalOrderDirection}
+                  onSort={handleSort}
+                />
+              )}
 
               {hasNextPage ? (
                 <div className="text-center pt-2 pb-4">
@@ -833,7 +842,14 @@ const TokenList = () => {
               {!usersTabQuery.isLoading && usersTabQuery.data?.items.length ? (
                 <UserResultsList items={usersTabQuery.data.items} />
               ) : null}
-              {!usersTabQuery.isLoading && !usersTabQuery.data?.items.length ? (
+              {usersTabQuery.isError && !usersTabQuery.data ? (
+                <EmptyState
+                  type="error"
+                  title={t('unableToLoadLeaderboard')}
+                  onRetry={() => usersTabQuery.refetch()}
+                />
+              ) : null}
+              {usersTabQuery.data && !usersTabQuery.data.items.length ? (
                 <div className="py-6 text-sm text-white/60">{t('tokenList.noLeaderboard')}</div>
               ) : null}
             </SearchSectionShell>

@@ -37,6 +37,15 @@ export function getChatStore(): KeyValueStore {
   return store;
 }
 
+/**
+ * Tells later whether the store open now still is. Work that outlasts a lock must not put messages
+ * back on screen, nor store them for whoever has unlocked chat since.
+ */
+export function watchChatStore(): () => boolean {
+  const opened = store;
+  return () => opened !== null && opened === store;
+}
+
 let lastChange: Promise<unknown> = Promise.resolve();
 
 /**

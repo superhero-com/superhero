@@ -10,10 +10,11 @@ import type { NostrEvent } from '../../core/types';
 import { totalUnreadCountAtom, unreadCountsAtom } from '../../domains/conversations/conversations.state';
 import { incrementUnreadCount, loadUnreadCounts } from '../../domains/conversations/conversations.storage';
 import { DirectMessageService } from '../../domains/direct-messages/dm.service';
+import { dmMessagesAtom } from '../../domains/direct-messages/dm.state';
 import type { NostrIdentityProvider } from '../../identity/nostr-identity';
 import type { NostrClient } from '../../nostr/nostr-client';
 import { ChatContext, type ChatContextValue } from '../../provider/chat.provider';
-import { setChatStore } from '../../storage/chat-store';
+import { clearChatStore, setChatStore } from '../../storage/chat-store';
 import { createInMemoryKeyValueStore } from '../../storage/kv-store';
 import DmThreadView from '../DmThreadView';
 
@@ -167,6 +168,35 @@ describe('a direct message thread', () => {
 
     await waitFor(() => expect(store.get(totalUnreadCountAtom)).toBe(0));
     await waitFor(async () => expect(await loadUnreadCounts()).toEqual({ [`dm_${PEER}`]: 0 }));
+  });
+
+  it('keeps a message away from the account that unlocked chat while it was being sent', async () => {
+    let confirm: (id: string) => void = () => {};
+    relay.publish.mockImplementation(() => new Promise((resolve) => { confirm = resolve; }));
+    const store = createStore();
+    openThread({}, store);
+    write('Hello!');
+    fireEvent.click(sendButton());
+    await waitFor(() => expect(relay.publish).toHaveBeenCalled());
+
+    const theirs = createInMemoryKeyValueStore();
+    setChatStore(theirs);
+    confirm('sent-1');
+
+    await waitFor(() => expect(box()).toHaveValue(''));
+    expect(store.get(dmMessagesAtom)).toEqual({});
+    expect(await theirs.getAllKeys()).toEqual([]);
+  });
+
+  it('does not show a thread that was still opening when chat locked', async () => {
+    await receive('d1', 'Secret', 100);
+    const store = createStore();
+    openThread({}, store);
+
+    clearChatStore();
+    await wouldHaveSent();
+
+    expect(store.get(dmMessagesAtom)).toEqual({});
   });
 
   it('offers only to unlock while chat is locked', () => {

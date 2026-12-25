@@ -7,10 +7,14 @@ import {
 
 import { ChatProvider } from '../provider/chat.provider';
 import { useChat } from '../hooks/useChat';
+import { contactsAtom } from '../domains/contacts/contacts.state';
 import { dmMessagesAtom } from '../domains/direct-messages/dm.state';
 import { saveMessages } from '../domains/direct-messages/dm.storage';
-import { totalUnreadCountAtom, unreadCountsAtom } from '../domains/conversations/conversations.state';
+import {
+  chatManifestAtom, totalUnreadCountAtom, unreadCountsAtom,
+} from '../domains/conversations/conversations.state';
 import { saveChatManifest } from '../domains/conversations/conversations.storage';
+import { profilesAtom } from '../domains/profiles/profiles.state';
 import { activeConversationIdAtom } from '../domains/ui.state';
 import { clearChatStore, setChatStore } from '../storage/chat-store';
 import { createInMemoryKeyValueStore, type KeyValueStore } from '../storage/kv-store';
@@ -27,6 +31,7 @@ const LOCKED = { pubkey: null, identity: null, isUnlocked: false };
 const mocks = vi.hoisted(() => ({
   account: 'ak_me' as string | undefined,
   session: null as unknown,
+  keys: null as unknown,
   store: null as unknown,
   fetchEvents: vi.fn(),
   subscribe: vi.fn(),
@@ -38,7 +43,7 @@ vi.mock('@/hooks', () => ({ useAccount: () => ({ activeAccount: mocks.account })
 vi.mock('../hooks/useRoomSession', () => ({ useRoomSession: () => mocks.session }));
 vi.mock('../hooks/useChatServiceWorker', () => ({ useChatServiceWorker: () => {} }));
 vi.mock('../session/room-session', () => ({
-  roomKeySession: { keys: { privateKey: 'key' } },
+  roomKeySession: { get keys() { return mocks.keys; } },
   lockRoomSession: vi.fn(),
 }));
 vi.mock('../storage/message-storage-key', () => ({ deriveMessageStorageKey: async () => ({}) }));
@@ -95,8 +100,9 @@ const renderChat = async (store = createStore()) => {
   await flush();
   return {
     store,
-    become: async (account: string | undefined, session: unknown) => {
-      Object.assign(mocks, { account, session });
+    become: async (account: string | undefined, session: { isUnlocked: boolean }) => {
+      const keys = session.isUnlocked ? { privateKey: 'key' } : null;
+      Object.assign(mocks, { account, session, keys });
       view.rerender(<Provider store={store}>{ui()}</Provider>);
       await flush();
     },
@@ -108,6 +114,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   mocks.account = 'ak_me';
   mocks.session = UNLOCKED;
+  mocks.keys = { privateKey: 'key' };
   mocks.clients = 0;
   mocks.fetchEvents.mockReset();
   mocks.subscribe.mockReset();
@@ -223,12 +230,70 @@ describe('whose chats the device keeps', () => {
   });
 });
 
-describe('ChatProvider DM receive', () => {
-  const PEER = 'a'.repeat(64);
-  const OTHER = 'b'.repeat(64);
-  const dm = (id: string, from = PEER, to = 'me'): NostrEvent => ({
-    id, kind: 4, pubkey: from, tags: [['p', to]], content: id, created_at: 1, sig: '',
+const PEER = 'a'.repeat(64);
+const OTHER = 'b'.repeat(64);
+const dm = (id: string, from = PEER, to = 'me'): NostrEvent => ({
+  id, kind: 4, pubkey: from, tags: [['p', to]], content: id, created_at: 1, sig: '',
+});
+
+describe('chat locked while something is under way', () => {
+  const screenOf = (store: ReturnType<typeof createStore>) => [
+    dmMessagesAtom, contactsAtom, profilesAtom, unreadCountsAtom, chatManifestAtom,
+  ].map((atom) => store.get(atom as typeof dmMessagesAtom));
+
+  /** Makes the device answer the first such request only once released. */
+  const holdDevice = (method: 'getItem' | 'setItem', prefix: string) => {
+    const original = device()[method] as (...args: string[]) => Promise<any>;
+    const held = { release: null as (() => void) | null };
+    device()[method] = async (...args: string[]) => {
+      if (!held.release && args[0].startsWith(prefix)) {
+        await new Promise<void>((resolve) => { held.release = resolve; });
+      }
+      return original(...args);
+    };
+    return held;
+  };
+
+  it.each([
+    ['checking whose chats are kept', 'getItem', 'CHAT_OWNER'],
+    ['loading the history', 'getItem', 'CHAT_MESSAGES'],
+    ['storing a new message', 'setItem', 'CHAT_MESSAGES'],
+    ['raising the unread badge', 'setItem', 'CHAT_UNREAD'],
+    ['adding a contact', 'setItem', 'CHAT_CONTACTS'],
+  ] as const)('brings nothing back on screen after %s', async (_case, method, prefix) => {
+    const profile = { ...dm('profile'), kind: 0, content: '{"name":"Alice"}' };
+    mocks.fetchEvents.mockImplementation(async (filters: NostrFilter[]) => (
+      filters[0]['#p'] ? [dm('d1'), profile] : []
+    ));
+    const held = holdDevice(method, prefix);
+    const { store, become } = await renderChat();
+    await flush(100);
+    expect(held.release).not.toBeNull();
+
+    await become('ak_me', LOCKED);
+    held.release!();
+    await flush(100);
+
+    expect(screenOf(store)).toEqual([{}, {}, {}, {}, {}]);
+    expect(state().isConnected).toBe(false);
   });
+
+  it('does not call itself connected when the relay answers afterwards', async () => {
+    let answer: (events: NostrEvent[]) => void = () => {};
+    mocks.fetchEvents.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    const { become } = await renderChat();
+    expect(state().messages).toBe(1);
+
+    await become('ak_me', LOCKED);
+    mocks.fetchEvents.mockResolvedValue([]);
+    answer([]);
+    await flush(100);
+
+    expect(state()).toEqual({ isConnected: false, error: null, messages: 0 });
+  });
+});
+
+describe('ChatProvider DM receive', () => {
   const isProfileLookup = (filters: NostrFilter[]) => (
     filters.length === 1 && filters[0].kinds?.[0] === 0 && filters[0].authors?.[0] === PEER
   );

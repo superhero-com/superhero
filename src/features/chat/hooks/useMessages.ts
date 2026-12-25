@@ -16,6 +16,7 @@ import {
   loadMessages as loadDMMessages,
   markAsRead as persistReadReceipt,
 } from '../domains/direct-messages/dm.storage';
+import { watchChatStore } from '../storage/chat-store';
 import { parseConversationId } from '../utils/converters';
 import { useChat } from './useChat';
 import type { ConversationMessage } from '../core/types';
@@ -57,8 +58,11 @@ export function useMessages(conversationId?: string) {
 
     const pubkey = conversationType.id;
     if (!dmMessages[pubkey]) {
+      const isStillOpen = watchChatStore();
       loadDMMessages(pubkey).then((loaded) => {
-        if (loaded.length > 0) setDMMessages((prev) => ({ ...prev, [pubkey]: loaded }));
+        if (loaded.length > 0 && isStillOpen()) {
+          setDMMessages((prev) => ({ ...prev, [pubkey]: loaded }));
+        }
       }).catch(() => {});
     }
 
@@ -75,8 +79,10 @@ export function useMessages(conversationId?: string) {
     if (!conversationType) throw new Error('No active conversation');
     if (!dmService) throw new Error('DM service not available');
     const pubkey = conversationType.id;
+    const isStillOpen = watchChatStore();
     const message = await dmService.sendMessage(pubkey, content);
     track('chat_message_sent');
+    if (!isStillOpen()) return;
     setDMMessages((prev) => {
       const existing = prev[pubkey] || [];
       const isDuplicate = existing.some((m) => m.id === message.id

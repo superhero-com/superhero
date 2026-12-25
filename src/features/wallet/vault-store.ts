@@ -52,18 +52,20 @@ function tx<T>(
   run: (s: IDBObjectStore) => IDBRequest,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
-    const store = db.transaction(STORE_NAME, mode).objectStore(STORE_NAME);
-    const req = run(store);
-    req.onsuccess = () => resolve(req.result as T);
-    req.onerror = () => reject(req.error);
+    // Not the default durability: Chrome then reports a commit that a power cut can still undo.
+    const transaction = db.transaction(STORE_NAME, mode, { durability: 'strict' });
+    const req = run(transaction.objectStore(STORE_NAME));
+    // Not on the request's success: a full disk fails the commit that comes after it, and the
+    // user would be told about a wallet that is gone on the next visit.
+    transaction.oncomplete = () => resolve(req.result as T);
+    transaction.onabort = () => reject(transaction.error ?? new Error('Wallet storage is unavailable.'));
   });
 }
 
 /**
  * IndexedDB-backed store (browser). Persists one VaultRecord under a fixed key.
  * The record is plain JSON (all secret material is base64 ciphertext), so the
- * structured clone is safe. Browser-only — exercised at P5 on-device, not in the
- * headless unit suite (jsdom has no IndexedDB).
+ * structured clone is safe.
  */
 export function createIndexedDbVaultStore(): VaultStore {
   return {

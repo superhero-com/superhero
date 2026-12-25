@@ -55,6 +55,7 @@ export const StorageKeys = {
   CHAT_MANIFEST: 'CHAT_MANIFEST',
   READ_RECEIPTS_PREFIX: 'CHAT_READ_RECEIPTS',
   RECENTS: 'CHAT_RECENTS',
+  OWNER: 'CHAT_OWNER',
 } as const;
 
 /**

@@ -5,9 +5,9 @@ import type { PostingBanner } from '../hooks/useEnablePosting';
 
 interface PostingBannerCardProps {
   banner: PostingBanner;
-  onLink?: () => void;
-  onBuy?: (tokenAddress?: string) => void;
-  onCheckAgain?: () => void;
+  onLink: () => void;
+  onBuy: (tokenAddress?: string) => void;
+  onCheckAgain: () => void;
 }
 
 /**
@@ -54,11 +54,11 @@ export const PostingBannerCard = ({
           </Button>
         )}
         {action === 'buy' && (
-          <Button size="sm" onClick={() => onBuy?.(tokenAddress)}>
+          <Button size="sm" onClick={() => onBuy(tokenAddress)}>
             Buy token
           </Button>
         )}
-        {gate === 'provisioning' && onCheckAgain && (
+        {gate === 'provisioning' && (
           <Button size="sm" variant="outline" onClick={onCheckAgain}>
             Check again
           </Button>

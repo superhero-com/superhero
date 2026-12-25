@@ -1,11 +1,12 @@
 // @vitest-environment node
 import {
-  beforeAll, describe, expect, it,
+  beforeAll, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import {
   AccountMemory, buildTx, buildTxHash, decode, encode, Encoding, Tag, unpackTx,
 } from '@aeternity/aepp-sdk';
 import { AciContractCallEncoder } from '@aeternity/aepp-calldata';
+import { fillDiskOnNextWrite, installIndexedDb } from '@/__tests__/helpers/browserStorage';
 import { changeLanguage } from '@/i18n';
 import {
   WalletJournal,
@@ -280,6 +281,89 @@ describe('persistent wallet action protocol', () => {
       },
     });
     await expect(unavailable.begin(f.intent)).rejects.toThrow('Disk unavailable');
+  });
+});
+
+describe('wallet action saved in the browser', () => {
+  beforeEach(installIndexedDb);
+
+  // Each journal opens its own connection, as another tab or a reload does.
+  const tab = () => new WalletJournal();
+
+  it('lets only one of two tabs start a payment', async () => {
+    const { intent } = fixture();
+    const results = await Promise.allSettled([tab().begin(intent), tab().begin(intent)]);
+
+    expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
+    const [started, refused] = results as [
+      PromiseFulfilledResult<WalletAction>, PromiseRejectedResult,
+    ];
+    expect(refused.reason.message).toMatch(/pending wallet action/);
+    expect(await tab().read(intent)).toEqual(started.value);
+  });
+
+  it('is found after a reload by the same account only', async () => {
+    const { intent } = fixture();
+    const { address } = AccountMemory.generate();
+    const started = await tab().begin(intent);
+
+    expect(await tab().read(intent)).toEqual(started);
+    expect(await tab().read({ ...intent, address })).toBeUndefined();
+  });
+
+  it.each(['cancel', 'submit'])('is cancelled or submitted, never both, when %s comes first', async (first) => {
+    const { account, intent, unsigned } = fixture();
+    const raw = await account.signTransaction(unsigned, { networkId: 'ae_uat' });
+    const signed = await tab().signed(await tab().begin(intent), unsigned, raw, 'ae_uat');
+    const cancel = () => tab().cancelUnsent(signed);
+    const submit = () => tab().attemptSubmission(signed, raw);
+
+    const results = await Promise.allSettled(
+      first === 'cancel' ? [cancel(), submit()] : [submit(), cancel()],
+    );
+
+    expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
+    expect((await tab().read(intent))?.submission).toBe(first === 'cancel' ? undefined : 'attempted');
+  });
+
+  it('makes room for the next payment once this one has settled', async () => {
+    const { account, intent, unsigned } = fixture();
+    const raw = await account.signTransaction(unsigned, { networkId: 'ae_uat' });
+    const signed = await tab().signed(await tab().begin(intent), unsigned, raw, 'ae_uat');
+    await tab().attemptSubmission(signed, raw);
+
+    await expect(tab().begin(intent)).rejects.toThrow(/pending wallet action/);
+    await tab().finish(signed, observation(signed));
+    await expect(tab().begin(intent)).resolves.toMatchObject({ videoId: intent.videoId });
+  });
+
+  it('does not start a payment the browser could not record', async () => {
+    const { intent } = fixture();
+    fillDiskOnNextWrite();
+
+    await expect(tab().begin(intent)).rejects.toThrow('The disk is full.');
+    expect(await tab().read(intent)).toBeUndefined();
+  });
+
+  it('gives up when storage does not answer, and records nothing once it does', async () => {
+    const { intent } = fixture();
+    // Another tab keeps its connection while the database is being deleted, which queues every
+    // later request to open it.
+    const otherTab = await new Promise<IDBDatabase>((resolve) => {
+      const open = indexedDB.open('superhero-shorts-wallet-actions', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('pending');
+      open.onsuccess = () => resolve(open.result);
+    });
+    indexedDB.deleteDatabase('superhero-shorts-wallet-actions');
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const started = expect(tab().begin(intent)).rejects.toThrow(/storage is unavailable/);
+    await vi.advanceTimersByTimeAsync(5000);
+    await started;
+    vi.useRealTimers();
+
+    otherTab.close();
+    expect(await tab().read(intent)).toBeUndefined();
   });
 });
 

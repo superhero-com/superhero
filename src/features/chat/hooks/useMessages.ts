@@ -16,6 +16,7 @@ import {
   loadMessages as loadDMMessages,
   markAsRead as persistReadReceipt,
 } from '../domains/direct-messages/dm.storage';
+import { watchChatStore } from '../storage/chat-store';
 import { parseConversationId } from '../utils/converters';
 import { useChat } from './useChat';
 import type { ConversationMessage } from '../core/types';
@@ -57,26 +58,34 @@ export function useMessages(conversationId?: string) {
 
     const pubkey = conversationType.id;
     if (!dmMessages[pubkey]) {
+      const isStillOpen = watchChatStore();
       loadDMMessages(pubkey).then((loaded) => {
-        if (loaded.length > 0) setDMMessages((prev) => ({ ...prev, [pubkey]: loaded }));
+        if (loaded.length > 0 && isStillOpen()) {
+          setDMMessages((prev) => ({ ...prev, [pubkey]: loaded }));
+        }
       }).catch(() => {});
-    }
-
-    if ((unreadCounts[conversationId] || 0) > 0) {
-      setUnreadCounts((prev) => ({ ...prev, [conversationId]: 0 }));
-      clearUnreadCount(conversationId).catch(() => {});
     }
 
     return () => setActiveConversationId(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId, conversationType]);
 
+  // Not only on open: the counts load after an unlock, when the thread may be open already.
+  const unreadCount = conversationId ? unreadCounts[conversationId] || 0 : 0;
+  useEffect(() => {
+    if (!conversationId || unreadCount === 0) return;
+    setUnreadCounts((prev) => ({ ...prev, [conversationId]: 0 }));
+    clearUnreadCount(conversationId).catch(() => {});
+  }, [conversationId, unreadCount, setUnreadCounts]);
+
   const sendMessage = useCallback(async (content: string) => {
     if (!conversationType) throw new Error('No active conversation');
     if (!dmService) throw new Error('DM service not available');
     const pubkey = conversationType.id;
+    const isStillOpen = watchChatStore();
     const message = await dmService.sendMessage(pubkey, content);
     track('chat_message_sent');
+    if (!isStillOpen()) return;
     setDMMessages((prev) => {
       const existing = prev[pubkey] || [];
       const isDuplicate = existing.some((m) => m.id === message.id
@@ -91,7 +100,6 @@ export function useMessages(conversationId?: string) {
     await persistReadReceipt(conversationType.id, messageId);
   }, [conversationType]);
 
-  const unreadCount = conversationId ? unreadCounts[conversationId] || 0 : 0;
   const lastMessage = sortedMessages[sortedMessages.length - 1];
 
   return {

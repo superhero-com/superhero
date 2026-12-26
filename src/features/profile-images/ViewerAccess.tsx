@@ -1,97 +1,143 @@
 import {
   useCallback, useEffect, useMemo, useRef, useState, type ReactNode,
 } from 'react';
-import { useTranslation } from 'react-i18next';
-import { imageRequest, type ImageSession } from './api';
-import { Viewer, useViewerAccess } from './useViewerAccess';
+import { imageRequest, ImageRequestError, type ImageSession } from './api';
+import { Viewer } from './useViewerAccess';
 import { useImageSession } from './useImageSession';
+import { AccountSettingsDialog } from './AccountSettingsDialog';
 
 function revoke(session: ImageSession) {
   imageRequest('/auth/viewer/logout', {}, session.token).catch(() => {});
 }
 
+async function settings(address: string, showNsfw?: boolean) {
+  type Response = ImageSession & { signedIn?: boolean };
+  const result = await imageRequest<Response>('/auth/viewer/settings', { address, showNsfw });
+  if (result.signedIn === false && showNsfw === undefined) return undefined;
+  if (result.address !== address || !/^[a-f0-9]{64}$/.test(result.token)
+    || !Number.isSafeInteger(result.expiresAt) || result.expiresAt <= Date.now()
+    || typeof result.showNsfw !== 'boolean'
+    || (showNsfw !== undefined && result.showNsfw !== showNsfw)) {
+    throw new Error('Invalid account settings response');
+  }
+  return result;
+}
+
 export const ViewerAccessProvider = ({ children }: { children: ReactNode }) => {
-  const wallet = useImageSession('nsfw');
-  const [consent, setConsent] = useState<ImageSession>();
+  const { activeAccount: address, authenticate } = useImageSession('nsfw');
+  const [login, setLogin] = useState<ImageSession>();
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const generation = useRef(0);
-  const session = consent && wallet.activeAccount === consent.address
-    && consent.expiresAt > Date.now() ? consent : undefined;
+  const pending = useRef(false);
+  const previous = useRef<ImageSession | undefined>(undefined);
+  const verified = login && login.address === address && login.expiresAt > Date.now()
+    ? login : undefined;
+  const session = verified?.showNsfw ? verified : undefined;
 
-  const clear = useCallback(() => {
+  const apply = useCallback((next?: ImageSession) => {
+    previous.current = next;
+    setLogin((current) => (current?.token === next?.token && current?.showNsfw === next?.showNsfw
+      && current?.expiresAt === next?.expiresAt ? current : next));
+  }, []);
+  const signOut = useCallback(() => {
     generation.current += 1;
-    setConsent(undefined);
+    pending.current = false;
+    if (previous.current) revoke(previous.current);
+    apply();
+    setOpen(false);
     setBusy(false);
     setError(false);
-  }, []);
+  }, [apply]);
+
+  // A reload can resume the same signed session. Never prompt the wallet in
+  // the background or send a viewer token to a different account.
+  const refresh = useCallback(async () => {
+    if (!address || pending.current) return;
+    generation.current += 1;
+    const { current } = generation;
+    try {
+      const next = await settings(address);
+      if (generation.current !== current) return;
+      apply(next);
+      setError(false);
+    } catch (reason) {
+      if (generation.current !== current) return;
+      const expired = reason instanceof ImageRequestError && reason.status === 401;
+      // Hide media immediately on a network error, but keep the last login
+      // available for a disconnect or a retry when connectivity returns.
+      if (expired) apply();
+      else setLogin(undefined);
+      setError(!expired);
+    }
+  }, [address, apply]);
+
   useEffect(() => {
-    clear();
-    return () => { generation.current += 1; };
-  }, [wallet.activeAccount, clear]);
-  useEffect(() => {
-    if (!consent) return undefined;
-    const timer = setTimeout(clear, Math.max(0, consent.expiresAt - Date.now()));
-    const leave = () => { clear(); revoke(consent); };
-    window.addEventListener('pagehide', leave);
+    if (previous.current && previous.current.address !== address) revoke(previous.current);
+    generation.current += 1;
+    pending.current = false;
+    apply();
+    setError(false);
+    setOpen(false);
+    setBusy(false);
+    if (!address) return undefined;
+    refresh();
+    const check = () => { if (!document.hidden) refresh(); };
+    window.addEventListener('focus', check);
+    window.addEventListener('pageshow', check);
+    const timer = window.setInterval(() => { if (previous.current) check(); }, 60000);
     return () => {
-      clearTimeout(timer);
-      window.removeEventListener('pagehide', leave);
-      revoke(consent);
+      generation.current += 1;
+      clearInterval(timer);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('pageshow', check);
     };
-  }, [consent, clear]);
+  }, [address, apply, refresh]);
+
+  useEffect(() => {
+    if (!login) return undefined;
+    const timer = setTimeout(() => apply(), Math.max(0, login.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [login, apply]);
 
   const toggle = useCallback(async () => {
-    if (busy || !wallet.activeAccount) return;
-    if (session) { clear(); return; }
+    if (pending.current || !address) return;
+    pending.current = true;
     setError(false);
     setBusy(true);
     generation.current += 1;
     const { current } = generation;
     try {
-      const next = await wallet.authenticate();
-      if (generation.current !== current) revoke(next);
-      else setConsent(next);
+      const next = verified ? await settings(address, !verified.showNsfw) : await authenticate();
+      if (generation.current === current) apply(next);
+      else if (next && !verified) revoke(next);
     } catch {
-      if (generation.current === current) setError(true);
+      if (generation.current === current) {
+        setLogin(undefined);
+        setError(true);
+      }
     } finally {
-      if (generation.current === current) setBusy(false);
+      if (generation.current === current) {
+        pending.current = false;
+        setBusy(false);
+      }
     }
-  }, [busy, wallet, session, clear]);
+  }, [address, authenticate, apply, verified]);
+
+  const openSettings = useCallback(() => { setOpen(true); refresh(); }, [refresh]);
   const value = useMemo(() => ({
-    session, busy, error, toggle,
-  }), [session, busy, error, toggle]);
+    session, busy, error, toggle, openSettings, signOut,
+  }), [session, busy, error, toggle, openSettings, signOut]);
+
   return (
     <Viewer.Provider value={value}>
       {children}
+      <AccountSettingsDialog
+        open={open && !!address}
+        onOpenChange={setOpen}
+        verified={!!verified}
+      />
     </Viewer.Provider>
-  );
-};
-
-export const ViewerSetting = () => {
-  const {
-    session, busy, toggle, error,
-  } = useViewerAccess();
-  const { t } = useTranslation('common');
-  const hint = busy ? 'viewer.confirm' : 'viewer.scope';
-  return (
-    <div className="px-2 py-2 max-w-64">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={!!session}
-        disabled={busy}
-        className="flex min-h-11 w-full items-center justify-between gap-4 text-sm text-left"
-        onClick={toggle}
-      >
-        {t('viewer.show')}
-        <span className={`flex w-9 shrink-0 rounded-full p-1 ${session ? 'justify-end bg-blue-600' : 'bg-white/20'}`} aria-hidden="true">
-          <span className="size-3.5 rounded-full bg-white" />
-        </span>
-      </button>
-      <p className="text-xs text-muted-foreground" role="status">
-        {t(error ? 'viewer.failed' : hint)}
-      </p>
-    </div>
   );
 };

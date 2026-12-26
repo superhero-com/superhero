@@ -1,10 +1,12 @@
 {
   "common": {
     "viewer": {
+      "settings": "Settings",
+      "verify": "Verify wallet to load settings",
       "show": "Show NSFW content",
-      "scope": "Images and Shorts for 30 minutes on this wallet.",
+      "scope": "Applies to images and Shorts. Your choice is saved for this wallet until you change it.",
       "confirm": "Confirm in your wallet.",
-      "failed": "Couldn’t verify your wallet. Try again."
+      "failed": "Couldn’t load or save your settings. Verify your wallet and try again."
     },
     "shorts": {
       "tipNetwork": "Connect your wallet to the Shorts network",

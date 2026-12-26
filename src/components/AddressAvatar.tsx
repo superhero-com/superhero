@@ -1,7 +1,8 @@
+import { CatalogImage } from '@/features/profile-images/CatalogImage';
 import * as jdenticon from 'jdenticon';
 import { imageUrl } from '@/features/profile-images/api';
 import { useProfileImages } from '@/features/profile-images/useProfileImages';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { trustedHtml } from '../utils/trustedTypes';
 
 interface AddressAvatarProps {
@@ -33,7 +34,6 @@ const AddressAvatar = ({
 }: AddressAvatarProps) => {
   const images = useProfileImages(address);
   const url = imageUrl(typeof size === 'number' && size <= 128 ? (images.data?.avatar_preview_ref || images.data?.avatar_thumbnail_url) : (images.data?.avatar_ref || images.data?.avatarurl));
-  const [failed, setFailed] = useState<string>();
   // Generate the avatar SVG deterministically from the address with jdenticon.
   const avatarSvg = useMemo(() => {
     if (!address) {
@@ -88,33 +88,38 @@ const AddressAvatar = ({
         ...style,
       }}
     >
-      {url && failed !== url ? (
-        <img src={url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" onError={() => setFailed(url)} />
-      ) : (
-        <span className="contents">
-          {avatarSvg ? (
-            <span
-              className="custom-address w-full h-full object-cover"
-          // eslint-disable-next-line react/no-danger
-              dangerouslySetInnerHTML={{ __html: trustedHtml(avatarSvg) }}
-            />
-          ) : (
-            <div
-              className="w-full h-full flex items-center justify-center"
-              style={{
-                backgroundColor: fallbackContent.backgroundColor,
-              }}
-            >
+      <CatalogImage
+        src={url || ''}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className="h-full w-full object-cover"
+        fallback={(
+          <span className="contents">
+            {avatarSvg ? (
               <span
-                className="text-white font-semibold"
-                style={{ fontSize: fallbackContent.fontSize }}
+                className="custom-address w-full h-full object-cover"
+          // eslint-disable-next-line react/no-danger
+                dangerouslySetInnerHTML={{ __html: trustedHtml(avatarSvg) }}
+              />
+            ) : (
+              <div
+                className="w-full h-full flex items-center justify-center"
+                style={{
+                  backgroundColor: fallbackContent.backgroundColor,
+                }}
               >
-                {fallbackContent.initials}
-              </span>
-            </div>
-          )}
-        </span>
+                <span
+                  className="text-white font-semibold"
+                  style={{ fontSize: fallbackContent.fontSize }}
+                >
+                  {fallbackContent.initials}
+                </span>
+              </div>
+            )}
+          </span>
       )}
+      />
     </div>
   );
 };

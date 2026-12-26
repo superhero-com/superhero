@@ -3,6 +3,7 @@ import type { ShortsContractPolicy } from './shorts-contract-policy';
 import type { UploadCapability } from './shorts-upload-policy';
 
 export interface Short {
+  nsfw?: boolean;
   contentWarning?: 'feed-excluded' | 'unreviewed';
   publicationStatus?: 'draft' | 'published' | 'withdrawn';
   publicationPending?: boolean;

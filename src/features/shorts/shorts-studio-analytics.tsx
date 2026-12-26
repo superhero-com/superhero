@@ -4,7 +4,7 @@ import { ArrowUpRight, Clapperboard } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import './shorts-studio-analytics.css';
-import { shortsMediaUrl } from './shorts-media';
+import { ShortPoster } from './ShortPoster';
 import { StudioSkeleton } from './shorts-studio-skeleton';
 import {
   formatDate, formatDecimal, formatDuration, formatNumber,
@@ -188,7 +188,7 @@ const TopShorts = ({ s, p }: { s: State; p: Performance }) => {
       {videos.length ? videos.map((v, i) => (
         <Link key={v.id} to={`/shorts/studio/video/${encodeURIComponent(v.id)}?panel=analytics`}>
           <span className="ss-rank">{i + 1}</span>
-          {v.status === 'active' ? <img src={shortsMediaUrl(v.id, 'poster.jpg')} alt="" loading="lazy" /> : <Clapperboard size={18} />}
+          {v.status === 'active' ? <ShortPoster video={v} /> : <Clapperboard size={18} />}
           <span><bdi>{v.title}</bdi></span>
           <b>{formatNumber(p.videos[v.id].views)}</b>
         </Link>

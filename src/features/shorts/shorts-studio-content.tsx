@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { StudioSkeleton } from './shorts-studio-skeleton';
-import { shortsMediaUrl } from './shorts-media';
+import { ShortPoster } from './ShortPoster';
 import { feedLabel, guidelinesStatus, publicationStatus } from './shorts-guidelines';
 import { formatDate, formatNumber, topicLabel } from './shorts-format';
 import type { useShorts } from './use-shorts';
@@ -205,7 +205,7 @@ export const StudioContent = ({
                     <tr key={v.id}>
                       <td className="ss-content-identity">
                         <Link className="ss-video-title" to={path}>
-                          {v.status === 'active' ? <img src={shortsMediaUrl(v.id, 'poster.jpg')} alt="" loading="lazy" /> : <span className="ss-thumbnail"><Clapperboard size={21} /></span>}
+                          {v.status === 'active' ? <ShortPoster video={v} /> : <span className="ss-thumbnail"><Clapperboard size={21} /></span>}
                           <span>
                             <b><bdi>{v.title}</bdi></b>
                             <small>

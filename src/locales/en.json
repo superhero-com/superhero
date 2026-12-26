@@ -1,5 +1,13 @@
 {
   "common": {
+    "viewer": {
+      "settings": "Settings",
+      "verify": "Verify wallet to load settings",
+      "show": "Show NSFW content",
+      "scope": "Applies to images and Shorts. Your choice is saved for this wallet until you change it.",
+      "confirm": "Confirm in your wallet.",
+      "failed": "Couldn’t load or save your settings. Verify your wallet and try again."
+    },
     "shorts": {
       "tipNetwork": "Connect your wallet to the Shorts network",
       "tipOwn": "You cannot tip your own Short",

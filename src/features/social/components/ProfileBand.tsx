@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { CatalogImage } from '@/features/profile-images/CatalogImage';
 import { imageUrl } from '@/features/profile-images/api';
 import { useProfileImages } from '@/features/profile-images/useProfileImages';
 
@@ -28,7 +28,6 @@ export function addressGradient(address: string): string {
 const ProfileBand = ({ address = '', className = '' }: ProfileBandProps) => {
   const images = useProfileImages(address);
   const url = imageUrl(images.data?.cover_ref || images.data?.coverurl);
-  const [failed, setFailed] = useState<string>();
   return (
     <div
       aria-hidden
@@ -36,7 +35,7 @@ const ProfileBand = ({ address = '', className = '' }: ProfileBandProps) => {
       className={`w-full overflow-hidden ${className}`}
       style={{ background: addressGradient(address) }}
     >
-      {url && failed !== url && <img src={url} alt="" className="h-full w-full object-cover" onError={() => setFailed(url)} />}
+      {url && <CatalogImage src={url} alt="" className="h-full w-full object-cover" fallback={false} />}
     </div>
   );
 };

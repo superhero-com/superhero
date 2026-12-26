@@ -212,6 +212,17 @@ const AddLiquidityForm = () => {
     findToken,
   ]);
 
+  // Reset deposits with an explicit selection. Resolving the initial pair can
+  // finish after the user has already typed into the first available field.
+  const selectToken = useCallback((side: 'A' | 'B', token: DexTokenDto) => {
+    if (side === 'A') setTokenA(token); else setTokenB(token);
+    setAmountA('');
+    setAmountB('');
+    setLastEdited(null);
+    setSuggested(null);
+    setState((prev) => ({ ...prev, error: null }));
+  }, [setState]);
+
   // Sync tokens from Pool context when a position is selected for adding liquidity
   useEffect(() => {
     if (!tokens.length) return;
@@ -226,12 +237,14 @@ const AddLiquidityForm = () => {
     const nextBId = nextB?.is_ae ? 'AE' : nextB?.address;
 
     if (nextA && nextAId !== currentAId) {
-      setTokenA(nextA);
+      selectToken('A', nextA);
     }
     if (nextB && nextBId !== currentBId) {
-      setTokenB(nextB);
+      selectToken('B', nextB);
     }
-  }, [tokens, currentAction, selectedTokenA, selectedTokenB, tokenA, tokenB, findToken]);
+  }, [
+    tokens, currentAction, selectedTokenA, selectedTokenB, tokenA, tokenB, findToken, selectToken,
+  ]);
 
   // Update URL parameters when tokens change (after initial load)
   useEffect(() => {
@@ -243,14 +256,6 @@ const AddLiquidityForm = () => {
       updateUrlParams(tokenA, tokenB);
     }
   }, [tokenA, tokenB, tokens.length, updateUrlParams]);
-
-  useEffect(() => {
-    setAmountA('');
-    setAmountB('');
-    setLastEdited(null);
-    setSuggested(null);
-    setState((prev) => ({ ...prev, error: null }));
-  }, [tokenA?.address, tokenB?.address, setState]);
 
   // Update hook state when tokens change
   useEffect(() => {
@@ -311,6 +316,7 @@ const AddLiquidityForm = () => {
   }, [startRatio, suggested, amountA, amountB, tokenA?.decimals, tokenB?.decimals]);
 
   const handleAmountAChange = (value: string) => {
+    if (!tokenA) return;
     setLastEdited('A');
     setAmountA(value);
     if (poolRatio) setAmountB(linkedDeposit(value, poolRatio, tokenB?.decimals ?? 18, 'A') ?? '');
@@ -319,19 +325,12 @@ const AddLiquidityForm = () => {
     setState((prev) => ({ ...prev, error: null }));
   };
   const handleAmountBChange = (value: string) => {
+    if (!tokenB) return;
     setLastEdited('B');
     setAmountB(value);
     if (poolRatio) setAmountA(linkedDeposit(value, poolRatio, tokenA?.decimals ?? 18, 'B') ?? '');
     else if (!amountA || suggested === 'A') setSuggested('A');
     else if (suggested === 'B') setSuggested(null);
-    setState((prev) => ({ ...prev, error: null }));
-  };
-  const selectToken = (side: 'A' | 'B', token: DexTokenDto) => {
-    if (side === 'A') setTokenA(token); else setTokenB(token);
-    setAmountA('');
-    setAmountB('');
-    setLastEdited(null);
-    setSuggested(null);
     setState((prev) => ({ ...prev, error: null }));
   };
 

@@ -6,6 +6,8 @@ interface Access {
   busy: boolean;
   error: boolean;
   toggle: () => void;
+  openSettings?: () => void;
+  signOut?: () => void;
 }
 
 export const Viewer = createContext<Access>({ busy: false, error: false, toggle: () => {} });

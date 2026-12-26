@@ -12,7 +12,9 @@ export interface ImageConfig {
   enabled: boolean; network: string; contract: string; origin: string; maxBytes: number;
   posts?: { maxImages: number; maxDimension: number };
 }
-export interface ImageSession { token: string; address: string; expiresAt: number }
+export interface ImageSession {
+  token: string; address: string; expiresAt: number; showNsfw?: boolean;
+}
 export interface ImageWrite {
   id: string; role: ImageRole; cid: string | null; status: string;
   txHash: string | null; error: string | null;
@@ -36,7 +38,7 @@ export async function imageRequest<T>(
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
-    credentials: 'omit',
+    credentials: path.startsWith('/auth/viewer/') ? 'include' : 'omit',
     redirect: 'error',
     cache: 'no-store',
     keepalive: path === '/auth/viewer/logout',

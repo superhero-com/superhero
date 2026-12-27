@@ -7,7 +7,9 @@ import {
 } from 'lucide-react';
 import { useAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router-dom';
+import {
+  Link, useLocation, useNavigate, useSearchParams,
+} from 'react-router-dom';
 import { Star } from '@/components/layout/app-header/InkIcons';
 import { CreateMenu } from '@/components/layout/app-header/CreateMenu';
 import { safeLocalStringStorage } from '@/utils/jotaiSafeLocalStorage';
@@ -29,22 +31,32 @@ const choices = [
 const Interests = () => {
   const { t } = useTranslation('common', { keyPrefix: 'welcome' });
   const [interests, save] = useAtom(interestsAtom);
-  const [options] = useState(() => [...new Set([...topics, ...interests])]);
+  const [options] = useState(() => [...new Set([...interests, ...topics])]);
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const { t: common } = useTranslation('common');
   return (
     <section className="start-topics">
-      <Link to="/welcome" className="start-back">
-        <ArrowLeft size={18} />
-        {t('back')}
-      </Link>
+      {state?.managing ? (
+        <button type="button" className="start-back" onClick={() => navigate(-1)}>
+          <ArrowLeft size={18} />
+          {common('labels.back')}
+        </button>
+      ) : (
+        <Link to="/welcome" className="start-back">
+          <ArrowLeft size={18} />
+          {t('back')}
+        </Link>
+      )}
       <div className="start-sheet">
         <div className="start-picture"><img src="/manifesto/start/discover.webp" alt="" /></div>
         <div className="start-copy">
-          <h1 className="ink-title">{t('interests')}</h1>
+          <h1 className="ink-title">{common('personal.communities')}</h1>
           <p>{t('personal')}</p>
-          <div className="start-tags" role="group" aria-label={t('interests')}>
-            {options.map((tag, index) => {
+          <div className="start-tags" role="group" aria-label={common('personal.communities')}>
+            {options.map((tag) => {
               const on = interests.includes(tag);
-              const Icon = topicIcons[index] ?? Hash;
+              const Icon = topicIcons[topics.indexOf(tag)] ?? Hash;
               const Toggle = on ? Check : Plus;
               return (
                 <button
@@ -52,7 +64,8 @@ const Interests = () => {
                   key={tag}
                   aria-pressed={on}
                   onClick={() => {
-                    save(options.filter((item) => (item === tag ? !on : interests.includes(item))));
+                    save((current) => (current.includes(tag)
+                      ? current.filter((item) => item !== tag) : [tag, ...current]));
                   }}
                 >
                   <Icon size={17} aria-hidden="true" />
@@ -67,7 +80,7 @@ const Interests = () => {
               {t(interests.length ? 'showFeed' : 'allPosts')}
               <ArrowRight size={18} />
             </Link>
-            <Link to="/trends/tokens">{t('allCommunities')}</Link>
+            <Link to="/trends/tokens?view=communities">{t('allCommunities')}</Link>
           </div>
         </div>
       </div>

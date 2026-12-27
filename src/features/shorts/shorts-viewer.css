@@ -7,6 +7,10 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
   padding-top: calc(var(--transaction-banner-height, 0px) + 24px + env(safe-area-inset-top));
   transition: none !important;
 }
+.shorts-app.shorts-watching { color-scheme:dark; }
+.shorts-watching .sv-viewer :is(.sv-caption h2,.sv-creator-identity h3,.sv-creator-identity h3 a) {
+  color:#fff; text-shadow:0 1px 4px #0c0717;
+}
 .shorts-app.shorts-watching { position: fixed; inset: 0 0 0 16rem; z-index: 100; min-height: 0; background: #08090d; }
 .sv-viewer { --sv-toolbar-height: 68px; height: 100%; display: flex; flex-direction: column; color: #fff; }
 /* Keep the scroll snap interval constant when the two bars fade. */
@@ -184,7 +188,8 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
 @media (max-width: 600px) {
   .sv-toolbar { padding-left: 12px; padding-right: 12px; gap: 6px; }
   .sv-toolbar-title { gap: 8px; }
-  .sv-toolbar-title > svg, .sv-testnet, .shorts-app .sv-toolbar .sv-studio-link { display: none; }
+  .sv-toolbar-title > svg, .sv-testnet, .sv-studio-link span { display: none; }
+  .shorts-app .sv-toolbar button.sv-studio-link { padding: 8px; color:var(--ink-cyan); }
   .shorts-app .sv-toolbar h1 { font-size: 18px; }
   .shorts-app .sv-toolbar button { padding: 8px 10px; }
   .shorts-app .sv-toolbar button.sv-discover { padding-inline: 4px; }

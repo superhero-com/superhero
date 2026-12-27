@@ -6,7 +6,6 @@ import { isNonEnglishToken, tokenCollectionLabel } from '@/utils/collection';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FollowCommunity } from '@/features/welcome/FollowCommunity';
-import { Save } from '@/features/manifesto/Saved';
 import { Link, useNavigate } from 'react-router-dom';
 import { Decimal } from '../../../libs/decimal';
 import { trackLinkOpen } from '../../../lib/journey';
@@ -108,9 +107,6 @@ const TokenListTableRow = ({
     </Link>
   );
   const follow = <FollowCommunity compact name={token.name || token.symbol || ''} />;
-  const bookmark = (
-    <Save kind="trends" id={token.name || token.address} label={`#${token.symbol || tokenLabel}`} />
-  );
 
   return (
     <>
@@ -125,7 +121,7 @@ const TokenListTableRow = ({
 
         {/* Rank */}
         <td className="cell cell-rank py-3 align-middle text-white/40 text-xs font-semibold text-center">
-          {bookmark}
+          {follow}
           <span className="sr-only">{collectionRank}</span>
         </td>
 
@@ -135,7 +131,6 @@ const TokenListTableRow = ({
             <div className="text-[13px] font-bold text-white truncate">
               {nameLink}
             </div>
-            {follow}
             {showCollectionBadge && (
               <Badge
                 variant="secondary"
@@ -199,13 +194,12 @@ const TokenListTableRow = ({
         {/* Token Name + Avatar + Buy */}
         <td className="cell cell-name px-3">
           <div className="flex items-center gap-2.5">
-            {bookmark}
+            {follow}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <div className="token-name text-sm font-bold text-white truncate">
                   {nameLink}
                 </div>
-                {follow}
               </div>
               {holders && (
                 <div className="ink-holders">

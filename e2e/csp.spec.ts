@@ -38,7 +38,7 @@ const ROUTES = [
   '/', '/?sortBy=latest', '/welcome?demo=music', '/index.html',
   '/trends', '/trends/tokens', '/trends/create', '/leaderboard', '/stats',
   '/trends/tokens?view=leaderboard&by=traders',
-  '/wallet', '/invite', '/chat',
+  '/wallet', '/invite', '/chat', '/shorts', '/shorts/studio', '/shorts/studio/upload',
   '/defi/swap', '/defi/pool', '/defi/bridge', '/get-ae',
   '/voting', '/faq', '/terms',
 ];
@@ -142,6 +142,13 @@ test.describe('enforcing CSP + Trusted Types', () => {
         if (msg.text().includes('[trusted-types] dropped markup')) drops.push(msg.text());
       });
 
+      // Without a media service this build targets the loopback demo. Exercise the
+      // empty viewer in that case and the full playback path in configured builds.
+      if (route === '/shorts' && !process.env.VITE_SHORTS_SERVICE_URL) {
+        await page.route('**/api/shorts/feed?**', (feed) => feed.fulfill({
+          json: { items: [], next: null },
+        }));
+      }
       await page.goto(route, { waitUntil: 'load' });
       await page.locator('#root').waitFor({ state: 'visible' });
       // Let the SPA hydrate and run its client-side sink writes under the header.

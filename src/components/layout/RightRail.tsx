@@ -8,6 +8,7 @@ import { usePointerHighlight } from '@/hooks/usePointerHighlight';
 import WalletOverviewCard from '@/components/wallet/WalletOverviewCard';
 import ProfileLaunchRail from '@/components/Account/ProfileLaunchRail';
 import FeedRailSearch from '@/components/layout/FeedRailSearch';
+import { MyCommunities } from '@/features/welcome/MyCommunities';
 import { Saved } from '@/features/manifesto/Saved';
 import GetAeButton from '@/components/layout/GetAeButton';
 import TopTradersCard from '@/components/layout/TopTradersCard';
@@ -101,7 +102,7 @@ const RightRail = ({
   if (location.pathname.startsWith('/articles')) {
     return (
       <div id="right-rail-root" className={railClassName}>
-        <Saved kind="articles" rail />
+        <Saved rail />
         {activeAccount && (
           <WalletOverviewCard
             selectedCurrency={selectedCurrency}
@@ -127,7 +128,7 @@ const RightRail = ({
       {location.pathname.startsWith('/users/') && effectiveProfileAddress && (
         <ProfileLaunchRail address={effectiveProfileAddress} />
       )}
-      <Saved kind="trends" rail />
+      {!isSocialHomeFeed && <MyCommunities rail />}
 
       {/* Onboarding nudge — placed below the search bar so users can continue account setup. */}
       <RewardsOnboarding variant="rail" />

@@ -1,6 +1,7 @@
 import React, {
   useMemo, useState, useCallback, useEffect, useRef, useLayoutEffect,
 } from 'react';
+import { MyCommunities } from '@/features/welcome/MyCommunities';
 import { interestsAtom } from '@/features/welcome/visit';
 import {
   Link, useLocation, useNavigate, useNavigationType,
@@ -1354,17 +1355,7 @@ const FeedList = ({
         <FeedIntro connected={!!activeAccount} onCompose={() => setEditorOpen(true)} />
       )}
       {isHomepage && interests.length > 0 && !editorOpen && (
-        <div className="sh-topics">
-          <button type="button" aria-pressed={byInterest} onClick={() => handleSortChange('interests')}>
-            {t('common:welcome.myTopics')}
-          </button>
-          <div className="sh-topic-links">
-            {interests.map((tag) => (
-              <Link key={tag} dir="ltr" to={`/trends/tokens/${encodeURIComponent(tag)}`}>{`#${tag}`}</Link>
-            ))}
-          </div>
-          <Link to="/welcome?topics=1">{t('common:welcome.edit')}</Link>
-        </div>
+        <MyCommunities active={byInterest} onFilter={() => handleSortChange('interests')} />
       )}
       {isHomepage && !interests.length && !editorOpen && (
         <Link className="sh-topic-start" to="/welcome?topics=1">

@@ -8,11 +8,10 @@ import { safeLocalStringStorage } from '@/utils/jotaiSafeLocalStorage';
 import { articlePath } from '@/features/articles/article-link';
 
 type Item = { id: string; label: string };
-type Kind = 'articles' | 'trends';
 
-function savedList(kind: Kind) {
+function savedList() {
   const storage = createJSONStorage<Item[]>(() => safeLocalStringStorage);
-  return atomWithStorage<Item[]>(`sh:saved:${kind}:v1`, [], {
+  return atomWithStorage<Item[]>('sh:saved:articles:v1', [], {
     ...storage,
     getItem(key, fallback) {
       const rows = storage.getItem(key, fallback);
@@ -23,10 +22,10 @@ function savedList(kind: Kind) {
   }, { getOnInit: true });
 }
 
-const lists = { articles: savedList('articles'), trends: savedList('trends') };
+const readingList = savedList();
 
-export const Save = ({ kind, id, label }: Item & { kind: Kind }) => {
-  const [items, setItems] = useAtom(lists[kind]);
+export const Save = ({ id, label }: Item) => {
+  const [items, setItems] = useAtom(readingList);
   const { t } = useTranslation('common');
   const saved = items.some((item) => item.id === id);
   const title = t(saved ? 'comic.remove' : 'comic.save', { name: label });
@@ -46,9 +45,9 @@ export const Save = ({ kind, id, label }: Item & { kind: Kind }) => {
   );
 };
 
-export const Saved = ({ kind, rail = false }: { kind: Kind; rail?: boolean }) => {
+export const Saved = ({ rail = false }: { rail?: boolean }) => {
   const { t } = useTranslation('common');
-  const items = useAtomValue(lists[kind]);
+  const items = useAtomValue(readingList);
   const menu = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const panel = menu.current;
@@ -71,19 +70,19 @@ export const Saved = ({ kind, rail = false }: { kind: Kind; rail?: boolean }) =>
       document.removeEventListener('keydown', escape);
     };
   }, [rail]);
-  const title = t(kind === 'articles' ? 'comic.reading' : 'comic.saved');
+  const title = t('comic.reading');
   const links = items.length ? (
     <ul className="ink-saved-list">
       {items.map(({ id, label }) => (
         <li key={id}>
-          <Link to={kind === 'articles' ? articlePath(id) : `/trends/tokens/${encodeURIComponent(id)}`}>
+          <Link to={articlePath(id)}>
             <bdi>{label}</bdi>
           </Link>
-          <Save kind={kind} id={id} label={label} />
+          <Save id={id} label={label} />
         </li>
       ))}
     </ul>
-  ) : <p>{t(kind === 'articles' ? 'comic.saveArticle' : 'comic.saveTrend')}</p>;
+  ) : <p>{t('comic.saveArticle')}</p>;
   return rail ? (
     <section className="rail-card ink-saved" aria-label={title}>
       <h2>
@@ -96,8 +95,7 @@ export const Saved = ({ kind, rail = false }: { kind: Kind; rail?: boolean }) =>
     <details ref={menu} className="ink-saved">
       <summary>
         <Bookmark size={16} aria-hidden="true" />
-        <span className={kind === 'trends' ? 'ink-full-label' : ''}>{title}</span>
-        {kind === 'trends' && <span className="ink-short-label">{t('comic.pins')}</span>}
+        <span>{title}</span>
         {items.length > 0 && <b>{items.length}</b>}
         <ChevronDown size={15} aria-hidden="true" />
       </summary>

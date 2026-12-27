@@ -409,10 +409,10 @@
     },
     "sectionFailed": "无法更新此部分",
     "unavailable": "工作室暂时不可用",
-    "welcomeTitle": "欢迎来到你的创作空间",
-    "welcomeText": "在这里查看你的最新短视频和观众动态。",
-    "welcomeContentTitle": "你的内容，尽在一处",
-    "welcomeContentText": "查找你上传的内容、查看状态并管理每个短视频。",
+    "welcomeTitle": "你的短视频与数据",
+    "welcomeText": "连接钱包以打开草稿、管理已发布的短视频并查看观众在看什么。",
+    "welcomeContentTitle": "你的短视频库",
+    "welcomeContentText": "连接钱包以查找草稿、查看发布状态和管理短视频。",
     "signInNote": "你的钱包已连接。批准登录消息即可打开你的私人工作室。此操作不会发送交易，也不收取费用。",
     "waitingForWallet": "等待钱包…",
     "open": "打开工作室",
@@ -428,7 +428,14 @@
     "restrictedText": "查看原因并申请再次审核。",
     "createNext": "创建下一个短视频",
     "createFirst": "分享你的第一个短视频",
-    "createText": "托管费用由 Superhero 承担，你只需带来创意。"
+    "createText": "托管费用由 Superhero 承担，你只需带来创意。",
+    "intro": "制作短视频、发帖或写文章。无需钱包即可开始。",
+    "analyticsTitle": "什么吸引观众一直看下去？",
+    "analyticsText": "连接钱包，查看播放次数、观看时长和哪些短视频被完整看完。",
+    "shortHint": "预览 2 至 60 秒的视频。",
+    "postHint": "带上话题标签，分享想法。",
+    "articleHint": "用图文讲述完整故事。",
+    "dashboardHint": "查看短视频表现，继续上次的创作。"
   },
   "video": {
     "loading": "正在加载你的短视频…",
@@ -648,7 +655,7 @@
       "review": "准备好面向世界了吗？"
     },
     "intros": {
-      "video": "大创意，小屏幕。你的下一个短视频从这里开始。",
+      "video": "选择视频进行预览。添加标题并在发布前确认。",
       "details": "几个细节，你的独特视角。",
       "review": "短视频上线前，再看最后一眼。"
     },

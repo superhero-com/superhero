@@ -413,10 +413,10 @@
     },
     "sectionFailed": "Couldn’t update this section",
     "unavailable": "Studio is temporarily unavailable",
-    "welcomeTitle": "Welcome to your creator space",
-    "welcomeText": "See your latest Shorts and audience activity here.",
-    "welcomeContentTitle": "Your content, all in one place",
-    "welcomeContentText": "Find your uploads, check their status and manage each Short.",
+    "welcomeTitle": "Your Shorts & stats",
+    "welcomeText": "Connect your wallet to reopen drafts, manage published Shorts and see what people watch.",
+    "welcomeContentTitle": "Your Shorts library",
+    "welcomeContentText": "Connect your wallet to find your drafts, check publication status and manage your Shorts.",
     "signInNote": "Your wallet is connected. Approve a sign-in message to open your private Studio. This does not send a transaction or charge a fee.",
     "waitingForWallet": "Waiting for wallet…",
     "open": "Open Studio",
@@ -434,7 +434,14 @@
     "restrictedText": "Check the reason and request another review.",
     "createNext": "Create your next Short",
     "createFirst": "Share your first Short",
-    "createText": "Superhero covers hosting. Bring your idea."
+    "createText": "Superhero covers hosting. Bring your idea.",
+    "intro": "Create a Short, write a post or publish a story. You can start without a wallet.",
+    "analyticsTitle": "What keeps people watching?",
+    "analyticsText": "Connect your wallet to see views, watch time and which Shorts people finish.",
+    "shortHint": "Preview a 2–60 second video.",
+    "postHint": "Share an idea with a hashtag.",
+    "articleHint": "Tell the full story with images.",
+    "dashboardHint": "See how your Shorts are doing and pick up where you left off."
   },
   "video": {
     "loading": "Loading your Short…",
@@ -657,7 +664,7 @@
       "review": "Ready for the world?"
     },
     "intros": {
-      "video": "Big ideas. Small screen. Your next Short starts here.",
+      "video": "Choose a video to preview it here. Add a title and review it before publishing.",
       "details": "A few details. Your own perspective.",
       "review": "One last look before your Short goes live."
     },

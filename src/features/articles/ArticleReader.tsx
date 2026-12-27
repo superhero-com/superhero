@@ -69,7 +69,7 @@ const ArticleBody = ({ article }: { article: Article }) => {
       <div className="article-reader__inner">
         <h1 className="article-reader__title" dir="auto">{article.title}</h1>
         <div className="article-reader__byline">
-          <Save kind="articles" id={article.id} label={article.title} />
+          <Save id={article.id} label={article.title} />
           <Link to={`/users/${article.authorAddress}`}>
             <AddressAvatar address={article.authorAddress} size={32} />
             <bdi>{author}</bdi>

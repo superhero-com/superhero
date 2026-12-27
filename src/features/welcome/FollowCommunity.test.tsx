@@ -32,7 +32,16 @@ describe('following communities locally', () => {
     render(<Provider store={next}><FollowCommunity name="OPEN-SOURCE" /></Provider>);
     fireEvent.click(screen.getByRole('button', { name: 'Unfollow #OPEN-SOURCE' }));
     expect(next.get(interestsAtom)).toEqual(['MUSIC']);
-    expect(JSON.parse(localStorage.getItem('sh:interests:v1')!)).toEqual(['MUSIC']);
+    expect(JSON.parse(localStorage.getItem('sh:communities:v1')!)).toEqual(['MUSIC']);
+  });
+
+  it('honors an empty list after the last legacy bookmark is removed', () => {
+    localStorage.setItem('sh:saved:trends:v1', JSON.stringify([{ id: 'MUSIC' }]));
+    const first = render(<Provider><FollowCommunity name="MUSIC" /></Provider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Unfollow #MUSIC' }));
+    first.unmount();
+    render(<Provider><FollowCommunity name="MUSIC" /></Provider>);
+    expect(screen.getByRole('button', { name: 'Follow #MUSIC' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('normalizes community names without accepting paths or combined filters', () => {

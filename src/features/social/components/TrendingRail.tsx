@@ -1,4 +1,4 @@
-import { Save } from '@/features/manifesto/Saved';
+import { FollowCommunity } from '@/features/welcome/FollowCommunity';
 import { ArrowRight } from 'lucide-react';
 import { Tag } from '@/components/layout/app-header/InkIcons';
 import { Link } from 'react-router-dom';
@@ -19,7 +19,7 @@ const TrendingRail = ({ items, loading }: { items: TokenDto[]; loading: boolean 
     <section className="rail-card" aria-labelledby="home-trends" aria-busy={loading}>
       <div className="flex items-center justify-between gap-2 pb-2">
         <h2 id="home-trends" className="text-lg font-semibold tracking-tight">{t('home.trending')}</h2>
-        <Link className="flex items-center gap-1 text-xs font-medium text-[#8bb8ff] hover:underline" to="/trends/tokens">
+        <Link className="flex items-center gap-1 text-xs font-medium text-[#8bb8ff] hover:underline" to="/trends/tokens?view=communities">
           {t('home.all')}
           <ArrowRight size={14} className="rtl:rotate-180" aria-hidden="true" />
         </Link>
@@ -56,7 +56,7 @@ const TrendingRail = ({ items, loading }: { items: TokenDto[]; loading: boolean 
               </span>
               )}
             </Link>
-            <Save kind="trends" id={token.name || token.address} label={`#${label}`} />
+            <FollowCommunity compact name={token.name || label} />
           </div>
         );
       })}

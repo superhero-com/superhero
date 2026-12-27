@@ -115,3 +115,10 @@
   color: #110d1d;
   border-radius: 5px;
 }
+
+.sh-create-list [role=menuitem].sh-studio-link {
+  margin-top:5px; border-top:1px solid #534361; border-radius:0;
+  padding-block:13px; color:#e6ff38;
+}
+.sh-create-list .sh-studio-link svg { color:currentColor; }
+.sh-create-list .sh-studio-link small { display:block; color:#c6bbdb; font-size:12px; margin-top:2px; font-weight:500; }

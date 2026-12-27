@@ -4,38 +4,51 @@ import {
   fireEvent, render, screen, within,
 } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { MyCommunities } from '@/features/welcome/MyCommunities';
+import { FollowCommunity } from '@/features/welcome/FollowCommunity';
 import { Save, Saved } from '../Saved';
 import { TrendsCover } from '../TokenComic';
 
 describe('Personal shortcuts', () => {
-  it('saves a hashtag across visits, keeps article links separate and allows removal', () => {
+  it('combines existing follows and bookmarks once and keeps the reading list separate', () => {
+    localStorage.clear();
+    localStorage.setItem('sh:interests:v1', JSON.stringify(['music', 'TECH']));
+    localStorage.setItem('sh:saved:trends:v1', JSON.stringify([
+      { id: '#MUSIC' }, { id: 'NEW SOUND' }, { id: 'ct_sale', label: '#ART' },
+      { id: '../posts' }, { id: 'X,Y' }, null,
+    ]));
     const preview = () => render(
       <Provider>
         <MemoryRouter>
-          <Saved kind="trends" rail />
-          <Saved kind="articles" rail />
-          <Save kind="trends" id="NEW SOUND" label="#NEW SOUND" />
-          <Save kind="articles" id="post_9" label="Stage lights" />
+          <MyCommunities />
+          <FollowCommunity name="NEW SOUND" />
+          <Saved rail />
+          <Save id="post_9" label="Stage lights" />
         </MemoryRouter>
       </Provider>,
     );
     const first = preview();
-    fireEvent.click(screen.getByRole('button', { name: 'Save #NEW SOUND' }));
+    const trends = within(screen.getByRole('region', { name: 'My communities' }));
+    expect(trends.getAllByText('#MUSIC')).toHaveLength(1);
+    expect(trends.getByRole('link', { name: '#NEW SOUND' })).toHaveAttribute('href', '/trends/tokens/NEW%20SOUND');
+    expect(trends.getByText('#ART')).toBeVisible();
+    expect(trends.getByText('#TECH')).toBeVisible();
+    expect(trends.queryByText('#X,Y')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save Stage lights' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unfollow #NEW SOUND' }));
     first.unmount();
     preview();
-    const trends = within(screen.getByRole('region', { name: 'Saved communities' }));
+    expect(screen.queryByText('#NEW SOUND')).toBeNull();
     const books = within(screen.getByRole('region', { name: 'Reading list' }));
-    expect(trends.getByRole('link')).toHaveAttribute('href', '/trends/tokens/NEW%20SOUND');
     expect(books.getByRole('link')).toHaveAttribute('href', '/articles/post_9');
-    fireEvent.click(trends.getByRole('button'));
     fireEvent.click(books.getByRole('button'));
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(books.queryByRole('link')).toBeNull();
+    localStorage.clear();
   });
 
   it('closes the mobile saved list with Escape or a click outside', () => {
-    render(<MemoryRouter><Saved kind="trends" /></MemoryRouter>);
-    const summary = screen.getByText('Saved communities').closest('summary')!;
+    render(<MemoryRouter><Saved /></MemoryRouter>);
+    const summary = screen.getByText('Reading list').closest('summary')!;
     fireEvent.click(summary);
     const panel = summary.closest('details')!;
     expect(panel.open).toBe(true);

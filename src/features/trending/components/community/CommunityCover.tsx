@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import type { TokenDto } from '@/api/generated/models/TokenDto';
 import { Bank, People } from '@/components/layout/app-header/InkIcons';
 import { FollowCommunity } from '@/features/welcome/FollowCommunity';
-import { Save } from '@/features/manifesto/Saved';
 import TokenExploreLink from '../TokenExploreLink';
 import { holderCount, formatAmount, treasuryBalance } from '../TokenRanking/ranking';
 import { communityIdentity } from './identity';
@@ -35,7 +34,6 @@ export const CommunityCover = ({
       <img src={`/manifesto/${art}.webp`} fetchPriority="high" alt="" />
       <div className="community-toolbar">
         <TokenExploreLink />
-        {token.sale_address && <Save kind="trends" id={token.name || token.address || tag} label={`#${tag}`} />}
         <button type="button" onClick={onShare} aria-label={trend('overview.shareToken', { name: tag })}>
           <Share2 size={17} aria-hidden="true" />
           <span>{trend('overview.share')}</span>
@@ -45,7 +43,7 @@ export const CommunityCover = ({
         <h1 className={title} dir="auto">{`#${tag}`}</h1>
         <p dir="auto">{typeof description === 'string' && description.trim() ? description.trim() : t(`community.${topic}.line`)}</p>
         <div className="community-members">
-          <FollowCommunity name={tag} />
+          <FollowCommunity name={token.name || tag} />
           <button
             type="button"
             onClick={onHolders}

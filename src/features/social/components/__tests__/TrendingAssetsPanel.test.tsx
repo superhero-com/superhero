@@ -39,13 +39,14 @@ beforeEach(async () => {
 });
 
 describe('Trending assets panel', () => {
-  it('links home visitors to the same market using real counts and AE prices', () => {
+  it('links home visitors directly to Communities using real counts and AE prices', () => {
     render(<MemoryRouter><TrendingRail items={[token()]} loading={false} /></MemoryRouter>);
     const card = screen.getByRole('link', { name: /牛来/ });
     expect(card).toHaveAttribute('href', `/trends/tokens/${encodeURIComponent('牛来 / AE')}`);
     expect(card).toHaveTextContent('0.000000004106 AE');
     expect(card).toHaveTextContent('316');
-    expect(screen.getByRole('link', { name: 'All communities' })).toHaveAttribute('href', '/trends/tokens');
+    expect(screen.getByRole('link', { name: 'All communities' }))
+      .toHaveAttribute('href', '/trends/tokens?view=communities');
   });
 
   it('preserves tiny prices, converts cap from aettos, and aligns the chart with the change period', () => {

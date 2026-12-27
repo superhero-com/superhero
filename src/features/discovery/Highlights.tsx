@@ -168,7 +168,6 @@ export const Highlights = ({
   tokens, posts, collectionPicker, loading, status, onBrowse,
 }: HighlightsProps) => {
   const { t } = useTranslation('common');
-  const interests = useAtomValue(interestsAtom);
   const visible = useMemo(() => tokens.filter((token) => token.name && !token.unlisted), [tokens]);
   return (
     <>
@@ -214,17 +213,6 @@ export const Highlights = ({
         </section>
         <LeaderPreview />
       </div>
-      {interests.length > 0 && (
-        <section className="discover-following">
-          <h2>{t('discover.following')}</h2>
-          {interests.map((tag) => (
-            <Link key={tag} to={`/trends/tokens/${encodeURIComponent(tag)}`}>
-              #
-              {tag}
-            </Link>
-          ))}
-        </section>
-      )}
     </>
   );
 };

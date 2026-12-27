@@ -10,7 +10,7 @@ import Spinner from '@/components/Spinner';
 import { Input } from '@/components/ui/input';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { TrendsCover } from '@/features/manifesto/TokenComic';
-import { Saved } from '@/features/manifesto/Saved';
+import { MyCommunities } from '@/features/welcome/MyCommunities';
 import {
   Activity, ArrowRight, ChevronDown, Plus, Search as SearchIcon, X,
 } from 'lucide-react';
@@ -864,6 +864,7 @@ const TokenList = () => {
 
           {!hasSearch && activeTab === 'tokens' ? (
             <>
+              <MyCommunities />
               {highlights ? (
                 <Highlights
                   tokens={firstPage?.items ?? []}
@@ -894,7 +895,6 @@ const TokenList = () => {
                 </div>
                 )}
                 <div className="ink-options">
-                  <Saved kind="trends" />
                   <button
                     type="button"
                     className="ink-activity"

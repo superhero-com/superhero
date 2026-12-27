@@ -7,7 +7,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/ae-dropdown-menu';
 import {
-  Paper, Reel, Tag, Vote,
+  Chart, Paper, Reel, Tag, Vote,
 } from './InkIcons';
 
 const choices = [
@@ -47,6 +47,17 @@ export const CreateMenu = ({ compact = false, children }: {
             </Link>
           </DropdownMenuItem>
         ))}
+        {SHORTS_ENABLED && (
+          <DropdownMenuItem asChild>
+            <Link className="sh-studio-link" to="/shorts/studio" aria-label={t('welcome.studio')}>
+              <Chart size={20} aria-hidden />
+              <span>
+                {t('welcome.studio')}
+                <small>{t('welcome.studioHint')}</small>
+              </span>
+            </Link>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

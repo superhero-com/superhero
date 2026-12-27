@@ -25,7 +25,7 @@ const ArticleItem = ({ article }: { article: Article }) => {
   return (
     <div className="ink-story">
       <ArticlePreviewLarge article={article} />
-      <Save kind="articles" id={article.id} label={article.title} />
+      <Save id={article.id} label={article.title} />
     </div>
   );
 };
@@ -57,7 +57,7 @@ const ArticlesList = () => {
           {t('social:articles.editor.newTitle')}
         </Link>
       </header>
-      <div className="ink-reading-mobile"><Saved kind="articles" /></div>
+      <div className="ink-reading-mobile"><Saved /></div>
       {isLoading && <p role="status">{t('social:loading')}</p>}
       {error && !isFetchNextPageError && (
         <div className="article-reader__status" role="alert">

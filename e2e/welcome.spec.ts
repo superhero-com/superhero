@@ -129,7 +129,7 @@ test('local topics request real feed filters, persist and can be cleared', async
     return route.fulfill({ json: { items: [], meta: { currentPage: 1, totalPages: 1 } } });
   });
   await page.goto('/');
-  await page.getByRole('link', { name: /pick topics/i }).click();
+  await page.getByRole('link', { name: /find communities to follow/i }).click();
   await practiceButton(page, '#ART');
   await practiceButton(page, '#MUSIC');
   await page.reload();
@@ -138,16 +138,70 @@ test('local topics request real feed filters, persist and can be cleared', async
   await expect(page.getByText('No posts in English yet')).toBeVisible();
   expect(filters).toEqual(['MUSIC,ART']);
   await practiceButton(page, 'Show all languages');
-  await expect(page.getByText(/No posts on your topics/)).toBeVisible();
+  await expect(page.getByText(/No posts from your communities/)).toBeVisible();
   expect(filters).toEqual(['MUSIC,ART', 'MUSIC,ART']);
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'My topics' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('link', { name: 'Edit topics' }).click();
+  await expect(page.getByRole('button', { name: 'My communities' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Manage' }).click();
   await practiceButton(page, '#ART');
   await practiceButton(page, '#MUSIC');
   await page.getByRole('link', { name: 'Show all posts' }).click();
   await expect(feedButton(page)).toBeVisible();
-  await expect(page.locator('.sh-topics')).toHaveCount(0);
+  await expect(page.locator('.my-communities')).toHaveCount(0);
+});
+
+test('one community list keeps bookmarks, follows and the feed in sync', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('sh:interests:v1', JSON.stringify(['MUSIC']));
+    localStorage.setItem('sh:saved:trends:v1', JSON.stringify([
+      { id: 'MUSIC', label: '#MUSIC' }, { id: 'ART', label: '#ART' },
+    ]));
+  });
+  await page.goto('/trends/tokens');
+  const list = page.getByRole('region', { name: 'My communities' });
+  await expect(list.getByRole('link', { name: '#MUSIC' })).toHaveCount(1);
+  await expect(list.getByRole('link', { name: '#ART' })).toHaveAttribute('href', '/trends/tokens/ART');
+  await list.getByRole('link', { name: 'Manage' }).click();
+  await practiceButton(page, '#ART');
+  await practiceButton(page, 'Back');
+  await expect(page).toHaveURL(/trends\/tokens$/);
+  await page.reload();
+  await expect(list.getByText('#ART')).toHaveCount(0);
+  await list.getByRole('link', { name: 'My communities' }).click();
+  await expect(page).toHaveURL(/sortBy=interests/);
+  await expect(list.getByRole('button', { name: 'My communities' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(list.getByText('#MUSIC')).toBeVisible();
+});
+
+[1280, 360].forEach((width) => {
+  test(`creators can start in Studio before connecting at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/trends/tokens');
+    await practiceButton(page, 'Create');
+    await page.getByRole('menuitem', { name: 'Creator Studio' }).click();
+    await expect(page).toHaveURL(/shorts\/studio$/);
+    const formats = page.locator('.studio-formats');
+    await expect(formats.locator('a')).toHaveCount(3);
+    await expect(formats.getByRole('link', { name: /Write a post/i })).toHaveAttribute('href', '/?post=new');
+    await expect(formats.getByRole('link', { name: /Write an article/i })).toHaveAttribute('href', '/articles/new');
+    await formats.getByRole('link', { name: /Upload a Short/i }).click();
+    await expect(page.locator('.su-file-input')).toHaveCount(1);
+    await expect(page.locator('.su-steps')).toBeVisible();
+    await expect(page.locator('.ss-layout')).toBeVisible();
+    const fits = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
+    expect(fits).toBe(true);
+    await page.locator('.ss-sidebar').getByRole('link', { name: 'Analytics' }).click();
+    await expect(page).toHaveURL(/studio\/analytics$/);
+    await expect(page.getByRole('heading', { name: 'Analytics', level: 1 })).toBeVisible();
+    await page.locator('.ss-sidebar').getByRole('link', { name: 'Content' }).click();
+    await expect(page).toHaveURL(/studio\/content$/);
+    if (width === 360) {
+      await practiceButton(page, 'Create');
+      await expect(page.getByRole('menuitem', { name: 'Upload a Short' })).toBeVisible();
+    }
+  });
 });
 
 test('practice vote updates the community fund for both outcomes', async ({ page }) => {
@@ -195,11 +249,11 @@ test('the mobile Create menu links directly to each action', async ({ page }) =>
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto('/welcome');
   await practiceButton(page, 'Create');
-  await expect(page.getByRole('menuitem')).toHaveCount(5);
+  await expect(page.getByRole('menuitem')).toHaveCount(6);
   const actions = [
     ['Write a post', '/?post=new'], ['Write an article', '/articles/new'],
     ['Upload a Short', '/shorts/studio/upload'], ['Launch a community', '/trends/create'],
-    ['Propose a project', '/trends/daos?create=1'],
+    ['Propose a project', '/trends/daos?create=1'], ['Creator Studio', '/shorts/studio'],
   ];
   await Promise.all(actions.map(([name, path]) => (
     expect(page.getByRole('menuitem', { name })).toHaveAttribute('href', path)

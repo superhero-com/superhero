@@ -25,7 +25,7 @@ exports.assembledApp = async ({ page, origin, id, expect, errors, changeVisibili
       const v = elements[0]; return !!v && !v.paused && v.readyState >= 2 && v.videoWidth > 0 && v.currentTime > 0;
     }), { timeout: 20000 }).toBe(true);
     await playable();
-    await expect(toolbar).toBeHidden();
+    await expect(toolbar).toBeHidden({ timeout: 10000 });
     await expect(timeline).toBeHidden();
     await expect(page.locator('.sv-slide:not([inert]) .sv-creator-identity')).toHaveCount(1);
     assert.ok(reads.some(read => read.path === '/api/shorts/feed' && read.status === 200));

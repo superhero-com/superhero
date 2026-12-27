@@ -31,6 +31,7 @@ import { MobileAppInstallDialog } from './components/MobileAppInstall';
 import { useOnceRequested } from './hooks/useOnceRequested';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { usePreferredChainNameSync } from './hooks/usePreferredChainName';
+import { useResumeNameSetup } from './components/onboarding/useResumeNameSetup';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { isMobileDevice } from './utils/displayMode';
 import { useJourneyPageViews } from './lib/journey';
@@ -130,6 +131,7 @@ const App = () => {
     connectingWallet,
     walletConnected,
   } = useWalletConnect();
+  useResumeNameSetup(activeAccount, walletConnected);
   const [profileEditOpen, setProfileEditOpen] = useAtom(profileEditModalOpenAtom);
   const mountProfileEditor = useOnceRequested(profileEditOpen);
   const [signInEditFlow, setProfileEditFlow] = useAtom(profileEditModalFlowAtom);

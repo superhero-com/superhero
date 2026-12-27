@@ -8,6 +8,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { chainNamesAtom } from '@/atoms/walletAtoms';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
 import App from '../App';
 
@@ -89,6 +90,8 @@ const signInFrom = async (navigation: string) => {
     removeEventListener: vi.fn(),
   }));
   const store = createStore();
+  // The optional profile editor follows mandatory name setup for both test wallets.
+  store.set(chainNamesAtom, { [FIRST]: 'first.chain', [SECOND]: 'second.chain' });
   render(
     <Provider store={store}><MemoryRouter><App /></MemoryRouter></Provider>,
   );

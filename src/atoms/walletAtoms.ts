@@ -39,6 +39,13 @@ export const aex9BalancesAtom = atom<Record<string, Aex9Balance[]>>({});
 // Non-persisted wallet state
 export const profileAtom = atom<Record<string, any>>({});
 export const pinnedItemsAtom = atom<any[]>([]);
+// An unfinished login must resume after a reload, including the wallet deep-link round trip.
+export const nameSetupAtom = atomWithStorage<string | null>(
+  'wallet:pendingNameSetup',
+  null,
+  safeLocalJSONStorage,
+  { getOnInit: true },
+);
 export const chainNamesAtom = atomWithStorage<Record<string, string>>('wallet:chainNames', {}, safeLocalJSONStorage);
 export const chainNameLookupCheckedAtAtom = atomWithStorage<Record<string, number>>('wallet:chainNames:checkedAt', {}, safeLocalJSONStorage);
 /**

@@ -102,10 +102,49 @@
 .wa-download a { display: inline-flex; gap: 6px; align-items: center; min-height: 36px; color: var(--wa-cyan); text-decoration: none; margin-inline-end: 16px; }
 .wa-download a:hover { text-decoration: underline; }
 .wa-wait { display: flex; align-items: center; gap: 10px; padding: 25px; justify-content: center; }
-.wallet-access .wa-label { margin-top: 18px; text-align: center; font: 700 12px/1.4 ui-monospace,monospace; color: var(--wa-cyan); text-transform: uppercase; }
+.wa-naming { container-type: inline-size; color-scheme: dark; }
+.wa-naming .wa-banner.sh-ink {
+  align-items: flex-end;
+  min-height: clamp(100px, 32cqi, 154px);
+}
+.wa-naming .wa-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(0deg, #100921ef, #110b236b 52%, transparent 85%);
+}
+.wa-naming .wa-banner.sh-ink .ink-title {
+  --ink-size: clamp(20px, 8.5cqi, 42px);
+  max-width: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.wa-naming .wa-banner.sh-ink:lang(ru) .ink-title { --ink-size: min(8cqi, 38px); }
+.wa-naming .wa-label {
+  margin-bottom: 6px;
+  font: 700 12px/1.4 ui-monospace, monospace;
+  letter-spacing: .06em;
+  color: var(--wa-cyan);
+  text-transform: uppercase;
+}
+.wa-naming .chain-name-step [aria-live] { min-height: 16px; }
+.wa-naming .chain-name-step__hint { margin-top: 8px; color: var(--wa-text); font-size: 13px; }
+.wa-naming .chain-name-step__hint p + p { margin-top: 3px; color: var(--wa-cyan); }
+.wa-lookup-error { padding: 20px var(--gap) 0; text-align: center; }
+.wa-lookup-error button { margin-top: 12px; font-weight: 700; color: var(--wa-lime); }
+.wa-naming .wa-disconnect {
+  display: block;
+  margin: 0 auto 8px;
+  min-height: 44px;
+  padding-inline: 18px;
+  color: var(--wa-text);
+}
+.wa-naming .wa-disconnect:hover { color: white; text-decoration: underline; }
 .wa-naming .chain-name-step.ui-page { --ui-blue: var(--wa-cyan); color: white; background: transparent; }
-.wa-naming .chain-name-step.ui-page .ui-panel { background: none; border: 0; box-shadow: none; padding: 7px var(--gap) 22px; }
-.wa-naming .chain-name-step .ui-panel h2 { font-size: 27px !important; }
+.wa-naming .chain-name-step.ui-page .ui-panel { background: none; border: 0; box-shadow: none; padding: 18px var(--gap) 4px; }
+.wa-naming .chain-name-step .ui-panel h2 { font-size: clamp(21px, 6.6cqi, 28px) !important; }
+.wa-naming .chain-name-step .ui-panel h2 + p { margin-top: 6px; color: var(--wa-text); }
 .wa-naming .chain-name-step .ui-primary { background: var(--wa-lime); color: #120d1e; border-radius: 6px; }
 .wallet-access:dir(rtl) :is(.wa-banner img,.wa-back svg,.wa-option>svg) { transform: scaleX(-1); }
 @media (max-width: 420px) {

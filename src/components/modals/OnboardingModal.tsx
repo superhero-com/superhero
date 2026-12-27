@@ -3,7 +3,7 @@ import React, {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useSetAtom } from 'jotai';
 import {
   ArrowUpRight, ChevronLeft, ChevronRight, ShieldCheck, Smartphone, Wallet, X,
 } from 'lucide-react';
@@ -18,16 +18,13 @@ import { track } from '@/lib/journey';
 import { MobileAppCard } from '@/components/MobileAppInstall';
 import chromeLogoUrl from '@/svg/brands/chrome-logo.svg';
 import firefoxLogoUrl from '@/svg/brands/firefox-logo.svg';
-import { chainNamesAtom, preferredChainNamesAtom } from '@/atoms/walletAtoms';
+import { safeLocalStringStorage } from '@/utils/jotaiSafeLocalStorage';
+import { chainNamesAtom, nameSetupAtom, preferredChainNamesAtom } from '@/atoms/walletAtoms';
 import Spinner from '@/components/Spinner';
 import ChainNameStep from '@/components/onboarding/ChainNameStep';
-import {
-  accountHasChainName,
-  dismissChainNameStep,
-  getFreeClaimOffer,
-  isChainNameStepDismissed,
-  knownChainName,
-} from '@/components/onboarding/chainNameStepGate';
+import { knownChainName } from '@/utils/chainNames';
+import { lookupNameStep, type NameLookup } from '@/components/onboarding/chainNameStepGate';
+import { useViewerAccess } from '@/features/profile-images/useViewerAccess';
 
 // Both sign-in prompts share this flow. Web hands off to Superhero Wallet.
 // Only the installed app supports local recovery phrase import.
@@ -39,10 +36,11 @@ const WalletOnboarding = React.lazy(loadWalletOnboarding);
 type Props = {
   onClose: () => void;
   onConnected?: (address: string) => void;
+  resumeAddress?: string;
 };
 
-// How long the name lookup may hold the modal open before the step is skipped.
-const CHAIN_NAME_LOOKUP_TIMEOUT_MS = 4000;
+// How long the name lookup may hold the modal open before offering Retry.
+const CHAIN_NAME_LOOKUP_TIMEOUT_MS = 8000;
 
 const APP_LINKS = {
   walletIos: 'https://apps.apple.com/us/app/superhero-wallet/id1502786641',
@@ -64,9 +62,10 @@ function getDeviceInfo() {
 }
 
 type Path = 'create' | 'connect';
-const OnboardingModal = ({ onClose, onConnected }: Props) => {
+const OnboardingModal = ({ onClose, onConnected, resumeAddress }: Props) => {
   const { t } = useTranslation();
-  const { connectWallet, connectingWallet } = useWalletConnect();
+  const { connectWallet, connectingWallet, disconnectWallet } = useWalletConnect();
+  const { signOut } = useViewerAccess();
   const { activeAccount, addStaticAccount } = useAeSdk();
   const device = useMemo(() => getDeviceInfo(), []);
   // Read once: display mode does not change within the life of the modal, and a
@@ -90,11 +89,14 @@ const OnboardingModal = ({ onClose, onConnected }: Props) => {
   const didAdvanceRef = useRef(false);
   const chainNames = useAtomValue(chainNamesAtom);
   const preferredChainNames = useAtomValue(preferredChainNamesAtom);
-  // Set once a wallet is connected: the modal then shows the .chain name step
-  // (or the short lookup before it) instead of the sign-in cards.
-  const [nameStep, setNameStep] = useState<{ address: string; phase: 'checking' | 'pick' } | null>(null);
+  const setPending = useSetAtom(nameSetupAtom);
+  const [nameStep, setNameStep] = useState<{
+    address: string;
+    phase: 'checking' | 'pick' | 'waiting' | 'error';
+  } | null>(null);
   const finishedRef = useRef(false);
-  const pendingAccountRef = useRef<string | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const onConnectedRef = useRef(onConnected);
   onConnectedRef.current = onConnected;
 
@@ -105,57 +107,71 @@ const OnboardingModal = ({ onClose, onConnected }: Props) => {
   const finish = useCallback((account: string) => {
     if (finishedRef.current) return;
     finishedRef.current = true;
-    pendingAccountRef.current = null;
-    onClose();
+    setPending(null);
+    closeRef.current();
     onConnectedRef.current?.(account);
-  }, [onClose]);
+  }, [setPending]);
 
-  // Closing the modal on the name step (Escape, outside click) is a "Later":
-  // the caller still learns the wallet is connected.
-  useEffect(() => () => {
-    const account = pendingAccountRef.current;
-    if (!account || finishedRef.current) return;
-    finishedRef.current = true;
-    dismissChainNameStep(account);
-    onConnectedRef.current?.(account);
-  }, []);
-
-  const advanceAfterConnect = useCallback((account: string) => {
-    if (didAdvanceRef.current) return;
+  const advanceAfterConnect = useCallback((account: string, resume = false) => {
+    if (didAdvanceRef.current || finishedRef.current) return;
     didAdvanceRef.current = true;
     connectRequestedRef.current = false;
-    track('wallet_connected');
-    if (
-      isChainNameStepDismissed(account)
-      || knownChainName(chainNames[account], preferredChainNames[account]?.name)
-    ) {
+    if (!resume) track('wallet_connected');
+    safeLocalStringStorage.removeItem(`sh:chain-name-step-dismissed:${account}`);
+    if (knownChainName(chainNames[account], preferredChainNames[account]?.name)) {
       finish(account);
       return;
     }
-    pendingAccountRef.current = account;
-    // Start the "is it free" read now, so the step opens with the right title.
-    getFreeClaimOffer();
+    setPending(account);
     setNameStep({ address: account, phase: 'checking' });
-  }, [chainNames, finish, preferredChainNames]);
+  }, [chainNames, finish, preferredChainNames, setPending]);
 
-  // Users who already own a name skip the step; an unknown answer skips it too.
-  const checkingAddress = nameStep?.phase === 'checking' ? nameStep.address : null;
   useEffect(() => {
-    if (!checkingAddress) return undefined;
+    if (resumeAddress) advanceAfterConnect(resumeAddress, true);
+  }, [advanceAfterConnect, resumeAddress]);
+
+  // Never carry a successful lookup or an in-flight claim over to a different wallet.
+  const previousAccount = useRef(activeAccount);
+  useEffect(() => {
+    const disconnected = previousAccount.current && !activeAccount;
+    previousAccount.current = activeAccount;
+    if (!nameStep || finishedRef.current) return;
+    if (disconnected) {
+      finishedRef.current = true;
+      setPending(null);
+      closeRef.current();
+      return;
+    }
+    if (!activeAccount || nameStep.address === activeAccount) return;
+    didAdvanceRef.current = false;
+    advanceAfterConnect(activeAccount, true);
+  }, [activeAccount, advanceAfterConnect, nameStep, setPending]);
+
+  const retryLookup = () => {
+    if (nameStep) setNameStep({ address: nameStep.address, phase: 'checking' });
+  };
+
+  useEffect(() => {
+    if (!nameStep || nameStep.phase === 'pick' || nameStep.phase === 'error') return undefined;
+    const { address } = nameStep;
     let settled = false;
-    const settle = (hasName: boolean | null) => {
-      if (settled) return;
+    const settle = (phase: NameLookup) => {
+      if (settled || finishedRef.current) return;
       settled = true;
-      if (hasName === false) setNameStep({ address: checkingAddress, phase: 'pick' });
-      else finish(checkingAddress);
+      if (phase === 'named') finish(address);
+      else setNameStep({ address, phase });
     };
-    const timeoutId = window.setTimeout(() => settle(null), CHAIN_NAME_LOOKUP_TIMEOUT_MS);
-    accountHasChainName(checkingAddress).then(settle);
+    const delay = nameStep.phase === 'waiting' ? 5000 : 0;
+    const lookup = () => lookupNameStep(address).then(settle);
+    const poll = delay ? window.setTimeout(lookup, delay) : undefined;
+    if (!delay) lookup();
+    const timeout = window.setTimeout(() => settle('error'), CHAIN_NAME_LOOKUP_TIMEOUT_MS + delay);
     return () => {
       settled = true;
-      window.clearTimeout(timeoutId);
+      window.clearTimeout(timeout);
+      window.clearTimeout(poll);
     };
-  }, [checkingAddress, finish]);
+  }, [nameStep, finish]);
 
   useEffect(() => {
     if (!connectRequestedRef.current || !activeAccount) return;
@@ -203,28 +219,45 @@ const OnboardingModal = ({ onClose, onConnected }: Props) => {
         <header className="wa-banner sh-ink">
           <img src="/manifesto/wallet.webp" alt="" />
           <h2 className="ink-title">{copy('connected')}</h2>
-          {close}
         </header>
-        {nameStep.phase === 'checking' ? (
+        {nameStep.phase === 'pick' && (
+          <ChainNameStep
+            key={nameStep.address}
+            address={nameStep.address}
+            onDone={() => finish(nameStep.address)}
+            onRecheck={retryLookup}
+          />
+        )}
+        {nameStep.phase === 'error' && (
+          <div className="wa-lookup-error">
+            <p role="alert">{copy('lookupFailed')}</p>
+            <button type="button" onClick={retryLookup}>{t('common.buttons.retry')}</button>
+          </div>
+        )}
+        {(nameStep.phase === 'checking' || nameStep.phase === 'waiting') && (
           <div className="wa-wait" role="status">
             <Spinner className="h-5 w-5" />
-            {copy('naming')}
+            {nameStep.phase === 'checking' ? copy('naming') : t('common.chainNameStep.processing')}
           </div>
-        ) : (
-          <>
-            <p className="wa-label">{copy('optional')}</p>
-            <ChainNameStep
-              address={nameStep.address}
-              onDone={(result) => {
-                if (result === 'skipped') dismissChainNameStep(nameStep.address);
-                finish(nameStep.address);
-              }}
-            />
-          </>
         )}
+        <button
+          className="wa-disconnect"
+          type="button"
+          onClick={async () => {
+            finishedRef.current = true;
+            signOut?.();
+            await disconnectWallet();
+            setPending(null);
+            onClose();
+          }}
+        >
+          {t('common.buttons.disconnect')}
+        </button>
       </div>
     );
   }
+
+  if (resumeAddress) return <div className="wa-wait" role="status">{copy('naming')}</div>;
 
   const existing = path === 'connect';
   const deviceHint = device.isMobile ? copy('mobile') : copy('browser');

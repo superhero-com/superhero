@@ -1,4 +1,6 @@
 import React from 'react';
+import { useAtomValue } from 'jotai';
+import { nameSetupAtom } from '@/atoms/walletAtoms';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useTranslation } from 'react-i18next';
 import { useModal } from '../hooks';
@@ -15,6 +17,7 @@ const VisuallyHidden: React.FC<{ children: React.ReactNode }> = ({ children }) =
 
 const ModalProvider = ({ registry }: { registry: Registry }) => {
   const { t } = useTranslation();
+  const nameSetup = useAtomValue(nameSetupAtom);
   const { openedModals, closeModal } = useModal();
   const { inset, visibleHeight } = useKeyboardInset();
 
@@ -51,7 +54,7 @@ const ModalProvider = ({ registry }: { registry: Registry }) => {
             key={modalName}
             open
             onOpenChange={(open) => {
-              if (!open) {
+              if (!open && !(walletAccess && nameSetup)) {
                 // Escape and outside clicks skip the modal's own Cancel button, so settle whoever
                 // awaits it here; otherwise a pending signature hangs until its poll times out.
                 openModal.props?.onCancel?.();
@@ -68,9 +71,13 @@ const ModalProvider = ({ registry }: { registry: Registry }) => {
                 style={liftedAboveKeyboard}
               >
                 <VisuallyHidden>
-                  <Dialog.Title>
-                    {walletAccess ? t('common.buttons.connectWalletDex') : t('common.modals.titleSuffix', { name: modalName })}
-                  </Dialog.Title>
+                  {walletAccess && nameSetup ? (
+                    <Dialog.Title asChild><span>{t('common.walletAccess.connected')}</span></Dialog.Title>
+                  ) : (
+                    <Dialog.Title>
+                      {walletAccess ? t('common.buttons.connectWalletDex') : t('common.modals.titleSuffix', { name: modalName })}
+                    </Dialog.Title>
+                  )}
                 </VisuallyHidden>
                 <Component
                   {...(openModal.props || {})}

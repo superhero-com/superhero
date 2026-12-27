@@ -62,8 +62,9 @@ async function onboard(page: Page, register = false) {
   await page.goto('/');
   await page.getByRole('button', { name: /connect wallet/i }).filter({ visible: true }).first().click();
   await page.getByRole('button', { name: /^Create a wallet/ }).click();
+  await page.getByRole('button', { name: 'Show my 12 words' }).click();
   await page.getByText('Write down your recovery phrase').waitFor();
-  const tiles = await page.locator('div.grid.grid-cols-3 > div').allInnerTexts();
+  const tiles = await page.locator('.wallet-setup-words > div').allInnerTexts();
   const words = tiles.map((text) => text.replace(/^\s*\d+\s*/, '').trim());
   await page.getByRole('button', { name: "I've written them down" }).click();
   for (let n = 0; n < 2; n += 1) {
@@ -127,7 +128,7 @@ async function openChat(page: Page, path: string) {
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible();
 }
 async function openDmInSession(page: Page, pubkey: string) {
-  await page.getByRole('button', { name: 'New chat', exact: true }).click();
+  await page.getByRole('button', { name: 'New message', exact: true }).first().click();
   await page.getByRole('textbox', { name: 'Chat target' }).fill(pubkey);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible();
@@ -147,8 +148,8 @@ async function captureDesign(page: Page, name: string) {
     await expect(page.getByRole('link', { name: 'Relay settings', exact: true })).toBeInViewport();
     await expect.poll(() => page.evaluate(() => {
       const tools = document.querySelector('.chat-sidebar-footer')!.getBoundingClientRect();
-      const nav = document.querySelector('.mobile-app-footer')!;
-      const bottom = getComputedStyle(nav).display === 'none' ? window.innerHeight : nav.getBoundingClientRect().top;
+      const nav = document.querySelector('.mobile-app-footer');
+      const bottom = nav ? nav.getBoundingClientRect().top : window.innerHeight;
       return Math.round(tools.bottom - bottom);
     })).toBeLessThanOrEqual(0);
   }
@@ -199,8 +200,9 @@ async function checkResponsiveMessenger(page: Page, scene: string) {
       const shell = document.querySelector('.chat-shell')!.getBoundingClientRect();
       const input = document.querySelector('.chat-composer textarea')!.getBoundingClientRect();
       const sendButton = document.querySelector('.chat-composer button')!.getBoundingClientRect();
-      const footer = document.querySelector('.mobile-app-footer')!;
-      const bottom = getComputedStyle(footer).display === 'none' ? window.innerHeight : footer.getBoundingClientRect().top;
+      // The tab bar is only on the page below the desktop width.
+      const footer = document.querySelector('.mobile-app-footer');
+      const bottom = footer ? footer.getBoundingClientRect().top : window.innerHeight;
       return document.documentElement.scrollWidth <= window.innerWidth
         && composer.left >= 0 && composer.right <= window.innerWidth
         && composer.top >= 0 && composer.bottom <= bottom + 1
@@ -322,9 +324,9 @@ test('two wallets exchange DMs and private-room messages; history, revocation an
 
     roomConfigured = false;
     await alice.reload();
-    await expect(alice.getByText('Token-gated chat is not configured on this server. Please try again later.'))
-      .toBeVisible({ timeout: 20_000 });
-    await expect(alice.getByRole('button', { name: 'Retry connection' })).toBeVisible();
+    await expect(alice.getByText('Room offline', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(alice.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+    await expect(alice.getByLabel('Message', { exact: true })).toHaveCount(0);
     expect(relay.invalidRequests).toEqual([]);
   } finally {
     await contextA.close().catch(() => {});

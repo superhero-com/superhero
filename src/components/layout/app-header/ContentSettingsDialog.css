@@ -26,7 +26,7 @@
   gap: 12px;
 }
 .content-prefs > header { padding: 22px 22px 18px; border-bottom: 1px solid var(--line); }
-.content-prefs h2 { font-size: 23px; line-height: 1.2; font-weight: 700; letter-spacing: -.035em; margin: 0; }
+.content-prefs h2 { color: #f4f7ff; font-size: 23px; line-height: 1.2; font-weight: 700; letter-spacing: -.035em; margin: 0; }
 .content-prefs p { color: var(--quiet); font-size: 13px; line-height: 1.55; margin: 4px 0 0; }
 .content-prefs > header button { padding: 8px; color: var(--quiet); border-radius: 50%; }
 .content-prefs > header button:hover { background: #ffffff0d; color: white; }
@@ -53,6 +53,47 @@
 .content-prefs__switch { display: flex; align-items: center; flex: none; width: 40px; height: 24px; background: #485166; border-radius: 20px; padding: 3px; }
 .content-prefs__switch::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: white; }
 .content-prefs [aria-checked="true"] .content-prefs__switch { background: #1663ed; justify-content: flex-end; }
+.content-prefs__wallet { padding: 16px 0; }
+.content-prefs__wallet h3 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #8fb7ff;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+.content-prefs__wallet svg { flex-shrink: 0; }
+.content-prefs__wallet .content-prefs__row,
+.content-prefs__wallet .content-prefs__prompt {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  min-height: 44px;
+  padding: 6px 0;
+  margin: 0;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 550;
+}
+.content-prefs__wallet p { margin: 0; }
+.content-prefs__verify {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  border: 1px solid #8fb7ff59;
+  border-radius: 10px;
+  background: #175fe229;
+  color: #c6dcff;
+  font-weight: 600;
+}
+.content-prefs__verify:hover:not(:disabled) { background: #175fe245; }
+.content-prefs__wallet button:disabled { opacity: .65; cursor: wait; }
+.content-prefs__wallet [role=alert] { margin-top: 8px; color: #ffadbb; }
 .content-prefs > footer { padding: 16px 22px; border-top: 1px solid var(--line); }
 .content-prefs > footer button { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; font-weight: 600; color: var(--quiet); }
 .content-prefs > footer button:hover { color: white; }

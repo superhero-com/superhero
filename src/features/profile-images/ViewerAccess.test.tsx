@@ -4,13 +4,10 @@ import {
 import {
   afterEach, beforeEach, expect, it, vi,
 } from 'vitest';
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuTrigger,
-} from '@/components/ui/ae-dropdown-menu';
 import { imageReference, imageUrl } from './api';
 import { CatalogImage } from './CatalogImage';
 import { ViewerAccessProvider } from './ViewerAccess';
-import { AccountSettingsItem } from './AccountSettingsDialog';
+import { WalletContentSettings } from './WalletContentSettings';
 import { useViewerAccess } from './useViewerAccess';
 
 const wallet = vi.hoisted(() => ({ activeAccount: 'ak_1', authenticate: vi.fn() }));
@@ -31,23 +28,19 @@ const login = () => ({
   address: 'ak_1', token, expiresAt: Date.now() + 86400000, showNsfw: preference,
 });
 const Probe = () => {
-  const { session, openSettings, signOut } = useViewerAccess();
+  const { session, signOut } = useViewerAccess();
   return (
     <>
-      <button type="button" onClick={openSettings}>Open</button>
       <button type="button" onClick={signOut}>Disconnect</button>
       <span data-testid="viewer">{session ? 'viewing' : 'private'}</span>
     </>
   );
 };
-const page = () => (
+const page = (showSettings = false) => (
   <ViewerAccessProvider>
     <Probe />
     <CatalogImage src={src} alt="attachment" />
-    <DropdownMenu>
-      <DropdownMenuTrigger>Account</DropdownMenuTrigger>
-      <DropdownMenuContent><AccountSettingsItem /></DropdownMenuContent>
-    </DropdownMenu>
+    {showSettings && <WalletContentSettings />}
   </ViewerAccessProvider>
 );
 beforeEach(() => {
@@ -79,13 +72,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('opens a separate dialog from the account menu and verifies the wallet before editing', async () => {
-  render(page());
-  fireEvent.keyDown(screen.getByText('Account'), { key: 'Enter' });
-  const item = await screen.findByRole('menuitem', { name: 'viewer.settings' });
+it('verifies the wallet inline and allows a retry after cancellation', async () => {
+  await act(async () => { render(page(true)); });
+  expect(screen.getByRole('region', { name: 'viewer.settings' })).toBeVisible();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByText('viewer.show')).toBeVisible();
+  expect(screen.getByText('viewer.scope')).toBeVisible();
   expect(screen.queryByRole('switch')).toBeNull();
-  fireEvent.click(item);
-  expect(await screen.findByRole('dialog')).toBeVisible();
   expect(wallet.authenticate).not.toHaveBeenCalled();
   wallet.authenticate.mockRejectedValueOnce(new Error('Cancelled'));
   fireEvent.click(screen.getByText('viewer.verify'));
@@ -93,6 +86,8 @@ it('opens a separate dialog from the account menu and verifies the wallet before
   expect(preference).toBe(false);
   fireEvent.click(screen.getByText('viewer.verify'));
   const toggle = await screen.findByRole('switch');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(toggle).toHaveAccessibleDescription('viewer.scope');
   expect(toggle).toHaveAttribute('aria-checked', 'false');
   fireEvent.click(toggle);
   await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'true'));
@@ -102,6 +97,19 @@ it('opens a separate dialog from the account menu and verifies the wallet before
   }));
   fireEvent.click(toggle);
   await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
+  expect(preference).toBe(false);
+});
+
+it('keeps media hidden and offers verification again after a failed save', async () => {
+  signedIn = true;
+  render(page(true));
+  const toggle = await screen.findByRole('switch', { name: 'viewer.show' });
+  request.mockRejectedValueOnce(new Error('Offline'));
+  fireEvent.click(toggle);
+  expect(await screen.findByRole('alert')).toHaveTextContent('viewer.failed');
+  expect(screen.getByText('viewer.verify')).toBeEnabled();
+  expect(screen.queryByRole('switch')).toBeNull();
+  expect(screen.getByTestId('viewer')).toHaveTextContent('private');
   expect(preference).toBe(false);
 });
 

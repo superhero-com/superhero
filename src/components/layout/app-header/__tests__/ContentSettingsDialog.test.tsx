@@ -4,8 +4,9 @@ import {
 import { Provider } from 'jotai';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import {
-  beforeEach, describe, expect, it,
+  beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { Viewer } from '@/features/profile-images/useViewerAccess';
 import { changeLanguage } from '@/i18n';
 import { useContentSettings, weightKeys } from '@/hooks/useContentSettings';
 import ContentSettingsDialog from '../ContentSettingsDialog';
@@ -45,6 +46,7 @@ describe('Shared content settings', () => {
 
   it('keeps defaults and advanced choices separate from the current feed until saved', () => {
     mount('/?sortBy=hot&post=new');
+    expect(screen.queryByRole('region', { name: 'Wallet settings' })).toBeNull();
     fireEvent.change(screen.getByRole('combobox', { name: 'Content language' }), {
       target: { value: 'zh' },
     });
@@ -101,6 +103,34 @@ describe('Shared content settings', () => {
     }));
     mount();
     expect(read()).toEqual({ weights: { reads: 'low' }, search: '' });
+  });
+
+  it('keeps the connected wallet switch independent of local settings changes', () => {
+    localStorage.setItem('account:activeAccount', JSON.stringify('ak_viewer'));
+    const toggle = vi.fn();
+    const viewer = {
+      verified: true, busy: false, error: false, toggle, refresh: vi.fn(),
+    };
+    render(
+      <Provider>
+        <MemoryRouter>
+          <Viewer.Provider value={viewer}>
+            <ContentSettingsDialog />
+          </Viewer.Provider>
+        </MemoryRouter>
+      </Provider>,
+    );
+    const dialog = within(screen.getByRole('dialog', { name: 'Settings' }));
+    const wallet = within(dialog.getByRole('region', { name: 'Wallet settings' }));
+    const visibility = wallet.getByRole('switch', { name: 'Show NSFW content' });
+    expect(visibility).toHaveAccessibleDescription(/Applies to images and Shorts/);
+    expect(viewer.refresh).toHaveBeenCalledOnce();
+    expect(toggle).not.toHaveBeenCalled();
+    fireEvent.click(visibility);
+    expect(toggle).toHaveBeenCalledOnce();
+    click('Reset');
+    click('Save changes');
+    expect(toggle).toHaveBeenCalledOnce();
   });
 
   it('stores the stats preference only after saving and resets it separately', () => {

@@ -1,4 +1,3 @@
-import { AccountSettingsItem } from '@/features/profile-images/AccountSettingsDialog';
 import { useViewerAccess } from '@/features/profile-images/useViewerAccess';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import {
@@ -167,7 +166,6 @@ const MobileAppHeader = () => {
                     {t('labels.profile')}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator className="my-2" />
-                  <AccountSettingsItem />
                   <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
                     <LogOut className="mr-2 h-4 w-4" />
                     {t('buttons.disconnect')}

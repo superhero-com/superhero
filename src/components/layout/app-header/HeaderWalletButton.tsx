@@ -1,4 +1,3 @@
-import { AccountSettingsItem } from '@/features/profile-images/AccountSettingsDialog';
 import { useViewerAccess } from '@/features/profile-images/useViewerAccess';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
@@ -96,7 +95,6 @@ const HeaderWalletButton = () => {
             </span>
           </div>
 
-          <AccountSettingsItem />
           <DropdownMenuItem
             onClick={handleLogout}
             className="w-full justify-center text-destructive hover:text-destructive-foreground hover:bg-destructive"

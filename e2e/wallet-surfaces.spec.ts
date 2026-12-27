@@ -159,7 +159,8 @@ test.describe('chat is on both surfaces', () => {
       await expect(page).toHaveURL(/\/chat$/);
       await expect(page.getByRole('region', { name: 'Community rooms' })).toBeVisible();
 
-      await page.goto('/');
+      // Not from '/', which moves a first visit on to the welcome page and closes the menu.
+      await page.goto('/faq');
       await page.getByRole('button', { name: 'Open menu' }).click();
       await page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'Chat' }).click();
       await expect(page).toHaveURL(/\/chat$/);

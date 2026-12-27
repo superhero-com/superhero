@@ -13,7 +13,7 @@ import { CONFIG } from '@/config';
 import { changeLanguage } from '@/i18n';
 import { saveSentCall, SendOnceError } from '@/libs/sendOnce';
 import ArticleEditor from '../ArticleEditor';
-import { ArticleNotFoundError } from '../api';
+import { ArticleNotFoundError, ArticleRequestError } from '../api';
 import { readDraft, writeDraft } from '../drafts';
 import { sentArticleKey } from '../share-post';
 import type { Article } from '../types';
@@ -304,13 +304,47 @@ describe('ArticleEditor', () => {
     expect(mocks.insert).toHaveBeenCalledTimes(1);
   });
 
+  it('offers a local download if the browser cannot save the draft', () => {
+    const view = renderAt('/articles/new');
+    fill('Title', 'Keep my text');
+    const blocked = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('private storage details');
+    });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+      expect(screen.getByRole('alert')).toHaveTextContent('couldn’t save this draft');
+      expect(screen.getByRole('button', { name: 'Download draft' })).toBeEnabled();
+      expect(screen.getByRole('textbox', { name: 'Article' })).toHaveValue('Keep my text');
+      expect(mocks.authenticate).not.toHaveBeenCalled();
+    } finally {
+      blocked.mockRestore();
+      view.unmount();
+    }
+  });
+
+  it.each([
+    [429, 'Upload limit reached'],
+    [400, 'Check your article and images'],
+    [503, 'The article couldn’t be uploaded'],
+  ] as const)('explains upload failure %s without exposing raw errors', async (status, copy) => {
+    mocks.pin.mockRejectedValueOnce(new ArticleRequestError('raw API response', status));
+    renderAt('/articles/new');
+    fill('Title', 'Body');
+    await confirmPublish();
+    const reason = await screen.findByRole('alert');
+    expect(reason).toHaveTextContent(copy);
+    expect(reason).not.toHaveTextContent('raw API response');
+    expect(readDraft('ak_writer')?.body).toBe('Body');
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it('keeps the draft and posts nothing when the document cannot be pinned', async () => {
     mocks.pin.mockRejectedValue(new Error('Media host unavailable'));
     renderAt('/articles/new');
     fill('Title', 'Body');
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await confirmPublish();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Media host unavailable');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The article couldn’t be uploaded.');
     expect(mocks.send).not.toHaveBeenCalled();
     expect(readDraft('ak_writer')).toMatchObject({ title: 'Title' });
   });
@@ -416,7 +450,7 @@ describe('ArticleEditor', () => {
     renderAt('/articles/new');
     fill('My title', 'Still writing');
     await confirmPublish();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Declined');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You cancelled the wallet request.');
     expect(mocks.track).not.toHaveBeenCalled();
     expect(mocks.insert).not.toHaveBeenCalled();
     expect(readDraft('ak_writer')?.body).toBe('Still writing');
@@ -685,7 +719,7 @@ describe('ArticleEditor', () => {
       type('My edit');
       mocks.fetchSummary.mockRejectedValue(new Error('Request failed (502)'));
       await confirmPublish();
-      expect(await screen.findByRole('alert')).toHaveTextContent('Request failed (502)');
+      expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t check for a newer version.');
       expect(mocks.authenticate).not.toHaveBeenCalled();
     });
 
@@ -693,7 +727,7 @@ describe('ArticleEditor', () => {
       await open(title);
       type('My edit');
       mocks.fetchSummary.mockRejectedValue(new ArticleNotFoundError('77_v3'));
-      mocks.pin.mockRejectedValue(new Error('This article is not indexed yet.'));
+      mocks.pin.mockRejectedValue(new ArticleRequestError('This article is not indexed yet.', 409));
       await confirmPublish();
       expect(await screen.findByRole('alert')).toHaveTextContent('This article is not indexed yet.');
     });
@@ -768,7 +802,7 @@ describe('ArticleEditor', () => {
     renderAt('/articles/new');
     fill('Title', 'Text');
     await confirmPublish();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Publishing is unavailable');
+    expect(await screen.findByRole('alert')).toHaveTextContent('different networks');
     expect(mocks.authenticate).not.toHaveBeenCalled();
   });
 

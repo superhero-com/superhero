@@ -1,3 +1,4 @@
+import { MediaAccessError } from '@/features/profile-images/media-access';
 import { imageReference, imageRequest } from '@/features/profile-images/api';
 import { uploadProfileImage } from '@/features/profile-images/direct-upload';
 import type { ImageSession } from '@/features/profile-images/api';
@@ -25,7 +26,7 @@ export async function uploadArticleImage(
   const session = await options.authenticate();
   signal.throwIfAborted();
   const check = () => {
-    if (!options.isCurrent(session.address)) throw new Error('Your wallet changed. Please try again.');
+    if (!options.isCurrent(session.address)) throw new MediaAccessError('changed');
   };
   onProgress({ stage: 'uploading', percent: 10 });
   const cid = await uploadProfileImage(

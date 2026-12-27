@@ -14,6 +14,7 @@ import {
 import { imageUrl } from '@/features/profile-images/api';
 import { exportImageCrop } from '@/features/profile-images/crop';
 import type { useImageSession } from '@/features/profile-images/useImageSession';
+import { editorFailure, networkLabel } from './editor-failure';
 import { uploadArticleImage, type CoverProgress } from './cover-upload';
 import {
   COVER_ASPECT, COVER_HEIGHT, COVER_TYPES, COVER_WIDTH,
@@ -84,7 +85,9 @@ type Props = {
   value: string | null;
   onChange: (reference: string | null) => void;
   /** The form's own, so that the cover and the article take one sign-in. */
-  session: Pick<ReturnType<typeof useImageSession>, 'authenticate' | 'current'>;
+  session: Pick<ReturnType<typeof useImageSession>, 'authenticate' | 'current'> & {
+    invalidate?: () => void;
+  };
   /** True while a cover is being cropped or uploaded, so the form can wait for it. */
   onBusyChange?: (busy: boolean) => void;
   disabled?: boolean;
@@ -151,7 +154,10 @@ export const CoverField = ({
       if (!controller.signal.aborted) {
         setError(cause instanceof ImageProcessingError
           ? { key: 'articles.editor.imageError', values: { message: cause.message } }
-          : { key: 'articles.editor.coverUploadError' });
+          : {
+            key: editorFailure(cause, 'cover', session.invalidate),
+            values: { network: networkLabel },
+          });
       }
     } finally {
       if (operation.current === controller) operation.current = null;

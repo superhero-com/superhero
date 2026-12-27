@@ -16,6 +16,7 @@ import { CONFIG } from '@/config';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useSentCall } from '@/hooks/useSentCall';
 import { SendOnceError } from '@/libs/sendOnce';
+import { MediaAccessError } from '@/features/profile-images/media-access';
 import { imageUrl } from '@/features/profile-images/api';
 import { useImageSession } from '@/features/profile-images/useImageSession';
 import { compressPostImage, POST_IMAGE_ACCEPT } from '@/features/social/utils/postImages';
@@ -30,6 +31,8 @@ import { ArticleMarkdown } from './article-markdown';
 import { ARTICLE_ID_PATTERN, articlePath } from './article-link';
 import { ArticlePreviewLarge } from './ArticlePreviewLarge';
 import { CoverField } from './CoverField';
+import { editorFailure, networkLabel, type PublishStage } from './editor-failure';
+import { DownloadDraft, LiveEditorLink, LivePublisher } from './LivePublisher';
 import { uploadArticleImage } from './cover-upload';
 import {
   clearDraft, readDraft, sameText, writeDraft,
@@ -46,8 +49,6 @@ import { useArticle, versionTime } from './use-article';
 import type { Article } from './types';
 import './articles.css';
 import './article-editor.css';
-
-type Step = 'saving' | 'sharing';
 
 const EditorStatus = ({
   icon, title, text, children,
@@ -170,8 +171,10 @@ export const ArticleEditorForm = ({
   const { t, i18n } = useTranslation(['social', 'common']);
   const queryClient = useQueryClient();
   const { sdk, staticAeSdk, isActiveAccount } = useAeSdk();
-  const imageSession = useImageSession('post');
-  const { authenticate, current } = imageSession;
+  const imageSession = useImageSession('article');
+  const {
+    authenticate, current, invalidate, liveEditorOnly,
+  } = imageSession;
   const id = useId();
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -196,7 +199,8 @@ export const ArticleEditorForm = ({
   const [imageBusy, setImageBusy] = useState(false);
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   const [errors, setErrors] = useState<EditorErrors>({});
-  const [step, setStep] = useState<Step>();
+  const [step, setStep] = useState<PublishStage>();
+  const [storageFailed, setStorageFailed] = useState(false);
   const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -215,7 +219,7 @@ export const ArticleEditorForm = ({
 
   const text = useMemo(() => ({ title, body, cover }), [title, body, cover]);
   const untouched = !!base.text && sameText(text, base.text);
-  const saveError = (cause: unknown) => t('articles.editor.saveError', { message: cause instanceof Error ? cause.message : '' });
+
   const { sent, refresh } = useSentCall<SentArticle>(
     sentArticleKey(author, articleId),
     guest ? undefined : staticAeSdk?.api,
@@ -232,8 +236,8 @@ export const ArticleEditorForm = ({
         if (untouched || sameText(text, call.details)) setDone(article);
         else setNotice(t('articles.editor.publishedOther', { title: article.title }));
         cachePublication(queryClient, article, call.details.document, postId, call.hash);
-      } catch (cause) {
-        setFailure(saveError(cause));
+      } catch {
+        setFailure(t('articles.editor.receiptError'));
       }
     },
   );
@@ -258,7 +262,7 @@ export const ArticleEditorForm = ({
   };
 
   const published = !!initial;
-  const uploading = coverBusy || imageBusy;
+  const uploading = (coverBusy && !liveEditorOnly) || imageBusy;
   const minutes = readingMinutes(body);
   const words = body.trim() ? wordCount(body) : 0;
 
@@ -300,11 +304,17 @@ export const ArticleEditorForm = ({
           clearDraft(draftOwner, articleId, ownDraft.current);
           if (fromGuest) clearDraft(browserDraft, undefined, fromGuest);
         }
-      } catch { /* The manual save button reports storage errors. */ }
+        setStorageFailed(false);
+      } catch {
+        setStorageFailed(true);
+        setNotice('');
+      }
     };
     const timer = window.setTimeout(() => savePending.current?.(), 500);
     return () => window.clearTimeout(timer);
-  }, [articleId, draftOwner, done, fromGuest, guest, guestBuffer, save, text, untouched]);
+  }, [
+    articleId, draftOwner, done, fromGuest, guest, guestBuffer, save, text, untouched,
+  ]);
 
   const check = (intent: EditorIntent) => {
     const next = validateArticle({ title, body }, intent);
@@ -318,14 +328,15 @@ export const ArticleEditorForm = ({
     setFailure(''); setNotice('');
     try {
       save();
-      setNotice(t(guest ? 'common:personal.saved' : 'articles.editor.draftSaved'));
-    } catch (cause) {
-      setFailure(saveError(cause));
+      setStorageFailed(false);
+      setNotice(t(guest || liveEditorOnly ? 'common:personal.saved' : 'articles.editor.draftSaved'));
+    } catch {
+      setStorageFailed(true);
     }
   };
 
   const insertImage = async (file?: File) => {
-    if (guest || !file || imageBusy) return;
+    if (guest || liveEditorOnly || !file || imageBusy) return;
     setFailure('');
     setImageBusy(true);
     try {
@@ -342,7 +353,7 @@ export const ArticleEditorForm = ({
       const snippet = `\n\n![${alt}](${reference})\n\n`;
       setBody((value) => `${value.slice(0, at)}${snippet}${value.slice(at)}`.replace(/^\n+/, ''));
     } catch (cause) {
-      setFailure(t('articles.editor.imageError', { message: cause instanceof Error ? cause.message : '' }));
+      setFailure(t(editorFailure(cause, 'image', invalidate), { network: networkLabel }));
     } finally {
       setImageBusy(false);
     }
@@ -354,14 +365,17 @@ export const ArticleEditorForm = ({
    * new version: the same steps with `supersedes` set to the article id.
    */
   const publish = async () => {
-    if (guest || publishing.current) return;
+    if (guest || liveEditorOnly || publishing.current) return;
     publishing.current = true;
     savePending.current?.();
     setFailure(''); setNotice('');
-    setStep('saving');
+    let stage: PublishStage | 'version' = 'checking';
+    setStep(stage);
     try {
       const config = await fetchArticlesConfig();
-      if (!config.enabled || config.network !== CONFIG.NETWORK) throw new Error(t('articles.editor.publishUnavailable'));
+      if (!config.enabled) throw new MediaAccessError('unavailable');
+      if (config.network !== CONFIG.NETWORK) throw new MediaAccessError('serviceNetwork');
+      stage = 'version';
       // What the page loaded can be minutes old. An article that the API has yet to index has no
       // newer version there, and pinning says so.
       const latest = articleId && await fetchArticleSummary(articleId).catch((cause) => {
@@ -375,12 +389,16 @@ export const ArticleEditorForm = ({
         ));
         return;
       }
+      stage = 'verifying';
+      setStep(stage);
       const session = await authenticate();
       if (session.address !== author) throw new AccountChangedError();
       // Before the document is pinned, which it should not be without the writer's wallet to sign
       // its post. The post is then signed by this account or not at all.
       const signer = pinSigner(sdk, author, isActiveAccount);
       const language = initial?.language || i18n.resolvedLanguage?.slice(0, 2) || null;
+      stage = 'uploading';
+      setStep(stage);
       const { reference, content, media } = await pinArticleDocument({
         title: title.trim(),
         body,
@@ -388,7 +406,8 @@ export const ArticleEditorForm = ({
         language,
         supersedes: articleId ?? null,
       }, session.token);
-      setStep('sharing');
+      stage = 'signing';
+      setStep(stage);
       await sendArticle(signer, author, {
         ...text,
         document: { reference, content, media },
@@ -399,9 +418,12 @@ export const ArticleEditorForm = ({
         sentAt: new Date().toISOString(),
       });
     } catch (cause) {
-      if (!(cause instanceof SendOnceError)) setFailure(saveError(cause));
-      // Another tab's is then followed here as well, and the form says so.
-      else if (cause.code !== 'alreadySent') setFailure(t(`articles.editor.publishError_${cause.code}`));
+      if (!(cause instanceof SendOnceError)) {
+        setFailure(t(editorFailure(cause, stage, invalidate), { network: networkLabel }));
+      } else if (cause.code !== 'alreadySent') {
+        // Another tab's pending transaction is followed by useSentCall.
+        setFailure(t(`articles.editor.publishError_${cause.code}`));
+      }
     } finally {
       publishing.current = false;
       refresh();
@@ -424,6 +446,8 @@ export const ArticleEditorForm = ({
   const titleErrorId = `${id}-title-error`;
   const bodyHintId = `${id}-body-hint`;
   const bodyErrorId = `${id}-body-error`;
+  const liveEditor = liveEditorOnly && !busy && !uploading && !conflict;
+  const flushDraft = () => savePending.current?.();
   const stepText = step ? t(`articles.editor.step_${step}`) : sent && t('articles.editor.step_confirming');
 
   return (
@@ -433,7 +457,7 @@ export const ArticleEditorForm = ({
       aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
-        if (guest || uploading || busy) return;
+        if (guest || liveEditorOnly || uploading || busy) return;
         if (conflict) conflictRef.current?.focus();
         else if (check('publish')) setConfirm(true);
       }}
@@ -465,7 +489,8 @@ export const ArticleEditorForm = ({
         </div>
       )}
       <div className="article-reader__sheet article-editor__sheet">
-        {guest ? (
+        {liveEditor && <LivePublisher text={text} articleId={articleId} flush={flushDraft} />}
+        {!liveEditorOnly && (guest ? (
           <div className="article-editor__guest">
             <PenLine size={19} aria-hidden="true" />
             <span>{t('common:personal.articleHint')}</span>
@@ -478,7 +503,7 @@ export const ArticleEditorForm = ({
             onBusyChange={setCoverBusy}
             disabled={busy}
           />
-        )}
+        ))}
 
         <div className="article-editor__field">
           <div className="article-editor__label-row">
@@ -552,8 +577,10 @@ export const ArticleEditorForm = ({
                 if (errors.body) setErrors({ ...errors, body: undefined });
               }}
             />
-            <p id={bodyHintId} className="article-editor__hint">{t('articles.editor.bodyHint')}</p>
-            {!guest && (
+            <p id={bodyHintId} className="article-editor__hint">
+              {t(liveEditorOnly ? 'articles.editor.previewHint' : 'articles.editor.bodyHint')}
+            </p>
+            {!guest && !liveEditorOnly && (
               <>
                 <button
                   type="button"
@@ -625,16 +652,24 @@ export const ArticleEditorForm = ({
           >
             {t('articles.editor.saveDraft')}
           </button>
-          {guest ? (
+          {liveEditor && <LiveEditorLink articleId={articleId} flush={flushDraft} />}
+          {!liveEditorOnly && (guest ? (
             <ConnectWalletButton className="article-editor__connect" />
           ) : (
             <button type="submit" className="article-reader__button article-reader__button--primary" disabled={busy || uploading}>
               {published ? <Check aria-hidden="true" /> : <Send aria-hidden="true" />}
               {t(published ? 'articles.editor.saveChanges' : 'articles.editor.publish')}
             </button>
-          )}
+          ))}
         </div>
       </div>
+      {storageFailed && (
+        <div className="article-editor__failure" role="alert">
+          <CircleAlert aria-hidden="true" />
+          <span>{t('articles.editor.storageError')}</span>
+          {!liveEditor && <DownloadDraft text={text} />}
+        </div>
+      )}
       {failure && (
         <p ref={failureRef} className="article-editor__failure" role="alert">
           <CircleAlert aria-hidden="true" />
@@ -642,7 +677,7 @@ export const ArticleEditorForm = ({
         </p>
       )}
 
-      {!guest && confirm && !conflict && (
+      {!guest && !liveEditorOnly && confirm && !conflict && (
         <ConfirmDialog
           title={t('articles.editor.publishConfirmTitle')}
           text={t('articles.editor.publishConfirmText')}

@@ -12,12 +12,13 @@ vi.mock('@/api/socialGraphConnections', () => ({
   SocialGraphConnectionsService: { listSocialGraphFollowing: vi.fn() },
 }));
 
-function renderFollowingFeed(enabled: boolean) {
+function renderFollowingFeed(enabled: boolean, tags?: string[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(() => useFollowingFeed('ak_viewer', undefined, enabled), { wrapper });
+  const viewer = tags ? undefined : 'ak_viewer';
+  return renderHook(() => useFollowingFeed(viewer, undefined, enabled, tags), { wrapper });
 }
 
 // Query notifies React on a timer, so an assertion that something did NOT change waits for it.
@@ -34,6 +35,36 @@ beforeEach(() => {
 // FeedList memoizes its other feeds on these values, so a fresh identity per
 // render would recompute Popular and Latest even while Following is unused.
 describe('useFollowingFeed', () => {
+  it('requests a single community without a viewer', async () => {
+    const { result } = renderFollowingFeed(true, ['MUSIC']);
+    await waitFor(() => expect(result.current.items).toHaveLength(1));
+    const request = vi.mocked(SuperheroApi.listPosts).mock.calls[0][0];
+    expect(request).toMatchObject({ topic: 'MUSIC' });
+    expect(request).not.toHaveProperty('followedBy');
+  });
+
+  it('puts exact topics and different authors first, without duplicates', async () => {
+    vi.mocked(SuperheroApi.listPosts).mockResolvedValue({
+      items: [
+        { id: '1', sender_address: 'a', content: '#Martial-Arts' },
+        { id: '5', sender_address: 'b', content: '#ART #OTHER' },
+        {
+          id: '2', sender_address: 'a', content: '#music', trend_mentions: [],
+        },
+        { id: '3', sender_address: 'a', content: '#MUSIC' },
+        { id: '4', sender_address: 'b', trend_mentions: [{ name: 'ART' }] },
+        { id: '4', sender_address: 'b', trend_mentions: [{ name: 'ART' }] },
+      ],
+      meta: { currentPage: 1, totalPages: 1 },
+    } as any);
+    const { result } = renderFollowingFeed(true, ['ART', 'MUSIC']);
+    await waitFor(() => expect(result.current.items).toHaveLength(5));
+    expect(result.current.items.map((p) => p.id)).toEqual(['2', '4', '3', '5', '1']);
+    expect(SuperheroApi.listPosts).toHaveBeenCalledWith(expect.objectContaining({
+      topics: 'ART,MUSIC',
+    }));
+  });
+
   it('keeps stable values across renders while disabled', () => {
     const { result, rerender } = renderFollowingFeed(false);
     const first = result.current;

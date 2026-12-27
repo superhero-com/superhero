@@ -1,4 +1,5 @@
 .community {
+  color-scheme:dark;
   --panel: #14111d;
   --edge: #352e44;
   --tint: var(--ink-yellow);

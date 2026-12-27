@@ -27,6 +27,27 @@ test('direct composition is never redirected', async ({ page }) => {
   await expect(page.locator('#feed-composer textarea')).toBeVisible();
 });
 
+test('guest authors can preview and resume without signing', async ({ page }) => {
+  await page.goto('/articles/new');
+  const title = page.getByLabel('Title', { exact: true });
+  const body = page.getByRole('textbox', { name: 'Article', exact: true });
+  await title.fill('New music');
+  await body.fill('A **first** show');
+  await page.getByRole('tab', { name: 'Preview' }).click();
+  await expect(page.locator('.article-editor__preview strong')).toHaveText('first');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Draft saved in this browser.')).toBeVisible();
+  await page.reload();
+  await expect(body).toHaveValue('A **first** show');
+  await expect(page.getByRole('button', { name: 'Publish', exact: true })).toHaveCount(0);
+  await page.goto('/?post=new');
+  const post = page.locator('#feed-composer textarea').first();
+  await post.fill('See you there #MUSIC');
+  await expect(page.getByText(/Draft saved in this tab/).first()).toBeVisible();
+  await page.reload();
+  await expect(post).toHaveValue('See you there #MUSIC');
+});
+
 test('local topics request real feed filters, persist and can be cleared', async ({ page }) => {
   const filters: string[] = [];
   await page.route('**/api/posts?*', (route) => {
@@ -38,13 +59,15 @@ test('local topics request real feed filters, persist and can be cleared', async
   await page.getByRole('link', { name: /pick topics/i }).click();
   await practiceButton(page, '#ART');
   await practiceButton(page, '#MUSIC');
+  await page.reload();
+  await expect(page.getByRole('button', { name: '#MUSIC' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('link', { name: 'See my feed' }).click();
   await expect(page.getByText('No posts in English yet')).toBeVisible();
   expect(filters).toEqual(['MUSIC,ART']);
   await practiceButton(page, 'Show all languages');
   await expect(page.getByText(/No posts on your topics/)).toBeVisible();
   expect(filters).toEqual(['MUSIC,ART', 'MUSIC,ART']);
-  await page.reload();
+  await page.goto('/');
   await expect(page.getByRole('button', { name: 'My topics' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('link', { name: 'Edit topics' }).click();
   await practiceButton(page, '#ART');

@@ -18,6 +18,8 @@ import {
 } from '@/features/transaction-notification';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { CONFIG } from '@/config';
+import { useTabDraft } from '@/hooks/useTabDraft';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { track } from '@/lib/journey';
 import { LaunchAmount, useLaunchUsd } from '../components/LaunchAmount';
@@ -40,6 +42,13 @@ import type {
   CollectionId,
   ICollectionData,
 } from '../../../utils/types';
+
+type LaunchDraft = {
+  tokenName: string;
+  inputMode: 'AE' | 'TOKEN';
+  amount: string;
+  collectionModel?: CollectionId;
+};
 
 const normalizeName = (value: string) => value.replace(/^#/, '').toUpperCase().replace(/ /g, '-');
 const presets = {
@@ -79,13 +88,23 @@ const CreateTokenView = () => {
   // Parse URL query params
   const searchParams = new URLSearchParams(location.search);
   const initialTokenName = normalizeName(searchParams.get('tokenName') || '');
-  const [tokenName, setTokenName] = useState(initialTokenName);
-  const [inputMode, setInputMode] = useState<'AE' | 'TOKEN'>('AE');
-  const [amount, setAmount] = useState(presets.AE[0]);
+  const launch = useTabDraft<LaunchDraft>(
+    `launch:${CONFIG.NETWORK}:${initialTokenName}`,
+    activeAccount,
+    { tokenName: initialTokenName, inputMode: 'AE', amount: presets.AE[0] },
+    (value) => typeof value.tokenName === 'string' && value.tokenName.length <= 64
+      && (value.inputMode === 'AE' || value.inputMode === 'TOKEN')
+      && typeof value.amount === 'string' && value.amount.length <= 42
+      && (value.collectionModel === undefined || typeof value.collectionModel === 'string'),
+  );
+  const {
+    tokenName, inputMode, amount, collectionModel,
+  } = launch.value;
+  const setTokenName = (name: string) => launch.update((prev) => ({ ...prev, tokenName: name }));
+  const setAmount = (value: string) => launch.update((prev) => ({ ...prev, amount: value }));
   const usd = useLaunchUsd();
   // Use a fresh valid example until the creator picks an available hashtag.
   const [exampleName] = useState(() => `SH-${Date.now().toString(36).toUpperCase()}`);
-  const [collectionModel, setCollectionModel] = useState<CollectionId>();
   const [isCreating, setIsCreating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [lookup, setLookup] = useState<{
@@ -248,9 +267,12 @@ const CreateTokenView = () => {
   const feePending = feeName || checking ? 'estimating' : 'validName';
 
   const switchMode = () => {
-    setInputMode(inputMode === 'AE' ? 'TOKEN' : 'AE');
     const converted = inputMode === 'AE' ? quote.count : quote.cost.toStringWithoutPrecision();
-    setAmount(quote.error || quote.count === '0' ? '' : converted);
+    launch.update((prev) => ({
+      ...prev,
+      inputMode: inputMode === 'AE' ? 'TOKEN' : 'AE',
+      amount: quote.error || quote.count === '0' ? '' : converted,
+    }));
   };
 
   // Token creation
@@ -306,6 +328,7 @@ const CreateTokenView = () => {
         undefined,
         factory.address,
       );
+      launch.discard();
       track('token_created');
 
       if (activeAccount) {
@@ -396,7 +419,9 @@ const CreateTokenView = () => {
                               key={collection.id}
                               aria-pressed={collection.id === selectedCollection?.id}
                               onClick={() => {
-                                setCollectionModel(collection.id);
+                                launch.update((prev) => ({
+                                  ...prev, collectionModel: collection.id,
+                                }));
                                 setShowLanguageDropdown(false);
                                 nameInputRef.current?.focus();
                               }}
@@ -622,6 +647,13 @@ const CreateTokenView = () => {
                   )}
                   {!usd && <p>{copy('missingUsd')}</p>}
                 </div>
+              )}
+              {!activeAccount && (
+                <p className="draft-note">
+                  {launch.saved && t('common.personal.tabSaved')}
+                  {' '}
+                  {t('common.personal.launchHint')}
+                </p>
               )}
               <p>{copy('sign')}</p>
               <p className="launch-warning">{t('common.comic.risk')}</p>

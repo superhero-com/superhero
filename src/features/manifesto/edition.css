@@ -630,3 +630,12 @@ details.ink-saved > :is(p,ul) {
   .ink-search .relative > svg { inset-inline-start:10px; }
   .ink-directory .ink-saved summary, .ink-directory .ink-activity { font-size:11px; }
 }
+
+.app-routes-container .draft-note {
+  border-inline-start:2px solid var(--ink-cyan);
+  color:#d9d2e6;
+  padding:3px 10px;
+  font-size:13px;
+  line-height:1.5;
+  margin-block:12px 9px;
+}

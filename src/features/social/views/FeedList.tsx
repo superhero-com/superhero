@@ -99,10 +99,13 @@ const FeedList = ({
 
   // URL parameters
   const { order, weights: popularWeights } = useContentSettings();
-  const urlSortBy = urlQuery.get('sortBy') || order;
+  const interests = useAtomValue(interestsAtom);
+  // Explicit feed links always win. A new visit starts with the reader's topics.
+  const defaultOrder = interests.length ? 'interests' : order;
+  const requested = urlQuery.get('sortBy');
+  const urlSortBy = requested === 'interests' && !interests.length ? order : requested || defaultOrder;
   const activeAccount = useAtomValue(activeAccountAtom);
   // "following" needs a connected wallet; without one it falls back to the default feed.
-  const interests = useAtomValue(interestsAtom);
   const followingAvailable = !!activeAccount;
   let sortBy: string;
   if (urlSortBy === 'interests' && interests.length) sortBy = 'interests';
@@ -1347,7 +1350,7 @@ const FeedList = ({
         />
       )}
 
-      {isHomepage && !openFromLink && !editorOpen && (
+      {isHomepage && !interests.length && !openFromLink && !editorOpen && (
         <FeedIntro connected={!!activeAccount} onCompose={() => setEditorOpen(true)} />
       )}
       {isHomepage && interests.length > 0 && !editorOpen && (
@@ -1355,11 +1358,19 @@ const FeedList = ({
           <button type="button" aria-pressed={byInterest} onClick={() => handleSortChange('interests')}>
             {t('common:welcome.myTopics')}
           </button>
-          {interests.map((tag) => (
-            <Link key={tag} dir="ltr" to={`/trends/tokens/${tag}`}>{`#${tag}`}</Link>
-          ))}
+          <div className="sh-topic-links">
+            {interests.map((tag) => (
+              <Link key={tag} dir="ltr" to={`/trends/tokens/${encodeURIComponent(tag)}`}>{`#${tag}`}</Link>
+            ))}
+          </div>
           <Link to="/welcome?topics=1">{t('common:welcome.edit')}</Link>
         </div>
+      )}
+      {isHomepage && !interests.length && !editorOpen && (
+        <Link className="sh-topic-start" to="/welcome?topics=1">
+          <span>{t('common:personal.pick')}</span>
+          <span aria-hidden="true">＋</span>
+        </Link>
       )}
       <SortControls
         sortBy={sortBy}

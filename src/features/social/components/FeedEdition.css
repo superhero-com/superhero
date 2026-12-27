@@ -3,22 +3,26 @@
   background: radial-gradient(ellipse 100% 580px at 42% 0,#1c1430,transparent), #0d0b13;
 }
 .sh-feed {
+  color-scheme:dark;
   container: feed / inline-size;
   --feed-edge: clamp(12px, 3cqi, 20px);
 }
 .sh-topics {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 10px;
   padding: 8px 0;
   border-bottom: 1px solid var(--ink-line);
   font-size: 13px;
   font-weight: 700;
 }
 .sh-topics a, .sh-topics-empty button { color: var(--ink-cyan); padding-block: 9px; }
-.sh-topics a:last-child { margin-inline-start: auto; color: #d1cbe4; text-decoration: underline; }
-.sh-topics button { background: #312547; color: white; padding: 10px; clip-path: var(--ink-cut); }
+.sh-topic-links { display:flex; gap:12px; overflow-x:auto; scrollbar-width:thin; flex:1; min-width:0; }
+.sh-topic-links a { flex-shrink:0; }
+.sh-topic-start { display:inline-flex; align-items:center; color:var(--ink-cyan); font-size:14px; font-weight:650; gap:6px; padding:10px 0 0; }
+.sh-topic-start:hover,.sh-topics a:hover { color:white; }
+.sh-topics > a:last-child { margin-inline-start: auto; color: #d1cbe4; text-decoration: underline; }
+.sh-topics button { flex-shrink:0; max-width:38%; background: #312547; color: white; padding: 10px; clip-path: var(--ink-cut); }
 .sh-topics button[aria-pressed=true] { background: var(--ink-yellow); color: #100c20; }
 .sh-topics-empty { text-align: center; padding: 32px 8px; color: #ccc5d8; }
 .sh-feed__stream {

@@ -156,6 +156,7 @@ function renderAt(path: string) {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   mockAccount = undefined;
   created.length = 0;
   createdVia.length = 0;
@@ -298,7 +299,8 @@ describe('Create proposal', () => {
     expect(screen.queryByText('VotePayoutAmount')).toBeNull();
   });
 
-  it('keeps validation and shows errors next to the fields', async () => {
+  it('keeps validation and shows errors next to the fields when connected', async () => {
+    mockAccount = AK;
     renderAt(`/trends/dao/${SALE}?create=1`);
     fireEvent.click(await screen.findByRole('button', { name: /Review proposal/ }));
     expect(screen.getByLabelText('Event name')).toHaveFocus();
@@ -318,6 +320,29 @@ describe('Create proposal', () => {
   ])('reviews %s AE as the exact amount that is sent', async (amount, text) => {
     await fillPayout(amount);
     expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('previews a project without an address and requires one before signing', async () => {
+    const path = `/trends/dao/${SALE}?create=1&kind=payout`;
+    const view = renderAt(path);
+    fireEvent.change(await screen.findByLabelText('How much AE?'), { target: { value: '150' } });
+    fireEvent.change(screen.getByLabelText('Why should token holders say yes?'), {
+      target: { value: 'Hire the band' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Review proposal/ }));
+    expect(await screen.findByText('Add a recipient after connecting')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Connect wallet to create' })).toBeInTheDocument();
+    view.unmount();
+    mockAccount = AK;
+    renderAt(path);
+    expect(await screen.findByLabelText('How much AE?')).toHaveValue('150');
+    expect(screen.getByLabelText('Why should token holders say yes?')).toHaveValue('Hire the band');
+    fireEvent.click(screen.getByRole('button', { name: /Review proposal/ }));
+    expect(await screen.findByText('Enter an account address.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use my wallet address' }));
+    expect(screen.getByLabelText('Who receives the AE?')).toHaveValue(AK);
+    expect(created).toHaveLength(0);
   });
 
   it('asks for a wallet on review when none is connected', async () => {

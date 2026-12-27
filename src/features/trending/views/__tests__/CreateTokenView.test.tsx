@@ -59,6 +59,7 @@ const FACTORY_SCHEMA = { address: 'ct_factory', collections: COLLECTIONS };
 
 const backendMocks = vi.hoisted(() => ({ getToken: vi.fn() }));
 
+let activeAccount: string | undefined;
 let wallet: ReturnType<typeof createSigningSdk>;
 
 // The view re-runs its bootstrap effect whenever `loadFactorySchema` changes
@@ -71,7 +72,7 @@ vi.mock('@/api/backend', () => ({
 
 vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
-    activeAccount: 'ak_active',
+    activeAccount,
     sdk: wallet.sdk,
     staticAeSdk: wallet.sdk,
     isActiveAccount: (address: string) => address === 'ak_active',
@@ -136,6 +137,8 @@ async function typeName(value: string) {
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
+  sessionStorage.clear();
+  activeAccount = 'ak_active';
   wallet = createSigningSdk('ak_active');
   backendMocks.getToken.mockReset();
   backendMocks.getToken.mockResolvedValue(null);
@@ -148,6 +151,25 @@ beforeEach(() => {
     loadFactorySchema: vi.fn().mockResolvedValue(FACTORY_SCHEMA),
     getFactory: vi.fn().mockResolvedValue({ address: 'ct_factory' }),
   };
+});
+
+it('lets a visitor estimate and resume a launch without deploying on connection', async () => {
+  activeAccount = undefined;
+  const view = renderView();
+  const name = await typeName('live-gigs');
+  fireEvent.click(screen.getByRole('button', { name: '10 AE' }));
+  fireEvent.submit(name.closest('form')!);
+  expect(screen.getByRole('button', { name: 'connect' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Launch community' })).toBeNull();
+  expect(screen.getByLabelText('Amount to spend (AE)')).toHaveValue('10');
+  view.unmount();
+  activeAccount = 'ak_active';
+  renderView();
+  expect(await screen.findByLabelText('Hashtag')).toHaveValue('LIVE-GIGS');
+  expect(screen.getByLabelText('Amount to spend (AE)')).toHaveValue('10');
+  expect(await screen.findByRole('button', { name: 'Launch community' })).toBeInTheDocument();
+  expect(createCommunityMock).not.toHaveBeenCalled();
+  expect(wallet.prompts).toEqual([]);
 });
 
 describe('CreateTokenView language auto-detection', () => {

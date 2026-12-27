@@ -7,7 +7,7 @@ import {
 import { useAtomValue } from 'jotai';
 import { activeAccountAtom } from './atoms/accountAtoms';
 import { safeLocalStringStorage } from './utils/jotaiSafeLocalStorage';
-import { WELCOME_SEEN } from './features/welcome/visit';
+import { interestsAtom, WELCOME_SEEN } from './features/welcome/visit';
 import SocialLayout from './components/layout/SocialLayout';
 import { PageHead } from './seo/PageHead';
 import { postDetailPath } from './features/notifications/notificationNavigation';
@@ -20,7 +20,8 @@ const Welcome = lazy(() => import('./features/welcome/Welcome'));
 const FeedEntry = () => {
   const { key, search, hash } = useLocation();
   const account = useAtomValue(activeAccountAtom);
-  if (key === 'default' && !search && !hash && !account
+  const interests = useAtomValue(interestsAtom);
+  if (key === 'default' && !search && !hash && !account && !interests.length
     && !safeLocalStringStorage.getItem(WELCOME_SEEN)) {
     return <Navigate to="/welcome" replace />;
   }

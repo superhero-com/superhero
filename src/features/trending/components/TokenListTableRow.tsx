@@ -5,6 +5,7 @@ import { toAe } from '@/utils/bondingCurve';
 import { isNonEnglishToken, tokenCollectionLabel } from '@/utils/collection';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { FollowCommunity } from '@/features/welcome/FollowCommunity';
 import { Save } from '@/features/manifesto/Saved';
 import { Link, useNavigate } from 'react-router-dom';
 import { Decimal } from '../../../libs/decimal';
@@ -106,6 +107,7 @@ const TokenListTableRow = ({
       <bdi>{`#${token.symbol || token.name}`}</bdi>
     </Link>
   );
+  const follow = <FollowCommunity compact name={token.name || token.symbol || ''} />;
   const bookmark = (
     <Save kind="trends" id={token.name || token.address} label={`#${token.symbol || tokenLabel}`} />
   );
@@ -133,6 +135,7 @@ const TokenListTableRow = ({
             <div className="text-[13px] font-bold text-white truncate">
               {nameLink}
             </div>
+            {follow}
             {showCollectionBadge && (
               <Badge
                 variant="secondary"
@@ -202,6 +205,7 @@ const TokenListTableRow = ({
                 <div className="token-name text-sm font-bold text-white truncate">
                   {nameLink}
                 </div>
+                {follow}
               </div>
               {holders && (
                 <div className="ink-holders">

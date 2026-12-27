@@ -2,6 +2,7 @@ import { Check, ChevronRight, Share2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { TokenDto } from '@/api/generated/models/TokenDto';
 import { Bank, People } from '@/components/layout/app-header/InkIcons';
+import { FollowCommunity } from '@/features/welcome/FollowCommunity';
 import { Save } from '@/features/manifesto/Saved';
 import TokenExploreLink from '../TokenExploreLink';
 import { holderCount, formatAmount, treasuryBalance } from '../TokenRanking/ranking';
@@ -44,6 +45,7 @@ export const CommunityCover = ({
         <h1 className={title} dir="auto">{`#${tag}`}</h1>
         <p dir="auto">{typeof description === 'string' && description.trim() ? description.trim() : t(`community.${topic}.line`)}</p>
         <div className="community-members">
+          <FollowCommunity name={tag} />
           <button
             type="button"
             onClick={onHolders}

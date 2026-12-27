@@ -94,7 +94,8 @@ const TokenDaosListView = () => {
   // Resolved at submit with the SDK of that moment, by the same lookup as the vote page.
   const onCreate = async (metadata: VoteMetadata) => {
     const sale = saleAddress as Encoded.ContractAddress;
-    const dao = await saleDao(pinSigner(sdk, activeAccount as string), sale);
+    if (!activeAccount) throw new Error('Wallet required');
+    const dao = await saleDao(pinSigner(sdk, activeAccount), sale);
     await ensureReplacement(dao, sale, metadata);
     await send(dao, metadata);
   };
@@ -186,8 +187,10 @@ const TokenDaosListView = () => {
             <div className="min-w-0">
               {creating ? (
                 <VoteCreateForm
-                  key={saleAddress}
+                  key={`${saleAddress}:${searchParams.get('kind')}`}
                   initialKind={searchParams.get('kind') === 'payout' ? 'payout' : 'event'}
+                  draftScope={`${CONFIG.NETWORK}:${saleAddress}`}
+                  wallet={activeAccount}
                   tokenLabel={tokenLabel}
                   tokenSymbol={tokenSymbol}
                   treasuryAettos={treasuryAettos}

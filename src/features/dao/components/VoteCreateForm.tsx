@@ -14,6 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
+import { useTabDraft } from '@/hooks/useTabDraft';
 import { safeHref } from '@/utils/safeHref';
 import {
   DAO_VOTE_RULES, EVENT_FIELD_MAX, encodeEventDescription, eventLine, formatBlockDuration,
@@ -164,6 +165,8 @@ export function draftToMetadata(draft: CreateDraft): VoteMetadata {
 }
 
 interface VoteCreateFormProps {
+  draftScope: string;
+  wallet?: string | null;
   tokenLabel: string;
   initialKind?: 'event' | 'payout';
   tokenSymbol: string;
@@ -183,15 +186,24 @@ interface VoteCreateFormProps {
 
 const VoteCreateForm = ({
   tokenLabel, tokenSymbol, treasuryAettos, aeBalanceAettos, connected, sent, failure, onCancel,
-  onCreate, canReplaceDao, initialKind = 'event',
+  onCreate, canReplaceDao, draftScope, wallet, initialKind = 'event',
 }: VoteCreateFormProps) => {
   const { t, i18n } = useTranslation('dao');
   const { t: common } = useTranslation('common');
   const [expanded, setExpanded] = useState(false);
   const [step, setStep] = useState<'details' | 'review'>('details');
-  const [draft, setDraft] = useState<CreateDraft>({
+  const blank: CreateDraft = {
     kind: initialKind, account: '', amount: '', description: '', link: '', eventName: '', eventCity: '', eventDate: '',
-  });
+  };
+  const {
+    value: draft, update: setDraft, saved, discard,
+  } = useTabDraft<CreateDraft>(
+    `proposal:${draftScope}:${initialKind}`,
+    wallet,
+    blank,
+    (value) => KINDS.some(({ kind }) => kind === value.kind)
+      && (Object.keys(blank) as (keyof CreateDraft)[]).every((name) => typeof value[name] === 'string'),
+  );
   const [errors, setErrors] = useState<CreateErrors>({});
   const [ack, setAck] = useState(false);
   const [checkingDao, setCheckingDao] = useState(false);
@@ -218,6 +230,18 @@ const VoteCreateForm = ({
   const needsAccount = draft.kind !== 'minimumTokens';
   const needsAmount = isPayoutKind(draft.kind) || draft.kind === 'minimumTokens';
   const isEvent = draft.kind === 'event';
+  const recipientLater = !connected && isPayoutKind(draft.kind) && !draft.account.trim();
+  const lastWallet = useRef(wallet);
+  useLayoutEffect(() => {
+    if (lastWallet.current === wallet) return;
+    const switched = !!lastWallet.current;
+    lastWallet.current = wallet;
+    cancelDaoCheck();
+    setAck(false);
+    setErrors({});
+    setSubmitError(undefined);
+    if (switched || (isPayoutKind(draft.kind) && !draft.account.trim())) setStep('details');
+  }, [wallet, draft.kind, draft.account]);
   const maxDescription = descriptionLimit(draft);
   let accountHelpKey = 'voting.create.accountHelp';
   if (draft.kind === 'changeDao') accountHelpKey = 'voting.create.daoHelp';
@@ -237,6 +261,8 @@ const VoteCreateForm = ({
 
   const review = async () => {
     const next = validateDraft(draft, treasuryAettos);
+    // A visitor can preview the project before they have a payout address.
+    if (recipientLater) delete next.account;
     focusError.current = Object.keys(next).length > 0;
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -263,10 +289,19 @@ const VoteCreateForm = ({
   };
 
   const submit = async () => {
+    if (!connected || !wallet || !ack || submitting || sent || notEnoughAe) return;
+    const invalid = validateDraft(draft, treasuryAettos);
+    if (Object.keys(invalid).length) {
+      setErrors(invalid);
+      setAck(false);
+      setStep('details');
+      return;
+    }
     setSubmitting(true);
     setSubmitError(undefined);
     try {
       await onCreate(draftToMetadata(draft));
+      discard();
     } catch (error) {
       setSubmitError(t(daoErrorKey(error)));
     } finally {
@@ -306,8 +341,9 @@ const VoteCreateForm = ({
   );
 
   // All the decimals that are sent: the default of three would show 0.0001 AE as 0.
+  const reviewing = step === 'review' && lastWallet.current === wallet;
   const actionText = t(`voting.create.action.${draft.kind}`, {
-    amount: step === 'review' && needsAmount
+    amount: reviewing && needsAmount
       ? formatVoteAmount(toBaseUnits(draft.amount.trim()), i18n.language)
       : '',
     symbol: tokenSymbol,
@@ -342,7 +378,7 @@ const VoteCreateForm = ({
     </label>
   );
 
-  if (step === 'review') {
+  if (reviewing) {
     return (
       <section className="dao-v-card fund-form" aria-labelledby="dao-v-create-title">
         <button type="button" className="dao-v-back" onClick={() => { setStep('details'); window.scrollTo({ top: 0 }); }}>
@@ -373,7 +409,7 @@ const VoteCreateForm = ({
           {needsAccount && (
             <div>
               <dt>{t(`voting.create.accountLabelShort.${draft.kind}`)}</dt>
-              <dd>{draft.account.trim()}</dd>
+              <dd>{recipientLater ? common('personal.later') : draft.account.trim()}</dd>
             </div>
           )}
           <div>
@@ -407,6 +443,7 @@ const VoteCreateForm = ({
             <p>{t('voting.create.notEnoughAe', { fee })}</p>
           </div>
         )}
+        {connected && (
         <div className="dao-v-confirm">
           <Checkbox
             id="dao-v-fee-ack"
@@ -416,6 +453,7 @@ const VoteCreateForm = ({
           />
           <label htmlFor="dao-v-fee-ack">{t('voting.create.ack', { fee })}</label>
         </div>
+        )}
         {outcomeNote}
         <div className="dao-v-actions">
           <Button type="button" variant="outline" className="dao-v-btn ui-secondary" onClick={() => { setStep('details'); window.scrollTo({ top: 0 }); }}>
@@ -445,6 +483,13 @@ const VoteCreateForm = ({
         <h2 id="dao-v-create-title">{t('voting.create.title')}</h2>
         <span className="dao-v-muted">{t('voting.create.step', { step: 1, total: 2 })}</span>
       </div>
+      {!connected && (
+        <p className="draft-note">
+          {saved && common('personal.tabSaved')}
+          {' '}
+          {common('personal.proposalHint')}
+        </p>
+      )}
       <FundFee />
       {outcomeNote}
       <fieldset className="dao-v-types">
@@ -547,7 +592,7 @@ const VoteCreateForm = ({
       {needsAccount && field(
         'account',
         t(`voting.create.accountLabel.${draft.kind}`),
-        t(accountHelpKey),
+        !connected && isPayoutKind(draft.kind) ? common('personal.addressHint') : t(accountHelpKey),
         (props) => (
           <Input
             {...props}
@@ -559,6 +604,12 @@ const VoteCreateForm = ({
             onChange={(e) => update('account', e.target.value)}
           />
         ),
+      )}
+
+      {wallet && isPayoutKind(draft.kind) && draft.account !== wallet && (
+        <button type="button" className="dao-v-back" onClick={() => update('account', wallet)}>
+          {common('personal.mine')}
+        </button>
       )}
 
       {field(

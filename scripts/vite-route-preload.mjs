@@ -24,7 +24,8 @@ export const routeScript = (files) => `(function () {
   var path = location.pathname.replace(/\\/$/, '') || '/';
   try {
     if (path === '/' && !location.search && !location.hash &&
-        !localStorage.getItem('sh:welcome:v1') && !JSON.parse(localStorage.getItem('account:activeAccount'))) {
+        !localStorage.getItem('sh:welcome:v1') && !(JSON.parse(localStorage.getItem('sh:interests:v1')) || []).length &&
+        !JSON.parse(localStorage.getItem('account:activeAccount'))) {
       path = '/welcome';
     }
   } catch {}

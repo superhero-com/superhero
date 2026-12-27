@@ -3,7 +3,7 @@ import {
 } from 'react';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, Check, Plus, Play,
-  Gamepad2, Cpu, Music2, Palette, Telescope,
+  Gamepad2, Cpu, Music2, Palette, Telescope, Hash,
 } from 'lucide-react';
 import { useAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
@@ -29,8 +29,7 @@ const choices = [
 const Interests = () => {
   const { t } = useTranslation('common', { keyPrefix: 'welcome' });
   const [interests, save] = useAtom(interestsAtom);
-  const [draft, setDraft] = useState(interests);
-  const selected = topics.filter((tag) => draft.includes(tag));
+  const [options] = useState(() => [...new Set([...topics, ...interests])]);
   return (
     <section className="start-topics">
       <Link to="/welcome" className="start-back">
@@ -43,9 +42,9 @@ const Interests = () => {
           <h1 className="ink-title">{t('interests')}</h1>
           <p>{t('personal')}</p>
           <div className="start-tags" role="group" aria-label={t('interests')}>
-            {topics.map((tag, index) => {
-              const on = selected.includes(tag);
-              const Icon = topicIcons[index];
+            {options.map((tag, index) => {
+              const on = interests.includes(tag);
+              const Icon = topicIcons[index] ?? Hash;
               const Toggle = on ? Check : Plus;
               return (
                 <button
@@ -53,7 +52,7 @@ const Interests = () => {
                   key={tag}
                   aria-pressed={on}
                   onClick={() => {
-                    setDraft(on ? selected.filter((item) => item !== tag) : [...selected, tag]);
+                    save(options.filter((item) => (item === tag ? !on : interests.includes(item))));
                   }}
                 >
                   <Icon size={17} aria-hidden="true" />
@@ -64,12 +63,8 @@ const Interests = () => {
             })}
           </div>
           <div className="start-links">
-            <Link
-              className="ink-action"
-              to={selected.length ? '/?sortBy=interests' : '/'}
-              onClick={() => save(selected)}
-            >
-              {t(selected.length ? 'showFeed' : 'allPosts')}
+            <Link className="ink-action" to={interests.length ? '/?sortBy=interests' : '/'}>
+              {t(interests.length ? 'showFeed' : 'allPosts')}
               <ArrowRight size={18} />
             </Link>
             <Link to="/trends/tokens">{t('allCommunities')}</Link>

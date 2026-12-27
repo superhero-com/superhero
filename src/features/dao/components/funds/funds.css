@@ -148,7 +148,7 @@
 .fund-page :is(.dao-v-list-head,.dao-v-panel-head) { margin-bottom:16px; gap:12px; align-items:center; }
 .fund-page .dao-v-panel-head { padding-bottom:14px; }
 .fund-page .dao-v-panel-head > span { color:var(--ink-cyan); background:#122427; border:0; font-weight:650; }
-.fund-page.dao-v .dao-v-card h2 { font-size:28px; }
+.fund-page.dao-v .dao-v-card h2 { color:#fdfaff; font-size:28px; }
 .fund-page .dao-v-btn { border-radius:6px; font-weight:650; }
 .fund-page .fund-enter,.fund-page .dao-v-btn.ui-primary,.fund-page .gov-button.ui-primary {
   display:inline-flex;

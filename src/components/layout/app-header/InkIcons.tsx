@@ -21,6 +21,7 @@ export const Paper = ink('M5 2h17l-2 17-3 3H2Zm3 4-.4 3h10L18 6Zm-.8 6-.3 2h10l.
 export const Bubble = ink('M5 3h18l-3 14h-9l-8 5 1-5H1ZM6 9l-.4 2H8l.4-2Zm5 0-.4 2H13l.4-2Zm5 0-.4 2H18l.4-2Z');
 export const Prize = ink('M12 5C6-4 1 5 6 7H2v5h9V7h2v5h9V7h-4C23 5 18-4 12 5ZM7.5 4q1.5-.8 3 2-4 .2-3-2Zm9 0q-1.5-.8-3 2 4 .2 3-2ZM4 14h7v8H4Zm9 0h7v8h-7Z');
 export const Head = ink('M12 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10ZM2 22l2-6 5-3 3 3 3-3 5 3 2 6Z');
+export const Menu = ink('M5.2 4H22l-1 3.6H4.2Zm-1.6 6.2h16.8l-1 3.6H2.6ZM2 16.4h16.8l-1 3.6H1Z');
 export const More = ink('M3 10h5L6 15H1Zm8 0h5l-2 5H9Zm8 0h5l-2 5h-5Z');
 export const Search = ink('M10 1a9 9 0 1 0 4.7 16.7L20 23l3-3-5.4-5.4A9 9 0 0 0 10 1Zm0 3.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z');
 export const Star = ink('M12 0l2.2 7.2L21 3l-4.2 6.8L24 12l-7.2 2.2L21 21l-6.8-4.2L12 24l-2.2-7.2L3 21l4.2-6.8L0 12l7.2-2.2L3 3l6.8 4.2Z');

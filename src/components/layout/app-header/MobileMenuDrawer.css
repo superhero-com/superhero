@@ -1,0 +1,143 @@
+/* The menu slides in from the start edge and pushes the page aside, tab bar included. */
+.mobile-menu,
+.mobile-menu-dim,
+html[data-mobile-menu='open'] {
+  --menu-width: min(70vw, 320px);
+}
+
+/* The sky and the slanted rows come from .sh-side, shared with the desktop sidebar. */
+.mobile-menu {
+  position: fixed;
+  z-index: 1151;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--menu-width);
+  padding-block: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-bottom, 0px) + 12px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  color: #fff;
+  color-scheme: dark;
+  outline: none;
+}
+
+/* The sidebar paints its sky on layers that would scroll away with a long menu. */
+.mobile-menu.sh-side {
+  border: 0;
+  background:
+    linear-gradient(#10091ebf, #10091ebf),
+    url('/manifesto/stars.svg') 0 5px / 295px auto,
+    #10091e;
+}
+.mobile-menu.sh-side::before, .mobile-menu.sh-side::after { display: none; }
+
+.mobile-menu__account { padding: 4px 20px 8px; }
+.mobile-menu__account .sh-wallet.sh-wallet { padding-inline: 8px; }
+.mobile-menu nav { display: flex; flex-direction: column; padding-inline: 10px; }
+.mobile-menu hr { margin: 6px 12px; border: 0; border-top: 1px solid #382a4e; }
+
+.mobile-menu.sh-side .sh-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  width: 100%;
+  min-height: 46px;
+  padding-inline: 14px;
+  padding-block: 6px;
+  text-align: start;
+  font-size: 16px;
+}
+.mobile-menu.sh-side .sh-nav-link svg { flex: none; }
+[dir='rtl'] .mobile-menu .sh-nav-link::before { transform: scaleX(-1); }
+
+.mobile-menu__language {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 46px;
+  padding-inline: 24px 20px;
+  color: #d9d2e9;
+  font-weight: 550;
+}
+
+.mobile-menu__dots {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-end: -8px;
+  color: #fff;
+  cursor: pointer;
+}
+.mobile-menu__address {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-block: -8px -6px;
+  color: #beb9cf;
+  font-size: 14px;
+  cursor: pointer;
+}
+/* Price and block height do not fit side by side in the menu. */
+.mobile-menu .ae-price-card__top { flex-wrap: wrap; row-gap: 4px; }
+.mobile-menu .ae-price-card__block { width: 100%; }
+.mobile-menu :is(a, button):focus-visible { outline: 2px solid #70efed; outline-offset: -2px; }
+
+/* Dims the page strip that stays visible. The shadow paints the menu's colour behind its round corners. */
+.mobile-menu-dim {
+  position: fixed;
+  z-index: 1150;
+  inset-block: 0;
+  inset-inline: var(--menu-width) 0;
+  border-start-start-radius: 24px;
+  border-end-start-radius: 24px;
+  background: rgb(5 2 12 / 55%);
+  box-shadow: 0 0 0 40px #10091e;
+}
+
+@media (min-width: 1024px) {
+  .mobile-menu, .mobile-menu-dim { display: none; }
+}
+
+@media (max-width: 1023px) {
+  .mobile-app-header { transition: transform 200ms ease-out; }
+
+  /* Cut off what is pushed past the screen edge, also while it slides back; otherwise
+     the phone zooms out to fit it and a dialog opened meanwhile keeps the extra width. */
+  .app-container { overflow-x: clip; }
+
+  /* Margins, not a transform: a transform would re-anchor the fixed elements inside a page. */
+  .app-content, .app-routes-container { transition: margin 200ms ease-out; }
+
+  html[data-mobile-menu='open'] {
+    --menu-shift: var(--menu-width);
+
+    &[dir='rtl'] { --menu-shift: calc(-1 * var(--menu-width)); }
+
+    .mobile-app-header, .mobile-app-footer { transform: translateX(var(--menu-shift)); }
+
+    /* They would sit on top of the menu; they come back when it closes. */
+    .analytics-consent, .app-install-affordances { visibility: hidden; }
+
+    .app-content, .app-routes-container {
+      margin-inline: var(--menu-width) calc(-1 * var(--menu-width));
+    }
+  }
+}
+
+@keyframes mobile-menu-in { from { transform: translateX(-100%); } }
+@keyframes mobile-menu-in-rtl { from { transform: translateX(100%); } }
+@keyframes mobile-menu-dim-in { from { opacity: 0; } }
+
+.mobile-menu[data-state='open'] { animation: mobile-menu-in 200ms ease-out; }
+.mobile-menu[data-state='closed'] { animation: mobile-menu-in 200ms ease-in reverse forwards; }
+[dir='rtl'] .mobile-menu { animation-name: mobile-menu-in-rtl; }
+.mobile-menu-dim[data-state='open'] { animation: mobile-menu-dim-in 200ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-app-header, .mobile-app-footer,
+  .app-content, .app-routes-container { transition: none !important; }
+  .mobile-menu, .mobile-menu-dim { animation: none !important; }
+}

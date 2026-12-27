@@ -22,13 +22,13 @@ const FAQ_ENTRIES = [
     titleKey: 'qQuickStartTitle',
     answerKeys: ['qQuickStartLi1', 'qQuickStartLi2', 'qQuickStartLi3', 'qQuickStartLi4'],
     question: 'Can I explore without a wallet?',
-    answer: 'Yes. Open More and choose Start here to practice, or browse Feed, Articles and Shorts. Search for #MUSIC to see posts and explore the community fund. Connect or create a wallet when you want to sign a post, vote or send a tip. Keep a little AE, the native coin of æternity, for network fees.',
+    answer: 'Yes. Choose Start here in the menu to practice, or browse Feed, Articles and Shorts. Search for #MUSIC to see posts and explore the community fund. Connect or create a wallet when you want to sign a post, vote or send a tip. Keep a little AE, the native coin of æternity, for network fees.',
   },
   {
     titleKey: 'qSocialTitle',
     answerKeys: ['qSocialAnswer'],
     question: 'Who controls my feed?',
-    answer: 'You choose Popular or Latest. Under More → Settings you can change what appears across Feed, Articles and Shorts. Hiding something from your feed leaves the public record intact.',
+    answer: 'You choose Popular or Latest. In the menu, under Settings, you can change what appears across Feed, Articles and Shorts. Hiding something from your feed leaves the public record intact.',
   },
   {
     titleKey: 'qSignTitle',

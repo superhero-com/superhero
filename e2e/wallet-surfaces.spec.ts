@@ -18,10 +18,9 @@ import { forceBrowserTab, forceStandalone } from './helpers/display-mode';
  *     redirect out of an installed PWA does not come back cleanly.
  *  3. Wallet card in a browser tab — CONNECT the extension or wallet app,
  *     which signs; this page never sees a secret. No import on the web.
- *  4. Chat — PWA ONLY. It derives a Nostr identity from the wallet seed and
- *     keeps key material in client storage; a browser tab has no durable store
- *     for it (Safari's 7-day ITP eviction, "clear browsing data"), and losing
- *     that key silently loses the ability to decrypt your own history.
+ *  4. Chat — BOTH surfaces. Its key is derived from the wallet on unlock and
+ *     held in memory only, so a browser tab stores nothing the app does not.
+ *     Without a wallet the page says to connect one; it is never a dead end.
  *
  * Every one of these fails INVISIBLY when it regresses — an option that should
  * not be there works right up until the user needs the key back, and an option
@@ -139,24 +138,28 @@ test.describe('the wallet card is the one thing that differs', () => {
   });
 });
 
-test.describe('chat is PWA-only', () => {
+test.describe('chat is on both surfaces', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('the installed app shows Chat in the footer', async ({ page }) => {
-    await forceStandalone(page);
-    await page.goto('/');
+  [
+    { surface: 'the installed app', force: forceStandalone },
+    { surface: 'a mobile browser tab', force: forceBrowserTab },
+  ].forEach(({ surface, force }) => {
+    test(`${surface} opens Chat from the tab bar and from the menu`, async ({ page }) => {
+      await force(page);
+      await page.goto('/');
 
-    await expect(page.getByRole('link', { name: /^chat$/i })).toBeVisible();
-  });
+      const tabs = page.getByRole('navigation', { name: 'Mobile navigation' });
+      await expect(tabs.getByRole('link')).toHaveText(['Feed', 'Discover', 'Shorts', 'Chat']);
+      await tabs.getByRole('link', { name: 'Chat' }).click();
+      await expect(page).toHaveURL(/\/chat$/);
+      await expect(page.getByText('Connect an account to use chat.')).toBeVisible();
 
-  test('a mobile browser tab does not', async ({ page }) => {
-    // The unsafe direction: a tab has no durable store for the Nostr key.
-    await forceBrowserTab(page);
-    await page.goto('/');
-
-    // Anchor on a sibling item so this cannot pass because the footer is missing.
-    await expect(page.getByRole('link', { name: /^home$/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^chat$/i })).toHaveCount(0);
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Open menu' }).click();
+      await page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'Chat' }).click();
+      await expect(page).toHaveURL(/\/chat$/);
+    });
   });
 });
 

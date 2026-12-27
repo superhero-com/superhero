@@ -41,7 +41,7 @@ const AnalyticsConsentBanner = ({ canAsk = canAskForAnalyticsConsent }: {
       className={cn(
         // Below lg the mobile footer bar is shown: sit above it. From lg the fixed 16rem sidebar
         // is shown: sit beside it, never over its account controls.
-        'fixed z-[1500] left-3 right-3 sm:left-6 sm:right-auto sm:w-[400px] lg:left-[calc(16rem+24px)]',
+        'analytics-consent fixed z-[1500] left-3 right-3 sm:left-6 sm:right-auto sm:w-[400px] lg:left-[calc(16rem+24px)]',
         'bottom-[calc(var(--mobile-footer-actual-height,calc(var(--mobile-footer-height)+env(safe-area-inset-bottom)))+12px)] lg:bottom-6',
         // Keep the first post readable while a visitor considers both options.
         pathname === '/' && 'lg:left-auto lg:right-4 lg:bottom-24 lg:w-[300px] xl:w-[360px]',

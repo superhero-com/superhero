@@ -565,7 +565,6 @@
       "liveTrending": "实时热门",
       "searchForTag": "搜索 {{tag}}（评分：{{score}}）",
       "mobileNavigation": "移动导航",
-      "moreOptions": "更多选项",
       "more": "更多",
       "proTips": "专业提示"
     },
@@ -1829,7 +1828,8 @@
       "account": "账户",
       "shorts": "短视频",
       "leaderboard": "排行榜",
-      "stats": "社区统计"
+      "stats": "社区统计",
+      "language": "语言"
     },
     "transactionNotification": {
       "fieldBio": "简介",
@@ -2058,7 +2058,7 @@
     },
     "pulse": {
       "enable": "显示社区统计",
-      "help": "在此设备的「更多」中添加公开活动图表。不会启用使用情况跟踪。",
+      "help": "在此设备的菜单中添加公开活动图表。不会启用使用情况跟踪。",
       "title": "社区英雄",
       "intro": "谁引发热议？谁支持创作者？选择榜单，打开个人主页来认识他们。",
       "categories": {
@@ -2201,7 +2201,7 @@
       "limit": "允许的价格变化",
       "advanced": "高级",
       "enable": "实验性兑换",
-      "settingHelp": "在本设备“更多”中显示兑换、封装、资金池和行情。实验性功能会使用真实的 AE 币和代币，可能造成损失。",
+      "settingHelp": "在本设备的菜单中显示兑换、封装、资金池和行情。实验性功能会使用真实的 AE 币和代币，可能造成损失。",
       "experimental": "实验功能",
       "settings": "打开高级设置",
       "off": "兑换已关闭",
@@ -4986,7 +4986,7 @@
     "qGovernanceTitle": "网络投票有什么不同？",
     "qGovernanceAnswer": "社区代币持有人投票决定如何使用社区基金中的 AE 币。网络投票涉及整个 æternity 网络，以 AE 计算投票权，可能涉及委托。",
     "qSocialTitle": "谁决定我的动态？",
-    "qSocialAnswer": "你可以选择热门或最新，在“更多 → 设置”管理动态、文章和短视频。隐藏内容不会删除公开记录。",
+    "qSocialAnswer": "你可以选择热门或最新，在“菜单 → 设置”管理动态、文章和短视频。隐藏内容不会删除公开记录。",
     "qAccountsTitle": "排行榜衡量什么？",
     "qAccountsAnswer": "按美元或百分比比较社区代币价值的变化。选择时段并打开个人主页查看活动。全部时间模式将代币现值和卖出所得与购买成本比较。",
     "qInvitesTitle": "可以公开发布礼物链接吗？",

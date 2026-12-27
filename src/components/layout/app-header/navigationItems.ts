@@ -18,7 +18,6 @@ const SHORTS_ITEMS: NavigationItem[] = SHORTS_ENABLED
     id: 'shorts', labelKey: 'nav.shorts', path: '/shorts', icon: Ink.Reel,
   }] : [];
 
-// Also available in More on mobile.
 const ARTICLES_ITEMS: NavigationItem[] = [{
   id: 'articles', labelKey: 'nav.articles', path: '/articles', icon: Ink.Paper,
 }];
@@ -141,38 +140,22 @@ export const getAppNavigationItems = (
 ];
 
 /**
- * Items rendered directly in the mobile footer bar. DeFi, DAO and Governance are moved
- * into the "More" dropdown to keep the bar compact on small screens.
- *
- * In PWA standalone mode, the Chat item is always shown.
- * In browser mode, Chat may be omitted to prioritize other actions.
+ * The mobile tab bar, the same in a browser tab and in the installed app.
+ * Every other page is in the side menu, which lists `getNavigationItems`.
  */
 export const getMobileFooterNavigationItems = (
   activeAccount?: string | null,
-  pwaMode?: boolean,
 ): NavigationItem[] => [
   FEED_ITEM,
   ...(TRENDING_ENABLED ? [EXPLORE_ITEM] : []),
   ...SHORTS_ITEMS,
-  ...(pwaMode ? [CHAT_ITEM] : []),
+  CHAT_ITEM,
   {
     id: 'account',
     labelKey: 'nav.superheroId',
     path: activeAccount ? `/users/${activeAccount}` : undefined,
     icon: Ink.Head,
   },
-];
-
-/**
- * Items shown inside the mobile "More" dropdown.
- */
-export const getMobileMoreNavigationItems = (
-  experimental = false,
-  stats = false,
-): NavigationItem[] => [
-  MANIFESTO_ITEM,
-  ...ARTICLES_ITEMS,
-  ...secondaryItems(experimental, stats),
 ];
 
 const isUnderPath = (pathname: string, path: string) => (path === '/'

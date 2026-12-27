@@ -305,7 +305,7 @@
       "creatingInvites": "Creating invites...",
       "close": "Close",
       "disconnect": "Disconnect",
-      "logout": "Logout",
+      "logout": "Log out",
       "cancel": "Cancel",
       "skipForNow": "Skip this for now",
       "connectWalletToBuyAe": "CONNECT WALLET TO BUY AE",
@@ -683,7 +683,6 @@
       "liveTrending": "Live Trending",
       "searchForTag": "Search for {{tag}} (Score: {{score}})",
       "mobileNavigation": "Mobile navigation",
-      "moreOptions": "More options",
       "more": "More",
       "proTips": "Pro Tips"
     },
@@ -1896,7 +1895,8 @@
       "account": "Account",
       "shorts": "Shorts",
       "leaderboard": "Leaderboard",
-      "stats": "Community stats"
+      "stats": "Community stats",
+      "language": "Language"
     },
     "transactionNotification": {
       "fieldBio": "bio",
@@ -2126,7 +2126,7 @@
     },
     "pulse": {
       "enable": "Show community stats",
-      "help": "Add public activity charts to More on this device. This won’t turn on usage tracking.",
+      "help": "Add public activity charts to the menu on this device. This won’t turn on usage tracking.",
       "title": "Community heroes",
       "intro": "Who sparks a conversation? Who backs creators? Pick a ranking and open a profile to meet them.",
       "categories": {
@@ -2269,7 +2269,7 @@
       "limit": "Allowed price change",
       "advanced": "Advanced",
       "enable": "Experimental Swap",
-      "settingHelp": "Add Swap to More on this device, including wrapping, pools and market data. These experimental tools use real AE coins and tokens. You could lose them.",
+      "settingHelp": "Add Swap to the menu on this device, including wrapping, pools and market data. These experimental tools use real AE coins and tokens. You could lose them.",
       "experimental": "Experimental",
       "settings": "Open advanced settings",
       "off": "Swap is off",
@@ -5060,7 +5060,7 @@
     "tip": "Start with the basics or choose a topic below.",
     "gettingStartedCardTitle": "Getting Started",
     "gettingStartedIntro": "Explore Superhero without a wallet.",
-    "gettingStartedLi1": "Open Start here in More and choose a story.",
+    "gettingStartedLi1": "Open Start here in the menu and choose a story.",
     "gettingStartedLi2": "Follow a hashtag to add it to My communities and see its posts in your feed.",
     "gettingStartedLi3": "Open Discover to find a community.",
     "gettingStartedLi4": "Open the community fund to see proposals and votes.",
@@ -5092,7 +5092,7 @@
     "qWhatIsSuperheroTitle": "What can I do here?",
     "qWhatIsSuperheroAnswer": "Start with a song, a cause or an idea. Follow a hashtag to find people who care about it. Publish with your wallet, pay a creator directly or help a community decide what to fund.",
     "qQuickStartTitle": "Can I explore without a wallet?",
-    "qQuickStartLi1": "Yes. Open More and choose Start here to practice, or browse Feed, Articles and Shorts.",
+    "qQuickStartLi1": "Yes. Choose Start here in the menu to practice, or browse Feed, Articles and Shorts.",
     "qQuickStartLi2": "Search for #MUSIC to see posts and explore the community fund.",
     "qQuickStartLi3": "Connect or create a wallet when you want to sign a post, vote or send a tip.",
     "qQuickStartLi4": "Keep a little AE, the native coin of æternity, for network fees.",
@@ -5107,7 +5107,7 @@
     "qGovernanceTitle": "How are network polls different?",
     "qGovernanceAnswer": "Token holders vote on how to use the AE coins in their community fund. Network polls cover æternity as a whole. Voting power depends on AE and can include delegation.",
     "qSocialTitle": "Who controls my feed?",
-    "qSocialAnswer": "You choose Popular or Latest. Under More → Settings you can change what appears across Feed, Articles and Shorts. Hiding something from your feed leaves the public record intact.",
+    "qSocialAnswer": "You choose Popular or Latest. In the menu, under Settings, you can change what appears across Feed, Articles and Shorts. Hiding something from your feed leaves the public record intact.",
     "qAccountsTitle": "What does the leaderboard measure?",
     "qAccountsAnswer": "Compare how much the value of each wallet’s community tokens changed, in USD or as a percentage. Choose a period, then open a profile to see the activity. All time compares token value and sales with what the wallet spent.",
     "qRewardsProgramTitle": "How do invitations earn rewards?",

@@ -24,6 +24,7 @@ import { useSentVote } from '../hooks/useSentVote';
 import { canReplaceDao, ensureReplacement } from '../utils/replacementDao';
 import { saleDao } from '../utils/saleDao';
 import '../components/daoVoting.css';
+import { FundConversationLinks } from '../components/funds/FundConversationLinks';
 import { FundGuide } from '../components/funds/FundGuide';
 import { PracticeVote } from '../components/funds/PracticeVote';
 import { TreasuryHeader } from '../components/funds/TreasuryHeader';
@@ -158,10 +159,11 @@ const TokenDaosListView = () => {
   return (
     <div className="ui-page dao-page dao-v fund-page max-w-[min(1200px,100%)] mx-auto min-h-screen px-4">
       <div className="dao-v-topline">
-        <Link to={`/trends/tokens/${encodeURIComponent(tokenName || saleAddress || '')}`}>
+        <Link to="/trends/daos">
           <ChevronLeft size={16} aria-hidden="true" />
-          {tokenLabel ? t('voting.page.backTo', { token: tokenLabel }) : t('backToTokenSale')}
+          {common('nav.dao')}
         </Link>
+        <FundConversationLinks tag={tokenName} />
         {CONFIG.EXPLORER_URL && (
           <a
             href={`${CONFIG.EXPLORER_URL}/contracts/${encodeURIComponent(token?.dao_address || saleAddress || '')}?type=call-transactions`}

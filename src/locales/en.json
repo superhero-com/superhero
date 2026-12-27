@@ -563,6 +563,8 @@
       "pnlPercentage": "The percentage compares this difference with the total spent buying community tokens."
     },
     "account": {
+      "showAddressQr": "Show address QR code",
+      "addressQr": "Wallet address",
       "launches": "Launches",
       "portfolioTab": "Portfolio",
       "launchedHashtags": "Hashtags launched",

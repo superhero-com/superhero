@@ -500,6 +500,8 @@
       "pnlPercentage": "百分比表示该差额占社区代币总购买成本的比例。"
     },
     "account": {
+      "showAddressQr": "显示地址二维码",
+      "addressQr": "钱包地址",
       "launches": "已发行",
       "portfolioTab": "资产组合",
       "launchedHashtags": "已发行的社区代币",

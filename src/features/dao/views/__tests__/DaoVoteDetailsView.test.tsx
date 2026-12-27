@@ -177,6 +177,10 @@ describe('DaoVoteDetailsView ballot', () => {
     expect(screen.getByText(/Voting locks all your #Test Token tokens until the vote ends/))
       .toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect wallet to vote' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Posts · #Test Token' }))
+      .toHaveAttribute('href', '/trends/tokens/Test%20Token');
+    expect(screen.getByRole('link', { name: '#Test Token chat' }))
+      .toHaveAttribute('href', '/trends/tokens/Test%20Token?tab=chat');
   });
 
   it('shows the pass rules as progress bars with what is needed', async () => {

@@ -15,6 +15,7 @@ import { useAccount } from '@/hooks';
 import { Decimal } from '@/libs/decimal';
 import { toAe } from '@/utils/bondingCurve';
 import { CONFIG } from '@/config';
+import { FundConversationLinks } from '../components/funds/FundConversationLinks';
 import { FundGuide } from '../components/funds/FundGuide';
 
 type CommunityPage = { items: TokenDto[]; meta: { currentPage: number; totalPages: number } };
@@ -160,6 +161,7 @@ const Daos = () => {
                 </div>
               </details>
             </div>
+            <FundConversationLinks tag={token.name || token.symbol} />
           </article>
         ))}
       </div>

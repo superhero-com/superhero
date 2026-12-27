@@ -211,6 +211,10 @@ describe('TokenDaosListView', () => {
     renderAt(`/trends/dao/${SALE}`);
     expect(await screen.findByRole('link', { name: /316 Token holders/i }))
       .toHaveAttribute('href', '/trends/tokens/WORD-CRAFT?tab=holders');
+    expect(screen.getByRole('link', { name: 'Posts · #WORD-CRAFT' }))
+      .toHaveAttribute('href', '/trends/tokens/WORD-CRAFT');
+    expect(screen.getByRole('link', { name: '#WORD-CRAFT chat' }))
+      .toHaveAttribute('href', '/trends/tokens/WORD-CRAFT?tab=chat');
     const list = screen.getByRole('region', { name: 'Proposals' });
     fireEvent.click(screen.getByRole('button', { name: /Active proposals/ }));
     expect(list).toHaveFocus();

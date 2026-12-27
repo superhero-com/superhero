@@ -839,6 +839,8 @@
       "online": "В сети"
     },
     "account": {
+      "showAddressQr": "Показать QR-код адреса",
+      "addressQr": "Адрес кошелька",
       "launches": "Запуски",
       "portfolioTab": "Портфель",
       "launchedHashtags": "Запущенные хештеги",

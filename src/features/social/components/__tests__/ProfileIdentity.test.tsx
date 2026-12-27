@@ -1,8 +1,11 @@
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen } from '@testing-library/react';
+import {
+  fireEvent, render, screen, within,
+} from '@testing-library/react';
 import {
   describe, expect, it, vi,
 } from 'vitest';
+import QrCode from '@/components/QrCode';
 import ProfileIdentity from '../ProfileIdentity';
 
 vi.mock('@/utils/address', () => ({ copyToClipboard: vi.fn(async () => true) }));
@@ -56,6 +59,20 @@ describe('ProfileIdentity', () => {
   it('renders the address as a copy chip, not body text (D2)', () => {
     renderIdentity();
     expect(screen.getByTestId('profile-address-chip')).toBeInTheDocument();
+  });
+
+  it.each([true, false])('opens the address QR for the displayed profile (own = %s)', async (ownProfile) => {
+    renderIdentity({ poster: true, ownProfile });
+    expect(screen.queryByTestId('qr-code')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show address QR code' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Wallet address' }));
+    const qr = await dialog.findByRole('img', { name: 'Wallet address' });
+    const expected = render(<QrCode value={ADDR} />);
+    expect(qr.querySelector('path')?.getAttribute('d'))
+      .toEqual(expected.container.querySelector('path')?.getAttribute('d'));
+    expect(dialog.getByRole('button', { name: 'Copy address' })).toHaveTextContent(ADDR);
+    fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('keeps an address-only poster compact and the full copyable address visible', () => {

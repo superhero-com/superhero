@@ -88,6 +88,11 @@ vi.mock('@/components/Trendminer/LatestTransactionsCarousel', () => ({
   ),
 }));
 vi.mock('@/features/chat/components/TokenCommunityChatButton', () => ({ default: () => null }));
+vi.mock('../../components/community/CommunityChat', () => ({
+  default: ({ saleAddress, tag }: { saleAddress: string; tag: string }) => (
+    <p>{`Room: #${tag} (${saleAddress})`}</p>
+  ),
+}));
 vi.mock('@/features/bcl/components', () => ({ TokenSummary: () => null }));
 vi.mock('@/features/trending/components/TokenPriceAlerts', () => ({ default: () => null }));
 vi.mock('@/features/trending/components/TokenRanking/TokenRanking', () => ({ default: () => null }));
@@ -408,6 +413,15 @@ describe('hashtag community', () => {
     renderPage('/trends/tokens/ct_sale');
     return tokenLoaded();
   };
+
+  it('opens the linked chat for its own sale and clears only the tab when leaving', async () => {
+    renderPage('/trends/tokens/SUPER?tab=chat&showTrade=0');
+    expect(await screen.findByText('Room: #SUPER (ct_sale)')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Posts' }));
+    expect(screen.getByText('Token feed #super all')).toBeVisible();
+    expect(currentUrl()).toBe('/trends/tokens/SUPER?showTrade=0');
+  });
 
   it('uses the resolved hashtag for the feed, filter and draft, even on an address link', async () => {
     await music();

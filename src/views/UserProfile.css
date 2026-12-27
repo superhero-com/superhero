@@ -135,6 +135,81 @@
 }
 .hero-intro .profile-links button:hover { color: white; border-color: var(--ink-violet); }
 .hero-intro .profile-links button svg { color: var(--ink-cyan); opacity: 1; }
+.profile-address {
+  display: grid;
+  grid-template-columns: minmax(0,auto) auto;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+}
+.profile-address [role=status] { grid-column: 1 / -1; grid-row: 2; }
+.hero-intro .profile-links .profile-qr-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  font-size: 12px;
+  font-weight: 750;
+  border: 1px solid #70efed59;
+  background: #70efed0d;
+  color: var(--ink-cyan);
+}
+.hero-intro .profile-links .profile-qr-trigger:hover { background: #70efed20; border-color: currentColor; }
+.profile-qr {
+  position: fixed;
+  z-index: 2001;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(374px, 100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 8px;
+  background: #171222;
+  border: 1px solid #57416f;
+  border-top: 3px solid #70efed;
+  border-radius: 12px;
+  color: #fff;
+  padding: 22px 18px;
+}
+.profile-qr h2 {
+  font: 400 28px/1.2 "SH Anton", Impact, sans-serif;
+  text-transform: uppercase;
+  color: #e6ff38;
+  margin: 0;
+  padding-inline: 28px;
+  text-align: center;
+}
+.profile-qr p { color: #eee8fa; font-size: 14px; overflow-wrap: anywhere; text-align: center; }
+.profile-qr > button:first-child {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 6px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #dcd5ec;
+}
+.profile-qr button > svg { color: #70efed; opacity: 1; }
+.profile-qr button:focus-visible { outline: 2px solid #70efed; outline-offset: 2px; }
+.profile-qr-symbol {
+  width: min(272px, 100%);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  margin-block: 8px;
+  padding: 16px;
+  background: white;
+  color: #100d19;
+  border-radius: 8px;
+}
+.profile-qr-symbol svg { width: 100%; height: auto; }
 .hero-actions {
   grid-column: 3;
   grid-row: 1;

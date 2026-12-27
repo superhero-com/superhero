@@ -26,9 +26,37 @@
   width:100%;
   padding:0 16px 100px;
 }
-.fund-page .dao-v-topline { margin:0 0 9px; }
+.fund-page .dao-v-topline { margin:0 0 9px; align-items:center; }
 .fund-page .dao-v-topline a { color:var(--ink-muted); font-size:13px; font-weight:600; min-height:36px; }
 .fund-page .dao-v-topline a:hover { color:var(--ink-yellow); }
+.fund-talk { display:flex; align-items:center; gap:8px; }
+.fund-page .fund-talk a {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:38px;
+  padding:6px 14px;
+  border-radius:6px;
+  background:#70efed0c;
+  border:1px solid #70efed40;
+  color:var(--ink-cyan);
+  font-size:13px;
+  font-weight:700;
+  text-decoration:none;
+}
+.fund-page .fund-talk a:is(:hover,:focus-visible) {
+  color:var(--ink-yellow);
+  border-color:currentColor;
+  text-decoration:none;
+}
+.fund-community .fund-talk { padding:0 18px 16px; }
+.fund-community .fund-talk a { flex:1; padding-inline:6px; }
+@container fund (max-width:740px) {
+  .fund-page .dao-v-topline { gap:4px 10px; }
+  .dao-v-topline .fund-talk { order:1; flex-basis:100%; margin-bottom:4px; }
+  .dao-v-topline .fund-talk a { flex:1; min-height:42px; }
+}
 .fund-cover, .fund-demo-title, .fund-community-head {
   position:relative;
   isolation:isolate;

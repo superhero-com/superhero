@@ -25,6 +25,7 @@ import {
   formatUnits, formatVoteAmount, parseEventDescription, summarizeSubject,
 } from '@/features/dao/utils/voteRules';
 import { communityIdentity } from '@/features/trending/components/community/identity';
+import { FundConversationLinks } from '@/features/dao/components/funds/FundConversationLinks';
 import Spinner from '@/components/Spinner';
 import '@/features/dao/components/daoVoting.css';
 import '@/features/dao/components/funds/funds.css';
@@ -272,6 +273,7 @@ const DaoVoteDetailsContent = ({
           <ChevronLeft size={16} aria-hidden="true" />
           {t('voting.detail.backTo', { token: tokenLabel })}
         </Link>
+        <FundConversationLinks tag={token.name || token.symbol} />
         {CONFIG.EXPLORER_URL && (
           <a
             href={`${CONFIG.EXPLORER_URL}/contracts/${encodeURIComponent(voteAddress)}?type=call-transactions`}

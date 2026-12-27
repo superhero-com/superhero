@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Globe } from 'lucide-react';
 import AddressCopyChip from './AddressCopyChip';
+import ProfileAddressQr from './ProfileAddressQr';
 
 interface ProfileIdentityProps {
   poster?: boolean;
@@ -175,7 +176,12 @@ const ProfileIdentity = ({
             {handle}
           </span>,
         )}
-        <AddressCopyChip address={address} />
+        {poster ? (
+          <div className="profile-address">
+            <AddressCopyChip address={address} />
+            <ProfileAddressQr key={address} address={address} name={displayName} />
+          </div>
+        ) : <AddressCopyChip address={address} />}
       </div>
 
       {site && (

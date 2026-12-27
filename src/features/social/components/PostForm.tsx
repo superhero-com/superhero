@@ -679,7 +679,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
             })()}
           </AeButton>
         ) : (
-          <ConnectWalletButton block className="post-composer__primary post-composer__connect w-full rounded-xl md:rounded-full" />
+          <ConnectWalletButton block className="post-composer__connect sh-wallet--small" />
         )}
       </div>
     </div>
@@ -693,7 +693,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
           <strong>{ts('postDetail.join')}</strong>
           <p>{tf('pleaseConnectWalletToReply')}</p>
         </div>
-        <ConnectWalletButton className="post-composer__primary" />
+        <ConnectWalletButton />
       </div>
     );
   }
@@ -707,7 +707,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
             <p className="text-sm">{tf('pleaseConnectWalletToReply')}</p>
           </div>
           <div className="mt-3 flex justify-center">
-            <ConnectWalletButton block className="w-full md:w-auto" />
+            <ConnectWalletButton className="w-full md:w-auto" />
           </div>
         </div>
       </div>
@@ -1034,7 +1034,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
                         })()}
                       </AeButton>
                     ) : (
-                      <ConnectWalletButton className="post-composer__primary rounded-full" />
+                      <ConnectWalletButton />
                     )}
                   </div>
                 </div>

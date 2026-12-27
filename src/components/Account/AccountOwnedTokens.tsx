@@ -45,7 +45,7 @@ const AccountOwnedTokens = ({
     <div className="mt-4">
       <DataTable
         renderFrame={(content) => (
-          <div className="bg-white/[0.02] border border-white/10 rounded-2xl overflow-hidden">
+          <div className="hero-holdings bg-white/[0.02] border border-white/10 rounded-2xl overflow-hidden">
             {/* Header */}
             <div className="hidden md:grid md:grid-cols-[2fr_1fr_1fr_1fr] gap-3 px-4 py-2.5 border-b border-white/10 text-[11px] font-semibold text-white/60 uppercase tracking-wide">
               <div>{t('account.token')}</div>
@@ -195,22 +195,6 @@ const AccountOwnedTokens = ({
         )}
         className="space-y-2 md:space-y-1"
       />
-      <style>
-        {`
-              .owned-token-row:hover .token-name {
-                background: linear-gradient(to right, #fb923c, #fbbf24);
-                -webkit-background-clip: text;
-                background-clip: text;
-              }
-              .owned-token-row:hover {
-                transform: translateY(-1px);
-                box-shadow: 0 6px 18px rgba(17, 97, 254, 0.12);
-              }
-              .owned-token-row:active {
-                transform: translateY(0);
-              }
-            `}
-      </style>
     </div>
   );
 };

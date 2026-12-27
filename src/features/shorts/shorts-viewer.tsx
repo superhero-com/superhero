@@ -1,3 +1,5 @@
+import { Reel } from '@/components/layout/app-header/InkIcons';
+import { WalletButton } from '@/components/WalletButton';
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex --
   The scrollable feed needs keyboard focus. */
 import {
@@ -6,7 +8,7 @@ import {
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Captions, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clapperboard,
+  Captions, ArrowDown, ArrowLeft, ArrowUp, ChevronDown,
   Flag, Info, Maximize2, Pause, Play, Plus, Share2, SlidersHorizontal,
   Volume2, VolumeX, X, EyeOff, Eye, RefreshCw,
 } from 'lucide-react';
@@ -227,7 +229,7 @@ const ShortPlayer = ({
   };
   return (
     <div className={`sv-composition ${covered ? 'sv-composition--covered' : ''}`}>
-      <div className="sv-frame">
+      <div className={`sv-frame${hasFailed && !covered ? ' sv-unavailable' : ''}`}>
         {covered ? (
           <ShortsContentWarning
             warning={warning!}
@@ -436,6 +438,7 @@ export const ShortsViewer = ({
   const requestedId = new URLSearchParams(window.location.search).get('short');
   const scope = JSON.stringify([
     requestedId, topic, prefs?.mode, prefs?.language, prefs?.topics, pagination?.restartVersion,
+    prefs?.includeUntagged, prefs?.mode === 'for-you' && prefs.weights,
   ]);
   const order = useRef<{ scope: string; ids: string[] } | undefined>(undefined);
   const previousIds = order.current?.scope === scope ? order.current.ids : undefined;
@@ -532,7 +535,7 @@ export const ShortsViewer = ({
       <header className="sv-toolbar" inert={barsHidden && feed.length > 0 && !unavailable}>
         <div className="sv-toolbar-title">
           <Link to="/" aria-label={t('viewer.backToSuperhero')} className="sv-back"><ArrowLeft size={21} /></Link>
-          <Clapperboard size={23} />
+          <Reel size={23} aria-hidden="true" />
           <h1>{t('viewer.title')}</h1>
           {networkLabel && <span className="sv-testnet">{networkLabel}</span>}
         </div>
@@ -554,6 +557,10 @@ export const ShortsViewer = ({
         </div>
       </header>
       <div className="sv-stage">
+        <div className="sv-poster sh-ink">
+          <img src="/manifesto/camera.webp" alt="" />
+          <p className="ink-title">{t('common:comic.shortTip')}</p>
+        </div>
         {/* A scrollable region must be focusable for keyboard navigation. */}
         <div
           className="sv-scroll"
@@ -606,11 +613,11 @@ export const ShortsViewer = ({
           {!unavailable && windowEnd < feed.length && <div aria-hidden="true" style={{ height: `${(feed.length - windowEnd) * 100}%` }} />}
           {feedLoading ? <ShortsPlayerSkeleton /> : (!feed.length || unavailable) && (
             <div className="sv-empty">
-              <Clapperboard size={38} />
+              <Reel size={38} />
               <h2>{emptyTitle}</h2>
               <p>{emptyMessage}</p>
               {loadError && <button type="button" onClick={onRetry}>{t('common.tryAgain')}</button>}
-              {ready && prefs?.mode === 'following' && social?.status === 'disconnected' && <button type="button" onClick={onConnect}>{t('common.connectWallet')}</button>}
+              {ready && prefs?.mode === 'following' && social?.status === 'disconnected' && <WalletButton onClick={onConnect}>{t('common.connectWallet')}</WalletButton>}
               {ready && prefs?.mode === 'following' && social?.status === 'error' && <button type="button" onClick={social.retry}>{t('common.tryAgain')}</button>}
               {ready && <button type="button" onClick={() => setFilters(true)}>{t('viewer.adjustFeed')}</button>}
               {unavailable && <Link to="/shorts">{t('common.backToShorts')}</Link>}
@@ -687,8 +694,12 @@ export const ShortsViewer = ({
               <div className="sv-topic-grid">{topics.filter((value) => value !== 'All').map((value) => <button type="button" key={value} aria-pressed={prefs.topics.includes(value)} className={prefs.topics.includes(value) ? 'selected' : ''} onClick={() => personal.toggle('topics', value)}>{topicLabel(value)}</button>)}</div>
               <label htmlFor="viewer-language">
                 {t('common.language')}
-                <select id="viewer-language" value={prefs.language} onChange={(e) => personal.update({ language: e.target.value })}>{LANGUAGES.map((value) => <option key={value} value={value}>{t(`languages.${value}`)}</option>)}</select>
+                <select id="viewer-language" value={prefs.language} onChange={(e) => personal.update({ language: e.target.value })}>
+                  {prefs.language === 'ru' && <option value="ru">{t('languages.ru')}</option>}
+                  {LANGUAGES.map((value) => <option key={value} value={value}>{t(`languages.${value}`)}</option>)}
+                </select>
               </label>
+              {prefs.includeUntagged && <small>{t('discover.sharedLanguage')}</small>}
               <p>{t('discover.note')}</p>
               <button
                 type="button"

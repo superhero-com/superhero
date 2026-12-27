@@ -235,7 +235,7 @@ describe('trading a token from its trade card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
     enter(payField(), '100000');
     const proceeds = aettos(await quoteIn(receiveField));
-    expect(limit('Minimum return'))
+    expect(limit('Minimum you receive'))
       .toHaveTextContent(`${formatTradeUnits((proceeds * 99n + 99n) / 100n)} AE`);
   });
 
@@ -588,7 +588,7 @@ describe('trading a token from its trade card', () => {
     expect(approval.getByText(`${tokens} #TEST`)).toBeInTheDocument();
     fireEvent.click(approval.getByRole('button', { name: 'Allow Use of Token' }));
 
-    await screen.findByText('Minimum return');
+    await screen.findByText('Minimum you receive');
     const sell = within(screen.getByRole('dialog'));
     expect(sell.getByText('4.95 AE')).toBeInTheDocument();
     expect(sell.getByText(`${tokens} #TEST`)).toBeInTheDocument();

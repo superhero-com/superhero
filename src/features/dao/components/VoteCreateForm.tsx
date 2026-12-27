@@ -1,10 +1,12 @@
-import { ReactElement, useRef, useState } from 'react';
+import {
+  ReactElement, useLayoutEffect, useRef, useState,
+} from 'react';
 import { Encoded, Encoding, isAddressValid } from '@aeternity/aepp-sdk';
 import BigNumber from 'bignumber.js';
 import { VOTE_TYPE, VoteMetadata, VoteSubject } from 'bctsl-sdk';
 import {
-  Info, CalendarDays, ChevronLeft, ChevronRight, Coins, HandCoins, Repeat, SlidersHorizontal,
-  UserMinus, UserPlus,
+  Info, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Coins, HandCoins, Repeat,
+  SlidersHorizontal, UserMinus, UserPlus,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -15,8 +17,9 @@ import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { safeHref } from '@/utils/safeHref';
 import {
   DAO_VOTE_RULES, EVENT_FIELD_MAX, encodeEventDescription, eventLine, formatBlockDuration,
-  formatEventDate, formatUnits,
+  formatEventDate, formatUnits, formatVoteAmount,
 } from '../utils/voteRules';
+import { FundFee } from './funds/FundGuide';
 import { daoErrorKey } from '../utils/daoErrors';
 
 export type CreateKind = 'event' | 'payout' | 'payoutAll' | 'addModerator' | 'removeModerator' | 'minimumTokens' | 'changeDao';
@@ -162,6 +165,7 @@ export function draftToMetadata(draft: CreateDraft): VoteMetadata {
 
 interface VoteCreateFormProps {
   tokenLabel: string;
+  initialKind?: 'event' | 'payout';
   tokenSymbol: string;
   treasuryAettos?: bigint;
   /** Account AE balance in aettos, when a wallet is connected. */
@@ -179,12 +183,14 @@ interface VoteCreateFormProps {
 
 const VoteCreateForm = ({
   tokenLabel, tokenSymbol, treasuryAettos, aeBalanceAettos, connected, sent, failure, onCancel,
-  onCreate, canReplaceDao,
+  onCreate, canReplaceDao, initialKind = 'event',
 }: VoteCreateFormProps) => {
   const { t, i18n } = useTranslation('dao');
+  const { t: common } = useTranslation('common');
+  const [expanded, setExpanded] = useState(false);
   const [step, setStep] = useState<'details' | 'review'>('details');
   const [draft, setDraft] = useState<CreateDraft>({
-    kind: 'event', account: '', amount: '', description: '', link: '', eventName: '', eventCity: '', eventDate: '',
+    kind: initialKind, account: '', amount: '', description: '', link: '', eventName: '', eventCity: '', eventDate: '',
   });
   const [errors, setErrors] = useState<CreateErrors>({});
   const [ack, setAck] = useState(false);
@@ -201,6 +207,7 @@ const VoteCreateForm = ({
 
   const update = (field: keyof CreateDraft, value: string) => {
     cancelDaoCheck();
+    setAck(false);
     setDraft((d) => ({ ...d, [field]: value }));
     if (errors[field as keyof CreateErrors]) setErrors((e) => ({ ...e, [field]: undefined }));
   };
@@ -218,8 +225,19 @@ const VoteCreateForm = ({
   const notEnoughAe = aeBalanceAettos != null && aeBalanceAettos < DAO_VOTE_RULES.createFeeAettos;
   const fee = DAO_VOTE_RULES.createFeeAe.toLocaleString(i18n.language);
 
+  const editor = useRef<HTMLElement>(null);
+  const focusError = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusError.current) return;
+    focusError.current = false;
+    const first = editor.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView?.({ block: 'center' });
+  }, [errors]);
+
   const review = async () => {
     const next = validateDraft(draft, treasuryAettos);
+    focusError.current = Object.keys(next).length > 0;
     setErrors(next);
     if (Object.keys(next).length > 0) return;
     if (draft.kind === 'changeDao') {
@@ -233,11 +251,14 @@ const VoteCreateForm = ({
       if (check !== daoCheck.current) return;
       setCheckingDao(false);
       if (problem) {
+        focusError.current = true;
         setErrors({ account: problem });
         return;
       }
     }
+    setAck(false);
     setStep('review');
+    window.scrollTo({ top: 0 });
     setSubmitError(undefined);
   };
 
@@ -286,17 +307,45 @@ const VoteCreateForm = ({
 
   // All the decimals that are sent: the default of three would show 0.0001 AE as 0.
   const actionText = t(`voting.create.action.${draft.kind}`, {
-    amount: draft.amount.trim()
-      ? new BigNumber(draft.amount.trim()).toNumber()
-        .toLocaleString(i18n.language, { maximumFractionDigits: 18 })
+    amount: step === 'review' && needsAmount
+      ? formatVoteAmount(toBaseUnits(draft.amount.trim()), i18n.language)
       : '',
     symbol: tokenSymbol,
   });
 
+  const option = ({ kind, Icon }: typeof KINDS[number]) => (
+    <label
+      key={kind}
+      htmlFor={`dao-v-type-${kind}`}
+      className={`dao-v-type${draft.kind === kind ? ' is-checked' : ''}`}
+    >
+      <input
+        id={`dao-v-type-${kind}`}
+        type="radio"
+        name="dao-v-kind"
+        value={kind}
+        checked={draft.kind === kind}
+        onChange={() => {
+          cancelDaoCheck();
+          setAck(false);
+          setDraft((d) => ({ ...d, kind }));
+          setErrors({});
+        }}
+      />
+      {(kind === 'event' || kind === 'payout') ? (
+        <img src={`/manifesto/${kind === 'payout' ? 'writer' : 'concert'}.webp`} alt="" />
+      ) : <Icon aria-hidden="true" />}
+      <span>
+        <strong>{t(`voting.create.kinds.${kind}.title`)}</strong>
+        <small>{t(`voting.create.kinds.${kind}.text`, { symbol: tokenSymbol })}</small>
+      </span>
+    </label>
+  );
+
   if (step === 'review') {
     return (
-      <section className="dao-v-card" aria-labelledby="dao-v-create-title">
-        <button type="button" className="dao-v-back" onClick={() => setStep('details')}>
+      <section className="dao-v-card fund-form" aria-labelledby="dao-v-create-title">
+        <button type="button" className="dao-v-back" onClick={() => { setStep('details'); window.scrollTo({ top: 0 }); }}>
           <ChevronLeft size={16} aria-hidden="true" />
           {t('voting.create.editDetails')}
         </button>
@@ -369,7 +418,7 @@ const VoteCreateForm = ({
         </div>
         {outcomeNote}
         <div className="dao-v-actions">
-          <Button type="button" variant="outline" className="dao-v-btn ui-secondary" onClick={() => setStep('details')}>
+          <Button type="button" variant="outline" className="dao-v-btn ui-secondary" onClick={() => { setStep('details'); window.scrollTo({ top: 0 }); }}>
             {t('voting.create.back')}
           </Button>
           {connected ? (
@@ -383,7 +432,7 @@ const VoteCreateForm = ({
               {submitting ? t('voting.create.creating') : t('voting.create.submit', { fee })}
             </Button>
           ) : (
-            <ConnectWalletButton label={t('voting.create.connectToCreate')} className="dao-v-btn" />
+            <ConnectWalletButton label={t('voting.create.connectToCreate')} />
           )}
         </div>
       </section>
@@ -391,43 +440,32 @@ const VoteCreateForm = ({
   }
 
   return (
-    <section className="dao-v-card" aria-labelledby="dao-v-create-title">
+    <section ref={editor} className="dao-v-card fund-form" aria-labelledby="dao-v-create-title">
       <div className="dao-v-panel-head">
         <h2 id="dao-v-create-title">{t('voting.create.title')}</h2>
         <span className="dao-v-muted">{t('voting.create.step', { step: 1, total: 2 })}</span>
       </div>
-      <div className="dao-v-note">
-        <Info aria-hidden="true" />
-        <p>{t('governance:experience.feeUpfront')}</p>
-      </div>
+      <FundFee />
       {outcomeNote}
       <fieldset className="dao-v-types">
         <legend>{t('voting.create.whatLabel')}</legend>
-        {KINDS.map(({ kind, Icon }) => (
-          <label
-            key={kind}
-            htmlFor={`dao-v-type-${kind}`}
-            className={`dao-v-type${draft.kind === kind ? ' is-checked' : ''}`}
-          >
-            <input
-              id={`dao-v-type-${kind}`}
-              type="radio"
-              name="dao-v-kind"
-              value={kind}
-              checked={draft.kind === kind}
-              onChange={() => {
-                cancelDaoCheck();
-                setDraft((d) => ({ ...d, kind }));
-                setErrors({});
-              }}
-            />
-            <Icon aria-hidden="true" />
-            <span>
-              <strong>{t(`voting.create.kinds.${kind}.title`)}</strong>
-              <small>{t(`voting.create.kinds.${kind}.text`, { symbol: tokenSymbol })}</small>
-            </span>
-          </label>
-        ))}
+        {KINDS.slice(0, 2).map(option)}
+        <button
+          type="button"
+          className="fund-more"
+          aria-expanded={expanded}
+          aria-controls="fund-options"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {common('funds.other')}
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
+        <div id="fund-options" hidden={!expanded}>
+          {KINDS.slice(2).map(option)}
+        </div>
+        {!expanded && !isPayoutKind(draft.kind) && (
+          <div className="fund-selection">{t(`voting.create.kinds.${draft.kind}.title`)}</div>
+        )}
       </fieldset>
 
       {isEvent && (
@@ -438,6 +476,7 @@ const VoteCreateForm = ({
               className="dao-v-input"
               dir="auto"
               autoComplete="off"
+              placeholder={tokenLabel === '#MUSIC' ? common('funds.eventSample') : undefined}
               maxLength={EVENT_FIELD_MAX.name}
               value={draft.eventName}
               onChange={(e) => update('eventName', e.target.value)}
@@ -472,9 +511,9 @@ const VoteCreateForm = ({
       {needsAmount && field(
         'amount',
         isPayoutKind(draft.kind) ? t('voting.create.amountLabel') : t('voting.create.minimumLabel', { symbol: tokenSymbol }),
-        isPayoutKind(draft.kind) && treasury
-          ? t('voting.create.amountHelp', { treasury })
-          : t('voting.create.minimumHelp', { symbol: tokenSymbol }),
+        draft.kind === 'minimumTokens'
+          ? t('voting.create.minimumHelp', { symbol: tokenSymbol })
+          : treasury && t('voting.create.amountHelp', { treasury }),
         (props) => (
           <div className="dao-v-amount">
             <Input
@@ -534,6 +573,8 @@ const VoteCreateForm = ({
             {...props}
             className="dao-v-input"
             dir="auto"
+            placeholder={tokenLabel === '#MUSIC' && isPayoutKind(draft.kind)
+              ? common(isEvent ? 'funds.eventPitch' : 'funds.projectPitch') : undefined}
             value={draft.description}
             maxLength={maxDescription}
             onChange={(e) => update('description', e.target.value)}

@@ -408,7 +408,7 @@ const KNOWN_FUNCTIONS: Record<string, readonly KnownFn[]> = {
   }],
   remove_liquidity: [{
     title: 'Remove liquidity',
-    effect: 'Burns your pool shares and returns both tokens to you.',
+    effect: 'Burns your pool shares and sends both tokens to your wallet.',
     argTypes: [
       isContractArg, isContractArg, isIntArg, isIntArg, isIntArg, isAddressArg, isIntArg,
     ],
@@ -424,7 +424,7 @@ const KNOWN_FUNCTIONS: Record<string, readonly KnownFn[]> = {
   }],
   remove_liquidity_ae: [{
     title: 'Remove liquidity',
-    effect: 'Burns your pool shares and returns the token and AE to you.',
+    effect: 'Burns your pool shares and sends tokens and AE coins to your wallet.',
     argTypes: [isContractArg, isIntArg, isIntArg, isIntArg, isAddressArg, isIntArg],
     argRows: (a) => [
       tokenAmountRow('Pool shares to burn', a[1]),
@@ -528,7 +528,7 @@ const KNOWN_FUNCTIONS: Record<string, readonly KnownFn[]> = {
   }],
   revoke_invitation_code: [{
     title: 'Revoke an invitation',
-    effect: 'Cancels an unclaimed invitation and returns its AE to you.',
+    effect: 'Cancels an unclaimed invitation and sends the AE coins back to your wallet.',
     argTypes: [isAddressArg],
     argRows: (a) => [addressRow('Invitation account', a[0])],
   }],

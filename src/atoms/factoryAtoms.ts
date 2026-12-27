@@ -1,5 +1,5 @@
 import { atom } from 'jotai';
 import { ICommunityFactorySchema } from '../utils/types';
 
-// Factory schema state atom
-export const activeFactorySchemaAtom = atom<ICommunityFactorySchema | null>(null);
+const initialSchema: ICommunityFactorySchema | null = null;
+export const activeFactorySchemaAtom = atom(initialSchema);

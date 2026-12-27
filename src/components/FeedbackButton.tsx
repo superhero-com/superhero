@@ -27,18 +27,11 @@ const FeedbackButton = () => {
         onClick={handleClick}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        className="app-feedback-button fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-full shadow-lg transition-all duration-300 hover:shadow-xl hover:scale-105 active:scale-95"
-        style={{
-          background: 'linear-gradient(to right, var(--neon-teal), var(--neon-teal), #5eead4)',
-          color: '#0a0a0f',
-        }}
+        className="app-feedback-button fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-full bg-[var(--neon-teal)] text-[#0a0a0f] transition-colors hover:bg-teal-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5d88ff]"
         aria-label={t('buttons.sendFeedback')}
         title={t('buttons.sendFeedback')}
       >
-        <MessageSquare
-          className={`w-5 h-5 transition-transform duration-300 ${isHovered ? 'rotate-12' : ''}`}
-          style={{ color: '#0a0a0f' }}
-        />
+        <MessageSquare size={20} aria-hidden="true" />
         {isHovered && !isMobile && (
           <span
             className="text-sm font-semibold whitespace-nowrap animate-in fade-in slide-in-from-right-2 duration-300"
@@ -74,13 +67,8 @@ const FeedbackButton = () => {
             </button>
 
             <div className="flex items-center gap-3 mb-4">
-              <div
-                className="w-12 h-12 rounded-full flex items-center justify-center"
-                style={{
-                  background: 'linear-gradient(to right, var(--neon-teal), var(--neon-teal), #5eead4)',
-                }}
-              >
-                <MessageSquare className="w-6 h-6" style={{ color: '#0a0a0f' }} />
+              <div className="w-12 h-12 rounded-full flex items-center justify-center bg-[var(--neon-teal)]">
+                <MessageSquare size={24} color="#0a0a0f" aria-hidden="true" />
               </div>
               <div>
                 <h3 className="text-lg font-bold text-white">{t('buttons.sendFeedback')}</h3>
@@ -110,7 +98,7 @@ const FeedbackButton = () => {
                 }}
                 className="flex-1 px-4 py-2.5 rounded-xl font-medium transition-all duration-300 hover:shadow-lg"
                 style={{
-                  background: 'linear-gradient(to right, var(--neon-teal), var(--neon-teal), #5eead4)',
+                  background: 'var(--neon-teal)',
                   color: '#0a0a0f',
                 }}
               >

@@ -82,12 +82,19 @@ export function usePostLanguageFilter() {
   // Every change of the reader's language rewrites it, so this renders again for that too.
   const [stored, setStored] = useAtom(preferenceAtom);
   const uiLanguage = readerLanguage;
-  const filter = stored?.ui === uiLanguage ? stored.filter : uiLanguage;
+  const explicitFilter = stored?.ui === uiLanguage ? stored.filter : undefined;
+  const filter = explicitFilter ?? uiLanguage;
+  const resetFilter = useCallback(() => setStored(null), [setStored]);
   const setFilter = useCallback((value: PostLanguageFilter) => {
     setStored({ ui: uiLanguage, filter: value });
   }, [uiLanguage, setStored]);
 
   return {
-    filter, setFilter, languageParam: filter === 'all' ? undefined : filter, uiLanguage,
+    filter,
+    setFilter,
+    explicitFilter,
+    resetFilter,
+    languageParam: filter === 'all' ? undefined : filter,
+    uiLanguage,
   };
 }

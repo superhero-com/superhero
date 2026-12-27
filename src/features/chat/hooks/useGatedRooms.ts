@@ -76,12 +76,12 @@ export function useGatedRooms() {
  */
 export function useGatedRoomSummary(saleAddress: string | undefined) {
   const {
-    rooms, isLoading, isFetching, refetch,
+    rooms, isLoading, isFetching, refetch, error,
   } = useGatedRooms();
   const room = saleAddress
     ? rooms.find((r) => r.sale_address === saleAddress)
     : undefined;
   return {
-    room, isLoading, isFetching, refetch,
+    room, isLoading, isFetching, refetch, error,
   };
 }

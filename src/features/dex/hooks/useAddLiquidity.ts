@@ -15,7 +15,8 @@ import {
 } from '../../../libs/dex';
 import { errorToUserMessage } from '../../../libs/errorMessages';
 import { pinSigner } from '../../../utils/pinSigner';
-import { fullRemovalAmount } from '../utils/removalEstimate';
+import i18n from '../../../i18n';
+import { fullRemovalAmount, RemovalChangedError } from '../utils/removalEstimate';
 import { useLiquidityPreview } from './useLiquidityPreview';
 import { TxPayloadType, useTransactionNotification } from '../../transaction-notification/transaction-notification.context';
 import type {
@@ -234,6 +235,14 @@ export function useAddLiquidity() {
     const symbolA = params.tokenASymbol || params.tokenA;
     const symbolB = params.tokenBSymbol || params.tokenB;
     const liquidityPct = params.liquidityPct || '100';
+    const { reviewedMinimums } = params;
+    // Rechecking reserves must never move the user's floor after confirmation.
+    const minimumFor = (expected: bigint, side: 0 | 1) => {
+      if (!reviewedMinimums) return clampToMinUnit(subSlippage(expected, params.slippagePct));
+      const floor = reviewedMinimums[side];
+      if (floor < 1n || expected < floor) throw new RemovalChangedError();
+      return floor;
+    };
 
     const notifPayload = {
       type: TxPayloadType.RemoveLiquidity as typeof TxPayloadType.RemoveLiquidity,
@@ -281,10 +290,10 @@ export function useAddLiquidity() {
           throw new Error('Unable to get pair information');
         }
 
-        // Full removal: burn the live on-chain LP balance (the indexed one can lag)
-        // so none is left.
+        // A stale indexed balance must not increase a reviewed LP spend.
         if (params.isFullRemoval) {
           const onChainLp = await getTokenBalance(signer, pairInfo.pairAddress, address);
+          if (reviewedMinimums && onChainLp !== liquidityAmount) throw new RemovalChangedError();
           liquidityAmount = fullRemovalAmount(liquidityAmount, onChainLp);
         }
 
@@ -299,19 +308,8 @@ export function useAddLiquidity() {
         const expectedTokenAmount = (liquidityAmount * reserveToken) / totalSupply;
         const expectedAeAmount = (liquidityAmount * reserveAe) / totalSupply;
 
-        // Apply slippage to get minimum amounts
-        const minTokenAmountRaw = subSlippage(expectedTokenAmount, params.slippagePct);
-        const minAeAmountRaw = subSlippage(expectedAeAmount, params.slippagePct);
-        const minTokenAmount = clampToMinUnit(minTokenAmountRaw);
-        const minAeAmount = clampToMinUnit(minAeAmountRaw);
-
-        // Validation
-        if (minTokenAmount <= 0n) {
-          throw new Error(`Invalid minimum token amount: ${minTokenAmount.toString()}`);
-        }
-        if (minAeAmount <= 0n) {
-          throw new Error(`Invalid minimum AE amount: ${minAeAmount.toString()}`);
-        }
+        const minTokenAmount = minimumFor(expectedTokenAmount, isTokenAAe ? 1 : 0);
+        const minAeAmount = minimumFor(expectedAeAmount, isTokenAAe ? 0 : 1);
 
         // Ensure LP token allowance for router
         await ensurePairAllowanceForRouter(signer, pairInfo.pairAddress, address, liquidityAmount);
@@ -335,10 +333,10 @@ export function useAddLiquidity() {
           throw new Error('Unable to get pair information');
         }
 
-        // Full removal: burn the live on-chain LP balance (the indexed one can lag)
-        // so none is left.
+        // A stale indexed balance must not increase a reviewed LP spend.
         if (params.isFullRemoval) {
           const onChainLp = await getTokenBalance(signer, pairInfo.pairAddress, address);
+          if (reviewedMinimums && onChainLp !== liquidityAmount) throw new RemovalChangedError();
           liquidityAmount = fullRemovalAmount(liquidityAmount, onChainLp);
         }
 
@@ -351,19 +349,8 @@ export function useAddLiquidity() {
         const expectedAmountA = (liquidityAmount * reserveA) / totalSupply;
         const expectedAmountB = (liquidityAmount * reserveB) / totalSupply;
 
-        // Apply slippage to get minimum amounts
-        const minAmountARaw = subSlippage(expectedAmountA, params.slippagePct);
-        const minAmountBRaw = subSlippage(expectedAmountB, params.slippagePct);
-        const minAmountA = clampToMinUnit(minAmountARaw);
-        const minAmountB = clampToMinUnit(minAmountBRaw);
-
-        // Validation
-        if (minAmountA <= 0n) {
-          throw new Error(`Invalid minimum amount A: ${minAmountA.toString()}`);
-        }
-        if (minAmountB <= 0n) {
-          throw new Error(`Invalid minimum amount B: ${minAmountB.toString()}`);
-        }
+        const minAmountA = minimumFor(expectedAmountA, 0);
+        const minAmountB = minimumFor(expectedAmountB, 1);
 
         // Ensure LP token allowance for router
         await ensurePairAllowanceForRouter(signer, pairInfo.pairAddress, address, liquidityAmount);
@@ -402,6 +389,12 @@ export function useAddLiquidity() {
       }
       throw new Error('Transaction failed - no hash returned');
     } catch (error: any) {
+      if (error instanceof RemovalChangedError) {
+        const message = i18n.t('dex.poolsGuide.changed');
+        setState((prev) => ({ ...prev, error: message, loading: false }));
+        notifyError(message);
+        throw error;
+      }
       const errorMsg = errorToUserMessage(error, {
         action: 'remove-liquidity',
         slippagePct: params.slippagePct,

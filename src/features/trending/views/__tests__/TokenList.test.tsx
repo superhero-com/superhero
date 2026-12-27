@@ -224,16 +224,28 @@ describe('TokenList search experience', () => {
     factoryMocks.collections = [];
   });
 
+  it('keeps the activity strip out of the directory until requested', async () => {
+    renderView();
+    await screen.findByTestId('token-list-table');
+    const activity = screen.getByRole('button', { name: 'Recent activity' });
+    expect(screen.queryByTestId('latest-carousel')).toBeNull();
+    fireEvent.click(activity);
+    expect(activity).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('latest-carousel')).toBeInTheDocument();
+    fireEvent.click(activity);
+    expect(screen.queryByTestId('latest-carousel')).toBeNull();
+  });
+
   it('shows default tab content and switches to users and posts tabs', async () => {
     renderView();
 
     await waitFor(() => {
       expect(screen.getByTestId('token-list-table')).toBeInTheDocument();
     });
-    expect(screen.getByText('Tokenized Trends')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Tokenize Trend' })).toBeInTheDocument();
+    expect(screen.getByText('Hashtag tokens')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create a token' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Users' }));
+    fireEvent.click(screen.getByRole('button', { name: 'People' }));
     await waitFor(() => {
       expect(screen.getByText('alpha.chain')).toBeInTheDocument();
     });
@@ -248,7 +260,7 @@ describe('TokenList search experience', () => {
 
   it.each([
     ['Tokens', tokenServiceMocks.listAll, 'Unable to load tokens right now. Please try again.', 'No token sales are available right now.', 'DEFAULT'],
-    ['Users', searchApiMocks.fetchTopTraders, 'Unable to load leaderboard. Please try again.', 'No leaderboard data is available right now.', 'alpha.chain'],
+    ['People', searchApiMocks.fetchTopTraders, 'Unable to load leaderboard. Please try again.', 'No leaderboard data is available right now.', 'alpha.chain'],
   ])('says that %s failed to load rather than that there are none, and can retry', async (tab, load, failed, none, shown) => {
     load.mockRejectedValueOnce(new Error('Service unavailable'));
     renderView();
@@ -264,7 +276,7 @@ describe('TokenList search experience', () => {
 
   it.each([
     ['Tokens', tokenServiceMocks.listAll, 'No token sales are available right now.'],
-    ['Users', searchApiMocks.fetchTopTraders, 'No leaderboard data is available right now.'],
+    ['People', searchApiMocks.fetchTopTraders, 'No leaderboard data is available right now.'],
   ])('says that there are no %s when there are none', async (tab, load, none) => {
     load.mockResolvedValueOnce({
       items: [], meta: { totalItems: 0, totalPages: 0, currentPage: 1 },
@@ -279,7 +291,7 @@ describe('TokenList search experience', () => {
   it('opens one category with view all and returns to all results', async () => {
     renderView();
 
-    fireEvent.change(screen.getByLabelText('Search tokens, users and posts'), {
+    fireEvent.change(screen.getByLabelText('Search trends, people or posts'), {
       target: { value: 'hello' },
     });
 
@@ -418,7 +430,7 @@ describe('TokenList search experience', () => {
 
     renderView();
 
-    fireEvent.change(screen.getByLabelText('Search tokens, users and posts'), {
+    fireEvent.change(screen.getByLabelText('Search trends, people or posts'), {
       target: { value: 'missing' },
     });
 
@@ -432,15 +444,14 @@ describe('TokenList search experience', () => {
       expect(searchApiMocks.fetchPopularPosts).toHaveBeenCalled();
     });
 
-    const viewAllButtons = await screen.findAllByRole('button', { name: 'View all' });
-    expect(viewAllButtons).toHaveLength(3);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'View all' })).toHaveLength(3));
 
-    fireEvent.click(viewAllButtons[1]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'View all' })[1]);
 
     await waitFor(() => {
       expect(screen.getByText('Top Traders')).toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: 'Users' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'People' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Tokens' })).toBeInTheDocument();
   });
 
@@ -472,7 +483,7 @@ describe('TokenList search experience', () => {
 
     renderView();
 
-    fireEvent.change(screen.getByLabelText('Search tokens, users and posts'), {
+    fireEvent.change(screen.getByLabelText('Search trends, people or posts'), {
       target: { value: 'fail' },
     });
 

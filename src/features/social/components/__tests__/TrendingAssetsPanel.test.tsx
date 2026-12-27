@@ -8,6 +8,7 @@ import {
 import type { TokenDto } from '@/api/generated/models/TokenDto';
 import { changeLanguage } from '@/i18n';
 import TrendingAssetsPanel from '../TrendingAssetsPanel';
+import TrendingRail from '../TrendingRail';
 
 const token = (overrides: Record<string, unknown> = {}) => ({
   name: '牛来 / AE',
@@ -38,6 +39,15 @@ beforeEach(async () => {
 });
 
 describe('Trending assets panel', () => {
+  it('links home visitors to the same market using real counts and AE prices', () => {
+    render(<MemoryRouter><TrendingRail items={[token()]} loading={false} /></MemoryRouter>);
+    const card = screen.getByRole('link', { name: /牛来/ });
+    expect(card).toHaveAttribute('href', `/trends/tokens/${encodeURIComponent('牛来 / AE')}`);
+    expect(card).toHaveTextContent('0.000000004106 AE');
+    expect(card).toHaveTextContent('316');
+    expect(screen.getByRole('link', { name: 'All trends' })).toHaveAttribute('href', '/trends/tokens');
+  });
+
   it('preserves tiny prices, converts cap from aettos, and aligns the chart with the change period', () => {
     render(view([token()]));
     const card = screen.getByRole('link', { name: 'View 牛来 / AE' });

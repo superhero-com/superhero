@@ -1,4 +1,5 @@
-import { AlertCircle } from 'lucide-react';
+import BigNumber from 'bignumber.js';
+import { AlertCircle, Link2, LockKeyhole } from 'lucide-react';
 import React, { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccount } from '../../../../hooks/useAccount';
@@ -7,7 +8,6 @@ import { Decimal } from '../../../../libs/decimal';
 import { INVITE_REDEMPTION_FEE_COVER, useInvitations } from '../../hooks/useInvitations';
 import WalletConnectBtn from '../../../../components/WalletConnectBtn';
 import CopyText from '../../../../components/ui/CopyText';
-import { AeButton } from '../../../../components/ui/ae-button';
 import Spinner from '../../../../components/Spinner';
 import { Alert, AlertDescription } from '../../../../components/ui/alert';
 import { Checkbox } from '../../../../components/ui/checkbox';
@@ -27,18 +27,22 @@ const InviteAndEarnCard = ({
   className,
 }: InviteAndEarnCardProps) => {
   const { t } = useTranslation('forms');
+  const { t: guide } = useTranslation('trending', { keyPrefix: 'inviteGuide' });
   const { activeAccount } = useAeSdk();
   const { balanceAettos } = useAccount();
   const { generateInviteKeys, prepareInviteLink } = useInvitations();
 
   // Form state
   const [amount, setAmount] = useState<string>('');
-  const [invitesNumber, setInvitesNumber] = useState<number>(1);
+  const [quantity, setQuantity] = useState('1');
+  const invitesNumber = Number(quantity);
+  const validCount = Number.isInteger(invitesNumber) && invitesNumber > 0 && invitesNumber <= 100;
   const [generatingInviteLink, setGeneratingInviteLink] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Dialog state
   const [copyInviteLinkDialog, setCopyInviteLinkDialog] = useState(false);
+  const [owner, setOwner] = useState<string>();
   const [invitationLinks, setInvitationLinks] = useState<string[]>([]);
   const [linkHasBeenCopied, setLinkHasBeenCopied] = useState(false);
   const [closeBlockedPulse, setCloseBlockedPulse] = useState(false);
@@ -49,8 +53,12 @@ const InviteAndEarnCard = ({
 
   // Each invite takes its amount and the fee cover for redeeming it. The network fee is left to
   // the wallet, and so is the whole check until the balance loads.
-  const amountAe = Decimal.from(Number(amount));
-  const requiredAe = amountAe.gt(Decimal.ZERO)
+  // Keep the preview and wallet request identical even beyond JS number precision.
+  const input = new BigNumber(amount || '0');
+  const invalidAmount = !input.isFinite() || input.isNegative()
+    || (input.decimalPlaces() ?? 0) > 18 || !Number.isFinite(Number(amount));
+  const amountAe = invalidAmount ? Decimal.ZERO : Decimal.from(input.toFixed());
+  const requiredAe = validCount && amountAe.gt(Decimal.ZERO)
     ? amountAe.add(INVITE_FEE_AE).mul(invitesNumber)
     : null;
   const notEnoughBalance = !!requiredAe && !!balanceAettos && /^\d+$/.test(balanceAettos)
@@ -58,32 +66,27 @@ const InviteAndEarnCard = ({
 
   const generateInviteLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (notEnoughBalance) return;
+    if (notEnoughBalance || !activeAccount || generatingInviteLink) return;
     setErrorMessage(null);
     setGeneratingInviteLink(true);
 
     try {
-      const amountValue = Number(amount);
-
-      if (!amountValue || amountValue <= 0) {
+      if (!amountAe.gt(Decimal.ZERO)) {
         amountInputRef.current?.focus();
         throw new Error(t('pleaseEnterAmount'));
       }
 
-      if (!invitesNumber || invitesNumber < 1) {
+      if (!validCount) {
         invitesInputRef.current?.focus();
-        throw new Error(t('pleaseCreateAtLeastOneInvite'));
+        throw new Error(guide('batch'));
       }
 
-      if (!activeAccount) {
-        throw new Error(t('noActiveAccount'));
-      }
-
-      // Use the shared hook to generate invite keys
-      const secretKeys = await generateInviteKeys(amountValue, invitesNumber);
+      const gift = amountAe.toStringWithoutPrecision();
+      const secretKeys = await generateInviteKeys(gift, invitesNumber);
 
       // Generate invitation links
       const links = secretKeys.map((secretKey) => prepareInviteLink(secretKey));
+      setOwner(activeAccount);
       setInvitationLinks(links);
 
       // Reset form and show dialog
@@ -99,9 +102,8 @@ const InviteAndEarnCard = ({
 
   const closeCopyInviteLinkDialog = () => {
     setCopyInviteLinkDialog(false);
-    setTimeout(() => {
-      setLinkHasBeenCopied(false);
-    }, 500);
+    setInvitationLinks([]);
+    setLinkHasBeenCopied(false);
   };
 
   const pulseCloseBlocked = useCallback(() => {
@@ -123,124 +125,77 @@ const InviteAndEarnCard = ({
   }, [linkHasBeenCopied, pulseCloseBlocked]);
 
   return (
-    <div className={`ui-panel p-5 md:p-6 relative overflow-hidden ${className || ''}`}>
-      <div className="flex items-start justify-between gap-3 mb-5">
-        <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center flex-shrink-0">
-          <svg className="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-          </svg>
-        </div>
+    <section className={`reward-box reward-form ${className || ''}`} id="invite-form">
+      <div>
+        <h2>
+          <Link2 size={22} />
+          {guide('create')}
+        </h2>
+        <p>{guide('gift')}</p>
+        <p className="reward-note">
+          <LockKeyhole size={16} />
+          {guide('private')}
+        </p>
       </div>
-
-      <h3 className="m-0 text-lg md:text-xl font-semibold text-white mb-2">
-        {t('inviteAndEarn.generateInvites', { ns: 'trending' })}
-      </h3>
-      <div className="flex flex-col lg:flex-row gap-8 lg:gap-12">
-        <div className="flex-1 space-y-4 text-sm text-white/60">
-          <p className="m-0 leading-relaxed">
-            {t('inviteAndEarn.description1', { ns: 'trending' })}
-            {' '}
-            {t('inviteAndEarn.description2', { ns: 'trending' })}
-          </p>
-
-          <p className="text-xs text-white/80 m-0">
-            {t('inviteAndEarn.description3', { ns: 'trending' })}
-          </p>
+      <form onSubmit={generateInviteLink}>
+        <div className="reward-fields">
+          <div>
+            <Label htmlFor="amount">{t('inviteAndEarn.amountPerInvite', { ns: 'trending' })}</Label>
+            <Input
+              id="amount"
+              ref={amountInputRef}
+              type="number"
+              min="0"
+              step="any"
+              placeholder="0.00"
+              inputMode="decimal"
+              value={amount}
+              disabled={generatingInviteLink}
+              onChange={(e) => { setAmount(e.target.value); setErrorMessage(null); }}
+            />
+          </div>
+          <div>
+            <Label htmlFor="invites">{t('numberOfInvites')}</Label>
+            <Input
+              id="invites"
+              ref={invitesInputRef}
+              type="number"
+              min="1"
+              max="100"
+              step="1"
+              inputMode="numeric"
+              value={quantity}
+              disabled={generatingInviteLink}
+              onChange={(e) => { setQuantity(e.target.value); setErrorMessage(null); }}
+            />
+          </div>
         </div>
-
-        <div className="flex-1">
-          <form onSubmit={generateInviteLink} className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label
-                  htmlFor="amount"
-                  className="text-xs font-semibold text-white/50 tracking-wider uppercase"
-                >
-                  {t('inviteAndEarn.amountPerInvite', { ns: 'trending' })}
-                </Label>
-                <Input
-                  id="amount"
-                  ref={amountInputRef}
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder={t('common:placeholders.amount')}
-                  disabled={!activeAccount}
-                  className="bg-white/5 border border-white/10 rounded-lg p-3 text-white text-sm transition-all duration-200 outline-none font-medium w-full box-border focus:border-cyan-500/50 focus:shadow-[0_0_0_2px_rgba(6,182,212,0.1)] placeholder:text-white/20"
-                />
-                <div className="text-xs text-white/50">
-                  {t('inviteAndEarn.amountHint', { ns: 'trending' })}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label
-                  htmlFor="invites"
-                  className="text-xs font-semibold text-white/40 tracking-wider uppercase"
-                >
-                  {t('numberOfInvites')}
-                </Label>
-                <Input
-                  id="invites"
-                  ref={invitesInputRef}
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={invitesNumber}
-                  onChange={(e) => setInvitesNumber(Math.max(1, Number(e.target.value || 1)))}
-                  disabled={!activeAccount}
-                  className="bg-white/5 border border-white/10 rounded-lg p-3 text-white text-sm transition-all duration-200 outline-none font-medium w-full box-border focus:border-cyan-500/50 focus:shadow-[0_0_0_2px_rgba(6,182,212,0.1)] placeholder:text-white/20"
-                />
-              </div>
-            </div>
-
-            {errorMessage && (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>{errorMessage}</AlertDescription>
-              </Alert>
-            )}
-
-            {notEnoughBalance && (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>
-                  {t('notEnoughBalance', { amount: requiredAe?.toString() })}
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {activeAccount ? (
-              <button
-                type="submit"
-                disabled={generatingInviteLink || !activeAccount || notEnoughBalance}
-                className="w-full p-3 md:p-4 text-sm font-semibold flex items-center justify-center gap-2 uppercase tracking-wider rounded-lg transition-all duration-200 ui-primary disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {generatingInviteLink ? (
-                  <>
-                    <Spinner className="w-4 h-4" />
-                    {t('buttons.creatingInvites', { ns: 'common' })}
-                  </>
-                ) : (
-                  t('buttons.generateInviteLinks', { ns: 'common' })
-                )}
-              </button>
-            ) : (
-              <WalletConnectBtn label={t('buttons.connectWalletToGenerate', { ns: 'common' })} className="text-sm" />
-            )}
-          </form>
+        {invalidAmount && <p className="reward-error">{t('common:launch.invalid')}</p>}
+        {!validCount && <p className="reward-error">{guide('batch')}</p>}
+        <div className="reward-cost" aria-live="polite">
+          <span>{guide('total')}</span>
+          <strong><bdi dir="ltr">{requiredAe ? `${requiredAe.toStringWithoutPrecision()} AE` : '—'}</bdi></strong>
         </div>
-      </div>
+        <p>{guide('fee', { amount: INVITE_FEE_AE.toString() })}</p>
+        {(errorMessage || notEnoughBalance) && (
+          <p role="alert" className="reward-error">
+            {errorMessage || t('notEnoughBalance', { amount: requiredAe?.toStringWithoutPrecision() })}
+          </p>
+        )}
+        {activeAccount ? (
+          <button type="submit" disabled={generatingInviteLink || notEnoughBalance || !validCount || invalidAmount} className="reward-action">
+            {generatingInviteLink ? <Spinner className="w-4 h-4" /> : <Link2 size={17} />}
+            {t(generatingInviteLink ? 'buttons.creatingInvites' : 'buttons.generateInviteLinks', { ns: 'common' })}
+          </button>
+        ) : <WalletConnectBtn />}
+      </form>
 
       <Dialog
-        open={copyInviteLinkDialog}
+        open={copyInviteLinkDialog && owner === activeAccount}
         onOpenChange={handleCopyDialogOpenChange}
       >
         <DialogContent
-          className="max-w-lg"
+          className="reward-copy max-w-lg max-h-[90dvh] overflow-y-auto"
           hideClose={!linkHasBeenCopied}
           onEscapeKeyDown={(e) => {
             if (!linkHasBeenCopied) {
@@ -263,7 +218,7 @@ const InviteAndEarnCard = ({
 
           <div className="space-y-6">
             <p className="text-center text-muted-foreground">
-              {t('inviteLinksGeneratedSuccessfully')}
+              {guide('private')}
             </p>
 
             <div className="space-y-3 max-h-60 overflow-y-auto">
@@ -307,19 +262,18 @@ const InviteAndEarnCard = ({
               </div>
             )}
 
-            <AeButton
-              variant="default"
-              size="lg"
-              fullWidth
+            <button
+              type="button"
+              className="reward-action w-full"
               disabled={!linkHasBeenCopied}
               onClick={closeCopyInviteLinkDialog}
             >
               {t('buttons.close', { ns: 'common' })}
-            </AeButton>
+            </button>
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </section>
   );
 };
 

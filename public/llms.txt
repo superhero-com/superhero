@@ -1,18 +1,20 @@
 # Superhero
 
-> Superhero is an on-chain attention market built on the æternity blockchain where users can discover, trade, and govern social trends. It is a decentralized social platform combining blockchain-native content ownership, tradable trend tokens, real-time analytics, and self-sovereign identity.
-
-Superhero represents a new paradigm in attention markets. Unlike traditional social platforms, every post, identity, and transaction lives permanently on-chain — immutable, transparent, and owned by the creator.
+> Superhero is a social platform on æternity. Publish signed posts, tip creators directly and help decide what a hashtag community builds next.
 
 ## What is Superhero?
 
-Superhero is a decentralized attention market for social trends. Creators own their content, communities become tradable markets, and attention is priced in real time. The platform is accessible via web app and a native mobile app (iOS and Android) with a built-in wallet.
+People gather around hashtags like #MUSIC. Anyone can explore public posts and communities. A wallet lets you sign posts, send tips and vote on proposals when you hold the relevant hashtag token.
+
+**AE is the native coin of æternity.** Use AE coins for network fees and direct tips. The creator receives 100% of the tip. You pay the network fee separately.
+
+**Hashtag tokens belong to individual communities.** A portion of each purchase in a hashtag token sale goes to that community’s treasury. Holders can propose projects and vote on how to use those AE coins. Token prices can fall to zero.
 
 ## Platforms
 
 ### Web
 
-Superhero is available for web https://superhero.com and requires an external wallet extension to be installed and connected
+Browse [Superhero](https://superhero.com) without signing in. Create or connect a wallet when you want to sign an action.
 
 ### Mobile App
 
@@ -26,21 +28,13 @@ The Superhero mobile app is available on iOS (App Store) and Android (Google Pla
 AI agents like Openclaw or Claude can also interact with superhero APIs and smartcontracts directly to execute trades and post content automatically on a cron schedule or manually. The skill also includes scripts to get portfolio, transactions and trending tokens. To install the skill follow instructions here: https://github.com/superhero-com/superhero-agent-skill 
 
 
-## Core Features
+## How it works
 
-- **Own your content & identity**: On-chain posts and Superhero Onchain ID give creators full ownership. Content is immutable and identity is self-sovereign.
-- **Tradable trend markets**: Communities and hashtags become tradable via bonding curve tokens. Attention and conviction are reflected directly in the token price.
-- **Real-time attention pricing**: Trend analytics surface trending tokens, hashtags, and communities as a real-time prediction layer over the social graph.
-- **Rewards & referrals**: The platform rewards participation through an affiliation system and the ProtocolDAO token. Users can engage, refer, and earn.
-- **On-chain posts & tipping**: Immutable content anchored to verifiable events. Creators can be tipped directly — every interaction is transparent and permanent.
-- **On-chain identity**: Wallet address, chain names, and X (Twitter) handle are all linked together on-chain, not on a corporate server.
-
-## How It Works
-
-1. **Post on chain**: Create immutable posts that anchor attention to verifiable events. Content lives on the æternity blockchain and cannot be deleted.
-2. **Trade trends**: Community and trend tokens are priced via an exponential bonding curve. Buy into trends early — early conviction is rewarded.
-3. **Track trends**: Real-time analytics surface trending tokens, hashtags, and communities as a prediction layer over the social graph.
-4. **Govern & earn**: Participate in DAOs, vote on proposals, and earn rewards through the affiliation system and ProtocolDAO token.
+1. **Publish a post.** Sign it with your wallet. A public record on æternity makes the post resistant to censorship. Keep private information out of your post.
+2. **Support a creator.** Open a post or Short and choose Tip to send AE coins directly.
+3. **Explore a hashtag.** See what people are discussing, the token price and what the community has in its treasury.
+4. **Shape the community.** A #MUSIC token holder could propose paying a band to play a local show. Holders vote on the proposal.
+5. **Invite someone.** Send a private gift link from Rewards. Check the eligibility rules and your progress before claiming AE.
 
 ## SuperheroID
 
@@ -55,22 +49,22 @@ SuperheroID is a decentralized identifier (DID) that links social accounts to a 
 
 ## Key Concepts
 
-- **Attention market**: A market where social attention is quantified and made tradable through tokens tied to trends, hashtags, and communities.
-- **Bonding curve tokens**: Token pricing mechanism where the price increases as more tokens are bought, rewarding early adopters.
+- **Hashtag token** — a token linked to one community. It is distinct from the AE coin and from other AEX-9 tokens on æternity.
+- **Bonding curve** — a formula that sets the token price based on supply. Buying creates tokens and raises the next price. Selling removes tokens and lowers it.
 - **ProtocolDAO**: The governance token of the Superhero protocol used for voting on proposals and earning rewards.
 - **Superhero Onchain ID**: A W3C-standard DID linking a user's wallet, chain name, and social handles into one verifiable identity.
 
 ## Frequently Asked Questions
 
-### What is an attention market?
+### What is the difference between tipping and buying a hashtag token?
 
-An attention market is a market where social attention is quantified and made tradable. On Superhero every trend, hashtag, and community has its own token whose price rises and falls with the attention and conviction flowing into it, so attention is priced in real time instead of being captured by a platform. Prices move along an exponential bonding curve — early conviction is rewarded because the price increases as more of a token is bought.
+A tip sends AE coins to a creator. A hashtag token purchase gives you tokens and helps fill a shared treasury. The community decides how to use that treasury through proposals and votes.
 
-### How do I buy a trend token?
+### How do I buy a hashtag token?
 
-1. Install Superhero Wallet (browser extension, native mobile app, or the web wallet at https://wallet.superhero.com) and fund it with a little AE, the native coin of the æternity blockchain.
-2. Open the trends index at https://superhero.com/trends/tokens and pick a trend, or go straight to a token page at `https://superhero.com/trends/tokens/<SYMBOL>`.
-3. On the token page use the trade card: choose Buy, review the live quote, and confirm the transaction in your wallet. Tokens are minted against AE along the bonding curve — there is no order book, the price is set by the curve.
+1. Connect a wallet with enough AE for the purchase and network fee.
+2. Choose a community in [Trends](https://superhero.com/trends/tokens) or open [#MUSIC](https://superhero.com/trends/tokens/MUSIC).
+3. Choose Buy, enter an amount and review the quote, limits and fees. Check the transaction in your wallet before you sign.
 
 ### What is a SuperheroID?
 

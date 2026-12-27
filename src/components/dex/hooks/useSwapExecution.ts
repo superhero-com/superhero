@@ -1,4 +1,5 @@
 /* eslint-disable */
+import { isConversion } from '../core/swapAmounts';
 import waeACI from 'dex-contracts-v2/deployment/aci/WAE.aci.json';
 import { useRef, useState } from 'react';
 import { type AeSdkBase, type ContractMethodsBase } from '@aeternity/aepp-sdk';
@@ -47,12 +48,6 @@ export function useSwapExecution() {
   const [allowanceInfo, setAllowanceInfo] = useState<string | null>(null);
   const [swapStep, setSwapStep] = useState<{ current: number; total: number; label: string } | null>(null);
   const needsApprovalInCurrentSwap = useRef(false);
-
-  function isAeToWae(tokenIn: any, tokenOut: any): boolean {
-    const isAetoWae = tokenIn.address == 'AE' && tokenOut.address == CONFIG.DEX_WAE;
-    const isWaeToAe = tokenIn.address == CONFIG.DEX_WAE && tokenOut.address == 'AE';
-    return isAetoWae || isWaeToAe;
-  }
 
   async function wrapAeToWae(signer: AeSdkBase, amountAe: string): Promise<string | null> {
     const wae = await initializeContractTyped<WaeContractApi>(
@@ -199,7 +194,7 @@ export function useSwapExecution() {
       const signer = pinSigner(sdk, activeAccount, isActiveAccount);
 
       // Handle AE to WAE or WAE to AE conversion directly
-      if (isAeToWae(params.tokenIn, params.tokenOut)) {
+      if (isConversion(params.tokenIn.address, params.tokenOut.address)) {
         let txHash: string | null = null;
 
         if (params.tokenIn.address === 'AE' && params.tokenOut.address === CONFIG.DEX_WAE) {
@@ -216,8 +211,8 @@ export function useSwapExecution() {
       const p = params.path.length ? params.path : [];
       if (!p.length) throw new Error('No route found');
 
-      const amountInAettos = toAettos(params.amountIn || '0', params.tokenIn?.decimals || 18);
-      const amountOutAettos = toAettos(params.amountOut || '0', params.tokenOut?.decimals || 18);
+      const amountInAettos = toAettos(params.amountIn || '0', params.tokenIn?.decimals ?? 18);
+      const amountOutAettos = toAettos(params.amountOut || '0', params.tokenOut?.decimals ?? 18);
       const minOutAettos = subSlippage(amountOutAettos, params.slippagePct);
 
       // Approve when tokenIn is an AEX9 for exact-in, or when maxIn for exact-out

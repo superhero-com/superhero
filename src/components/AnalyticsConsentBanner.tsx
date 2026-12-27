@@ -43,6 +43,8 @@ const AnalyticsConsentBanner = ({ canAsk = canAskForAnalyticsConsent }: {
         // is shown: sit beside it, never over its account controls.
         'fixed z-[1500] left-3 right-3 sm:left-6 sm:right-auto sm:w-[400px] lg:left-[calc(16rem+24px)]',
         'bottom-[calc(var(--mobile-footer-actual-height,calc(var(--mobile-footer-height)+env(safe-area-inset-bottom)))+12px)] lg:bottom-6',
+        // Keep the first post readable while a visitor considers both options.
+        pathname === '/' && 'lg:left-auto lg:right-4 lg:bottom-24 lg:w-[300px] xl:w-[360px]',
         'rounded-2xl border border-white/15 bg-[#12121a] p-5 text-white shadow-[0_16px_48px_rgba(0,0,0,0.6)]',
       )}
       data-testid="analytics-consent"

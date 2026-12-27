@@ -28,6 +28,8 @@ vi.mock('../../hooks/useRoomSession', () => ({
   useRoomSession: () => ({ isUnlocked: true, canUnlock: true, error: null }),
 }));
 
+vi.mock('../RoomDirectory', () => ({ RoomDirectory: () => <div>Public rooms</div> }));
+
 const message = (content: string, createdAt: number) => ({
   id: content, type: 'dm', content, createdAt, timestamp: createdAt, status: { type: 'delivered', at: createdAt },
 }) as DirectMessage;
@@ -142,12 +144,14 @@ describe('chat list', () => {
     expect(names()).toHaveLength(4);
   });
 
-  it('shows no chats, and asks to connect, without an account', () => {
+  it('allows public discovery without exposing conversations or checking membership when signed out', () => {
     account.activeAccount = null;
     renderSidebar();
 
-    expect(screen.getByText('Connect an account to use chat.')).toBeInTheDocument();
-    expect(rows()).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
+    expect(screen.getByText('Public rooms')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.queryByText('On my way')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New message' })).toBeEnabled();
+    expect(RoomsService.listEligibleRooms).not.toHaveBeenCalled();
   });
 });

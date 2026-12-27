@@ -22,7 +22,6 @@ const Privacy = () => {
             }}
             variant="ghost"
             size="sm"
-            outlined
             className="!border !border-solid !border-white/15 hover:!border-white/35"
           >
             ←

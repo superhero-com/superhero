@@ -17,7 +17,15 @@ const ASSETS_MARKER = /^const PRECACHE_ASSETS = \[\];$/m;
 const BUILD_ID_MARKER = /^const BUILD_ID = '[^']*';$/m;
 
 /** Rollup ids are absolute and use OS separators on Windows. */
-const isChatModule = (id) => id.replace(/\\/g, '/').includes('/src/features/chat/');
+const isChatModule = (id) => {
+  const normalized = id.replace(/\\/g, '/');
+  // Chat must also boot offline when a signed-in header and the app-wide
+  // Shorts session listener mount alongside the chat route.
+  return normalized.includes('/src/features/chat/')
+    || normalized.endsWith('/src/features/wallet/nostr-key.ts')
+    || normalized.endsWith('/src/features/notifications/NotificationBell.tsx')
+    || normalized.endsWith('/src/features/shorts/shorts-wallet-sync.tsx');
+};
 
 /**
  * The entry chunk, the interface languages, the chat views, and everything those statically

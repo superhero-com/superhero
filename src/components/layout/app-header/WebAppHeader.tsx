@@ -1,13 +1,20 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import {
+  Suspense, useCallback, useEffect, useMemo, useState,
+} from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSetAtom } from 'jotai';
+import { useExperimentalDex } from '@/hooks/useExperimentalDex';
+import { contentSettingsOpenAtom } from '@/hooks/useContentSettings';
 import { HeaderLogo } from '../../../icons';
 import { NotificationBell } from '../../../features/notifications';
+import './Navigation.css';
+import { More, Tune } from './InkIcons';
 import HeaderWalletButton from './HeaderWalletButton';
 import LanguageSwitcher from '../LanguageSwitcher';
 import AppNavigationItemAction from './AppNavigationItemAction';
-import { getActiveNavigationPath, getAppNavigationItems } from './navigationItems';
+import { getActiveNavigationPath, getAppNavigationItems, type NavigationItem } from './navigationItems';
 import { useAeSdk } from '../../../hooks/useAeSdk';
 import { useModal } from '../../../hooks/useModal';
 import {
@@ -35,7 +42,12 @@ const WebAppHeader = () => {
     }
   }, []);
 
-  const sidebarItems = useMemo(() => getAppNavigationItems(activeAccount), [activeAccount]);
+  const setSettingsOpen = useSetAtom(contentSettingsOpenAtom);
+  const [experimental] = useExperimentalDex();
+  const sidebarItems = useMemo(
+    () => getAppNavigationItems(activeAccount, experimental),
+    [activeAccount, experimental],
+  );
 
   const handleConnect = useCallback(() => {
     if (activeAccount) {
@@ -68,88 +80,79 @@ const WebAppHeader = () => {
     [pathname, sidebarItems],
   );
 
-  const isActiveRoute = (path?: string) => !!path && path === activeNavPath;
+  const secondary = sidebarItems.filter((item) => item.secondary);
+  const activeSecondary = secondary.some((item) => item.path === activeNavPath);
+  const [expanded, setExpanded] = useState(activeSecondary);
+
+  useEffect(() => {
+    if (activeSecondary) setExpanded(true);
+  }, [activeSecondary, pathname]);
+
+  const row = 'sh-nav-link flex w-full shrink-0 items-center gap-3.5 px-4 text-start text-base';
+  const renderItem = (item: NavigationItem) => {
+    const isActive = !!item.path && item.path === activeNavPath;
+    const Icon = item.icon;
+    return (
+      <AppNavigationItemAction
+        key={item.id}
+        item={item}
+        isActive={isActive}
+        className={row}
+        onConnect={handleConnect}
+      >
+        <Icon size={21} className="shrink-0" aria-hidden="true" />
+        <span>{t(item.labelKey)}</span>
+      </AppNavigationItemAction>
+    );
+  };
 
   return (
     <aside
-      className="hidden lg:flex fixed left-0 top-0 h-screen w-64 flex-col border-r z-[1000]"
-      style={{
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
-        borderRightColor: 'rgba(255, 255, 255, 0.12)',
-      }}
+      className="sh-side hidden lg:flex fixed left-0 top-0 w-64 flex-col border-r z-[1000]"
+      data-expanded={expanded}
       aria-label={t('aria.primary')}
     >
-      <div className="flex items-center justify-between h-16 px-6">
+      <div className="flex items-center justify-between h-20 shrink-0 px-6">
         <Link
-          to="/"
+          to="/home"
           className="flex items-center no-underline hover:no-underline"
           style={{ color: 'var(--standard-font-color)', textDecoration: 'none' }}
           aria-label={t('labels.superheroHome')}
         >
           <HeaderLogo className="h-8 w-auto" />
         </Link>
-        <NotificationBell />
+        {activeAccount && <Suspense fallback={null}><NotificationBell /></Suspense>}
       </div>
 
-      <div className="px-4 pb-3">
-        <LanguageSwitcher variant="bar" side="bottom" align="start" />
-      </div>
-
-      <nav className="flex flex-col gap-1 px-4" aria-label={t('aria.main')}>
-        {sidebarItems
-          .filter((item: any) => !!item && !!item.id)
-          .map((item: any) => {
-            const commonClass = [
-              'flex min-h-12 items-center gap-3 rounded-[10px] p-3',
-              'text-base font-medium leading-6 transition-colors duration-200',
-              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5d88ff]',
-            ].join(' ');
-            const isActive = isActiveRoute(item.path);
-            const isDisconnectedAccount = item.id === 'account' && !activeAccount;
-            const activeStyles = {
-              color: 'var(--standard-font-color)',
-              backgroundColor: 'rgba(255, 255, 255, 0.08)',
-            };
-            const idleStyles = {
-              color: 'var(--light-font-color)',
-              backgroundColor: 'transparent',
-            };
-            let itemStyles = idleStyles;
-            if (isActive) itemStyles = activeStyles;
-            const Icon = item.icon;
-
-            return (
-              <AppNavigationItemAction
-                key={item.id}
-                item={item}
-                isActive={isActive}
-                className={isDisconnectedAccount ? `${commonClass} text-left` : commonClass}
-                style={itemStyles}
-                onConnect={handleConnect}
-                onMouseEnter={(e) => {
-                  if (!isActive) {
-                    e.currentTarget.style.color = 'var(--standard-font-color)';
-                    e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.06)';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isActive) {
-                    e.currentTarget.style.color = 'var(--light-font-color)';
-                    e.currentTarget.style.backgroundColor = 'transparent';
-                  }
-                }}
-              >
-                <span className={`w-6 shrink-0 flex items-center justify-center ${isActive ? 'text-[#5d88ff]' : ''}`}>
-                  <Icon className="w-[18px] h-[18px]" />
-                </span>
-                <span className="truncate">{t(item.labelKey, { ns: 'common' })}</span>
-              </AppNavigationItemAction>
-            );
-          })}
+      <nav className={`flex min-h-0 flex-col overflow-y-auto px-4 pb-2 ${expanded ? 'gap-0' : 'gap-1'}`} aria-label={t('aria.main')}>
+        {sidebarItems.filter((item) => !item.secondary).map(renderItem)}
+        <button
+          type="button"
+          className={row}
+          data-selected={activeSecondary && !expanded}
+          aria-controls="additional-navigation"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <More size={20} aria-hidden="true" />
+          {t('layout.more')}
+          <ChevronDown size={16} className={`ms-auto ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+        <div id="additional-navigation" hidden={!expanded} className="mt-1 shrink-0 border-t border-white/10 pt-1">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className={row}
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Tune size={20} aria-hidden="true" />
+            {t('nav.settings')}
+          </button>
+          {secondary.map(renderItem)}
+        </div>
       </nav>
-
-      <div className="mt-auto px-4 pb-6">
+      <div className="mt-auto flex flex-col gap-3 px-4 pt-2 pb-6">
+        <LanguageSwitcher className="sh-side__language" variant="bar" side="top" align="start" />
         <HeaderWalletButton />
       </div>
     </aside>

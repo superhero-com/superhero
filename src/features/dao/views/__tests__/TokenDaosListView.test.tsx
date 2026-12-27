@@ -216,6 +216,18 @@ describe('TokenDaosListView', () => {
     expect(await screen.findByRole('heading', { name: 'Create proposal' })).toBeInTheDocument();
   });
 
+  it('keeps practice choices local and teaches both outcomes', async () => {
+    mockVotes = [];
+    renderAt(`/trends/dao/${SALE}`);
+    const demo = within(await screen.findByRole('region', { name: /Practice vote/ }));
+    fireEvent.click(demo.getByRole('button', { name: 'Yes' }));
+    expect(demo.getByText(/This would pass/)).toBeInTheDocument();
+    fireEvent.click(demo.getByRole('button', { name: 'No' }));
+    expect(demo.getByText(/This would fall short/)).toBeInTheDocument();
+    fireEvent.click(demo.getByRole('button', { name: 'Reset practice vote' }));
+    expect(demo.queryByText(/This would/)).toBeNull();
+  });
+
   it('keeps the votes it has and offers to load the rest', async () => {
     mockMissing = 1;
     renderAt(`/trends/dao/${SALE}`);
@@ -262,17 +274,26 @@ describe('TokenDaosListView', () => {
 describe('Create proposal', () => {
   const fillPayout = async (amount = '150') => {
     renderAt(`/trends/dao/${SALE}?create=1`);
-    fireEvent.click(await screen.findByRole('radio', { name: /^Send AE from the treasury/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /^Fund a project/ }));
     fireEvent.change(await screen.findByLabelText('How much AE?'), { target: { value: amount } });
     fireEvent.change(screen.getByLabelText('Who receives the AE?'), { target: { value: AK } });
     fireEvent.change(screen.getByLabelText('Why should holders say yes?'), { target: { value: 'Fund the meetup' } });
     fireEvent.click(screen.getByRole('button', { name: /Review proposal/ }));
   };
 
+  it('opens the project form from a community without filling payment details', async () => {
+    renderAt(`/trends/dao/${SALE}?create=1&kind=payout`);
+    expect(await screen.findByRole('radio', { name: /^Fund a project/ })).toBeChecked();
+    expect(screen.getByLabelText('How much AE?')).toHaveDisplayValue('');
+    expect(screen.getByLabelText('Who receives the AE?')).toHaveDisplayValue('');
+  });
+
   it('uses plain labels per type, not contract names', async () => {
     renderAt(`/trends/dao/${SALE}?create=1`);
     expect(await screen.findByRole('radio', { name: /^Fund an event/ })).toBeChecked();
-    expect(screen.getByRole('radio', { name: /^Send AE from the treasury/ })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: /^Fund a project/ })).not.toBeChecked();
+    expect(screen.queryByRole('radio', { name: /Add a moderator/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Other proposal types' }));
     expect(screen.getByRole('radio', { name: /Add a moderator/ })).toBeInTheDocument();
     expect(screen.queryByText('VotePayoutAmount')).toBeNull();
   });
@@ -280,6 +301,7 @@ describe('Create proposal', () => {
   it('keeps validation and shows errors next to the fields', async () => {
     renderAt(`/trends/dao/${SALE}?create=1`);
     fireEvent.click(await screen.findByRole('button', { name: /Review proposal/ }));
+    expect(screen.getByLabelText('Event name')).toHaveFocus();
     expect(screen.getByText('Enter the event name.')).toBeInTheDocument();
     expect(screen.getByText('Enter the city.')).toBeInTheDocument();
     expect(screen.getByText('Pick the event date.')).toBeInTheDocument();
@@ -291,6 +313,7 @@ describe('Create proposal', () => {
 
   it.each([
     ['0.0001', 'Send 0.0001 AE from the treasury'],
+    ['1.000000000000000001', 'Send 1.000000000000000001 AE from the treasury'],
     ['1.2345', 'Send 1.2345 AE from the treasury'],
   ])('reviews %s AE as the exact amount that is sent', async (amount, text) => {
     await fillPayout(amount);
@@ -480,6 +503,7 @@ describe('Create proposal', () => {
 
   const fillChangeDao = async () => {
     renderAt(`/trends/dao/${SALE}?create=1`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Other proposal types' }));
     fireEvent.click(await screen.findByRole('radio', { name: /^Move to a new DAO/ }));
     fireEvent.change(screen.getByLabelText('Address of the new DAO'), { target: { value: DAO } });
     fireEvent.change(screen.getByLabelText('Why should holders say yes?'), { target: { value: 'Better rules' } });

@@ -43,14 +43,15 @@ const ModalProvider = ({ registry }: { registry: Registry }) => {
       {Object.entries(registry).map(([modalName, Component]) => {
         // Find if this modal is currently open
         const openModal = openedModals.find((modal) => modal.name === modalName);
-        const isOpen = !!openModal;
+        if (!openModal) return null;
+        const walletAccess = modalName === 'connect-wallet' || modalName === 'onboarding';
 
         return (
           <Dialog.Root
             key={modalName}
-            open={isOpen}
+            open
             onOpenChange={(open) => {
-              if (!open && openModal) {
+              if (!open) {
                 // Escape and outside clicks skip the modal's own Cancel button, so settle whoever
                 // awaits it here; otherwise a pending signature hangs until its poll times out.
                 openModal.props?.onCancel?.();
@@ -62,19 +63,19 @@ const ModalProvider = ({ registry }: { registry: Registry }) => {
               <Dialog.Overlay className="fixed inset-0 bg-black/50 grid place-items-center z-[2001] backdrop-blur-sm" />
               <Dialog.Content
                 className="fixed left-1/2 -translate-x-1/2 bottom-4 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 border border-white/10 rounded-2xl max-w-[520px] w-[calc(100%-24px)] sm:w-full p-6 outline-none z-[2002] shadow-2xl bg-white/5 supports-not-[backdrop-filter]:bg-gray-900/90 [backdrop-filter:blur(24px)] [-webkit-backdrop-filter:blur(24px)]"
+                data-wallet-access={walletAccess || undefined}
+                {...(walletAccess && { 'aria-describedby': undefined })}
                 style={liftedAboveKeyboard}
               >
                 <VisuallyHidden>
                   <Dialog.Title>
-                    {t('common.modals.titleSuffix', { name: modalName })}
+                    {walletAccess ? t('common.buttons.connectWalletDex') : t('common.modals.titleSuffix', { name: modalName })}
                   </Dialog.Title>
                 </VisuallyHidden>
-                {isOpen && (
-                  <Component
-                    {...(openModal?.props || {})}
-                    onClose={() => openModal && closeModal(openModal.key)}
-                  />
-                )}
+                <Component
+                  {...(openModal.props || {})}
+                  onClose={() => closeModal(openModal.key)}
+                />
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>

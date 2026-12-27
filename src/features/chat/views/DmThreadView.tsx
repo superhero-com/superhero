@@ -9,12 +9,15 @@
 import {
   useEffect, useMemo, useRef, useState,
 } from 'react';
-import { useParams } from 'react-router-dom';
+import { useOutletContext, useParams } from 'react-router-dom';
 import { useAtom, useSetAtom } from 'jotai';
-import { Loader2 } from 'lucide-react';
+import { LockKeyhole, Loader2 } from 'lucide-react';
 
+import { useAccount } from '@/hooks';
+import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { Button } from '@/components/ui/button';
 import Identicon from '@/components/Identicon';
+import type { ChatLayoutContext } from '../layouts/ChatLayout';
 import { MessageComposer } from '../components/MessageComposer';
 
 import { contactsAtom } from '../domains/contacts/contacts.state';
@@ -31,6 +34,9 @@ import { DmMessageBubble } from '../components/DmMessageBubble';
 const DmThreadView = () => {
   const { address = '' } = useParams();
   const pubkey = address;
+  const { activeAccount } = useAccount();
+  const { recipient } = useOutletContext<ChatLayoutContext>();
+  const selected = recipient?.pubkey === pubkey ? recipient : undefined;
 
   const { isConnected, error: chatError, profileService } = useChat();
   const [contacts] = useAtom(contactsAtom);
@@ -41,7 +47,9 @@ const DmThreadView = () => {
   const contact = contacts[pubkey];
   const profile = profiles[pubkey];
   const npub = contact?.npub || hexToNpub(pubkey);
-  const displayName = contact ? formatContactName(contact, profile) : shortenNpub(npub);
+  const displayName = contact
+    ? formatContactName(contact, profile)
+    : (selected?.label || profile?.name || shortenNpub(npub));
 
   const conversationId = useMemo(() => getDMConversationId(pubkey), [pubkey]);
   const { messages, sendMessage, markAsRead } = useMessages(conversationId);
@@ -71,8 +79,8 @@ const DmThreadView = () => {
   // Mark the latest incoming message read while viewing.
   useEffect(() => {
     const last = messages[messages.length - 1];
-    if (last && !last.isFromMe) markAsRead(last.id).catch(() => {});
-  }, [messages, markAsRead]);
+    if (session.isUnlocked && last && !last.isFromMe) markAsRead(last.id).catch(() => {});
+  }, [messages, markAsRead, session.isUnlocked]);
 
   const onSend = async () => {
     const submittedDraft = draft;
@@ -91,12 +99,20 @@ const DmThreadView = () => {
   };
 
   const renderComposer = () => {
+    if (!activeAccount) {
+      return (
+        <div className="chat-access">
+          <p>Connect your in-app wallet to send a message. No token needed.</p>
+          <ConnectWalletButton />
+        </div>
+      );
+    }
     if (!session.isUnlocked) {
       return (
-        <div className="flex flex-col gap-2 rounded-xl border border-primary/40 bg-primary/5 p-4">
+        <div className="chat-access">
           <p className="text-sm text-foreground">Unlock chat to read and send messages.</p>
           {session.error && <p className="text-xs text-error">{session.error.message}</p>}
-          <Button size="sm" onClick={() => { session.unlock(); }} disabled={session.isUnlocking || !session.canUnlock}>
+          <Button className="chat-action" size="sm" onClick={() => { session.unlock(); }} disabled={session.isUnlocking || !session.canUnlock}>
             {session.isUnlocking ? (
               <>
                 <Loader2 className="mr-1 h-4 w-4 animate-spin" />
@@ -120,7 +136,7 @@ const DmThreadView = () => {
 
   return (
     <div className="chat-conversation">
-      <DmThreadHeader pubkey={pubkey} contact={contact} profile={profile} />
+      <DmThreadHeader name={displayName} npub={npub} seed={selected?.seed} />
 
       {!isConnected && session.isUnlocked && (
         <div className="border-b border-border bg-muted/40 px-4 py-2 text-center text-xs text-muted-foreground" title={chatError ?? undefined}>
@@ -128,22 +144,19 @@ const DmThreadView = () => {
         </div>
       )}
 
-      <div ref={listRef} className="chat-message-list">
-        {session.isUnlocked && messages.length === 0 && (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-            <Identicon address={npub} size={72} />
-            <p className="text-lg font-semibold text-foreground">{displayName}</p>
-            <p className="max-w-xs text-sm text-muted-foreground">
-              Start a conversation. Your messages are end-to-end encrypted (NIP-04).
-            </p>
+      <div ref={listRef} className="chat-message-list" aria-label="Direct messages" role="log">
+        {(!session.isUnlocked || !messages.length) && (
+          <div className="chat-thread-intro">
+            <Identicon address={selected?.seed || npub} size={72} />
+            <h2 dir="auto">{displayName}</h2>
+            <p>Send a direct message to this superhero.</p>
+            <small>
+              <LockKeyhole size={14} />
+              End-to-end encrypted · NIP-04
+            </small>
           </div>
         )}
-        {!session.isUnlocked && (
-          <div className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
-            Chat is locked.
-          </div>
-        )}
-        {messages.map((message) => (
+        {session.isUnlocked && messages.map((message) => (
           <DmMessageBubble key={message.id} message={message} />
         ))}
       </div>

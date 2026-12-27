@@ -7,6 +7,7 @@ import { Globe } from 'lucide-react';
 import AddressCopyChip from './AddressCopyChip';
 
 interface ProfileIdentityProps {
+  poster?: boolean;
   headingAs?: 'h1' | 'h3';
   address: string;
   displayName: string;
@@ -28,7 +29,7 @@ const VerifiedBadge = ({ username }: { username?: string | null }) => {
   const { t } = useTranslation('common');
   return (
     <span
-      className="ml-1.5 inline-flex shrink-0 items-center justify-center align-middle relative -top-px"
+      className="hero-verified ml-1.5 inline-flex shrink-0 items-center justify-center align-middle relative -top-px"
       title={username ? t('account.xVerifiedTitle', { username }) : t('account.xVerified')}
       data-testid="profile-verified-badge"
     >
@@ -91,7 +92,7 @@ const ProfileBio = ({ text, ownProfile, onEditBio }: {
         type="button"
         onClick={onEditBio}
         data-testid="profile-bio-empty"
-        className="mt-2 text-left text-[14px] italic leading-relaxed text-white/45 transition-colors hover:text-white/70 focus:outline-none"
+        className="profile-bio mt-2 text-left text-[14px] italic leading-relaxed text-white/45 transition-colors hover:text-white/70 focus:outline-none"
       >
         {t('account.emptyBioPrompt')}
       </button>
@@ -99,7 +100,7 @@ const ProfileBio = ({ text, ownProfile, onEditBio }: {
   }
 
   return (
-    <div className="mt-2 text-[14px] leading-relaxed text-white/80" data-testid="profile-bio">
+    <div className="profile-bio mt-2 text-[14px] leading-relaxed text-white/80" data-testid="profile-bio" dir="auto">
       <p ref={ref} className={expanded ? '' : 'line-clamp-3'}>{text}</p>
       {!expanded && clamped && (
         <button
@@ -116,6 +117,7 @@ const ProfileBio = ({ text, ownProfile, onEditBio }: {
 
 /** Block 2 — identity: name (standard colour, D1), badge, handle, address chip, website, bio. */
 const ProfileIdentity = ({
+  poster = false,
   headingAs: Heading = 'h1',
   address,
   displayName,
@@ -133,6 +135,10 @@ const ProfileIdentity = ({
   // display name so the two lines do not duplicate.
   const showHandle = !!handle && handle.trim().toLowerCase() !== displayName.trim().toLowerCase();
   const isAddressName = displayName === address;
+  // On the poster the complete address remains directly below the name on every screen.
+  const title = poster && isAddressName && address.startsWith('ak_')
+    ? `${address.slice(0, 8)}…${address.slice(-6)}`
+    : displayName;
 
   const withAction = (name: ReactNode) => (nameAction ? (
     <div className="inline-grid min-w-0 max-w-full grid-cols-[minmax(0,auto)_auto] items-center align-middle">
@@ -142,23 +148,25 @@ const ProfileIdentity = ({
   ) : name);
   const heading = (
     <Heading
+      data-address={isAddressName}
+      data-long={title.length > 21}
       title={displayName}
       aria-label={isAddressName ? address : undefined}
       data-testid="profile-display-name"
       className={`flex items-center font-extrabold text-[var(--standard-font-color)] tracking-tight leading-tight ${isAddressName ? 'text-sm min-[480px]:text-base md:text-xl' : 'text-[18px] min-[480px]:text-[21px] md:text-[27px]'}`}
     >
       <span dir={isAddressName ? 'ltr' : undefined} className="min-w-0 [overflow-wrap:anywhere]">
-        {nameHref ? <Link to={nameHref}>{displayName}</Link> : displayName}
+        {nameHref ? <Link to={nameHref}>{displayName}</Link> : title}
       </span>
       {isVerified && <VerifiedBadge username={verifiedUsername} />}
     </Heading>
   );
 
   return (
-    <div className="min-w-0">
+    <div className="profile-identity min-w-0">
       {showHandle ? heading : withAction(heading)}
 
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+      <div className="profile-links mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         {showHandle && withAction(
           <span
             data-testid="profile-handle"
@@ -171,7 +179,7 @@ const ProfileIdentity = ({
       </div>
 
       {site && (
-        <div className="mt-1.5">
+        <div className="profile-website mt-1.5">
           <WebsiteChip site={site} />
         </div>
       )}

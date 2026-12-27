@@ -1,3 +1,4 @@
+import { WalletButton } from '@/components/WalletButton';
 import HeaderWalletButton from '@/components/layout/app-header/HeaderWalletButton';
 import { useLayoutEffect, useState } from 'react';
 import {
@@ -368,7 +369,7 @@ export const ShortsStudio = ({ s }: { s: State }) => {
                 {s.creatorConnectionError && <small role="alert">{s.creatorConnectionError}</small>}
                 <button type="button" className="primary" disabled={s.busy} onClick={s.signIn}>{s.walletPending ? t('studio.waitingForWallet') : signInLabel}</button>
               </>
-            ) : <button type="button" className="primary" disabled={s.busy} onClick={s.signIn}>{t('common.connectWallet')}</button>}
+            ) : <WalletButton disabled={s.busy} onClick={s.signIn}>{t('common.connectWallet')}</WalletButton>}
           </div>
         ) : null}
         {s.authenticated && s.dashboardError && !accessError && page !== 'upload' && <DataError message={s.dashboardError} retry={s.refreshNow} />}

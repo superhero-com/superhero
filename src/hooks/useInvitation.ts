@@ -6,11 +6,10 @@ import { MemoryAccount } from '@aeternity/aepp-sdk';
 import type { Encoded } from '@aeternity/aepp-sdk';
 
 import { Decimal } from '../libs/decimal';
+import { invitationFromHash, INVITE_CODE_QUERY_KEY } from '../utils/invitationHash';
 import { normalizeSecretKey } from '../utils/secretKey';
 import { useAccount } from './useAccount';
 import { useCommunityFactory } from './useCommunityFactory';
-
-const INVITE_CODE_QUERY_KEY = 'invite_code';
 
 export interface InvitationInfo {
   inviter: Encoded.AccountAddress;
@@ -104,14 +103,10 @@ export function useInvitation() {
 
   // Handle URL hash changes for invitation codes (equivalent to Vue watch)
   useEffect(() => {
-    const { hash } = location;
-    if (hash) {
-      const hashParsed = new URLSearchParams(hash.replace('#', ''));
-      const inviteCode = hashParsed.get(INVITE_CODE_QUERY_KEY);
-      if (inviteCode) {
-        setInvitationCode(inviteCode);
-        navigate('/', { replace: true }); // Navigate to home route
-      }
+    const inviteCode = invitationFromHash(location.hash);
+    if (inviteCode) {
+      setInvitationCode(inviteCode);
+      navigate('/', { replace: true });
     }
   }, [location, location.hash, navigate]);
 

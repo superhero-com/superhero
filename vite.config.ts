@@ -7,6 +7,8 @@ import { existsSync } from 'fs';
 import { createRequire } from 'module';
 import { chatPrecache } from './scripts/vite-chat-precache.mjs';
 import { languagePreload } from './scripts/vite-language-preload.mjs';
+import { routePreload } from './scripts/vite-route-preload.mjs';
+import { staticCompression } from './scripts/vite-static-compression.mjs';
 import { startupGuard } from './scripts/vite-startup-guard.mjs';
 
 const require = createRequire(import.meta.url);
@@ -63,7 +65,12 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(), svgr(), jsonPlugin(), chatPrecache(), languagePreload(),
-      startupGuard([CHART_LIBRARIES, TRANSLATIONS]),
+      routePreload(), staticCompression(),
+      startupGuard([
+        CHART_LIBRARIES, TRANSLATIONS,
+        /node_modules[\\/](moment|bctsl-sdk|dex-contracts-v2)[\\/]/,
+        /[\\/]ProfileEditModal\.tsx$/,
+      ]),
     ],
     resolve: {
       alias: {
@@ -71,7 +78,14 @@ export default defineConfig(({ mode }) => {
       },
       dedupe: ['react', 'react-dom'],
     },
-    optimizeDeps: {},
+    server: {
+      warmup: {
+        clientFiles: [
+          './src/main.tsx', './src/App.tsx',
+          './src/features/manifesto/Home.tsx', './src/features/social/views/FeedList.tsx',
+        ],
+      },
+    },
 
     // Ensure env is loaded from the app directory
     // Vite will automatically expose VITE_* vars to import.meta.env
@@ -103,6 +117,17 @@ export default defineConfig(({ mode }) => {
               { name: 'aeternity', test: /node_modules[\\/]@aeternity/ },
               { name: 'web3', test: /node_modules[\\/]@ethersproject/ },
               { name: 'initial', tags: ['$initial'] },
+              // Share small icons across lazy pages without requesting each icon separately.
+              { name: 'icons', minShareCount: 6, test: /node_modules[\\/]lucide-react[\\/]/ },
+              {
+                // Coalesce tiny utilities used by many pages, without pulling
+                // their optional dependency trees into the initial bundle.
+                name: 'helpers',
+                minShareCount: 5,
+                maxModuleSize: 3200,
+                includeDependenciesRecursively: false,
+                test: /[\\/]src[\\/](components[\\/](ui[\\/]|AeButton)|features[\\/]shared[\\/]|hooks[\\/]|utils[\\/])/,
+              },
               {
                 name: 'charts',
                 entriesAware: true,

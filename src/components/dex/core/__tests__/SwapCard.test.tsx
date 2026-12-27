@@ -5,6 +5,7 @@ import {
 import { DexTokenDto } from '../../../../api/generated';
 import SwapAmountField from '../SwapAmountField';
 import SwapInlineSettings from '../SwapInlineSettings';
+import { previewAmount } from '../swapAmounts';
 import SwapInfoDisplay from '../SwapInfoDisplay';
 
 const { setSlippage, setDeadline } = vi.hoisted(() => ({
@@ -73,6 +74,11 @@ describe('swap card controls', () => {
     expect(screen.getByText(/Slippage below 0.1% \(0%\) is very low/)).toBeInTheDocument();
     fireEvent.change(slippage, { target: { value: '1' } });
     expect(screen.queryByText(/Slippage (above|below)/)).not.toBeInTheDocument();
+  });
+
+  it('never rounds a minimum up or displays a tiny positive quote as zero', () => {
+    expect(previewAmount('0.999999999999999999')).toBe('0.999999');
+    expect(previewAmount('7e-18')).toBe('0.000000000000000007');
   });
 
   it('uses the router output for minimum received and token decimals for reserves', () => {

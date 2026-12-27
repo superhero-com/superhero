@@ -186,7 +186,7 @@ const GovernanceVote = ({ pollId, setActiveTab }: GovernanceVoteProps) => {
                   </label>
                 ))}
               </fieldset>
-              {activeAccount ? <button type="button" className="gov-button ui-primary" disabled={working || choice == null} onClick={castVote}>{t(working ? 'experience.sendingVote' : 'experience.submitVote')}</button> : <ConnectWalletButton className="gov-button ui-primary" label={t('experience.connectToVote')} />}
+              {activeAccount ? <button type="button" className="gov-button ui-primary" disabled={working || choice == null} onClick={castVote}>{t(working ? 'experience.sendingVote' : 'experience.submitVote')}</button> : <ConnectWalletButton label={t('experience.connectToVote')} />}
               {myVote != null && activeAccount && <button type="button" className="gov-button ui-secondary mt-3" disabled={working} onClick={revokeVote}>{t('vote.revokeVote')}</button>}
             </>
           )}

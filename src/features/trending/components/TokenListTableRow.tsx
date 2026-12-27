@@ -5,9 +5,11 @@ import { toAe } from '@/utils/bondingCurve';
 import { isNonEnglishToken, tokenCollectionLabel } from '@/utils/collection';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { Save } from '@/features/manifesto/Saved';
+import { Link, useNavigate } from 'react-router-dom';
 import { Decimal } from '../../../libs/decimal';
 import { trackLinkOpen } from '../../../lib/journey';
+import { formatAmount, holderCount } from './TokenRanking/ranking';
 import { TokenLineChart } from './TokenLineChart';
 
 interface TokenListTableRowProps {
@@ -27,8 +29,11 @@ const PercentChange = ({
   if (percent == null) {
     return <span className="text-white/30 text-xs tabular-nums">—</span>;
   }
+  if (percent === 0) {
+    return <span className="text-xs text-white/60 tabular-nums">0%</span>;
+  }
   const isUp = direction ? direction === 'up' : percent >= 0;
-  const formatted = Decimal.from(Math.abs(percent)).prettify(2);
+  const formatted = Math.abs(percent) < 0.01 ? '<0.01' : Decimal.from(Math.abs(percent)).prettify(2);
   return (
     <span
       className={`inline-flex items-center gap-0.5 text-xs font-medium tabular-nums ${
@@ -62,7 +67,7 @@ const TokenListTableRow = ({
   const perf30d: any = token.performance?.past_30d;
   const volume = perf30d?.volume ? Decimal.from(perf30d.volume) : null;
 
-  const tokenHref = `/trending/tokens/${encodeURIComponent(token.name || token.address)}`;
+  const tokenHref = `/trends/tokens/${encodeURIComponent(token.name || token.address)}`;
   const tokenLabel = token.name || token.symbol || token.address;
   const showCollectionBadge = showCollectionColumn && isNonEnglishToken(token);
   const collectionLabelText = showCollectionBadge ? tokenCollectionLabel(token) : '';
@@ -85,6 +90,7 @@ const TokenListTableRow = ({
 
   const handleRowAuxClick = useCallback(
     (event: React.MouseEvent<HTMLTableRowElement>) => {
+      if ((event.target as HTMLElement).closest('a, button')) return;
       if (event.button === 1) {
         event.preventDefault();
         trackLinkOpen(tokenHref);
@@ -94,19 +100,14 @@ const TokenListTableRow = ({
     [tokenHref],
   );
 
-  const handleRowKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLTableRowElement>) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        if (event.metaKey || event.ctrlKey) {
-          trackLinkOpen(tokenHref);
-          window.open(tokenHref, '_blank', 'noopener');
-        } else {
-          navigate(tokenHref);
-        }
-      }
-    },
-    [navigate, tokenHref],
+  const holders = holderCount(token);
+  const nameLink = (
+    <Link to={tokenHref} className="ink-name" aria-label={t('common.aria.viewToken', { token: tokenLabel })}>
+      <bdi>{`#${token.symbol || token.name}`}</bdi>
+    </Link>
+  );
+  const bookmark = (
+    <Save kind="trends" id={token.name || token.address} label={`#${token.symbol || tokenLabel}`} />
   );
 
   return (
@@ -116,24 +117,21 @@ const TokenListTableRow = ({
         className="mobile-only-card relative"
         onClick={handleRowClick}
         onAuxClick={handleRowAuxClick}
-        onKeyDown={handleRowKeyDown}
-        tabIndex={0}
-        role="link"
-        aria-label={t('common.aria.viewToken', { token: tokenLabel })}
       >
         {/* eslint-disable-next-line jsx-a11y/control-has-associated-label */}
         <td className="cell-fake" />
 
         {/* Rank */}
         <td className="cell cell-rank py-3 align-middle text-white/40 text-xs font-semibold text-center">
-          {collectionRank}
+          {bookmark}
+          <span className="sr-only">{collectionRank}</span>
         </td>
 
         {/* Name + Market Cap */}
         <td className="cell cell-name py-3 pl-2 pr-1 align-middle">
           <div className="flex items-center gap-1.5 min-w-0">
             <div className="text-[13px] font-bold text-white truncate">
-              {`#${token.symbol || token.name}`}
+              {nameLink}
             </div>
             {showCollectionBadge && (
               <Badge
@@ -186,10 +184,6 @@ const TokenListTableRow = ({
         className="bctsl-token-list-table-row"
         onClick={handleRowClick}
         onAuxClick={handleRowAuxClick}
-        onKeyDown={handleRowKeyDown}
-        tabIndex={0}
-        role="link"
-        aria-label={t('common.aria.viewToken', { token: tokenLabel })}
       >
         {/* eslint-disable-next-line jsx-a11y/control-has-associated-label */}
         <td className="cell-fake" />
@@ -202,12 +196,20 @@ const TokenListTableRow = ({
         {/* Token Name + Avatar + Buy */}
         <td className="cell cell-name px-3">
           <div className="flex items-center gap-2.5">
+            {bookmark}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 min-w-0">
                 <div className="token-name text-sm font-bold text-white truncate">
-                  {`#${token.symbol || token.name}`}
+                  {nameLink}
                 </div>
               </div>
+              {holders && (
+                <div className="ink-holders">
+                  {t('social:home.holders')}
+                  {' · '}
+                  {formatAmount(holders, true)}
+                </div>
+              )}
               {token.name && token.symbol && token.name !== token.symbol && (
                 <div className="text-[11px] text-white/40 truncate leading-3 mt-0.5">
                   {`#${token.name}`}

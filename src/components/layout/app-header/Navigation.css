@@ -1,0 +1,78 @@
+/* Give the links their own quiet part of the sky. The skyline never takes up
+   layout space, including when the secondary navigation needs to scroll. */
+.sh-side {
+  height: 100dvh;
+  isolation: isolate;
+  background: radial-gradient(ellipse 135% 56% at 0 0,#24153b 0%,transparent 90%), #10091e;
+  border-color: #382a4e;
+}
+
+.sh-side::before, .sh-side::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.sh-side::before {
+  background: url('/manifesto/stars.svg') 0 5px / 295px auto;
+  opacity: .36;
+}
+
+.sh-side::after {
+  bottom: clamp(16px, 34dvh - 215px, 96px);
+  background: url('/manifesto/skyline.webp') center bottom / 100% auto no-repeat;
+  mask-image: linear-gradient(to top, transparent, #000 72px, #000 228px, transparent 375px);
+}
+
+.sh-side[data-expanded=true]::after { opacity: .14; }
+.sh-side nav { scrollbar-width: thin; scrollbar-color: #564170 transparent; }
+.sh-side .sh-nav-link {
+  position: relative;
+  min-height: clamp(38px, (100dvh - 341px) / 9, 48px);
+  padding-block: 4px;
+  color: #d9d2e9;
+  font-weight: 550;
+  text-decoration: none;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.sh-side[data-expanded=true] .sh-nav-link { min-height: clamp(34px, (100dvh - 238px) / 14, 48px); }
+.sh-side .sh-nav-link::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);
+}
+.sh-side .sh-nav-link:hover { color: white; }
+.sh-side .sh-nav-link:hover::before { background: #33244d; }
+.sh-side .sh-nav-link:focus-visible { outline: 2px solid #70efed; outline-offset: -2px; }
+.sh-side .sh-nav-link:is([aria-current=page],[data-selected=true]) {
+  color: #110d1d;
+  font-weight: 800;
+}
+.sh-side .sh-nav-link[data-selected=true]::before { background: #e6ff38; }
+.sh-side .sh-nav-link[aria-current=page]::before {
+  background: linear-gradient(100deg, #e6ff38 calc(100% - 21px),transparent 0 calc(100% - 18px),
+    #e6ff38 0 calc(100% - 12px),transparent 0 calc(100% - 9px),#e6ff38 0);
+}
+.sh-side .sh-side__language {
+  color: #ddd7ee;
+  background: #171125f2;
+  border-color: #483757;
+}
+.sh-side .sh-side__language:hover { background: #281b3a; }
+
+@media (max-height: 670px) {
+  .sh-side::after { mask-image: linear-gradient(to top, transparent, #0009 84px, transparent 162px); }
+}
+.mobile-app-header {
+  background: linear-gradient(110deg,#261741ed,#110d1ef7 66%), url('/manifesto/stars.svg');
+}
+.mobile-app-footer nav [aria-current=page] {
+  background: #e6ff38;
+  color: #110d1d;
+  border-radius: 5px;
+}

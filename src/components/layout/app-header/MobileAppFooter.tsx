@@ -2,10 +2,13 @@ import {
   useEffect, useMemo, useRef, useState,
 } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useSetAtom } from 'jotai';
+import { useExperimentalDex } from '@/hooks/useExperimentalDex';
+import { contentSettingsOpenAtom } from '@/hooks/useContentSettings';
+import { More, Tune } from './InkIcons';
 import AddressAvatar from '../../AddressAvatar';
+import MobileNetworkStats from '../MobileNetworkStats';
 import { useAeSdk } from '../../../hooks/useAeSdk';
 import { useModal } from '../../../hooks/useModal';
 import { isStandalone } from '../../../utils/displayMode';
@@ -34,7 +37,9 @@ const MobileAppFooter = () => {
     () => getMobileFooterNavigationItems(activeAccount, pwaMode),
     [activeAccount, pwaMode],
   );
-  const moreItems = useMemo(() => getMobileMoreNavigationItems(), []);
+  const setSettingsOpen = useSetAtom(contentSettingsOpenAtom);
+  const [experimental] = useExperimentalDex();
+  const moreItems = useMemo(() => getMobileMoreNavigationItems(experimental), [experimental]);
   const footerRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
@@ -117,7 +122,7 @@ const MobileAppFooter = () => {
   const baseItemClassName = 'no-gradient-text flex min-w-0 flex-col items-center justify-center gap-1 rounded-2xl py-2 text-center transition-colors duration-200';
 
   const getItemStateClassName = (isActive: boolean) => (isActive
-    ? 'bg-white/10 text-[var(--standard-font-color)]'
+    ? 'bg-[#e6ff38]/10 text-[#e6ff38]'
     : 'text-[var(--light-font-color)] hover:bg-white/5 hover:text-[var(--standard-font-color)]');
 
   const handleSuperheroIdClick = () => {
@@ -147,7 +152,7 @@ const MobileAppFooter = () => {
       style={{
         backdropFilter: 'blur(16px)',
         WebkitBackdropFilter: 'blur(16px)',
-        backgroundColor: 'rgba(var(--background-color-rgb), 0.92)',
+        backgroundColor: 'rgba(17, 13, 30, 0.97)',
         borderTopColor: 'rgba(255, 255, 255, 0.12)',
         boxShadow: '0 -10px 28px rgba(0,0,0,0.28)',
       }}
@@ -191,11 +196,24 @@ const MobileAppFooter = () => {
           <div ref={moreMenuRef} className="relative flex min-w-0">
             {isMoreOpen && (
               <div
-                className="absolute bottom-[calc(100%+12px)] right-0 z-[1101] min-w-[180px] rounded-xl border bg-card/95 p-1 text-card-foreground shadow-card backdrop-blur-card"
+                className="absolute bottom-[calc(100%+12px)] end-0 z-[1101] w-[min(19rem,90vw)] max-h-[70dvh] overflow-y-auto rounded-2xl border border-white/15 bg-[#171226] p-1.5 text-white shadow-card"
                 style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
                 role="menu"
                 aria-label={t('common.layout.moreOptions')}
               >
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-haspopup="dialog"
+                  className="flex min-h-12 w-full items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/10"
+                  onClick={() => {
+                    setIsMoreOpen(false);
+                    setSettingsOpen(true);
+                  }}
+                >
+                  <Tune className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {t('common.nav.settings')}
+                </button>
                 {moreItems.map((item) => {
                   if (!item.path) return null;
                   const Icon = item.icon;
@@ -205,9 +223,9 @@ const MobileAppFooter = () => {
                     <Link
                       key={item.id}
                       to={item.path}
-                      className={`flex min-h-[var(--mobile-footer-height)] w-full items-center gap-2 rounded-lg px-3 py-2 text-sm no-underline transition-colors justify-center ${
+                      className={`flex min-h-12 w-full items-center gap-2 rounded-lg px-3 py-2 text-sm no-underline transition-colors justify-start ${
                         isActive
-                          ? 'bg-white/10 text-[var(--standard-font-color)]'
+                          ? 'bg-[#e6ff38]/10 text-[#e6ff38]'
                           : 'text-card-foreground hover:bg-accent hover:text-accent-foreground'
                       }`}
                       aria-current={isActive ? 'page' : undefined}
@@ -219,6 +237,7 @@ const MobileAppFooter = () => {
                     </Link>
                   );
                 })}
+                {pathname === '/' && <MobileNetworkStats className="mt-1" />}
               </div>
             )}
 
@@ -230,7 +249,7 @@ const MobileAppFooter = () => {
               aria-expanded={isMoreOpen}
               onClick={() => setIsMoreOpen((open) => !open)}
             >
-              <Menu className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+              <More className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
               <span className={labelClassName}>
                 {t('common.layout.more')}
               </span>

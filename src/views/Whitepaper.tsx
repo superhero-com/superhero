@@ -1,4 +1,3 @@
-/* eslint-disable import/no-unresolved */
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
@@ -43,17 +42,13 @@ const markdownComponents: React.ComponentProps<typeof ReactMarkdown>['components
     </ol>
   ),
   li: ({ children }) => <li className="leading-relaxed">{children}</li>,
-  code: ({ inline, children: codeChildren }) => (inline ? (
-    <code className="bg-white/10 text-white/90 px-1.5 py-0.5 rounded text-sm font-mono">
-      {codeChildren}
+  code: ({ children, className }) => (
+    <code className={`bg-white/10 text-white/90 px-1.5 py-0.5 rounded text-sm font-mono ${className || ''}`}>
+      {children}
     </code>
-  ) : (
-    <code className="bg-white/5 border border-white/10 rounded-lg px-0.5 text-white/80 text-sm font-mono leading-relaxed overflow-x-auto whitespace-pre">
-      {codeChildren}
-    </code>
-  )),
+  ),
   pre: ({ children }) => (
-    <pre className="bg-white/5 border border-white/10 rounded-lg p-4 mb-4 overflow-x-auto">
+    <pre className="bg-white/5 border border-white/10 rounded-lg p-4 mb-4 overflow-x-auto [&>code]:bg-transparent [&>code]:p-0 [&>code]:leading-relaxed">
       {children}
     </pre>
   ),
@@ -105,7 +100,7 @@ const WHITEPAPER_CONTENT = `# Superhero Technical Whitepaper
 
 ## Abstract
 
-Superhero is a decentralized social platform built on the æternity blockchain, combining on-chain content publishing with community-driven trend token economies. The platform consists of a web and mobile application offering social posting, tipping, trading hashtag trends, DEX trading, governance participation, and real-time analytics. At its core, the Tipping.aes smart contract provides an immutable, on-chain registry of user-generated posts with support for both direct and cryptographically delegated posting. Communities are created through a factory contract that deploys bonding curve token sales, DAOs, and management infrastructure, with each community governed by its token holders via on-chain voting on payouts, moderation, and governance changes. An exponential bonding curve prices tokens dynamically based on supply, maintaining a 1% spread between buy and sell prices — split between the community DAO and a four-level affiliation referral system that incentivizes platform growth. Protocol-level DAO tokens are issued proportionally to purchase activity, laying the groundwork for future platform-wide governance. Together, these mechanisms create a self-sustaining ecosystem where value flows directly between creators, communities, and participants without centralized intermediaries.
+Superhero is a decentralized social platform built on the æternity blockchain, combining on-chain content publishing with communities organized around hashtag tokens. The platform consists of a web and mobile application offering social posting, tipping, trading hashtag trends, DEX trading, governance participation, and real-time analytics. At its core, the Tipping.aes smart contract provides an immutable, on-chain registry of user-generated posts with support for both direct and cryptographically delegated posting. Communities are created through a factory contract that deploys bonding curve token sales, DAOs, and management infrastructure, with each community governed by its token holders via on-chain voting on payouts, moderation, and governance changes. An exponential bonding curve prices tokens dynamically based on supply, maintaining a 1% spread between buy and sell prices — split between the community DAO and a four-level affiliation referral system that incentivizes platform growth. Protocol-level DAO tokens are issued proportionally to purchase activity, laying the groundwork for future platform-wide governance. Together, these mechanisms create a self-sustaining ecosystem where value flows directly between creators, communities, and participants without centralized intermediaries.
 
 ## Introduction
 
@@ -125,7 +120,7 @@ The architecture of Superhero is guided by the following core principles:
 
 2. **Self-Sovereign Identity** — Users are identified by their æternity wallet addresses. There is no account creation process controlled by a third party. Users own their keys, their identity, and their content.
 
-3. **Transparent Economics** — Every token price, every DAO treasury balance, every referral payout, and every governance vote is verifiable on-chain. There are no hidden fees, opaque algorithms, or undisclosed revenue splits.
+3. **Transparent Economics** — Every token price, every DAO treasury balance, every referral payout, and every governance vote is verifiable on-chain. There are no hidden fees, opaque algorithms, or undisclosed fee allocations.
 
 4. **Composability** — The protocol is built from modular, interface-driven smart contracts (TokenSale, BondingCurve, DAO, CommunityManagement) that can be individually upgraded or replaced through governance votes without disrupting the broader system.
 
@@ -200,7 +195,7 @@ All profile and name mutations emit typed events, enabling off-chain indexers an
 - \`DisplaySourceUpdated(address, string)\` — Emitted when the display source preference is changed.
 - \`CustomNameAutoRenamed(address, string)\` — Emitted when a custom name is forcibly renamed due to a verified name conflict.
 
-The contract exposes a \`get_state()\` entrypoint that returns the full contract state, including all profiles, name ownership maps, used nonces, and the contract version identifier (currently \`"v1"\`). This allows clients and indexing services to reconstruct the complete identity registry from the contract's state tree.
+The \`get_state()\` entrypoint provides the full contract state, including all profiles, name ownership maps, used nonces, and the contract version identifier (currently \`"v1"\`). This allows clients and indexing services to reconstruct the complete identity registry from the contract's state tree.
 
 ## Posting & Tipping
 
@@ -235,7 +230,7 @@ The contract exposes two stateful entrypoints for creating posts:
 
 Each successful post emits a \`PostWithoutTipReceived(author, title)\` event, enabling off-chain indexers and frontends to subscribe to new content in real time without polling contract state.
 
-The contract exposes a \`get_state()\` entrypoint that returns the full contract state, including all posts and the contract version identifier (currently \`"v3"\`). This allows clients and indexing services to reconstruct the complete post history from the contract's state tree.
+The contract exposes a \`get_state()\` entrypoint that provides the full contract state, including all posts and the contract version identifier (currently \`"v3"\`). This allows clients and indexing services to reconstruct the complete post history from the contract's state tree.
 
 ## Community Factory
 
@@ -324,7 +319,7 @@ Such that the buy price is defined as:
 
 $$\\int_{supply}^{supply+amount} buy(x) \\, dx$$
 
-And the sell return is defined as:
+The following integral gives the amount of AE received on a sale.
 
 $$\\int_{supply-amount}^{supply} sell(x) \\, dx$$
 
@@ -345,7 +340,7 @@ Referral rewards are split across four levels, rewarding users for actively prom
 
 This multi-tier referral system ensures that the rewards of community expansion are distributed among several participants, promoting a cooperative and active user community. Additionally, transaction fees from unaffiliated purchases are burned.
 
-It implements the interface for token sales as defined in TokenSale.aes, while using the Bonding Curve and implements a revenue share with the implemented affiliation system in AffiliationTreasury.aes.
+It implements the token sale interface in TokenSale.aes, sets the price using the bonding curve and shares a portion of the fees through AffiliationTreasury.aes.
 
 ## System Architecture
 
@@ -494,7 +489,6 @@ const Whitepaper = () => {
             }}
             variant="ghost"
             size="sm"
-            outlined
             className="!border !border-solid !border-white/15 hover:!border-white/35"
           >
             ← Back

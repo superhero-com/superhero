@@ -1,4 +1,5 @@
 import { CatalogImage } from '@/features/profile-images/CatalogImage';
+import './ProfileBand.css';
 import { imageUrl } from '@/features/profile-images/api';
 import { useProfileImages } from '@/features/profile-images/useProfileImages';
 
@@ -14,6 +15,11 @@ function hashAddress(address: string): number {
     hash = (hash * 31 + address.charCodeAt(i)) % 1_000_000_007;
   }
   return hash;
+}
+
+// Keep the same cover when a visitor opens the profile via its .chain name.
+export function profileScene(address: string) {
+  return ['skyline', 'orbit', 'horizon'][hashAddress(address) % 3];
 }
 
 export function addressGradient(address: string): string {
@@ -32,7 +38,8 @@ const ProfileBand = ({ address = '', className = '' }: ProfileBandProps) => {
     <div
       aria-hidden
       data-testid="profile-band"
-      className={`w-full overflow-hidden ${className}`}
+      data-scene={profileScene(address)}
+      className={`profile-band w-full overflow-hidden ${className}`}
       style={{ background: addressGradient(address) }}
     >
       {url && <CatalogImage src={url} alt="" className="h-full w-full object-cover" fallback={false} />}

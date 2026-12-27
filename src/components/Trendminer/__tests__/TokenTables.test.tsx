@@ -142,6 +142,13 @@ describe.each([
 });
 
 describe('a trade', () => {
+  it('shows the API account in both layouts when the legacy address field is absent', async () => {
+    rows = [trade('2', { address: undefined, account: 'ak_account' })];
+    show(<TokenTrades token={TOKEN} />);
+
+    expect(await screen.findAllByText('ak_account')).toHaveLength(2);
+  });
+
   it('shows who sold how much, at which price, and opens in the explorer', async () => {
     rows = [trade('1')];
     show(<TokenTrades token={TOKEN} />);

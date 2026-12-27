@@ -6,33 +6,23 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 
 import Identicon from '@/components/Identicon';
-import { formatContactName, shortenNpub } from '../utils/formatters';
-import { hexToNpub } from '../utils/converters';
-import type { Contact, Profile } from '../core/types';
+import { shortenNpub } from '../utils/formatters';
 
-export interface DmThreadHeaderProps {
-  pubkey: string;
-  contact?: Contact;
-  profile?: Profile;
-}
-
-export const DmThreadHeader = ({ pubkey, contact, profile }: DmThreadHeaderProps) => {
-  const npub = contact?.npub || hexToNpub(pubkey);
-  const displayName = contact ? formatContactName(contact, profile) : shortenNpub(npub);
-  return (
-    <header className="chat-thread-header">
-      <Link
-        to="/chat"
-        className="chat-header-button chat-back"
-        aria-label="Back to chat"
-      >
-        <ArrowLeft className="h-5 w-5" />
-      </Link>
-      <Identicon address={npub} size={42} />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-base font-semibold text-foreground">{displayName}</div>
-        <div className="truncate text-xs text-muted-foreground">{shortenNpub(npub)}</div>
-      </div>
-    </header>
-  );
-};
+export const DmThreadHeader = ({ name, npub, seed }: {
+  name: string; npub: string; seed?: string;
+}) => (
+  <header className="chat-thread-header">
+    <Link
+      to="/chat"
+      className="chat-header-button chat-back"
+      aria-label="Back to chat"
+    >
+      <ArrowLeft className="h-5 w-5" />
+    </Link>
+    <Identicon address={seed || npub} size={42} />
+    <div className="min-w-0 flex-1">
+      <div className="truncate text-base font-semibold text-foreground">{name}</div>
+      <div className="truncate text-xs text-muted-foreground">{name === shortenNpub(npub) ? 'Direct message' : shortenNpub(npub)}</div>
+    </div>
+  </header>
+);

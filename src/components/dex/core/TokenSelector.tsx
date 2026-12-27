@@ -16,7 +16,7 @@ import { isActivelyTraded, isContractAddress, mergeTokens } from '../utils/token
 import aeMark from '../../../svg/aeternity-mark.svg';
 
 interface TokenSelectorProps {
-  variant?: 'default' | 'swap';
+  variant?: 'default' | 'swap' | 'pool';
   labelForTrigger?: string;
   label?: string;
   selected?: DexTokenDto | null;
@@ -74,17 +74,14 @@ export default function TokenSelector({
         || (token.name || '').toLowerCase().includes(term)
         || (token.address || '').toLowerCase().includes(term);
       const notExcluded = !excludeIds.includes(token.address);
-      // if the token is WAE, skip it
-      if (skipToken?.address === CONFIG.DEX_WAE && token.address === 'AE') {
-        return false;
-      }
-      if (skipToken?.address === 'AE' && token.address === CONFIG.DEX_WAE) {
-        return false;
-      }
+      // Swap can also convert AE directly. Liquidity requires two distinct pool assets.
+      if (variant !== 'swap'
+        && ((skipToken?.address === CONFIG.DEX_WAE && token.address === 'AE')
+        || (skipToken?.address === 'AE' && token.address === CONFIG.DEX_WAE))) return false;
       const notSkipped = !skipToken || token.address !== skipToken.address;
       return matchesSearch && notExcluded && notSkipped;
     });
-  }, [tokens, searchResults, searchValue, exclude, skipToken, showAllTokens, selected, customTokens]);
+  }, [variant, tokens, searchResults, searchValue, exclude, skipToken, showAllTokens, selected, customTokens]);
 
   const isVerified = (token: DexTokenDto) => token.is_ae || token.listed
     || token.address === CONFIG.DEX_WAE || token.address === CONFIG.DEX_AEETH;
@@ -122,7 +119,7 @@ export default function TokenSelector({
                   onSearchChange('');
                 }
               }}
-              className={variant === 'swap' ? 'swap-asset-select' : `min-w-[120px] py-2.5 px-4 rounded-xl border border-white/10 text-sm font-semibold backdrop-blur-[10px] transition-all duration-300 ease-out flex items-center justify-center gap-2 normal-case ${
+              className={variant !== 'default' ? 'swap-asset-select' : `min-w-[120px] py-2.5 px-4 rounded-xl border border-white/10 text-sm font-semibold backdrop-blur-[10px] transition-all duration-300 ease-out flex items-center justify-center gap-2 normal-case ${
                 disabled || loading
                   ? 'cursor-not-allowed opacity-50'
                   : 'cursor-pointer hover:-translate-y-0.5'
@@ -136,13 +133,13 @@ export default function TokenSelector({
                 <Spinner className="w-3.5 h-3.5" />
               ) : (
                 <>
-                  {variant === 'swap' && selected && (
+                  {variant !== 'default' && selected && (
                     <span className={`swap-asset-badge${selected.is_ae || selected.address === CONFIG.DEX_WAE ? ' is-ae' : ''}`} aria-hidden="true">
                       {selected.is_ae || selected.address === CONFIG.DEX_WAE ? <img src={aeMark} alt="" /> : selected.symbol.slice(0, 1)}
                     </span>
                   )}
                   <bdi>{selected ? `${selected.symbol}` : t('dex.bridge.selectToken')}</bdi>
-                  {variant === 'swap' ? <ChevronDown aria-hidden="true" /> : <span className="opacity-70">▼</span>}
+                  {variant !== 'default' ? <ChevronDown aria-hidden="true" /> : <span className="opacity-70">▼</span>}
                 </>
               )}
             </button>
@@ -152,20 +149,22 @@ export default function TokenSelector({
 
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/90 backdrop-blur-xl z-[1000] animate-in fade-in duration-150" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[rgba(20,20,28,0.98)] text-white border border-white/10 rounded-3xl p-4 sm:p-6 w-[95vw] max-w-md sm:max-w-[520px] max-h-[85vh] overflow-y-auto backdrop-blur-[20px] shadow-[0_20px_60px_rgba(0,0,0,0.6),_0_8px_32px_rgba(255,107,107,0.2)] z-[1001] animate-in slide-in-from-top-4 duration-200 outline-none">
+        <Dialog.Content className="exchange-picker fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[rgba(20,20,28,0.98)] text-white border border-white/10 rounded-3xl p-4 sm:p-6 w-[95vw] max-w-md sm:max-w-[520px] max-h-[85vh] overflow-y-auto backdrop-blur-[20px] shadow-[0_20px_60px_rgba(0,0,0,0.6),_0_8px_32px_rgba(255,107,107,0.2)] z-[1001] animate-in slide-in-from-top-4 duration-200 outline-none">
           {/* Header */}
           <div className="flex justify-between items-center mb-4 sm:mb-5">
             <Dialog.Title className="font-bold text-lg sm:text-xl m-0">
               {t('dex.bridge.selectAToken')}
             </Dialog.Title>
             <Dialog.Close asChild>
-              <button className="p-2 rounded-xl bg-white/[0.05] border border-white/10 text-white cursor-pointer backdrop-blur-[10px] transition-all duration-300 ease-out text-base flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 hover:bg-red-400 hover:scale-110">
+              <button aria-label={t('common.buttons.close')} className="p-2 rounded-xl bg-white/[0.05] border border-white/10 text-white cursor-pointer backdrop-blur-[10px] transition-all duration-300 ease-out text-base flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 hover:bg-red-400 hover:scale-110">
                 ✕
               </button>
             </Dialog.Close>
           </div>
 
-          {/* Search Input */}
+          <Dialog.Description className="exchange-review-note">
+            {t('dex.lab.check')} {variant === 'swap' && t('dex.lab.picker')}
+          </Dialog.Description>
           <div className="relative mb-4 sm:mb-5">
             <input
               placeholder={t('dex.tokenSelector.searchPlaceholder')}

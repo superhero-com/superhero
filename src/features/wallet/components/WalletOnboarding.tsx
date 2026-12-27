@@ -3,6 +3,8 @@ import React, {
 } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { cn } from '@/lib/utils';
+import '@/features/manifesto/ink.css';
+import './WalletSetup.css';
 import {
   ShieldCheck, KeyRound, CircleCheck, Download, Lock, Loader2, Wallet, ChevronLeft,
   CircleAlert, Trash2, Fingerprint, LifeBuoy, Copy, Sparkles, Eye, EyeOff, Share2, type LucideIcon,
@@ -64,14 +66,8 @@ type Step =
 
 const defaultStore = createIndexedDbVaultStore();
 
-// Onboarding CTA colour, read off the shipped app: the primary/connect action is a
-// solid #1161FE blue — SortControls "Tokenize Trend", PostForm's post button, the home page
-// "CONNECT WALLET" bar — not a gradient and not --neon-blue. Kept in one place and matching the
-// app's own bg-[#1161FE] convention; radius, hover-lift, focus ring, disabled and sizing all come
-// from the AeButton design-system component.
-const WALLET_CTA = 'bg-[#1161FE] text-white hover:bg-[#0e50d8]';
+const WALLET_CTA = 'wallet-setup-action';
 
-/** Full-width primary CTA — the DS AeButton wearing the app's #1161FE blue. */
 const PrimaryButton = ({ className, children, ...props }: AeButtonProps) => (
   <AeButton variant="primary" fullWidth className={cn(WALLET_CTA, className)} {...props}>
     {children}
@@ -122,22 +118,15 @@ const StrengthMeter = ({ score, pending = false }: StrengthMeterProps) => (
   </div>
 );
 
-// Brand icon chip above each step heading — design-system lucide-react (h-5 w-5) in a
-// gradient-tinted rounded tile, so every step leads with a native onboarding-style glyph.
+// No artwork behind addresses, recovery words or form fields.
 const IconChip = ({ icon: Icon, spin = false, tone = 'brand' }:
-{ icon: LucideIcon; spin?: boolean; tone?: 'brand' | 'success' }) => {
-  const tint = tone === 'success' ? 'from-emerald-500/15 to-green-500/15' : 'from-neon-blue/15 to-neon-blue/5';
-  const color = tone === 'success' ? 'text-emerald-400' : 'text-neon-blue';
-  return (
-    <div className={`mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-glass-border bg-gradient-to-br ${tint}`}>
-      <Icon className={`h-5 w-5 ${color}${spin ? ' animate-spin' : ''}`} />
-    </div>
-  );
-};
+{ icon: LucideIcon; spin?: boolean; tone?: 'brand' | 'success' }) => (
+  <div className="wallet-setup-icon" data-tone={tone} aria-hidden="true">
+    <Icon size={22} className={spin ? 'animate-spin' : undefined} />
+  </div>
+);
 
-// Shared heading + description tokens. text-xl gives the flow a confident, professional
-// step title (DESIGN-02 type scale); descriptions use the muted-foreground token.
-const heading = 'text-xl font-bold tracking-tight leading-none mb-1.5';
+const heading = 'wallet-setup-heading';
 const description = 'text-sm text-muted-foreground mb-4';
 
 /**
@@ -147,7 +136,7 @@ const description = 'text-sm text-muted-foreground mb-4';
 const ErrorNote = ({ error }: { error: string }) => {
   if (!error) return null;
   return (
-    <div className="mb-3 flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+    <div role="alert" className="mb-3 flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
       <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
       <span>{error}</span>
     </div>
@@ -186,10 +175,10 @@ const OptionCard = ({
     )}
   >
     <div className="mb-1.5 flex items-center gap-2">
-      <Icon className={cn('h-4 w-4 shrink-0', disabled ? 'text-muted-foreground' : 'text-neon-blue')} />
+      <Icon className={cn('h-4 w-4 shrink-0', disabled ? 'text-muted-foreground' : 'text-[#70efed]')} />
       <span className="text-sm font-semibold">{title}</span>
       {recommended && !disabled && (
-        <span className="rounded-full bg-[#1161FE]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#6ea8ff]">
+        <span className="wallet-setup-badge">
           Recommended
         </span>
       )}
@@ -215,9 +204,10 @@ const OptionCard = ({
  * the moment the vault probe confirms there is nothing here yet; `import`
  * opens straight onto the phrase field; `phrase` opens straight onto a new
  * recovery phrase, the card's way in on a device that can't create a passkey.
+ * `restore` opens the saved passkey guide and waits for explicit confirmation.
  * Left unset, the flow starts on its own `choose` screen (WalletLab, tests).
  */
-export type OnboardingEntry = 'passkey' | 'import' | 'phrase';
+export type OnboardingEntry = 'passkey' | 'import' | 'phrase' | 'restore';
 
 interface Props {
   store?: VaultStore;
@@ -352,13 +342,17 @@ const WalletOnboarding = ({
   // True once the probe has answered either way. `entry` waits on it: an
   // existing vault must win over an auto-started create or import.
   const [probed, setProbed] = useState(false);
+  const [probeFailed, setProbeFailed] = useState(false);
   useEffect(() => {
     store.load()
       .then((r) => { if (r) { setRecord(r); setStep('exists'); } })
       // A failed probe is not "no wallet" — private mode and blocked upgrades
       // land here too, and treating them as empty offers to overwrite a vault
       // we merely couldn't read.
-      .catch(() => setError('Couldn’t read this device’s wallet storage. If you’re in a private window, try a normal one.'))
+      .catch(() => {
+        setProbeFailed(true);
+        setError('Couldn’t read this device’s wallet storage. If you’re in a private window, try a normal one.');
+      })
       .finally(() => setProbed(true));
   }, [store]);
 
@@ -405,7 +399,7 @@ const WalletOnboarding = ({
   const passesMatch = pass.length > 0 && pass === pass2;
   const progress = STEP_PROGRESS[step] ?? 0;
   // Back-nav target per step (null = no back: root, terminal, or in-flight). passphrase
-  // returns to whichever path led here. choose/exists/creating/done have no back.
+  // returns to whichever path led here. A saved device wallet can return to its caller.
   // recover-confirm keeps its back only while nothing is saved: once the commit lands
   // the vault exists, and `choose` would reject every action it offers.
   const canBackOut = step === 'recover-confirm' && recovered !== null;
@@ -417,7 +411,9 @@ const WalletOnboarding = ({
   // previous screen, so Back from the first step returns there. The passkey
   // fallback (`choose` after a failed auto-ceremony) gets the same exit.
   const backsOut = !!entry && !!onCancel
-    && (backTarget === 'choose' || (step === 'choose' && entry === 'passkey'));
+    && (backTarget === 'choose'
+      || (step === 'choose' && (entry === 'passkey' || entry === 'restore'))
+      || (step === 'exists' && !busy && !resetArmed));
   if (backsOut) backTarget = 'choose';
 
   let importMsg = 'Your phrase is checked locally on this device.';
@@ -654,7 +650,7 @@ const WalletOnboarding = ({
   // below keeps a real button to tap.
   const entryTakenRef = useRef(false);
   useEffect(() => {
-    if (!entry || !probed || step !== 'choose' || entryTakenRef.current) return;
+    if (!entry || entry === 'restore' || !probed || step !== 'choose' || entryTakenRef.current) return;
     entryTakenRef.current = true;
     if (entry === 'import') {
       setError('');
@@ -826,7 +822,7 @@ const WalletOnboarding = ({
           // Above ModalProvider's dialogs (z-[2001]/z-[2002]) because it is
           // launched from inside one, and below WalletSignPrompt (z-[2100]),
           // which must stay the topmost surface whenever a signature is pending.
-          className="ui-page fixed inset-0 z-[2050] bg-background text-foreground overflow-y-auto touch-manipulation outline-none"
+          className="ui-page wallet-setup fixed inset-0 z-[2050] bg-background text-foreground overflow-y-auto touch-manipulation outline-none"
           // Each step supplies its own visible copy; the layer's description is
           // not a separate element.
           aria-describedby={undefined}
@@ -853,8 +849,16 @@ const WalletOnboarding = ({
           <Dialog.Title className="absolute w-px h-px p-0 -m-px overflow-hidden whitespace-nowrap border-0" style={{ clip: 'rect(0, 0, 0, 0)' }}>
             Set up your wallet
           </Dialog.Title>
-          <div className="min-h-full flex flex-col items-center justify-start px-4 pt-[9vh] pb-8">
-            <div className="w-full max-w-md mx-auto">
+          <div className="wallet-setup-stage" data-step={step} lang="en" dir="ltr">
+            <div className="wallet-setup-inner">
+              <div className="wallet-setup-banner" aria-hidden="true">
+                <img src="/manifesto/wallet.webp" alt="" />
+                <span>
+                  {step === 'done' && 'All set.'}
+                  {step === 'exists' && 'Welcome back.'}
+                  {step !== 'exists' && step !== 'done' && 'Wallet setup.'}
+                </span>
+              </div>
               {/* Persistent Back nav — native multi-step affordance. Sibling of the keyed
             card so it doesn't remount; hidden on root/terminal/in-flight steps. Clears
             any error on the way back. */}
@@ -863,6 +867,7 @@ const WalletOnboarding = ({
                 type="button"
                 variant="ghost"
                 aria-label="Go back"
+                disabled={busy}
                 onClick={() => {
                   setError('');
                   // Backing out of the recovery confirm must drop the derived
@@ -871,7 +876,7 @@ const WalletOnboarding = ({
                   if (backsOut) { onCancel?.(); return; }
                   setStep(backTarget as Step);
                 }}
-                className="mb-2 -ml-2 h-auto min-h-[44px] gap-1 px-2 text-sm text-muted-foreground hover:text-foreground"
+                className="wallet-setup-back gap-1"
               >
                 <ChevronLeft className="h-4 w-4" />
                 Back
@@ -881,16 +886,16 @@ const WalletOnboarding = ({
             width across steps (DESIGN-03). Sibling of the keyed card so it doesn't
             remount, giving a smooth fill instead of a jump. */}
               {progress > 0 && (
-              <div className="mb-3 h-1 w-full rounded-full bg-muted overflow-hidden" aria-hidden="true">
+              <div className="wallet-setup-progress" role="progressbar" aria-label="Wallet setup" aria-valuenow={Math.round(progress * 100)}>
                 <div
-                  className="h-full rounded-full bg-[#1161FE] transition-[width] duration-300 ease-out"
+                  className="h-full transition-[width] duration-300 ease-out"
                   style={{ width: `${Math.round(progress * 100)}%` }}
                 />
               </div>
               )}
               {/* Keyed on `step` so each step remounts and replays the sheet-rise entrance —
             the app's own motion primitives (animate-in/fade/slide, matching dialog.tsx). */}
-              <div key={step} className="animate-in fade-in-0 slide-in-from-bottom-3 duration-200 ease-out">
+              <div key={step} className="wallet-setup-content animate-in fade-in-0 duration-200 ease-out">
                 {step === 'exists' && (
                 <AeCard variant="glass" hover={false} className="ui-panel w-full p-6">
                   <IconChip icon={Wallet} />
@@ -1030,12 +1035,28 @@ const WalletOnboarding = ({
                 </AeCard>
                 )}
 
-                {step === 'choose' && (
+                {step === 'choose' && entry === 'restore' && (
+                <AeCard variant="glass" hover={false} className="ui-panel w-full p-6">
+                  <IconChip icon={Fingerprint} />
+                  <h2 className={heading}>Restore with a passkey</h2>
+                  <p className={description}>
+                    Choose the same passkey you used to create your Superhero wallet.
+                    Next, check the wallet address before you save it on this device.
+                  </p>
+                  <ErrorNote error={error} />
+                  <PrimaryButton disabled={!probed || probeFailed || busy} onClick={startRecover}>
+                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint size={18} />}
+                    Find my wallet
+                  </PrimaryButton>
+                </AeCard>
+                )}
+
+                {step === 'choose' && entry !== 'restore' && (
                 <AeCard variant="glass" hover={false} className="ui-panel w-full p-6">
                   <IconChip icon={ShieldCheck} />
                   <h2 className={heading}>Set up your wallet</h2>
                   <p className={description}>
-                    Your keys stay on this device, encrypted. Superhero never sees them.
+                    Choose how to unlock your wallet. Your keys stay encrypted on this device.
                   </p>
 
                   <ErrorNote error={error} />
@@ -1052,7 +1073,7 @@ const WalletOnboarding = ({
                     recommended
                     disabled={!passkeySupported}
                     body={passkeySupported
-                      ? 'Face ID, Touch ID or your device PIN. Your recovery phrase is derived from the passkey, so it comes back on any device that passkey syncs to — iCloud Keychain or Google Password Manager. A passkey that never leaves one device, like Windows Hello, is the only copy.'
+                      ? 'Use your face, fingerprint or PIN. Your recovery phrase is derived from the passkey, so keep a backup. Some passkeys only work on one device.'
                       : 'This device or browser can’t create a passkey. Use a recovery phrase instead.'}
                     cta="Continue with passkey"
                     onClick={createWithPasskey}
@@ -1088,7 +1109,7 @@ const WalletOnboarding = ({
                   </h2>
                   <p className={description}>
                     {recovered
-                      ? 'Your passkey derives this account. Nothing is saved until you confirm.'
+                      ? 'Check that you recognize this address. Nothing is saved until you confirm.'
                       : 'Your wallet was restored and saved. Setting up your recovery code didn’t finish, so let’s try that again.'}
                   </p>
                   {/* Address and activity only while the material is still held: after
@@ -1141,7 +1162,7 @@ const WalletOnboarding = ({
                     These 12 words are the only way to recover your wallet. Write them on paper,
                     in order. Never share them or store them digitally.
                   </p>
-                  <div className="grid grid-cols-3 gap-2 mb-4">
+                  <div className="wallet-setup-words grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
                     {mnemonic.split(' ').map((w, i) => (
                       <div key={w + String(i)} className="px-2 py-2 rounded-lg bg-muted/60 border border-border text-sm">
                         <span className="text-muted-foreground mr-1">{i + 1}</span>
@@ -1164,6 +1185,7 @@ const WalletOnboarding = ({
                       <Input
                         id={`vw${n}`}
                         className={cn(field, wordBorder(n))}
+                        autoComplete="off"
                         value={verifyIn[n]}
                         ref={n === 0 ? focusOnMount : undefined}
                         autoCapitalize="none"
@@ -1178,7 +1200,7 @@ const WalletOnboarding = ({
                     </div>
                   ))}
                   <PrimaryButton className="mt-2" disabled={!verifyOk} onClick={() => { setBackupVerified(true); setFromImport(false); setStep('passphrase'); }}>
-                    {verifyOk ? 'Continue' : 'Words don’t match yet'}
+                    {!verifyOk && verifyIn.every(Boolean) ? 'Words don’t match yet' : 'Continue'}
                   </PrimaryButton>
                   {/* Skippable on purpose: a hard gate here teaches people to
                       screenshot the phrase to get past it, and it strands anyone who
@@ -1206,6 +1228,8 @@ const WalletOnboarding = ({
                   </p>
                   <Textarea
                     className={cn(field, 'font-mono mb-2')}
+                    aria-label="Recovery phrase"
+                    autoComplete="off"
                     rows={3}
                     value={importText}
                     ref={focusOnMount}
@@ -1227,8 +1251,8 @@ const WalletOnboarding = ({
                   <IconChip icon={Lock} />
                   <h2 className={heading}>Set a passphrase</h2>
                   <p className={description}>
-                    This encrypts your wallet on this device — you&apos;ll enter it to sign. The
-                    strongest choice is a generated passphrase; tap below, then write it down.
+                    A passphrase is the password for this wallet on this device. Use it to approve
+                    transactions. Keep it separate from your recovery words.
                   </p>
                   {/* Recommended path first: the default action produces a strong secret. */}
                   <PrimaryButton className="mb-3" onClick={handleGenerate}>
@@ -1265,7 +1289,7 @@ const WalletOnboarding = ({
                     or set your own
                     <span className="h-px flex-1 bg-border" />
                   </div>
-                  <Input className={cn(field, 'mb-2')} type="password" value={pass} placeholder="passphrase" ref={focusOnMount} autoComplete="new-password" autoCapitalize="none" onChange={(e) => { setPass(e.target.value); setGenerated(''); }} />
+                  <Input className={cn(field, 'mb-2')} type="password" value={pass} aria-label="Passphrase" placeholder="passphrase" ref={focusOnMount} autoComplete="new-password" autoCapitalize="none" onChange={(e) => { setPass(e.target.value); setGenerated(''); }} />
                   {pass.length > 0 && !passInfo.failed && (
                   <StrengthMeter score={passInfo.score} pending={passInfo.pending} />
                   )}
@@ -1278,7 +1302,7 @@ const WalletOnboarding = ({
                   ) : (
                     <p className={`text-xs mb-3 ${passInfo.pending ? 'text-muted-foreground' : fieldClass(pass.length === 0, passInfo.ok)}`}>{pass.length === 0 ? 'Use several random words — not a short PIN or a common password.' : passInfo.message}</p>
                   )}
-                  <Input className={cn(field, 'mb-2')} type="password" value={pass2} placeholder="confirm passphrase" autoComplete="new-password" autoCapitalize="none" onChange={(e) => setPass2(e.target.value)} />
+                  <Input className={cn(field, 'mb-2')} type="password" value={pass2} aria-label="Confirm passphrase" placeholder="confirm passphrase" autoComplete="new-password" autoCapitalize="none" onChange={(e) => setPass2(e.target.value)} />
                   {pass2.length > 0 && !passesMatch && <p className="text-xs text-rose-400 mb-3">Passphrases don&apos;t match.</p>}
                   <ErrorNote error={error} />
                   <PrimaryButton className="mt-2" disabled={!(passInfo.ok && passesMatch)} onClick={doCreate}>Create wallet</PrimaryButton>
@@ -1294,7 +1318,7 @@ const WalletOnboarding = ({
                   <p className="text-sm text-muted-foreground mb-4">
                     {error
                       ? 'Your wallet was created and saved. Setting up your recovery code didn’t finish, so let’s try that again.'
-                      : 'Deriving your key (Argon2id). This takes a moment.'}
+                      : 'Keep this screen open while your device protects your wallet.'}
                   </p>
                   {/* Retried in place rather than sending the user back to `choose`:
                       the vault is already persisted, so a retry there would hit
@@ -1369,7 +1393,7 @@ const WalletOnboarding = ({
                     <input
                       id="recovery-saved"
                       type="checkbox"
-                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#1161FE]"
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#70efed]"
                       checked={recoverySaved}
                       onChange={(e) => setRecoverySaved(e.target.checked)}
                     />
@@ -1385,13 +1409,11 @@ const WalletOnboarding = ({
                 {step === 'passkey-mnemonic' && (
                 <AeCard variant="glass" hover={false} className="ui-panel w-full p-6">
                   <IconChip icon={Wallet} />
-                  <h2 className={heading}>Wallet</h2>
+                  <h2 className={heading}>Back up your wallet</h2>
                   <p className={description}>
-                    Your passkey generated this wallet. If you lose the passkey and skip this
-                    backup, you lose the wallet, so make sure the passkey is saved in the right
-                    password manager (iCloud Keychain or Google Password Manager). Your 12-word
-                    recovery phrase restores this wallet in the Superhero Wallet app on iOS or
-                    Android, even without the passkey.
+                    Your passkey generated this wallet. If you lose it, you need these 12 words to
+                    restore your wallet in the Superhero Wallet app on iOS or Android. Losing both
+                    means losing access. The backup file contains the words in plain text.
                   </p>
                   <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
                     <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1458,8 +1480,8 @@ const WalletOnboarding = ({
                 {step === 'done' && (
                 <AeCard variant="glass" hover={false} className="ui-panel w-full p-6">
                   <IconChip icon={CircleCheck} tone="success" />
-                  <h2 className={heading}>Wallet ready 🎉</h2>
-                  <p className="text-sm text-muted-foreground mb-1">Your first account:</p>
+                  <h2 className={heading}>Wallet ready</h2>
+                  <p className="text-sm text-muted-foreground mb-1">Your public address for receiving AE</p>
                   <p className="text-xs font-mono break-all text-emerald-400 mb-4">{firstAddr}</p>
                   <p className="text-xs text-muted-foreground mb-5">
                     {record && isPasskeyDerived(record)

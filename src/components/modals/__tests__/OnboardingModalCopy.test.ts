@@ -1,60 +1,32 @@
-/**
- * Copy invariants for the connect modal.
- *
- * The bug this exists to stop: the modal read
- * `t('common.modals.onboarding.title', { defaultValue: 'Connect to Superhero' })`
- * while en.json defined that key as "Edit SuperheroID". A key that exists wins
- * over the fallback, so the code said one thing and every user saw another —
- * and reading the component told you nothing about it.
- */
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-
 import en from '@/locales/en.json';
-
-const MODAL = path.resolve(__dirname, '../OnboardingModal.tsx');
-
-function lookup(key: string): string | undefined {
-  const value = key.split('.').reduce<unknown>(
-    (node, part) => (node && typeof node === 'object'
-      ? (node as Record<string, unknown>)[part]
-      : undefined),
-    en as unknown,
-  );
-  return typeof value === 'string' ? value : undefined;
-}
+import ar from '@/locales/ar.json';
+import ru from '@/locales/ru.json';
+import zh from '@/locales/zh.json';
 
 describe('connect modal copy', () => {
-  it('is titled for the account, not for editing one', () => {
-    // The modal is how you sign in. "Edit" described something else entirely.
-    const title = lookup('common.modals.onboarding.title');
-    expect(title).toBe('SuperheroID Account');
-    expect(title).not.toMatch(/edit/i);
+  it('explains the wallet and separates setup from existing accounts', () => {
+    const copy = en.common.walletAccess;
+    expect(copy.title).toBe('Your wallet.');
+    expect(copy.title).not.toMatch(/edit/i);
+    expect(copy.create).toMatch(/create a wallet/i);
+    expect(copy.existing).toMatch(/existing wallet/i);
+    expect(copy.lead).toMatch(/receive AE/);
   });
 
-  it('never lets a defaultValue disagree with the string that actually ships', () => {
-    const source = fs.readFileSync(MODAL, 'utf-8');
-    const calls = source.matchAll(
-      /t\(\s*'([\w.]+)'\s*,\s*\{\s*\n?\s*defaultValue:\s*'((?:[^'\\]|\\.)*)'/g,
-    );
+  it('uses translated copy without competing defaults inside the two wallet choices', () => {
+    const source = ['../OnboardingModal.tsx', '../../PasskeyConnectCard.tsx']
+      .map((file) => fs.readFileSync(path.resolve(__dirname, file), 'utf-8')).join('\n');
+    expect(source).toContain("keyPrefix: 'walletAccess'");
+    expect(source).not.toContain('defaultValue:');
+  });
 
-    const conflicts: string[] = [];
-    let seen = 0;
-    Array.from(calls).forEach(([, key, rawDefault]) => {
-      seen += 1;
-      const shipped = lookup(key);
-      // No en.json entry is fine — then the fallback IS the shipped string.
-      if (shipped === undefined) return;
-      const fallback = rawDefault.replace(/\\'/g, "'");
-      if (shipped !== fallback) {
-        conflicts.push(`${key}: en.json ${JSON.stringify(shipped)} vs code ${JSON.stringify(fallback)}`);
-      }
-    });
-
-    // Guards the regex itself: if it stops matching, the test must fail loudly
-    // rather than pass by inspecting nothing.
-    expect(seen).toBeGreaterThan(5);
-    expect(conflicts).toEqual([]);
+  it.each([ar, ru, zh])('has all the wallet prompts in locale %#', (locale) => {
+    const words = locale.common.walletAccess;
+    expect(Object.keys(words).sort()).toEqual(Object.keys(en.common.walletAccess).sort());
+    expect(words.fallback).toContain('{{errorMsg}}');
+    expect(Object.values(words).every(Boolean)).toBe(true);
   });
 });

@@ -270,9 +270,9 @@ export function patchAccountCacheEntry(
   return {
     ...prev,
     bio: bioChanged ? linkedBio : (linkedBio ?? (prev as AccountAggregate)?.bio),
-    fullname: opts.updatedProfile?.profile?.fullname ?? (prev as AccountAggregate)?.fullname,
-    avatarurl: opts.updatedProfile?.profile?.avatarurl ?? (prev as AccountAggregate)?.avatarurl,
-    username: opts.updatedProfile?.profile?.username ?? (prev as AccountAggregate)?.username,
+    fullname: opts.updatedProfile?.profile?.fullname ?? prev?.fullname,
+    avatarurl: opts.updatedProfile?.profile?.avatarurl ?? prev?.avatarurl,
+    username: opts.updatedProfile?.profile?.username ?? prev?.username,
     chain_name: chainNameChanged
       ? linkedPreferredAensName
       : (linkedPreferredAensName ?? (prev as AccountAggregate)?.chain_name),
@@ -396,6 +396,8 @@ export type XPostingRewardStatus = {
   streak_bonus_total_paid_aettos?: string;
   onboarding_amount_ae?: string | null;
   current_streak_days?: number;
+  min_followers_required?: number;
+  streak_required?: number;
   tier_amount_ae?: number;
   follower_count?: number;
   referral_link?: string | null;
@@ -698,12 +700,13 @@ export const SuperheroApi = {
     return this.fetchJson(`/api/accounts/${encodeURIComponent(address)}/portfolio/history${query ? `?${query}` : ''}`);
   },
   // Accounts leaderboard and details
-  listAccounts(params: { orderBy?: 'total_volume'|'total_tx_count'|'total_buy_tx_count'|'total_sell_tx_count'|'total_created_tokens'|'total_invitation_count'|'total_claimed_invitation_count'|'total_revoked_invitation_count'|'created_at'; orderDirection?: 'ASC'|'DESC'; limit?: number; page?: number } = {}) {
+  listAccounts(params: { search?: string; orderBy?: 'total_volume'|'total_tx_count'|'total_buy_tx_count'|'total_sell_tx_count'|'total_created_tokens'|'total_invitation_count'|'total_claimed_invitation_count'|'total_revoked_invitation_count'|'created_at'; orderDirection?: 'ASC'|'DESC'; limit?: number; page?: number } = {}) {
     const qp = new URLSearchParams();
     if (params.orderBy) qp.set('order_by', params.orderBy);
     if (params.orderDirection) qp.set('order_direction', params.orderDirection);
     if (params.limit != null) qp.set('limit', String(params.limit));
     if (params.page != null) qp.set('page', String(params.page));
+    if (params.search) qp.set('search', params.search);
     return this.fetchJson(`/api/accounts?${qp.toString()}`);
   },
   getAccount(address: string, init?: RequestInit) {

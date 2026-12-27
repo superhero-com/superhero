@@ -79,3 +79,36 @@
 @media (prefers-reduced-motion: reduce) {
   .rail-search-card, .feed-rail-search .feed-rail-search__input { transition: none; }
 }
+
+.feed-rail-search {
+  --rail-base:#181324; --rail-line:#393249; --rail-text:#faf9ff; --rail-muted:#bcb6ce;
+  --search-accent:#70efed; --search-hover:#28203c;
+}
+.feed-rail-search .feed-rail-search__panel { border-radius:9px; border-top:2px solid var(--search-accent); }
+.feed-rail-search__field .find-more,.feed-rail-search__field .find-clear {
+  display:grid; place-items:center; width:32px; height:34px; flex:none; color:var(--search-accent); border-radius:6px; background:#241f35;
+}
+.feed-rail-search__field .find-more:hover,.feed-rail-search__field .find-clear:hover { color:#1e132e; background:#e6ff38; }
+.feed-rail-search input::-webkit-search-cancel-button { display:none; }
+.find-samples,.find-filters { display:flex; flex-wrap:wrap; gap:5px; padding:12px; align-items:center; border-bottom:1px solid var(--rail-line); }
+.find-samples strong { color:var(--rail-muted); font-size:13px; margin-inline-end:6px; }
+.find-samples button,.find-filters button {
+  border-radius:5px; min-height:34px; font-weight:650; color:var(--rail-text);
+  font-size:12px; padding:5px 9px; background:#2a2240;
+}
+.find-filters button[aria-pressed=true],.find-samples button:hover { background:#e6ff38; color:#151020; }
+.find-samples button { color:var(--search-accent); }
+.feed-rail-search.search-expanded .feed-rail-search__field { background:var(--rail-base); border-radius:8px; border:1px solid #594574; padding:7px 15px; }
+.search-expanded .feed-rail-search__field:focus-within { border-color:var(--search-accent); }
+.search-expanded .feed-rail-search__input { font-size:16px; }
+.search-expanded .feed-rail-search__panel { position:static; max-height:none; overflow:visible; box-shadow:none; }
+.search-expanded .find-samples,.search-expanded .find-filters { padding:16px; gap:8px; }
+.search-expanded .find-filters button,.search-expanded .find-samples button { font-size:14px; min-height:42px; padding:7px 14px; }
+.search-expanded .feed-rail-search__panel>button { padding:15px 18px; }
+.search-expanded .feed-rail-search__panel .feed-search-text { font-size:15px; }
+.search-expanded .feed-rail-search__panel .feed-search-accent { font-size:12px; }
+.story-page.search-banner { padding:0; margin:18px auto 12px; width:100%; }
+@media (max-width:480px) {
+  .search-expanded .find-filters { padding:10px; gap:5px; }
+  .search-expanded .find-filters button { font-size:13px; padding:6px 9px; }
+}

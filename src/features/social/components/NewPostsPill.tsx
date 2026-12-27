@@ -13,7 +13,7 @@ const NewPostsPill = ({ count, onClick }: { count: number; onClick: () => void }
         type="button"
         onClick={onClick}
         aria-live="polite"
-        className="pointer-events-auto mt-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#1161FE] px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-black/30 transition hover:bg-[#0e50d8] hover:shadow-lg active:bg-[#0e50d8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+        className="pointer-events-auto mt-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#70efed] px-4 py-2 text-sm font-bold text-[#100d18] shadow-lg shadow-black/30 transition hover:bg-white hover:shadow-lg active:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
       >
         <ArrowUp className="h-3.5 w-3.5" aria-hidden />
         {t('newPosts.show', { count })}

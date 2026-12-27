@@ -16,8 +16,8 @@ export const LEADERBOARD_METRIC_OPTIONS: {
   label: string;
   value: LeaderboardMetric;
 }[] = [
-  { label: 'PnL', value: 'pnl' },
-  { label: 'ROI', value: 'roi' },
-  { label: 'AUM', value: 'aum' },
-  { label: 'MDD', value: 'mdd' },
+  { label: 'Change (USD)', value: 'pnl' },
+  { label: 'Change (%)', value: 'roi' },
+  { label: 'Token value', value: 'aum' },
+  { label: 'Biggest drop', value: 'mdd' },
 ];

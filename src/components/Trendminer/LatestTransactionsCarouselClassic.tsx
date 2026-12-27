@@ -1,5 +1,5 @@
 import React, {
-  useEffect, useMemo, useRef, useState, useCallback,
+  useLayoutEffect, useRef, useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -11,91 +11,52 @@ import { Decimal } from '@/libs/decimal';
 import AddressAvatar from '../AddressAvatar';
 import './LatestTransactionsCarouselClassic.scss';
 
+const MS_PER_CARD = 3000;
+const skeletonKeys = Array.from({ length: 7 }, (_, index) => index);
+
 const LatestTransactionsCarousel = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { latestTransactions } = useLatestTransactions();
-  // Number of items visible at once for loading state
-  const [itemsToShow, setItemsToShow] = useState(4);
-  const [scrollPosition, setScrollPosition] = useState(0);
-  const [isHovered, setIsHovered] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const animationRef = useRef<number>(undefined);
-  const skeletonKeys = useMemo(
-    () => Array.from({ length: itemsToShow }, () => crypto?.randomUUID?.()),
-    [itemsToShow],
-  );
+  const count = latestTransactions.length;
+  const trackRef = useRef<HTMLDivElement>(null);
+  const previousFirst = useRef<(typeof latestTransactions)[number] | undefined>(undefined);
+  const [repeatCount, setRepeatCount] = useState(0);
 
-  // Responsive breakpoints for loading state and screen width tracking
-  const updateResponsiveValues = useCallback(() => {
-    const width = window.innerWidth;
+  // One lap includes a trailing gap. Only repeat enough cards to fill the
+  // viewport while the end of the original row is passing through it.
+  useLayoutEffect(() => {
+    const track = trackRef.current;
+    const viewport = track?.parentElement;
+    if (!track || !viewport || !count) return undefined;
 
-    if (width >= 1680) setItemsToShow(7);
-    else if (width >= 1280) setItemsToShow(5);
-    else if (width >= 900) setItemsToShow(4);
-    else if (width >= 700) setItemsToShow(3);
-    else setItemsToShow(2);
-  }, []);
-
-  // Data fetching is now handled by useLatestTransactions hook
-
-  // Smooth scrolling animation
-  const startScrolling = useCallback(() => {
-    if (!latestTransactions.length || isHovered) return;
-
-    const scroll = () => {
-      setScrollPosition((prev) => {
-        const cardWidth = 208; // 200px card + 8px gap
-        const totalWidth = latestTransactions.length * cardWidth;
-        const newPosition = prev + 1.5; // Adjust speed here (pixels per frame)
-
-        const stopAt = totalWidth - (cardWidth * 7);
-        // Stop scrolling when we reach the end
-        if (newPosition >= stopAt) {
-          return stopAt; // Stop at the end
-        }
-        return newPosition;
-      });
-
-      // Continue animation only if we haven't reached the end and not hovered
-      const cardWidth = 208;
-      const totalWidth = latestTransactions.length * cardWidth;
-      const currentPosition = scrollPosition;
-
-      if (!isHovered && currentPosition < totalWidth) {
-        animationRef.current = requestAnimationFrame(scroll);
-      }
+    const measure = () => {
+      const width = track.offsetWidth;
+      const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+      const visible = viewport.clientWidth;
+      setRepeatCount(width - gap > visible ? Math.ceil(visible / (width / count)) : 0);
     };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(track);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [count]);
 
-    animationRef.current = requestAnimationFrame(scroll);
-  }, [latestTransactions.length, isHovered, scrollPosition]);
-
-  const stopScrolling = useCallback(() => {
-    if (animationRef.current) {
-      cancelAnimationFrame(animationRef.current);
-      animationRef.current = undefined;
+  // The live feed prepends rows. Advance by the added slots before paint so
+  // the card being read stays in place, even while the animation is paused.
+  useLayoutEffect(() => {
+    const previous = previousFirst.current;
+    [previousFirst.current] = latestTransactions;
+    const added = previous ? latestTransactions.indexOf(previous) : 0;
+    if (added <= 0) return;
+    const motion = trackRef.current?.getAnimations?.().find((entry) => (
+      'animationName' in entry && entry.animationName === 'recent-activity-lap'
+    ));
+    if (motion && typeof motion.currentTime === 'number') {
+      motion.currentTime += added * MS_PER_CARD;
     }
-  }, []);
-
-  // Handle responsive breakpoints for loading state and screen width
-  useEffect(() => {
-    updateResponsiveValues();
-    const handleResize = () => updateResponsiveValues();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Handle scrolling animation
-  useEffect(() => {
-    startScrolling();
-    return () => stopScrolling();
-  }, [startScrolling, stopScrolling]);
-
-  // Reset scroll position when transactions change
-  useEffect(() => {
-    setScrollPosition(0);
-  }, [latestTransactions.length]);
+  }, [latestTransactions]);
 
   if (!latestTransactions.length) {
     // Show loading state with improved styling
@@ -237,7 +198,7 @@ const LatestTransactionsCarousel = () => {
     };
   }
 
-  const renderItem = (item: any) => {
+  const renderItem = (item: any, repeated = false) => {
     const type = normalizeType(item);
     const tokenName = item.token?.name
       || item.token_name
@@ -272,7 +233,7 @@ const LatestTransactionsCarousel = () => {
           }
         }}
         role="button"
-        tabIndex={0}
+        tabIndex={repeated ? -1 : 0}
       >
         <div className="transaction-card-content">
           {/* Address Avatar & Address - First Row */}
@@ -312,24 +273,21 @@ const LatestTransactionsCarousel = () => {
     );
   };
 
-  // Use transactions directly without duplication since we want it to stop at the end
-  const transactions = latestTransactions;
-
   return (
     <div className="latest-transactions-carousel">
       <div className="transactions-carousel-container">
         <div
-          ref={containerRef}
+          ref={trackRef}
           className="transactions-carousel-track-smooth"
-          style={{
-            transform: `translateX(-${scrollPosition}px)`,
-          }}
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          onTouchStart={() => setIsHovered(true)}
-          onTouchEnd={() => setIsHovered(false)}
+          data-loop={repeatCount > 0}
+          style={{ '--lap-duration': `${count * MS_PER_CARD}ms` } as React.CSSProperties}
         >
-          {transactions.map((item) => renderItem(item))}
+          {latestTransactions.map((item) => renderItem(item))}
+          {repeatCount > 0 && (
+            <div className="transactions-carousel-repeat" aria-hidden="true">
+              {latestTransactions.slice(0, repeatCount).map((item) => renderItem(item, true))}
+            </div>
+          )}
         </div>
       </div>
     </div>

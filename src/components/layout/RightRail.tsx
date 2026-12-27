@@ -1,17 +1,21 @@
+import { useAtomValue } from 'jotai';
 import { useMemo } from 'react';
+import { ChartNoAxesCombined } from 'lucide-react';
 import { useLocation, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import TrendingAssetsFeedItem from '@/features/social/components/TrendingAssetsFeedItem';
 import { usePointerHighlight } from '@/hooks/usePointerHighlight';
 import WalletOverviewCard from '@/components/wallet/WalletOverviewCard';
+import ProfileLaunchRail from '@/components/Account/ProfileLaunchRail';
 import FeedRailSearch from '@/components/layout/FeedRailSearch';
-import QuickActionsCard from '@/components/layout/QuickActionsCard';
+import { Saved } from '@/features/manifesto/Saved';
 import GetAeButton from '@/components/layout/GetAeButton';
 import TopTradersCard from '@/components/layout/TopTradersCard';
 import RewardsOnboarding from '@/components/onboarding/RewardsOnboarding';
 import { useCurrencies } from '@/hooks/useCurrencies';
 import { useAccountBalances } from '../../hooks/useAccountBalances';
 import { useAeSdk } from '../../hooks/useAeSdk';
-import { useWallet } from '../../hooks';
+import { addressAtom } from '../../atoms/walletAtoms';
 import { useAddressByChainName } from '../../hooks/useChainName';
 
 const RightRail = ({
@@ -52,7 +56,7 @@ const RightRail = ({
     cny: (currencyRates as any)?.cny ?? null,
   }), [currencyRates]);
 
-  const { address } = useWallet();
+  const address = useAtomValue(addressAtom);
   const accountId = useMemo(
     () => activeAccount || address || '',
     [activeAccount, address],
@@ -93,6 +97,23 @@ const RightRail = ({
     'relative overflow-hidden',
   ].join(' ');
 
+  // On reading routes, keep the reader’s own bookmarks and tipping tools in reach.
+  if (location.pathname.startsWith('/articles')) {
+    return (
+      <div id="right-rail-root" className={railClassName}>
+        <Saved kind="articles" rail />
+        {activeAccount && (
+          <WalletOverviewCard
+            selectedCurrency={selectedCurrency}
+            prices={prices}
+            className={walletRailCardClassName}
+          />
+        )}
+        <GetAeButton />
+      </div>
+    );
+  }
+
   return (
     <div id="right-rail-root" className={railClassName}>
       {isSocialHomeFeed ? (
@@ -100,6 +121,13 @@ const RightRail = ({
           <FeedRailSearch />
         </div>
       ) : null}
+
+      {isSocialHomeFeed && <TrendingAssetsFeedItem page={1} rail />}
+
+      {location.pathname.startsWith('/users/') && effectiveProfileAddress && (
+        <ProfileLaunchRail address={effectiveProfileAddress} />
+      )}
+      <Saved kind="trends" rail />
 
       {/* Onboarding nudge — placed below the search bar so users can continue account setup. */}
       <RewardsOnboarding variant="rail" />
@@ -119,9 +147,7 @@ const RightRail = ({
       {showAePricePanel && (
         <div className={priceCardClassName}>
           <div className="flex items-center gap-3 mb-4">
-            <span className="text-xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)]">
-              📈
-            </span>
+            <ChartNoAxesCombined size={20} className="text-[#74a8ff]" aria-hidden="true" />
             <h4 className="m-0 text-base font-bold text-[var(--standard-font-color)] flex-1">
               {t('rightRail.aePrice')}
             </h4>
@@ -184,8 +210,6 @@ const RightRail = ({
 
       <GetAeButton />
       <TopTradersCard />
-
-      <QuickActionsCard />
     </div>
   );
 };

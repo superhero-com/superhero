@@ -74,15 +74,36 @@ function openCard() {
 }
 
 const collectButton = () => screen.getByRole('button', {
-  name: /collect rewards|not eligible yet|no rewards yet|withdrawing/i,
+  name: /claim rewards|not eligible yet|no rewards yet|withdrawing/i,
 });
 /** The AE the card offers to pay out, without the formatter's padding. */
 const availableAe = () => {
-  const shown = screen.getByText('Available Rewards').parentElement!.textContent!;
-  return new BigNumber(shown.match(/Rewards([\d.,]+)AE/)![1].replace(/,/g, '')).toFixed();
+  const shown = screen.getByText('Accrued rewards').parentElement!.textContent!;
+  return new BigNumber(shown.match(/rewards([\d.,]+)AE/)![1].replace(/,/g, '')).toFixed();
 };
 
 describe('collecting invite rewards', () => {
+  it('recovers a failed balance read without showing an invented balance', async () => {
+    friendsBought('10', '10', '10', '10');
+    vi.spyOn(treasury.model, 'getAccumulatedRewards').mockRejectedValueOnce(new Error('Offline'));
+    openCard();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Refresh');
+    expect(collectButton()).toBeDisabled();
+    expect(screen.queryByText('Accrued rewards')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(collectButton()).toBeEnabled());
+    expect(availableAe()).toBe('0.12');
+    expect(treasury.signed).toEqual([]);
+  });
+
+  it('shows the last direct friend short of 10 AE without rounding them up', async () => {
+    friendsBought('10', '10', '10', '9.999');
+    openCard();
+    expect(await screen.findByText('3/4 reached')).toBeInTheDocument();
+    expect(screen.getByText('9.999 / 10 AE')).toBeInTheDocument();
+    expect(collectButton()).toBeDisabled();
+  });
+
   it('keeps the rewards locked until four invitees have each spent 10 AE', async () => {
     friendsBought('10', '4', '7.5');
     openCard();
@@ -221,7 +242,7 @@ describe('collecting invite rewards', () => {
       act(() => store.set(activeAccountAtom, OTHER));
 
       await waitFor(() => expect(collectButton()).toBeDisabled());
-      expect(availableAe()).toBe('0');
+      expect(screen.queryByText('Accrued rewards')).not.toBeInTheDocument();
       expect(screen.queryByText('Eligible to withdraw')).not.toBeInTheDocument();
     });
   });
@@ -234,7 +255,7 @@ describe('collecting invite rewards', () => {
     act(() => store.set(activeAccountAtom, undefined));
 
     await waitFor(() => expect(collectButton()).toBeDisabled());
-    expect(availableAe()).toBe('0');
+    expect(screen.queryByText('Accrued rewards')).not.toBeInTheDocument();
   });
 
   it('shows an account nobody has bought through yet as not started, not as an error', async () => {

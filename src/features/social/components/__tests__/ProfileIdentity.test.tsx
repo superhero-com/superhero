@@ -58,6 +58,12 @@ describe('ProfileIdentity', () => {
     expect(screen.getByTestId('profile-address-chip')).toBeInTheDocument();
   });
 
+  it('keeps an address-only poster compact and the full copyable address visible', () => {
+    renderIdentity({ displayName: ADDR, poster: true, handle: null });
+    const heading = screen.getByRole('heading', { name: ADDR });
+    expect(heading.textContent).toContain('…');
+    expect(screen.getByTestId('profile-address-chip')).toHaveTextContent(ADDR);
+  });
   it('shows the complete fallback address as a heading with a separate copy badge below', () => {
     renderIdentity({ displayName: ADDR, handle: null });
     const heading = screen.getByRole('heading', { level: 1 });

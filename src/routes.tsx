@@ -1,12 +1,16 @@
 import { loadRouteCopy } from '@/i18n';
 import { SHORTS_ENABLED } from '@/shorts-enabled';
 import React, { lazy } from 'react';
-import { RouteObject, Navigate, useParams } from 'react-router-dom';
+import {
+  RouteObject, Navigate, useLocation, useParams,
+} from 'react-router-dom';
 import SocialLayout from './components/layout/SocialLayout';
 import { PageHead } from './seo/PageHead';
 import { postDetailPath } from './features/notifications/notificationNavigation';
 
 const FeedList = lazy(() => import('./features/social/views/FeedList'));
+const PoolPortfolio = lazy(() => import('./features/discovery/Portfolio'));
+const SearchPage = lazy(() => import('./features/discovery/Search'));
 const NotFound = lazy(() => import('./views/NotFound'));
 const TokenList = lazy(() => import('./features/trending/views/TokenList'));
 const TrendCloudVisx = lazy(() => import('./views/Trendminer/TrendCloudVisx'));
@@ -45,6 +49,7 @@ const Whitepaper = lazy(() => import('./views/Whitepaper'));
 const TxQueue = lazy(() => import('./views/TxQueue'));
 
 // DEX Components
+const ExperimentalDex = lazy(() => import('./features/dex/ExperimentalDex'));
 const DexLayout = lazy(() => import('./features/dex/layouts/DexLayout'));
 const DexSwap = lazy(() => import('./features/dex/views/DexSwap'));
 const DexWrap = lazy(() => import('./features/dex/views/DexWrap'));
@@ -60,7 +65,6 @@ const DexExploreTransactions = lazy(
 );
 
 // Legacy DEX components (for backward compatibility)
-const Explore = lazy(() => import('./views/Explore'));
 const TokenDetail = lazy(() => import('./views/TokenDetail'));
 const PoolDetail = lazy(() => import('./features/dex/views/PoolDetail'));
 const AddTokens = lazy(() => import('./views/AddTokens'));
@@ -134,6 +138,7 @@ if (SHORTS_ENABLED) {
   devRoutes.push({ path: '/shorts/*', element: <PageHead page="shorts"><Shorts /></PageHead> });
 }
 
+const ManifestoHome = lazy(() => import('./features/manifesto/Home'));
 const ArticlesList = lazy(() => import('./features/articles/ArticlesList'));
 const ArticleReader = lazy(() => import('./features/articles/ArticleReader'));
 const ArticleEditor = lazy(() => import('./features/articles/ArticleEditor'));
@@ -144,6 +149,102 @@ const articleRoutes: RouteObject[] = [
   { path: 'articles', element: <PageHead page="articles"><ArticlesList /></PageHead> },
   // The reader sets its own title and share image once the article loads.
   { path: 'articles/:id', element: <PageHead page="articles"><ArticleReader /></PageHead> },
+];
+
+// Historical bookmarks keep the selected contract and filters, then use the same gate.
+const NavigateExchange = ({ to }: { to: string }) => {
+  const { search, hash } = useLocation();
+  const { id } = useParams();
+  return <Navigate to={{ pathname: id ? `${to}/${encodeURIComponent(id)}` : to, search, hash }} replace />;
+};
+
+// Keep every entry point behind the same preference, including historical links.
+const exchangeRoutes: RouteObject[] = [
+  {
+    path: '/defi/portfolio',
+    element: <DexLayout><PageHead page="dexPortfolio"><PoolPortfolio /></PageHead></DexLayout>,
+  },
+  {
+    path: '/defi/swap',
+    element: (
+      <DexLayout>
+        <DexSwap />
+      </DexLayout>
+    ),
+  },
+  {
+    path: '/defi/wrap',
+    element: (
+      <DexLayout>
+        <PageHead page="dexWrap" />
+        <DexWrap />
+      </DexLayout>
+    ),
+  },
+  {
+    path: '/defi/pool',
+    element: (
+      <DexLayout>
+        <PageHead page="dexPool" />
+        <Pool />
+      </DexLayout>
+    ),
+  },
+  {
+    path: '/defi/pool/add-tokens',
+    element: (
+      <DexLayout>
+        <PageHead page="dexAddTokens" />
+        <AddTokens />
+      </DexLayout>
+    ),
+  },
+  {
+    path: '/defi/explore/tokens',
+    element: (
+      <DexLayout>
+        <PageHead page="dexExploreTokens" />
+        <DexExploreTokens />
+      </DexLayout>
+    ),
+  },
+  {
+    path: '/defi/explore/tokens/:tokenAddress',
+    element: (
+      <DexLayout>
+        <PageHead page="tokenDetail" />
+        <TokenDetail />
+      </DexLayout>
+    ),
+  },
+  {
+    path: '/defi/explore/pools',
+    element: (
+      <DexLayout>
+        <PageHead page="dexExplorePools" />
+        <DexExplorePools />
+      </DexLayout>
+    ),
+  },
+  {
+    path: '/defi/explore/pools/:poolAddress',
+    element: (
+      <DexLayout>
+        <PageHead page="dexPoolDetail" />
+        <PoolDetail />
+      </DexLayout>
+    ),
+  },
+  {
+    path: '/defi/explore/transactions',
+    element: (
+      <DexLayout>
+        <PageHead page="dexExploreTransactions" />
+        <DexExploreTransactions />
+      </DexLayout>
+    ),
+  },
+
 ];
 
 export const routes: RouteObject[] = [
@@ -210,6 +311,8 @@ export const routes: RouteObject[] = [
       { path: ':saleAddress/info', element: <PageHead page="chatRoomInfo"><ChatRoomInfo /></PageHead> },
     ],
   },
+  { path: '/home', element: <PageHead page="manifesto" ogImage="/manifesto/cover.webp"><ManifestoHome /></PageHead> },
+  { path: '/search', element: <PageHead page="searchPage"><SearchPage /></PageHead> },
   { path: '/landing', element: <PageHead page="landing"><Landing /></PageHead> },
   { path: '/wallet', element: <PageHead page="wallet"><Wallet /></PageHead> },
   { path: '/meet/:room?', element: <PageHead page="meet"><Conference /></PageHead> },
@@ -218,105 +321,20 @@ export const routes: RouteObject[] = [
   { path: '/voting/account', element: <PageHead page="governance"><Governance /></PageHead> },
   { path: '/voting/create', element: <PageHead page="governance"><Governance /></PageHead> },
 
-  // New DEX Routes with Layout
-  {
-    path: '/defi',
-    element: <Navigate to="/defi/swap" replace />,
-  },
-  {
-    path: '/defi/swap',
-    element: (
-      <DexLayout>
-        <DexSwap />
-      </DexLayout>
-    ),
-  },
-  {
-    path: '/defi/wrap',
-    element: (
-      <DexLayout>
-        <PageHead page="dexWrap" />
-        <DexWrap />
-      </DexLayout>
-    ),
-  },
-  // The ETH bridge was removed; keep old links landing somewhere useful.
+  { path: '/pool', element: <NavigateExchange to="/defi/pool" /> },
+  { path: '/pool/add-tokens', element: <NavigateExchange to="/defi/pool/add-tokens" /> },
+  { path: '/explore', element: <NavigateExchange to="/defi/explore/tokens" /> },
+  { path: '/explore/tokens/:id', element: <NavigateExchange to="/defi/explore/tokens" /> },
+  { path: '/explore/pools/:id', element: <NavigateExchange to="/defi/explore/pools" /> },
+  // Aliases land on the gated page and never render trading tools themselves.
+  { path: '/defi', element: <Navigate to="/defi/swap" replace /> },
+  { path: '/swap', element: <Navigate to="/defi/swap" replace /> },
   { path: '/defi/buy-ae-with-eth', element: <Navigate to="/defi/swap" replace /> },
   { path: '/defi/bridge', element: <Navigate to="/defi/swap" replace /> },
-  {
-    path: '/defi/pool',
-    element: (
-      <DexLayout>
-        <PageHead page="dexPool" />
-        <Pool />
-      </DexLayout>
-    ),
-  },
-  {
-    path: '/defi/pool/add-tokens',
-    element: (
-      <DexLayout>
-        <PageHead page="dexAddTokens" />
-        <AddTokens />
-      </DexLayout>
-    ),
-  },
-  {
-    path: '/defi/explore/tokens',
-    element: (
-      <DexLayout>
-        <PageHead page="dexExploreTokens" />
-        <DexExploreTokens />
-      </DexLayout>
-    ),
-  },
-  {
-    path: '/defi/explore/tokens/:tokenAddress',
-    element: (
-      <DexLayout>
-        <PageHead page="tokenDetail" />
-        <TokenDetail />
-      </DexLayout>
-    ),
-  },
-  {
-    path: '/defi/explore/pools',
-    element: (
-      <DexLayout>
-        <PageHead page="dexExplorePools" />
-        <DexExplorePools />
-      </DexLayout>
-    ),
-  },
-  {
-    path: '/defi/explore/pools/:poolAddress',
-    element: (
-      <DexLayout>
-        <PageHead page="dexPoolDetail" />
-        <PoolDetail />
-      </DexLayout>
-    ),
-  },
-  {
-    path: '/defi/explore/transactions',
-    element: (
-      <DexLayout>
-        <PageHead page="dexExploreTransactions" />
-        <DexExploreTransactions />
-      </DexLayout>
-    ),
-  },
-
-  // Legacy DEX Routes (for backward compatibility)
-  { path: '/swap', element: <Navigate to="/defi/swap" replace /> },
-  { path: '/pool', element: <PageHead page="dexPool" canonicalPath="/defi/pool"><Pool /></PageHead> },
-  { path: '/explore', element: <PageHead page="dexExplore"><Explore /></PageHead> },
-  { path: '/explore/tokens/:id', element: <PageHead page="tokenDetail"><TokenDetail /></PageHead> },
-  { path: '/explore/pools/:id', element: <PageHead page="dexPoolDetail"><PoolDetail /></PageHead> },
-  {
-    path: '/pool/add-tokens',
-    element: <PageHead page="dexAddTokens" canonicalPath="/defi/pool/add-tokens"><AddTokens /></PageHead>,
-  },
+  ...exchangeRoutes.map((route) => ({
+    ...route,
+    element: <ExperimentalDex>{route.element}</ExperimentalDex>,
+  })),
 
   { path: '/terms', element: <PageHead page="terms"><Terms /></PageHead> },
   { path: '/privacy', element: <PageHead page="privacy"><Privacy /></PageHead> },

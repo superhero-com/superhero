@@ -11,20 +11,70 @@
   }
 }
 
+@keyframes recent-activity-lap {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--lap-end), 0, 0); }
+}
+
 .transactions-carousel-container {
   position: relative;
   width: 100%;
+  overflow: clip;
 }
 
 .transactions-carousel-track-smooth {
+  --card-gap: 8px;
+  --lap-end: -100%;
+  position: relative;
   display: flex;
-  gap: 8px;
-  will-change: transform;
-  transition: none; // Remove any transitions for smooth animation
-  
+  width: max-content;
+  transition-property: none;
+  gap: var(--card-gap);
+  padding-inline-end: var(--card-gap);
+
   @include mobile {
-    gap: 4px;
+    --card-gap: 4px;
   }
+
+  &:dir(rtl) { --lap-end: 100%; }
+
+  &[data-loop="true"] {
+    animation: recent-activity-lap linear infinite;
+    // Override the global 200ms mobile animation rule.
+    animation-duration: var(--lap-duration) !important;
+
+    &:active, &:focus-within { animation-play-state: paused; }
+
+    @media (hover: hover) {
+      &:hover { animation-play-state: paused; }
+    }
+  }
+}
+
+.transactions-carousel-repeat {
+  position: absolute;
+  inset-inline-start: 100%;
+  inset-block-start: 0;
+  display: flex;
+  width: max-content;
+  gap: var(--card-gap);
+}
+
+// Keyboard users and readers who prefer reduced motion can browse the
+// original row with native scrolling, without tabbing through extra copies.
+@mixin manual-activity {
+  overflow-x: auto;
+
+  .transactions-carousel-track-smooth[data-loop="true"] { animation: none; }
+  .transactions-carousel-repeat { display: none; }
+}
+
+.transactions-carousel-container:has(:focus-visible) {
+  @include manual-activity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transactions-carousel-container { @include manual-activity; }
 }
 
 .transaction-card {
@@ -34,7 +84,7 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   overflow: hidden;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
   cursor: pointer;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
   
@@ -291,11 +341,5 @@
       animation-duration: 2.5s !important;
       animation-timing-function: linear !important;
     }
-  }
-  
-  // Add touch scrolling support
-  .transactions-carousel-container {
-    -webkit-overflow-scrolling: touch;
-    scroll-behavior: smooth;
   }
 }

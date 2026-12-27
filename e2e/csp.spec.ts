@@ -71,6 +71,63 @@ function recordCspViolations(): void {
   });
 }
 
+test.describe('production asset delivery', () => {
+  test('serves identical JS and CSS for Brotli, gzip, identity and byte ranges', async ({ request }) => {
+    const html = await (await request.get('/home')).text();
+    await Promise.all(['js', 'css'].map(async (extension) => {
+      const url = html.match(new RegExp(`/assets/main-[\\w-]+\\.${extension}`))?.[0];
+      expect(url).toBeTruthy();
+      const get = (accept: string) => request.get(url!, { headers: { 'Accept-Encoding': accept } });
+      const original = await get('identity');
+      expect(original.status()).toBe(200);
+      expect(original.headers()['content-encoding']).toBeUndefined();
+      expect(original.headers().vary).toContain('Accept-Encoding');
+      const raw = await original.body();
+      await Promise.all(['br', 'gzip'].map(async (encoding) => {
+        const encoded = await get(encoding === 'br' ? 'gzip, br' : 'br;q=0, gzip');
+        const headers = encoded.headers();
+        expect(headers['content-encoding']).toBe(encoding);
+        expect(headers['content-type']).toBe(original.headers()['content-type']);
+        expect(headers['cache-control']).toContain('immutable');
+        expect(headers.vary).toContain('Accept-Encoding');
+        expect(Number(headers['content-length'])).toBeLessThan(raw.length);
+        expect((await encoded.body()).equals(raw)).toBe(true);
+      }));
+      const part = await request.get(url!, { headers: { 'Accept-Encoding': 'br', Range: 'bytes=0-15' } });
+      expect(part.status()).toBe(206);
+      expect((await part.body()).equals(raw.subarray(0, 16))).toBe(true);
+    }));
+  });
+
+  test('starts the Home cover and route once, without fetching Feed', async ({ page }) => {
+    const seen: string[] = [];
+    page.on('request', (request) => seen.push(new URL(request.url()).pathname));
+    await page.goto('/home');
+    await expect(page.locator('.manifesto__cover h1')).toBeVisible();
+    expect(seen.filter((path) => path === '/manifesto/cover.webp')).toHaveLength(1);
+    expect(seen.filter((path) => /\/assets\/Home-.*\.js$/.test(path))).toHaveLength(1);
+    expect(seen.filter((path) => /\/assets\/FeedList-/.test(path))).toHaveLength(0);
+  });
+
+  test('mobile Feed skips desktop panels and preserves a draft after opening the editor', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const seen: string[] = [];
+    page.on('request', (request) => seen.push(new URL(request.url()).pathname));
+    await page.goto('/');
+    const toggle = page.locator('button[aria-controls="feed-composer"]');
+    const input = page.locator('#feed-composer textarea');
+    await expect(toggle).toBeVisible();
+    await expect(input).toHaveCount(0);
+    expect(seen.filter((path) => /\/assets\/(RightRail|CreatePost|ProfileEditModal)-/.test(path))).toHaveLength(0);
+    await toggle.click();
+    await input.fill('Draft in progress');
+    await toggle.click();
+    await expect(input).toBeHidden();
+    await toggle.click();
+    await expect(input).toHaveValue('Draft in progress');
+  });
+});
+
 test.describe('enforcing CSP + Trusted Types', () => {
   ROUTES.forEach((route) => {
     test(`raises zero violations at ${route}`, async ({ page }) => {

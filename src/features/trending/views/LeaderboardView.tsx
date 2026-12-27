@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { DiscoveryNav, Story } from '@/features/discovery/Story';
+import '@/features/discovery/Ranks.css';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Head } from '../../../seo/Head';
@@ -60,6 +61,7 @@ const parseDateTimeInput = (value: string) => {
 };
 
 const LeaderboardView = () => {
+  const { t: copy } = useTranslation('discovery');
   const { t } = useTranslation('trending');
   const [timeframe, setTimeframe] = useState<LeaderboardTimeframe>('7d');
   const [metric, setMetric] = useState<LeaderboardMetric>('pnl');
@@ -91,6 +93,13 @@ const LeaderboardView = () => {
       endDate: parsedEndDate!.toISOString(),
     }
     : null;
+
+  const showAllTime = timeframe === 'all' && !customDateRange;
+  const metricHint = (key: string) => {
+    if (showAllTime && key === 'pnl') return copy('pnlAllHint');
+    if (showAllTime && key === 'roi') return copy('roiAllHint');
+    return copy(`${key}Hint`);
+  };
 
   const timeframeOption = LEADERBOARD_TIMEFRAME_OPTIONS.find(
     (option) => option.value === timeframe,
@@ -147,26 +156,18 @@ const LeaderboardView = () => {
   };
 
   return (
-    <div className="ui-page leaderboard-page max-w-[min(1536px,100%)] mx-auto min-h-screen text-white px-4 py-4">
+    <div className="story-page rank-page">
       <Head
         title={t('leaderboardPageTitle')}
         description={t('explore:leaderboardDescription')}
         canonicalPath="/trends/leaderboard"
       />
 
-      <div className="flex flex-col gap-4 mb-6">
-        <div className="flex flex-col gap-5">
-          <div className="flex-1 min-w-0">
-            <h1 className="ui-page-title">
-              {t('leaderboardHeading')}
-            </h1>
-            <p className="ui-page-description mt-2 max-w-2xl">
-              {t('leaderboardHeadingDescription')}
-            </p>
-          </div>
-
-          {/* Filters */}
-          <div className="w-full md:w-auto">
+      <DiscoveryNav />
+      <Story section={copy('trends')} title={copy('leader')} intro={copy('leaderIntro')} art="rank" />
+      <div className="flex flex-col gap-3 mb-6">
+        <div>
+          <div>
             <LeaderboardFilters
               timeframe={timeframe}
               metric={metric}
@@ -192,14 +193,23 @@ const LeaderboardView = () => {
           </div>
         )}
 
-        <div className="flex items-start gap-3 rounded-2xl border border-sky-400/20 bg-sky-500/10 px-4 py-3 text-sm text-sky-50">
-          <AlertCircle
-            aria-hidden="true"
-            className="mt-0.5 h-4 w-4 shrink-0 text-sky-200"
-          />
-          <p className="leading-relaxed text-sky-50/90">
-            {t('leaderboardRoiExplanation')}
+        <div className="rank-guide">
+          <p>
+            <strong>{copy(metric)}</strong>
+            {' '}
+            {metricHint(metric)}
           </p>
+          <details>
+            <summary>{copy('howRank')}</summary>
+            {(['pnl', 'roi', 'aum', 'mdd']).filter((key) => key !== metric).map((key) => (
+              <p key={key}>
+                <strong>{copy(key)}</strong>
+                {' '}
+                {metricHint(key)}
+              </p>
+            ))}
+            <p>{copy('rankRisk')}</p>
+          </details>
         </div>
 
         {/* Error state */}
@@ -231,34 +241,20 @@ const LeaderboardView = () => {
             )}
 
             {/* Empty state */}
-            {!isLoading && !isFetching && items.length === 0 && (
-              <div className="flex flex-col items-center justify-center py-16 text-center gap-3">
-                <h2 className="text-base font-semibold text-white">
-                  {t('noTopTraders')}
-                </h2>
-                <p className="text-sm text-white/70 max-w-md">
-                  {t('leaderboardHighlights')}
-                </p>
-                <ul className="text-xs text-white/50 space-y-1 max-w-md list-disc list-inside text-left sm:text-center sm:list-none sm:space-y-0 sm:space-x-3 sm:flex sm:justify-center sm:flex-wrap">
-                  <li>{t('leaderboardTip1')}</li>
-                  <li>{t('leaderboardTip2')}</li>
-                  <li>{t('leaderboardTip3')}</li>
-                </ul>
-                <p className="text-xs text-white/40 mt-1">
-                  {t('tryDifferentTimeframe')}
-                </p>
-              </div>
+            {!isLoading && !isFetching && !isDateRangeInvalid && items.length === 0 && (
+              <p role="status" className="rank-empty">{copy('noRanks')}</p>
             )}
 
             {/* Data */}
             {items.length > 0 && (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
+                <div className="rank-list">
                   {items.map((item, index) => (
                     <LeaderboardCard
                       key={item.address}
                       rank={(currentPage - 1) * leaderboardPageSize + index + 1}
                       item={item}
+                      metric={metric}
                       timeframeLabel={timeframeLabel}
                     />
                   ))}

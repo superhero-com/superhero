@@ -218,10 +218,12 @@ describe('picking a token to swap', () => {
     expect(within(picker).getByRole('button', { name: 'Active only' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('never offers the token already on the other side, nor AE against WAE', async () => {
+  it('excludes the opposite token but allows direct AE to WAE conversion', async () => {
     const againstAe = visit(token({ address: 'AE', symbol: 'AE', is_ae: true }));
     let picker = await openPicker();
-    await waitFor(() => expect(offered(picker)).toEqual([short(USDT.address), short(GEM.address)]));
+    await waitFor(() => expect(offered(picker)).toEqual([
+      short(WAE.address), short(USDT.address), short(GEM.address),
+    ]));
     againstAe.unmount();
 
     visit(USDT);
@@ -234,7 +236,7 @@ describe('picking a token to swap', () => {
     const picker = await openPicker();
 
     await waitFor(() => expect(within(rowOf(picker, USDT.address)).getByText('2.5')).toBeInTheDocument());
-    const ae = within(picker).getByText('Native Token').closest('button')!;
+    const ae = within(picker).getByText('Native coin').closest('button')!;
     await waitFor(() => expect(within(ae).getByText('12.5')).toBeInTheDocument());
     expect(within(rowOf(picker, GEM.address)).getByText('0')).toBeInTheDocument();
   });

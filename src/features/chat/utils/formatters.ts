@@ -87,15 +87,14 @@ export function formatCompactNumber(num: number): string {
   return `${(num / 1000000).toFixed(1)}M`;
 }
 
-/**
- * Group the integer-digit string of a raw base-units amount with thousands
- * separators — a pure string op, so it never relies on token `decimals` and
- * never coerces through `Number()`. Returns `null` for empty/non-numeric input.
- */
-export function formatThresholdDigits(raw: string | undefined): string | null {
-  if (!raw || !/^\d+$/.test(raw)) return null;
-  const trimmed = raw.replace(/^0+(?=\d)/, '');
-  return trimmed.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+/** Convert raw room thresholds exactly. Unknown precision cannot imply a token count. */
+export function formatThresholdDigits(raw?: string, decimals?: string): string | null {
+  if (!raw || !/^\d+$/.test(raw) || decimals == null || !/^\d{1,3}$/.test(decimals)) return null;
+  const places = Number(decimals);
+  const digits = raw.padStart(places + 1, '0');
+  const whole = digits.slice(0, digits.length - places).replace(/^0+(?=\d)/, '');
+  const fraction = digits.slice(digits.length - places).replace(/0+$/, '');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (fraction ? `.${fraction}` : '');
 }
 
 /** Format delivery status for display. */

@@ -10,7 +10,7 @@ import {
 import { useWalletConnect } from '../useWalletConnect';
 
 const walletConnectMocks = vi.hoisted(() => {
-  let currentLocation = { search: '' };
+  let currentLocation: { search: string; pathname?: string; hash?: string } = { search: '' };
   let activeAccount: string | undefined;
   let accounts: string[] = [];
   let sdkInitialized = true;
@@ -80,6 +80,9 @@ const walletConnectMocks = vi.hoisted(() => {
       accounts = value;
     },
     getAccounts: () => accounts,
+    setReceiveCallback: () => {
+      currentLocation = { search: '?address=ak_test&networkId=ae_mainnet', pathname: '/get-ae', hash: '#receive-ae' };
+    },
     setLocationSearch: (search: string) => {
       currentLocation = { search };
     },
@@ -140,6 +143,29 @@ describe('useWalletConnect', () => {
     walletConnectMocks.mockDisconnectWallet.mockResolvedValue(undefined);
     walletConnectMocks.mockScanForAccounts.mockResolvedValue(undefined);
     walletConnectMocks.mockSubscribeAddress.mockResolvedValue(undefined);
+  });
+
+  it('places address parameters before the receive tab and preserves it on return', async () => {
+    const { openDeepLink } = await import('../../utils/url');
+    const initial = window.location.href;
+    try {
+      window.history.replaceState({}, '', '/get-ae?extra=private#receive-ae');
+      const { result, rerender } = renderHook(() => useWalletConnect());
+      await result.current.deepLinkWalletConnect();
+      const base = `${window.location.origin}/get-ae`;
+      expect(openDeepLink).toHaveBeenCalledWith({
+        type: 'address',
+        'x-success': `${base}?address={address}&networkId={networkId}#receive-ae`,
+        'x-cancel': `${base}#receive-ae`,
+      });
+      walletConnectMocks.setReceiveCallback();
+      rerender();
+      await waitFor(() => expect(walletConnectMocks.mockNavigate).toHaveBeenCalledWith({
+        search: '', hash: '#receive-ae',
+      }));
+    } finally {
+      window.history.replaceState({}, '', initial);
+    }
   });
 
   it('does not wipe per-account balance cache before sdkInitialized; clears once ready with no session', async () => {

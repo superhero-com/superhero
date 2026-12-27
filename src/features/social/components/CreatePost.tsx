@@ -3,7 +3,6 @@ import { useIsMobile } from '@/hooks';
 import PostForm from './PostForm';
 
 interface CreatePostProps {
-  onClose?: () => void;
   onSuccess?: (postId?: string) => void;
   className?: string;
   onTextChange?: (text: string) => void;
@@ -19,9 +18,9 @@ export interface CreatePostRef {
 
 const CreatePost = forwardRef<CreatePostRef, CreatePostProps>(
   ({
-    onClose, onSuccess, className = '', onTextChange, autoFocus, onPostCreated, compactMobile,
+    onSuccess, className = '', onTextChange, autoFocus, onPostCreated, compactMobile,
   }, ref) => {
-    const postFormRef = useRef<any>(null);
+    const postFormRef = useRef<CreatePostRef>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const isMobileViewport = useIsMobile();
 
@@ -68,14 +67,12 @@ const CreatePost = forwardRef<CreatePostRef, CreatePostProps>(
           ref={postFormRef}
           isPost
           compactMobile={compactMobile}
-          onClose={onClose}
           onSuccess={onSuccess}
           className={className}
           onTextChange={onTextChange}
           onPostCreated={onPostCreated}
           showMediaFeatures
           characterLimit={280}
-          minHeight="60px"
           autoFocus={autoFocus}
         />
       </div>

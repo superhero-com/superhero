@@ -506,7 +506,7 @@ describe('AeSdkProvider signing', () => {
         );
         await advance(POLL_MS);
 
-        expect(signing).toEqual({ status: 'rejected', reason: 'Wallet did not return a signature' });
+        expect(signing).toEqual({ status: 'rejected', reason: 'Wallet did not provide a signature' });
         nothingLeft(store);
       });
 

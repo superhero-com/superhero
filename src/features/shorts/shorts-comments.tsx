@@ -1,3 +1,4 @@
+import { WalletButton } from '@/components/WalletButton';
 import {
   useEffect, useMemo, useRef, useState, type CSSProperties,
 } from 'react';
@@ -328,7 +329,7 @@ export const ShortsComments = ({
                   <small>{t('comments.connectText')}</small>
                 </span>
               </div>
-              <button type="button" className="primary" disabled={busy} onClick={onConnect}>{t('comments.connect')}</button>
+              <WalletButton disabled={busy} onClick={onConnect}>{t('comments.connect')}</WalletButton>
             </div>
           )}
           {submitFailed && <p className="sh-comment-submit-error" role="alert">{t('comments.notPublished')}</p>}

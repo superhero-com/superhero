@@ -28,6 +28,7 @@ const NAVIGATION_ONLY = new Set([
   'https://x.com', 'https://apps.apple.com', 'https://play.google.com',
   'https://chrome.google.com', 'https://chromewebstore.google.com', 'https://addons.mozilla.org',
   'https://changelly.com', 'https://swapspace.co', 'https://swapzone.io', 'https://www.gate.io',
+  'https://docs.aeternity.com', 'https://www.gate.com', // Get AE links open in a new tab.
   'https://bit.ly', 'https://translate.google.com',
 ]);
 

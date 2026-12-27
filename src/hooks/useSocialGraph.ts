@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Contract, type ContractMethodsBase, type Encoded } from '@aeternity/aepp-sdk';
+import { socialGraphScope } from '../api/socialGraphScope';
 import { SocialGraphService } from '../api/generated';
 import SOCIAL_CONTRACT_ACI from '../api/SocialContractACI.json';
 import i18n from '../i18n';
@@ -13,7 +14,7 @@ import { subscribeSocialGraphQueries } from '../libs/socialGraphUpdates';
 import { pinSigner } from '../utils/pinSigner';
 import { classifySocialGraphError, type SocialGraphAction } from '../utils/socialGraph';
 
-export const socialGraphScope = () => [CONFIG.NETWORK, OpenAPI.BASE];
+export { socialGraphScope };
 const configKey = () => ['SocialGraphService.getConfig', ...socialGraphScope()];
 export const relationshipKey = (from?: string, to?: string, contract?: string) => [
   'SocialGraphService.relationship', ...socialGraphScope(), contract, from, to,

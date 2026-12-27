@@ -87,9 +87,8 @@ body:has([data-transaction-notification]) .shorts-watching .sv-viewer {
 .sv-caption h3:has([data-testid="profile-verified-badge"]) { --sv-badge-size: 24px; }
 .sv-details .sv-creator { margin: 24px 0 0; align-items: flex-start; }
 .sv-caption .sv-follow-row { display: contents; }
-.shorts-app .sv-caption button.sv-follow-icon { display: grid; place-items: center; width: var(--sv-follow-size); height: var(--sv-follow-size); margin-block: -5px; padding: 0; color: white; border: 0; border-radius: 50%; background: transparent; }
-.sv-follow-icon svg { filter: drop-shadow(0 1px 2px #0009); }
-.shorts-app .sv-caption button.sv-follow-icon:hover { color: var(--neon-teal); background: #ffffff14; }
+.shorts-app .sv-caption button.sv-follow-icon { display: grid; place-items: center; width: var(--sv-follow-size); height: var(--sv-follow-size); margin-block: -5px; padding: 0; color: white; border: 0; border-radius: 50%; background: #08090d80; }
+.shorts-app .sv-caption button.sv-follow-icon:hover { color: var(--neon-teal); background: #08090dbf; }
 .sv-caption .sv-follow-note, .sv-caption .sv-follow-row p { grid-column: 1 / -1; margin: 4px 0 0; }
 .sv-caption .sv-follow-row p { font-size: 12px; background: #08090de6; padding: 6px; }
 .sv-creator-identity h3 a { color: inherit; text-decoration: none; }

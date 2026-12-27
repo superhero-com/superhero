@@ -11,11 +11,12 @@
 */
 import BigNumber from 'bignumber.js';
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { type ContractMethodsBase } from '@aeternity/aepp-sdk';
-import AeButton from '../components/AeButton';
-import DexTabs from '../components/dex/DexTabs';
+import { Wallet, Search, RefreshCw } from 'lucide-react';
+import { ConnectWalletButton } from '@/components/ConnectWalletButton';
+import { MarketIntro } from '@/features/dex/MarketIntro';
 import { CONFIG } from '../config';
 import { initializeContractTyped } from '../libs/initializeContractTyped';
 import {
@@ -33,12 +34,11 @@ export default function AddTokens() {
   const { t } = useTranslation('addTokens');
   const { t: tDex } = useTranslation('dex');
   const { activeAccount, sdk } = useAeSdk();
-  const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [walletTokens, setWalletTokens] = useState<Array<{ address: string; symbol: string; name: string; decimals: number; balance: string }>>([]);
   const [filter, setFilter] = useState('');
-  const [poolExists, setPoolExists] = useState<Record<string, boolean>>({});
+  const [poolExists, setPoolExists] = useState<Record<string, boolean | undefined>>({});
   const scanSeqRef = React.useRef(0);
 
   async function discoverWalletTokens() {
@@ -105,6 +105,7 @@ export default function AddTokens() {
           if (t1) candidates.set(t1, { address: t1, symbol: p.token1Symbol });
         }
         for (const item of candidates.values()) {
+          if (scanSeqRef.current !== mySeq) return;
           try {
             const c = await initializeContractTyped<Aex9ContractApi>(
               sdk,
@@ -139,7 +140,7 @@ export default function AddTokens() {
         const prev = map.get(item.address);
         if (!prev) {
           map.set(item.address, {
-            address: item.address, symbol: String(item.symbol || 'TKN'), name: String(item.name || item.symbol || 'Token'), decimals: Number(item.decimals || 18), balance: String(item.balance),
+            address: item.address, symbol: String(item.symbol || 'TKN'), name: String(item.name || item.symbol || 'Token'), decimals: Number(item.decimals ?? 18), balance: String(item.balance),
           });
         } else {
           const nextHigher = new BigNumber(item.balance).isGreaterThan(prev.balance) ? String(item.balance) : prev.balance;
@@ -152,24 +153,31 @@ export default function AddTokens() {
       // Determine if token has an AE pool (token <> WAE)
       try {
         const { factory } = await initDexContracts(sdk);
-        const entries = await Promise.all(out.map(async (item) => {
+        const entries = await Promise.all(out.filter((item) => item.address !== CONFIG.DEX_WAE).map(async (item) => {
           try {
-            const addr = await getPairAddress(sdk, factory, item.address, CONFIG.DEX_WAE);
+            const addr = await getPairAddress(sdk, factory, item.address, CONFIG.DEX_WAE, true);
             return [item.address, !!addr] as const;
-          } catch { return [item.address, false] as const; }
+          } catch { return [item.address, undefined] as const; }
         }));
-        const existsMap: Record<string, boolean> = {};
+        const existsMap: Record<string, boolean | undefined> = {};
         for (const [k, v] of entries) existsMap[k] = v;
         if (scanSeqRef.current === mySeq) setPoolExists(existsMap);
       } catch { }
     } catch (e: any) {
-      setError(String(e?.message || e));
+      if (scanSeqRef.current === mySeq) setError(String(e?.message || e));
     } finally {
-      setLoading(false);
+      if (scanSeqRef.current === mySeq) setLoading(false);
     }
   }
 
-  useEffect(() => { if (activeAccount) void discoverWalletTokens(); }, [activeAccount]);
+  useEffect(() => {
+    setWalletTokens([]);
+    setPoolExists({});
+    setFilter('');
+    setError(null);
+    if (activeAccount) void discoverWalletTokens();
+    return () => { scanSeqRef.current += 1; };
+  }, [activeAccount, sdk]);
 
   const filtered = useMemo(() => {
     const term = filter.trim().toLowerCase();
@@ -177,96 +185,92 @@ export default function AddTokens() {
   }, [walletTokens, filter]);
 
   return (
-    <div className="ui-page max-w-[900px] mx-auto py-4 px-4">
-      <DexTabs />
-      <h2 className="ui-page-title mb-2">{t('title')}</h2>
-      <p className="text-sm text-white/80 mb-3 leading-relaxed">
-        {t('description')}
-      </p>
-      <div className="flex gap-2 items-center mb-2">
-        <input
-          placeholder={tDex('filterBySymbolAddress')}
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="flex-1 px-2 py-1.5 rounded bg-[#1a1a23] text-white border border-gray-600 text-sm focus:outline-none focus:border-blue-400"
-        />
-        <AeButton
-          onClick={() => void discoverWalletTokens()}
-          disabled={loading}
-          loading={loading}
-          variant="secondary-dark"
-          size="small"
-        >
-          {loading ? tDex('scanning') : tDex('rescan')}
-        </AeButton>
-      </div>
-      {error && <div className="text-red-400 mb-2 p-2 bg-red-500/10 rounded border border-red-500/20">{error}</div>}
-      <div className="ui-panel overflow-x-auto">
-        <table className="w-full border-collapse bg-white/5 rounded-lg overflow-hidden">
-          <thead>
-            <tr className="bg-white/10">
-              <th className="text-left p-3 text-sm font-semibold text-white/80">{t('token')}</th>
-              <th className="text-left p-3 text-sm font-semibold text-white/80">{t('address')}</th>
-              <th className="text-right p-3 text-sm font-semibold text-white/80">{t('balance')}</th>
-              <th className="text-center p-3 text-sm font-semibold text-white/80">{t('aePool')}</th>
-              <th className="text-right p-3 text-sm font-semibold text-white/80">{t('actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((item) => (
-              <tr key={item.address} className="border-b border-white/10 hover:bg-white/5">
-                <td className="p-3">
-                  <span className="text-white font-medium">{item.symbol}</span>
-                  {' '}
-                  <span className="text-white/60 text-xs">
-                    (
-                    {item.name}
-                    )
-                  </span>
-                </td>
-                <td className="p-3 font-mono text-xs text-white/80">{item.address}</td>
-                <td className="text-right p-3 text-white">{item.balance}</td>
-                <td className="text-center p-3">
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                    poolExists[item.address]
-                      ? 'bg-green-500/20 text-green-400'
-                      : 'bg-gray-500/20 text-gray-400'
-                  }`}
-                  >
-                    {poolExists[item.address] ? t('exists') : t('notFound')}
-                  </span>
-                </td>
-                <td className="text-right p-3">
-                  <div className="flex gap-1 justify-end">
-                    <AeButton
-                      onClick={() => navigate(`/defi/pool?from=AE&to=${item.address}`)}
-                      title={poolExists[item.address] ? undefined : tDex('createNewPoolAndLiquidity')}
-                      variant="secondary-dark"
-                      size="small"
-                    >
-                      {tDex(poolExists[item.address] ? 'addLiquidityButton' : 'createPool')}
-                    </AeButton>
-                    <AeButton
-                      onClick={() => navigate(`/defi/swap?from=AE&to=${item.address}`)}
-                      variant="secondary-dark"
-                      size="small"
-                    >
-                      {tDex('swapButton')}
-                    </AeButton>
+    <div className="exchange wallet-markets">
+      <MarketIntro page="wallet" />
+      {!activeAccount ? (
+        <section className="wallet-discovery">
+          <Wallet size={32} aria-hidden />
+          <p>{tDex('poolsGuide.walletHint')}</p>
+          <ConnectWalletButton label={tDex('swapCard.connectWallet')} />
+        </section>
+      ) : (
+        <>
+          <div className="wallet-search">
+            <label>
+              <Search size={17} aria-hidden />
+              <input
+                type="search"
+                aria-label={tDex('filterBySymbolAddress')}
+                placeholder={tDex('filterBySymbolAddress')}
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+              />
+            </label>
+            <button type="button" disabled={loading} onClick={() => void discoverWalletTokens()}>
+              <RefreshCw size={17} aria-hidden />
+              {loading ? tDex('scanning') : tDex('rescan')}
+            </button>
+          </div>
+          {error && <p className="exchange-alert" role="alert">{error}</p>}
+          {!loading && !error && !filtered.length && (
+            <p role="status">{filter ? tDex('poolsGuide.noMatch') : t('noTokensInWallet')}</p>
+          )}
+          <section className="wallet-pairs" aria-busy={loading}>
+            {filtered.map((item) => {
+              const wrapped = item.address === CONFIG.DEX_WAE;
+              const exists = poolExists[item.address];
+              const query = new URLSearchParams({ from: 'AE', to: item.address });
+              let status = tDex('poolsGuide.unknown');
+              let label = tDex('poolsGuide.checkPool');
+              if (exists === true) {
+                status = t('exists');
+                label = tDex('poolAdd.title');
+              } else if (exists === false) {
+                status = tDex('poolsGuide.noPool');
+                label = tDex('createPool');
+              }
+              return (
+                <article key={item.address}>
+                  <div>
+                    <h2>
+                      <bdi>{item.symbol}</bdi>
+                      {' '}
+                      ·
+                      {' '}
+                      {item.name}
+                    </h2>
+                    <bdi className="exchange-route-contract">{item.address}</bdi>
                   </div>
-                </td>
-              </tr>
-            ))}
-            {(!filtered.length && !loading) && (
-              <tr>
-                <td colSpan={5} className="text-white/60 p-6 text-center">
-                  {t('noTokensInWallet')}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+                  <div>
+                    <small>{t('balance')}</small>
+                    <strong>
+                      <bdi>
+                        {item.balance}
+                        {' '}
+                        {item.symbol}
+                      </bdi>
+                    </strong>
+                  </div>
+                  <div>
+                    <small>{wrapped ? tDex('lab.wrapped') : t('aePool')}</small>
+                    {wrapped ? tDex('lab.exact') : status}
+                  </div>
+                  <div className="wallet-links">
+                    {wrapped ? (
+                      <Link to="/defi/wrap">{tDex('dexLayout.wrap.label')}</Link>
+                    ) : (
+                      <>
+                        <Link to={`/defi/swap?${query}`}>{tDex('dexLayout.swap.label')}</Link>
+                        <Link to={`/defi/pool?${query}`}>{label}</Link>
+                      </>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        </>
+      )}
     </div>
   );
 }

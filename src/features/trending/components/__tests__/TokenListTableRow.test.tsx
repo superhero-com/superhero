@@ -37,7 +37,7 @@ const TOKEN = {
   performance: {},
 } as any;
 
-const EXPECTED_HREF = '/trending/tokens/Alpha%20Token';
+const EXPECTED_HREF = '/trends/tokens/Alpha%20Token';
 
 function renderRow(props: Partial<ComponentProps<typeof TokenListTableRow>> = {}) {
   return render(
@@ -55,14 +55,14 @@ describe('TokenListTableRow', () => {
   it('renders accessible clickable rows', () => {
     const { container } = renderRow();
 
-    const rows = container.querySelectorAll('tr[role="link"]');
+    const rows = container.querySelectorAll('tr a[href]');
     expect(rows).toHaveLength(2);
     rows.forEach((row) => {
       expect(row).toHaveAttribute(
         'aria-label',
         'View Alpha Token',
       );
-      expect(row).toHaveAttribute('tabindex', '0');
+      expect(row).toHaveAttribute('href', EXPECTED_HREF);
     });
   });
 

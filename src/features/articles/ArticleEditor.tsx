@@ -633,7 +633,7 @@ const ArticleEditor = () => {
   if (!activeAccount) {
     content = (
       <EditorStatus icon={<PenLine className="article-editor__status-icon" aria-hidden="true" />} title={t('articles.editor.connectTitle')} text={t('articles.editor.connectText')}>
-        <ConnectWalletButton className="article-editor__connect sm:!bg-[#1161FE] sm:hover:!bg-[#0f55e0] sm:text-white" />
+        <ConnectWalletButton className="article-editor__connect" />
       </EditorStatus>
     );
   } else if (!validId || query.error instanceof ArticleNotFoundError) {

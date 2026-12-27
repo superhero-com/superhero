@@ -3,7 +3,7 @@ import { useQuery, useInfiniteQuery } from '@tanstack/react-query';
 import { SuperheroApi } from '../../../api/backend';
 import type { PostDto } from '../../../api/generated';
 import { SocialGraphConnectionsService } from '../../../api/socialGraphConnections';
-import { socialGraphScope } from '../../../hooks/useSocialGraph';
+import { socialGraphScope } from '../../../api/socialGraphScope';
 import type { PostApiResponse } from '../types';
 
 type Language = 'en' | 'zh' | 'ar' | 'ru';

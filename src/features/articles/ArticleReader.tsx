@@ -2,6 +2,7 @@ import { CatalogImage } from '@/features/profile-images/CatalogImage';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { Save } from '@/features/manifesto/Saved';
 import { useAtomValue } from 'jotai';
 import {
   ArrowLeft, Check, Leaf, Link2, MessageCircle, PenLine,
@@ -68,6 +69,7 @@ const ArticleBody = ({ article }: { article: Article }) => {
       <div className="article-reader__inner">
         <h1 className="article-reader__title" dir="auto">{article.title}</h1>
         <div className="article-reader__byline">
+          <Save kind="articles" id={article.id} label={article.title} />
           <Link to={`/users/${article.authorAddress}`}>
             <AddressAvatar address={article.authorAddress} size={32} />
             <bdi>{author}</bdi>

@@ -54,6 +54,7 @@ export interface UseChatListResult {
   rooms: GatedRoomSummary[];
   counts: { all: number; communities: number; dms: number };
   roomsLoading: boolean;
+  roomsFailed: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -61,7 +62,7 @@ export function useChatList({ activeTab, searchQuery }: UseChatListParams): UseC
   const { refreshData, pubkey: myPublicKey } = useChat();
   const { conversations } = useConversations();
   const {
-    rooms: gatedRooms, isLoading: roomsLoading, refresh: refreshGatedRooms,
+    error, rooms: gatedRooms, isLoading: roomsLoading, refresh: refreshGatedRooms,
   } = useGatedRooms();
   const profiles = useAtomValue(profilesAtom);
 
@@ -106,7 +107,7 @@ export function useChatList({ activeTab, searchQuery }: UseChatListParams): UseC
 
   const roomsFiltered = useMemo(() => {
     if (!searchQuery.trim()) return gatedRooms;
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().replace(/^#/, '').toLowerCase();
     return gatedRooms.filter((room) => room.symbol.toLowerCase().includes(query)
       || room.sale_address.toLowerCase().includes(query));
   }, [gatedRooms, searchQuery]);
@@ -137,6 +138,7 @@ export function useChatList({ activeTab, searchQuery }: UseChatListParams): UseC
     rooms: roomsFiltered,
     counts,
     roomsLoading,
+    roomsFailed: !!error,
     refresh,
   };
 }

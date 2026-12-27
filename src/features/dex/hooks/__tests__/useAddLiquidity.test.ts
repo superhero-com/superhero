@@ -308,6 +308,50 @@ describe('executeRemoveLiquidity', () => {
     liquidity: '1.2346', liquidityPct: '100', isFullRemoval: true, rawBalance: '1234567890123456789',
   };
 
+  it('keeps the reviewed token and AE floors in router order when the quote moves', async () => {
+    mocks.getPairInfo.mockResolvedValue(aePool);
+    const { result } = renderHook(() => useAddLiquidity());
+    const { value } = await settle(() => result.current.executeRemoveLiquidity(removeParams({
+      tokenA: CONFIG.DEX_WAE,
+      tokenB: 'ct_tkn',
+      isAePair: true,
+      reviewedMinimums: [24_900_000_000_000_000_000n, 994n * E18],
+    })));
+    expect(value).toBe('th_remove_ae');
+    expect(mocks.router.remove_liquidity_ae).toHaveBeenCalledWith(
+      'ct_tkn',
+      E18 / 2n,
+      994n * E18,
+      24_900_000_000_000_000_000n,
+      ACCOUNT,
+      DEADLINE,
+      { omitUnknown: true },
+    );
+  });
+
+  it('stops before allowance if one reviewed minimum can no longer be met', async () => {
+    mocks.getPairInfo.mockResolvedValue(tokenPool);
+    const { result } = renderHook(() => useAddLiquidity());
+    const { error } = await settle(() => result.current.executeRemoveLiquidity(removeParams({
+      reviewedMinimums: [250_000_001n, 990n * E18],
+    })));
+    expect(error).toBeDefined();
+    expect(mocks.ensurePairAllowance).not.toHaveBeenCalled();
+    expect(mocks.router.remove_liquidity).not.toHaveBeenCalled();
+  });
+
+  it('requires another review when Max would burn more LP than shown', async () => {
+    mocks.getPairInfo.mockResolvedValue(tokenPool);
+    mocks.getTokenBalance.mockResolvedValue(2n * E18);
+    const { result } = renderHook(() => useAddLiquidity());
+    const { error } = await settle(() => result.current.executeRemoveLiquidity(removeParams({
+      ...fullRemoval, reviewedMinimums: [600_000_000n, 2400n * E18],
+    })));
+    expect(error).toBeDefined();
+    expect(mocks.ensurePairAllowance).not.toHaveBeenCalled();
+    expect(mocks.router.remove_liquidity).not.toHaveBeenCalled();
+  });
+
   it('withdraws a share of a token pair with minimums taken from the reserves', async () => {
     mocks.getPairInfo.mockResolvedValue(tokenPool);
     const { result } = renderHook(() => useAddLiquidity());

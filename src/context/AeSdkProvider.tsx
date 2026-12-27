@@ -210,7 +210,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   const transactionsQueueRef = useRef(transactionsQueue);
   const activeAccountRef = useRef<string | undefined>(activeAccount);
   const walletInfoRef = useRef<typeof walletInfo>(walletInfo);
-  const generationPollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const fetchingGeneration = useRef(false);
   const { openModal, closeModal } = useModal();
   const store = useStore();
 
@@ -230,20 +230,37 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     sweepUncollectedTxQueueResults();
   }, []);
 
-  // Cleanup generation polling interval on unmount
-  useEffect(() => () => {
-    if (generationPollIntervalRef.current) {
-      clearInterval(generationPollIntervalRef.current);
+  const getCurrentGeneration = useCallback(async () => {
+    const sdk = aeSdkRef.current;
+    if (!sdk || fetchingGeneration.current) return;
+    fetchingGeneration.current = true;
+    try {
+      const { keyBlock } = await sdk.getCurrentGeneration();
+      if (sdk === aeSdkRef.current) setCurrentBlockHeight(keyBlock.height);
+    } catch {
+      // Keep the last known height when the node is unavailable. The next
+      // visible poll will retry, including after an offline chat session.
+    } finally {
+      fetchingGeneration.current = false;
     }
   }, []);
 
-  const getCurrentGeneration = useCallback((sdk?: AeSdkAepp) => {
-    const targetSdk = sdk || aeSdkRef.current;
-    if (!targetSdk) return;
-    targetSdk.getCurrentGeneration().then((result) => {
-      setCurrentBlockHeight(result.keyBlock.height);
-    });
-  }, [aeSdkRef]);
+  useEffect(() => {
+    if (!sdkInitialized) return undefined;
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const onVisibilityChange = () => {
+      clearInterval(interval);
+      if (document.hidden) return;
+      getCurrentGeneration();
+      interval = setInterval(getCurrentGeneration, 30_000);
+    };
+    onVisibilityChange();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      clearInterval(interval);
+    };
+  }, [sdkInitialized, getCurrentGeneration]);
 
   /**
    * Whether an extension, or the wallet hosting this page, signs for the app rather than a link.
@@ -414,7 +431,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
           delete newQueue[uniqueId];
           setTransactionsQueue(newQueue);
           if (!signature) {
-            reject(new Error('Wallet did not return a signature'));
+            reject(new Error('Wallet did not provide a signature'));
             return;
           }
           resolve(signature);
@@ -633,7 +650,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
                 const newQueue = { ...currentQueue };
                 delete newQueue[uniqueId];
                 setTransactionsQueue(newQueue);
-                reject(new Error('Wallet did not return a signed transaction'));
+                reject(new Error('Wallet did not provide a signed transaction'));
                 return;
               }
               ackChannel?.postMessage({ id: uniqueId, status: 'completed' });
@@ -750,19 +767,6 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       await addStaticAccount(activeAccount);
     }
 
-    // Clear any existing interval before creating a new one
-    if (generationPollIntervalRef.current) {
-      clearInterval(generationPollIntervalRef.current);
-    }
-
-    // Poll for current block height every 30 seconds
-    generationPollIntervalRef.current = setInterval(() => {
-      getCurrentGeneration(aeSdkInstance);
-    }, 30000);
-
-    // Get initial block height
-    getCurrentGeneration(aeSdkInstance);
-
     setSdkInitialized(true);
 
     // Connect to WebSocket for real-time updates (empty URL would make socket.io use page origin)
@@ -771,7 +775,6 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   }, [
     sdkInitialized,
     activeAccount,
-    getCurrentGeneration,
     setActiveAccount,
     setWalletInfo,
     addStaticAccount,

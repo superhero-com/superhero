@@ -3,6 +3,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { encodedAssets } = require('./lib/encoded-assets.cjs');
 const { injectHead } = require('./lib/head.cjs');
 const { createCspPolicy, CSP_REPORT_PATH } = require('./lib/csp.cjs');
 const { decodedPath, isSubresourceRequest } = require('./lib/subresource.cjs');
@@ -113,8 +114,8 @@ async function buildMeta(pathname, origin){
   // Root
   if (pathname === '/' || pathname === '') {
     return {
-      title: 'Superhero.com – The All‑in‑One Social + Crypto App',
-      description: 'Discover crypto-native conversations, trending tokens, and on-chain activity. Join the æternity-powered social network.',
+      title: 'Superhero – Posts, creators and hashtag tokens',
+      description: 'Read posts by hashtag, follow creators and send tips in AE. Explore and trade community tokens on Superhero.',
       canonical: `${origin}/`,
       ogImage: `${origin}/og-default.png`,
       jsonLd: {
@@ -215,10 +216,10 @@ async function buildMeta(pathname, origin){
     const data = await fetchToken(tokenName);
     if (data) {
       const symbol = data?.symbol || data?.name || address;
-      const desc = data?.metaInfo?.description || `Explore ${symbol} token, trades, holders and posts.`;
+      const desc = data?.metaInfo?.description || `Read #${symbol} posts, join the chat, explore the community treasury, vote and trade.`;
       const tokenImg = absolutize((data?.logo_url || data?.image_url || data?.logo), origin);
       return {
-        title: `Buy #${symbol} on Superhero.com`,
+        title: `#${symbol} community – Superhero`,
         description: truncate(desc,200),
         canonical: `${origin}/trends/tokens/${tokenName}`,
         ogImage: tokenImg || `${origin}/og-default.png`,
@@ -232,7 +233,7 @@ async function buildMeta(pathname, origin){
         },
       };
     }
-    return { title: `Buy #${address} on Superhero.com`, canonical: `${origin}/trends/tokens/${tokenName}`, ogImage: `${origin}/og-default.png` };
+    return { title: `#${address} community – Superhero`, canonical: `${origin}/trends/tokens/${tokenName}`, ogImage: `${origin}/og-default.png` };
   }
 
   // Legacy token route: /trending/tokens/:name → canonical to /trends/tokens/:name
@@ -243,10 +244,10 @@ async function buildMeta(pathname, origin){
     const data = await fetchToken(tokenName);
     if (data) {
       const symbol = data?.symbol || data?.name || address;
-      const desc = data?.metaInfo?.description || `Explore ${symbol} token, trades, holders and posts.`;
+      const desc = data?.metaInfo?.description || `Read #${symbol} posts, join the chat, explore the community treasury, vote and trade.`;
       const tokenImg = absolutize((data?.logo_url || data?.image_url || data?.logo), origin);
       return {
-        title: `Buy #${symbol} on Superhero.com`,
+        title: `#${symbol} community – Superhero`,
         description: truncate(desc,200),
         canonical: `${origin}/trends/tokens/${tokenName}`,
         ogImage: tokenImg || `${origin}/og-default.png`,
@@ -260,7 +261,7 @@ async function buildMeta(pathname, origin){
         },
       };
     }
-    return { title: `Buy #${address} on Superhero.com`, canonical: `${origin}/trends/tokens/${tokenName}`, ogImage: `${origin}/og-default.png` };
+    return { title: `#${address} community – Superhero`, canonical: `${origin}/trends/tokens/${tokenName}`, ogImage: `${origin}/og-default.png` };
   }
 
   // Trends accounts
@@ -312,6 +313,14 @@ async function buildMeta(pathname, origin){
   }
 
   // Static pages
+  if (pathname === '/home') {
+    return {
+      title: 'The human revolution – Superhero',
+      description: 'Superhero is a social network you can help run. Publish on-chain, tip creators directly and vote on what your community funds.',
+      canonical: `${origin}/home`,
+      ogImage: `${origin}/manifesto/cover.webp`,
+    };
+  }
   if (pathname === '/terms') {
     return { title: 'Terms of Service – Superhero', description: 'Superhero terms of service.', canonical: `${origin}/terms`, ogImage: `${origin}/og-default.png` };
   }
@@ -541,7 +550,9 @@ app.use(async (req, res, next) => {
 
 // Content-hashed, immutable subresources. Mounted ahead of the CSP so the ~1.5 kB policy is not
 // repeated across ~150 chunk requests per cold load; nothing under /assets can be a document.
-app.use('/assets', express.static(path.join(DIST_DIR, 'assets'), { immutable: true, maxAge: '1y' }));
+const assetRoot = path.join(DIST_DIR, 'assets');
+const assetOptions = { immutable: true, maxAge: '1y' };
+app.use('/assets', encodedAssets(assetRoot, assetOptions), express.static(assetRoot, assetOptions));
 
 // CSP before routing, so coverage never depends on which mount or route wins. Anything that
 // slips past the *.html handler below is still served under the policy, and since the nonce

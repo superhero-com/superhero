@@ -135,14 +135,22 @@ export function injectHead(html: string, meta: Meta, origin: string): string {
 }
 
 async function buildMeta(pathname: string, fullUrl: URL): Promise<Meta> {
+  if (pathname === '/home') {
+    return {
+      title: 'The human revolution – Superhero',
+      description: 'Superhero is a social network you can help run. Publish on-chain, tip creators directly and vote on what your community funds.',
+      canonical: `${fullUrl.origin}/home`,
+      ogImage: `${fullUrl.origin}/manifesto/cover.webp`,
+    };
+  }
   // Root
   if (pathname === '/' || pathname === '') {
     const rootDescription = [
-      'Discover crypto-native conversations, trending tokens, and on-chain activity.',
-      'Join the æternity-powered social network.',
+      'Read posts by hashtag, follow creators and send tips in AE.',
+      'Explore and trade community tokens on Superhero.',
     ].join(' ');
     return {
-      title: 'Superhero.com – The All‑in‑One Social + Crypto App',
+      title: 'Superhero – Posts, creators and hashtag tokens',
       description: rootDescription,
       canonical: `${fullUrl.origin}/`,
       ogImage: `${fullUrl.origin}/og-default.png`,
@@ -287,14 +295,14 @@ async function buildMeta(pathname: string, fullUrl: URL): Promise<Meta> {
       if (r.ok) {
         const data: any = await r.json();
         const symbol = data?.symbol || data?.name || address;
-        const desc = data?.metaInfo?.description || `Explore ${symbol} token, trades, holders and posts.`;
+        const desc = data?.metaInfo?.description || `Read #${symbol} posts, join the chat, explore the community treasury, vote and trade.`;
         const rawTokenImg = data?.logo_url || data?.image_url || data?.logo;
         const tokenImg = absolutize(
           rawTokenImg as string | undefined,
           fullUrl.origin,
         );
         return {
-          title: `Buy #${symbol} on Superhero.com`,
+          title: `#${symbol} community – Superhero`,
           description: truncate(desc, 200),
           canonical: `${fullUrl.origin}/trends/tokens/${tokenName}`,
           ogImage: tokenImg || `${fullUrl.origin}/og-default.png`,
@@ -312,7 +320,7 @@ async function buildMeta(pathname: string, fullUrl: URL): Promise<Meta> {
       // Fall through to shared fallback below
     }
     return {
-      title: `Buy #${address} on Superhero.com`,
+      title: `#${address} community – Superhero`,
       canonical: `${fullUrl.origin}/trends/tokens/${tokenName}`,
       ogImage: `${fullUrl.origin}/og-default.png`,
     };

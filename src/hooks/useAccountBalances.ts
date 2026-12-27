@@ -9,7 +9,6 @@ import {
 import { useAeSdk } from './useAeSdk';
 import { Decimal } from '../libs/decimal';
 import { CONFIG } from '../config';
-import { getTokenBalance } from '../libs/dex';
 
 const ACCOUNT_DATA_TTL_MS = 30_000;
 const accountLoadRequests = new Map<string, Promise<void>>();
@@ -118,13 +117,16 @@ export const useAccountBalances = (
     if (!account) return [];
     // Amounts past 2^53 (most 18-decimal balances) only survive JSON as strings.
     const url = `/v2/aex9/account-balances/${account}?limit=100&int-as-string=true`;
-    const readWae = async (): Promise<Aex9Balance> => ({
-      contract_id: CONFIG.DEX_WAE,
-      amount: (await getTokenBalance(sdkRef.current, CONFIG.DEX_WAE, account)).toString(),
-      decimals: 18,
-      token_name: 'Wrapped AE',
-      token_symbol: 'WAE',
-    });
+    const readWae = async (): Promise<Aex9Balance> => {
+      const { getTokenBalance } = await import('../libs/dex');
+      return {
+        contract_id: CONFIG.DEX_WAE,
+        amount: (await getTokenBalance(sdkRef.current, CONFIG.DEX_WAE, account)).toString(),
+        decimals: 18,
+        token_name: 'Wrapped AE',
+        token_symbol: 'WAE',
+      };
+    };
 
     let listed: Aex9Balance[];
     try {

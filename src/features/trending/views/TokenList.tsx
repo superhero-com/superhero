@@ -1,8 +1,13 @@
+import { DiscoveryNav, Story } from '@/features/discovery/Story';
 import { Encoding, isEncoded } from '@aeternity/aepp-sdk';
 import Spinner from '@/components/Spinner';
 import { Input } from '@/components/ui/input';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Search as SearchIcon } from 'lucide-react';
+import { TrendsCover } from '@/features/manifesto/TokenComic';
+import { Saved } from '@/features/manifesto/Saved';
+import {
+  Activity, ChevronDown, Plus, Search as SearchIcon, X,
+} from 'lucide-react';
 import {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
@@ -248,6 +253,9 @@ const LoadMoreButton = ({
 };
 
 const TokenList = () => {
+  const { t: guide } = useTranslation('discovery');
+  const { t: copy } = useTranslation('common');
+  const [activity, setActivity] = useState(false);
   const { t } = useTranslation('trending');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -643,7 +651,7 @@ const TokenList = () => {
     : null;
 
   return (
-    <div className="max-w-[min(1536px,100%)] mx-auto min-h-screen text-white px-4">
+    <div className="ink-directory mx-auto min-h-screen text-white px-4">
       <Head
         title={t('tokenList.pageTitle')}
         description={t('tokenList.pageDescription')}
@@ -652,8 +660,15 @@ const TokenList = () => {
 
       <div className="gap-4">
         <div className="w-full">
-          <div className="flex flex-col items-start gap-3 w-full mb-6">
-            <div className="w-full max-w-4xl">
+          {hasSearch && (
+            <div className="story-page search-banner">
+              <DiscoveryNav />
+              <Story section={guide('find')} title={guide('results')} intro={guide('searchIntro')} />
+            </div>
+          )}
+          {!hasSearch && <TrendsCover title={t('tokenList.tokenizedTrends')} />}
+          <div className="ink-discovery">
+            <div className="ink-search">
               <div className="relative">
                 <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/45 pointer-events-none" />
                 <Input
@@ -664,10 +679,22 @@ const TokenList = () => {
                   placeholder={t('tokenList.searchPlaceholder')}
                   className="h-12 rounded-2xl border-white/10 bg-white/[0.03] pl-11 pr-4 text-sm text-white placeholder:text-white/45 focus-visible:ring-[#1161FE]"
                 />
+                {searchInput && (
+                  <button
+                    type="button"
+                    aria-label={copy('comic.clear')}
+                    onClick={() => {
+                      setSearchInput('');
+                      document.getElementById('trend-search')?.focus();
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="flex items-center gap-6 border-b border-white/10 w-full overflow-x-auto overflow-y-hidden pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+            <div className="ink-tabs flex items-center gap-6 border-b border-white/10 w-full overflow-x-auto overflow-y-hidden pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               {(hasSearch ? SEARCH_CATEGORIES : SEARCH_TABS).map((tab) => {
                 const isActive = (hasSearch ? searchCategory : activeTab) === tab;
                 const count = getTabCount(tab);
@@ -775,15 +802,8 @@ const TokenList = () => {
 
           {!hasSearch && activeTab === 'tokens' ? (
             <>
-              <div className="mb-6">
-                <LatestTransactionsCarousel />
-              </div>
-
-              <div className="mb-6 w-full">
-                <div className="flex w-full flex-wrap items-center gap-3 sm:gap-4">
-                  <div className="w-full text-xl font-bold text-white sm:w-auto sm:text-2xl">
-                    {t('tokenList.tokenizedTrends')}
-                  </div>
+              <div className="ink-tools">
+                <div className="ink-filters">
                   <TokenListControls
                     orderBy={orderBy}
                     orderByOptions={orderByOptions}
@@ -792,14 +812,29 @@ const TokenList = () => {
                     collectionOptions={collectionOptions}
                     onCollectionChange={setCollection}
                   />
-                  <Link
-                    to="/trends/create"
-                    className="inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-full border-none bg-[#1161FE] px-4 py-2 text-sm font-semibold text-white no-underline shadow-[0_8px_25px_rgba(17,97,254,0.4)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#0d4fd8] active:translate-y-0 sm:ml-auto"
+                </div>
+                <div className="ink-options">
+                  <Saved kind="trends" />
+                  <button
+                    type="button"
+                    className="ink-activity"
+                    aria-label={copy('comic.activity')}
+                    aria-expanded={activity}
+                    onClick={() => setActivity(!activity)}
                   >
-                    {t('tokenList.tokenizeTrend')}
+                    <Activity size={16} aria-hidden="true" />
+                    <span className="ink-full-label">{copy('comic.activity')}</span>
+                    <span className="ink-short-label">{copy('comic.active')}</span>
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </button>
+                  <Link to="/trends/create" className="ink-create" aria-label={t('tokenList.tokenizeTrend')}>
+                    <Plus size={17} aria-hidden="true" />
+                    <span className="ink-full-label">{t('tokenList.tokenizeTrend')}</span>
+                    <span className="ink-short-label">{copy('comic.create')}</span>
                   </Link>
                 </div>
               </div>
+              {activity && <div className="mb-4"><LatestTransactionsCarousel /></div>}
 
               {tokenPages && !tokenPages.pages[0]?.items.length && !isFetchingTokens ? (
                 <EmptyPanel message={t('tokenList.noTokenSales')} />
@@ -814,6 +849,7 @@ const TokenList = () => {
               ) : (
                 <TokenListTable
                   pages={tokenPages?.pages}
+                  showCollectionColumn={collection === 'all'}
                   loading={isFetchingTokens}
                   orderBy={orderBy}
                   orderDirection={finalOrderDirection}

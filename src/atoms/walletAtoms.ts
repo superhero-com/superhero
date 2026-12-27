@@ -16,7 +16,11 @@ export const addressAtom = atomWithStorage<string | null>('wallet:address', null
 // Preserve aettos exactly. Older persisted sessions stored rounded numbers.
 export const balanceAtom = atomWithStorage<Record<string, string | number>>('wallet:balance', {}, safeLocalJSONStorage);
 export const selectedCurrencyAtom = atomWithStorage<CurrencyCode>('wallet:currency', 'usd', safeLocalJSONStorage);
-export const tokenBalancesAtom = atomWithStorage<TokenBalance[]>('wallet:tokenBalances', [], safeLocalJSONStorage);
+export const tokenBalancesAtom = atomWithStorage<TokenBalance[]>(
+  'wallet:tokenBalances',
+  [],
+  createJSONStorage<TokenBalance[]>(getSafeLocalStringStorage),
+);
 export const tokenPricesAtom = atomWithStorage<Record<string, string>>('wallet:tokenPrices', {}, safeLocalJSONStorage);
 export const cookiesConsentAtom = atomWithStorage<Record<string, boolean>>('wallet:cookiesConsent', {}, safeLocalJSONStorage);
 /** An account's balance of one AEX-9 token. */

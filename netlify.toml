@@ -25,6 +25,10 @@ path = "/"
 
 [[edge_functions]]
 function = "seo"
+path = "/home"
+
+[[edge_functions]]
+function = "seo"
 path = "/post/*"
 
 [[edge_functions]]

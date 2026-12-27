@@ -14,6 +14,9 @@ const amount = (value: unknown): BigNumber | null => {
 export const marketCap = (token: RankingToken) => (
   amount(token.market_cap_data?.ae ?? token.market_cap)?.shiftedBy(-18) ?? null
 );
+export const treasuryBalance = (token: RankingToken) => (
+  amount(token.dao_balance)?.shiftedBy(-18) ?? null
+);
 export const tokenPrice = (token: RankingToken) => amount(token.price_data?.ae ?? token.price);
 export const holderCount = (token: RankingToken) => {
   const count = amount(token.holders_count);

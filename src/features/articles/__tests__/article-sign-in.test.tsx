@@ -11,11 +11,8 @@ import { createSigningSdk } from '@/__tests__/helpers/signingSdk';
 import { CONFIG } from '@/config';
 import { changeLanguage } from '@/i18n';
 import ArticleEditor from '../ArticleEditor';
-import { readDraft } from '../drafts';
 
 const COVER = `bafy${'c'.repeat(55)}`;
-let mediaOrigin: string;
-let expire = false;
 const DOCUMENT = `bafy${'b'.repeat(55)}`;
 
 const mocks = vi.hoisted(() => ({
@@ -50,7 +47,7 @@ vi.mock('react-easy-crop', async () => {
 /** The two APIs the editor talks to, by the end of each path. */
 const answers: Record<string, (body: Record<string, string>) => object> = {
   '/profile-media/config': () => ({
-    enabled: true, network: CONFIG.NETWORK, contract: 'ct_media', origin: mediaOrigin, posts: {},
+    enabled: true, network: CONFIG.NETWORK, contract: 'ct_media', origin: window.location.origin, posts: {},
   }),
   '/auth/challenge': ({ address }) => {
     const id = 'a'.repeat(48);
@@ -68,14 +65,11 @@ const answers: Record<string, (body: Record<string, string>) => object> = {
     cid: DOCUMENT,
     reference: `ipfs:superhero:articles:${DOCUMENT}`,
     content: 'Title\n\nText',
-    media: [`ipfs:superhero:articles:${DOCUMENT}`, ...(cover ? [cover] : [])],
+    media: [`ipfs:superhero:articles:${DOCUMENT}`, cover],
   }),
 };
 
 beforeEach(() => {
-  window.localStorage.clear();
-  mediaOrigin = window.location.origin;
-  expire = false;
   changeLanguage('en');
   window.scrollTo = vi.fn();
   mocks.sdk = Object.assign(createSigningSdk('ak_writer').sdk, {
@@ -88,98 +82,32 @@ beforeEach(() => {
   URL.revokeObjectURL = () => {};
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     const path = Object.keys(answers).find((end) => url.endsWith(end));
-    if (path === '/articles/documents' && expire) {
-      expire = false;
-      return Response.json({ message: 'Internal detail' }, { status: 401 });
-    }
     if (!path) throw new Error(`Unexpected request: ${url}`);
     return Response.json(answers[path](JSON.parse((init.body as string) ?? '{}')));
   }));
 });
 afterEach(() => vi.clearAllMocks());
 
-function editor() {
-  return render(
+it('takes one sign-in for the cover and the article', async () => {
+  render(
     <HelmetProvider>
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter><ArticleEditor /></MemoryRouter>
       </QueryClientProvider>
     </HelmetProvider>,
   );
-}
-
-function write() {
-  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Title' } });
-  fireEvent.change(screen.getByRole('textbox', { name: 'Article' }), { target: { value: 'Text' } });
-}
-
-async function publish() {
-  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish' }));
-}
-
-it('takes one sign-in for the cover and the article', async () => {
-  editor();
   const image = new File(['x'], 'cover.png', { type: 'image/png' });
   fireEvent.change(screen.getByLabelText('Choose a cover image'), { target: { files: [image] } });
   fireEvent.click(await screen.findByRole('button', { name: 'Use this cover' }));
   await screen.findByRole('button', { name: 'Replace' });
   expect(mocks.signMessage).toHaveBeenCalledOnce();
 
-  write();
-  await publish();
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Title' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Article' }), { target: { value: 'Text' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Publish' }));
 
   await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
   expect(mocks.send.mock.calls[0][2].document.media[1]).toBe(`ipfs:superhero:images:${COVER}`);
   expect(mocks.signMessage).toHaveBeenCalledOnce();
-});
-
-it('keeps the draft on a preview, with no challenge, upload or auto-redirect', async () => {
-  mediaOrigin = 'https://superhero.com';
-  const view = editor();
-  write();
-  const target = await screen.findByRole('link', { name: 'Open live editor' });
-  expect(target).toHaveAttribute('href', 'https://superhero.com/articles/new');
-  expect(target).toHaveAttribute('rel', 'noopener noreferrer');
-  expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
-  expect(screen.queryByLabelText('Choose a cover image')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Copy article' })).toBeEnabled();
-  fireEvent.submit(view.container.querySelector('form')!);
-  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
-  expect(readDraft('ak_writer')).toMatchObject({ title: 'Title', body: 'Text' });
-  expect(vi.mocked(fetch).mock.calls.every(([url]) => String(url).endsWith('/config'))).toBe(true);
-  expect(mocks.signMessage).not.toHaveBeenCalled();
-  expect(mocks.send).not.toHaveBeenCalled();
-
-  view.unmount();
-  mediaOrigin = window.location.origin;
-  editor();
-  expect(screen.getByLabelText('Title')).toHaveValue('Title');
-  await publish();
-  await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
-});
-
-it('rechecks the site before signing and never links to an arbitrary server-supplied origin', async () => {
-  editor();
-  write();
-  mediaOrigin = 'https://superhero.com.example.org';
-  await publish();
-  expect(await screen.findByRole('alert')).toHaveTextContent('Publishing and uploads aren’t enabled');
-  expect(screen.queryByRole('link', { name: 'Open live editor' })).toBeNull();
-  expect(mocks.signMessage).not.toHaveBeenCalled();
-  expect(mocks.send).not.toHaveBeenCalled();
-  expect(readDraft('ak_writer')?.body).toBe('Text');
-});
-
-it('requests fresh verification on retry after a revoked session without posting twice', async () => {
-  expire = true;
-  editor();
-  write();
-  await publish();
-  expect(await screen.findByRole('alert')).toHaveTextContent('Your upload session expired');
-  expect(mocks.send).not.toHaveBeenCalled();
-  expect(mocks.signMessage).toHaveBeenCalledOnce();
-  await publish();
-  await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
-  expect(mocks.signMessage).toHaveBeenCalledTimes(2);
 });

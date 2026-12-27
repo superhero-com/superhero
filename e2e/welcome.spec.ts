@@ -22,6 +22,39 @@ test('a first visit loads only the welcome route, which is skippable and replaya
   await expect(page.locator('.start-panels > *')).toHaveCount(4);
 });
 
+test('guests can visit rankings and opt into public stats without enabling Swap', async ({ page }) => {
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const address = 'ak_wfkC73Fw4tLgRQLRR3xyVv6tnrBiV1jkdZqE1Go5eDLAMPp99';
+  await page.route('**/api/social-graph/page?*', (route) => route.fulfill({
+    json: { items: [{ Follow: ['ak_reader', address] }], next_cursor: null },
+  }));
+  await page.route('**/api/profile?*', (route) => route.fulfill({
+    json: [{ address, public_name: 'hero.chain' }],
+  }));
+  let reports = 0;
+  await page.route('**/api/posts/analytics?*', (route) => {
+    reports += 1;
+    return route.fulfill({ json: [{ date: yesterday, total_posts: 6, total_comments: 3 }] });
+  });
+  await page.route('**/api/analytics?*', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/posts/analytics/top-topics?*', (route) => route.fulfill({ json: [] }));
+  await page.goto('/leaderboard');
+  await expect(page.getByRole('link', { name: /hero.chain/ })).toHaveAttribute('href', `/users/${address}`);
+  await expect(page.getByRole('link', { name: 'Community stats' })).toHaveCount(0);
+  await page.goto('/stats');
+  await page.locator('main.pulse').getByRole('button', { name: 'Settings' }).click();
+  expect(reports).toBe(0);
+  await page.getByRole('switch', { name: 'Show community stats' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('button', { name: /Replies 3/ }).click();
+  await page.getByRole('button', { name: '7 days' }).click();
+  const chart = page.getByRole('group', { name: 'Replies' });
+  await expect(chart.getByRole('button')).toHaveCount(7);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Posts 6', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Swap', exact: true })).toHaveCount(0);
+});
+
 test('direct composition is never redirected', async ({ page }) => {
   await page.goto('/?post=new');
   await expect(page.locator('#feed-composer textarea')).toBeVisible();

@@ -29,6 +29,8 @@ const FeedEntry = () => {
 };
 
 const PoolPortfolio = lazy(() => import('./features/discovery/Portfolio'));
+const CommunityLeaderboard = lazy(() => import('./features/discovery/CommunityLeaderboard'));
+const StatsPage = lazy(() => import('./features/discovery/StatsPage'));
 const SearchPage = lazy(() => import('./features/discovery/Search'));
 const NotFound = lazy(() => import('./views/NotFound'));
 const TokenList = lazy(() => import('./features/trending/views/TokenList'));
@@ -332,6 +334,9 @@ export const routes: RouteObject[] = [
     ],
   },
   { path: '/home', element: <PageHead page="manifesto" ogImage="/manifesto/cover.webp"><ManifestoHome /></PageHead> },
+  { path: '/leaderboard', element: <PageHead page="communityLeaderboard"><CommunityLeaderboard /></PageHead> },
+  { path: '/stats', element: <PageHead page="communityStats" noindex><StatsPage /></PageHead> },
+  { path: '/analytics', element: <Navigate to="/stats" replace /> },
   { path: '/search', element: <PageHead page="searchPage"><SearchPage /></PageHead> },
   { path: '/landing', element: <PageHead page="landing"><Landing /></PageHead> },
   { path: '/wallet', element: <PageHead page="wallet"><Wallet /></PageHead> },

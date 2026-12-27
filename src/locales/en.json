@@ -180,7 +180,9 @@
     "viewLess": "Show less",
     "emptyPool": "You can explore the example first.",
     "pnlAllHint": "The value of community tokens still held, plus past sales, minus what the wallet spent on those tokens.",
-    "roiAllHint": "The all-time change as a percentage of what the wallet spent buying community tokens."
+    "roiAllHint": "The all-time change as a percentage of what the wallet spent buying community tokens.",
+    "creators": "Creators",
+    "traders": "Traders"
   },
   "common": {
     "viewer": {
@@ -1638,6 +1640,14 @@
       "dexExplore": {
         "pageTitle": "Explore – Superhero DEX",
         "pageDescription": "Explore tokens, pools, and transactions on Superhero DEX."
+      },
+      "communityLeaderboard": {
+        "pageTitle": "Leaderboard – Superhero",
+        "pageDescription": "Who sparks a conversation? Who backs creators? Pick a ranking and open a profile to meet them."
+      },
+      "communityStats": {
+        "pageTitle": "Community stats – Superhero",
+        "pageDescription": "See what people post, how often they reply and how many communities launch. Pick a number to explore it day by day."
       }
     },
     "removeLiquidity": {
@@ -1781,12 +1791,12 @@
       "decide": "Vote together",
       "decideBody": "Token holders vote Yes or No. More tokens give a vote more weight.",
       "first": "What should we fund first?",
-      "practice": "Practice vote · No wallet needed",
+      "practice": "Practice vote only",
       "practiceMusic": "Should #MUSIC pay for a live show?",
       "practiceMeet": "Should we fund a meetup?",
       "practiceText": "Out of 100 tokens, 5 say Yes and 4 say No. How would you vote with 1 token?",
-      "wouldPass": "This would pass. Ten tokens voted and six backed the project. Someone still needs to apply the result.",
-      "wouldFail": "This would fall short. Ten tokens voted, but only five backed the project.",
+      "wouldPass": "This would pass. Your practice vote brings support to 60% and turnout to 10%.",
+      "wouldFail": "This would fall short. The practice vote reaches 10% turnout, but only 50% voted yes.",
       "reset": "Reset practice vote",
       "learn": "How to vote",
       "contribution": "You contribute {{fee}} AE",
@@ -1795,7 +1805,10 @@
       "eventSample": "Example — Rooftop Sessions",
       "eventPitch": "Explain who will play, what the venue costs and how fans can attend.",
       "projectPitch": "What will you make? Include the budget, release date and who benefits.",
-      "network": "Vote on network questions with AE or delegated votes. To fund a hashtag project, open Community funds."
+      "network": "Vote on network questions with AE or delegated votes. To fund a hashtag project, open Community funds.",
+      "simulation": "Just a simulation. No vote is recorded, no tokens are locked and no AE moves.",
+      "tryYes": "Try yes",
+      "tryNo": "Try no"
     },
     "community": {
       "discuss": "Discuss an idea",
@@ -1884,7 +1897,9 @@
       "chat": "Chat",
       "articles": "Articles",
       "account": "Account",
-      "shorts": "Shorts"
+      "shorts": "Shorts",
+      "leaderboard": "Leaderboard",
+      "stats": "Community stats"
     },
     "transactionNotification": {
       "fieldBio": "bio",
@@ -2110,6 +2125,58 @@
       "ruleText": "Votes are weighted by tokens. At least 10% of all tokens must participate and 55% of votes must be in favor. The artist’s 555 AE proposal fee is already in the community fund. Voting locks your tokens until the vote ends.",
       "result": "{{yes}}% yes · {{no}}% no",
       "shortBuild": "Launch"
+    },
+    "pulse": {
+      "enable": "Show community stats",
+      "help": "Add public activity charts to More on this device. This won’t turn on usage tracking.",
+      "title": "Community heroes",
+      "intro": "Who sparks a conversation? Who backs creators? Pick a ranking and open a profile to meet them.",
+      "categories": {
+        "followers": "Most followed",
+        "received": "Most tipped",
+        "replies": "Most replied to",
+        "sent": "Top tippers",
+        "activity": "Most active"
+      },
+      "scope": {
+        "followers": "Ranked by current followers on Superhero. Ties share a rank.",
+        "received": "Total AE received across all recorded tips.",
+        "sent": "Total AE sent across all recorded tips.",
+        "recentTips": "Ranked by total AE in the latest {{count}} tips.",
+        "replies": "Replies received by each author across the {{count}} most discussed posts and comments.",
+        "activity": "Posts and replies written in the last 30 complete days (UTC)."
+      },
+      "units": {
+        "followers": "Followers",
+        "replies": "Replies received",
+        "activity": "Posts & replies"
+      },
+      "tipCount": "Tips · {{count}}",
+      "empty": "No activity recorded yet.",
+      "error": "Couldn’t load this activity.",
+      "public": "Public activity",
+      "statsIntro": "See what people post, how often they reply and how many communities launch. Pick a number to explore it day by day.",
+      "locked": "To see public activity, turn on “Show community stats” under Advanced in Settings and save.",
+      "days": "{{count}} days",
+      "period": "Time period",
+      "metric": "Choose a chart",
+      "metrics": {
+        "posts": "Posts",
+        "replies": "Replies",
+        "launches": "Token launches",
+        "transactions": "Token transactions"
+      },
+      "notes": {
+        "posts": "New public posts each day. Replies are counted separately.",
+        "replies": "Replies written each day, including replies to older posts.",
+        "launches": "New community tokens created each day.",
+        "transactions": "Daily transactions involving community tokens."
+      },
+      "topics": "Most posted hashtags",
+      "prev": "Previous day",
+      "next": "Next day",
+      "unreported": "No report",
+      "missing": "Striped days have no report ({{count}} of {{days}}). Totals only include reported days."
     }
   },
   "dex": {

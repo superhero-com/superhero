@@ -82,7 +82,8 @@ const CommunityPage = () => {
   const navigate = useNavigate();
 
   // State
-  const [activeTab, setActiveTab] = useState<TabType>(TAB_POSTS);
+  const holdersLink = new URLSearchParams(location.search).get('tab') === TAB_HOLDERS;
+  const [activeTab, setActiveTab] = useState<TabType>(holdersLink ? TAB_HOLDERS : TAB_POSTS);
   const [showShareModal, setShowShareModal] = useState(false);
   const [tradeActionSheet, setTradeActionSheet] = useState(false);
 
@@ -105,6 +106,11 @@ const CommunityPage = () => {
   const openTab = (tab: TabType) => {
     const name = tokenTabEvent(tab);
     if (name && tab !== activeTab) track(name);
+    if (holdersLink && tab !== TAB_HOLDERS) {
+      const params = new URLSearchParams(location.search);
+      params.delete('tab');
+      navigate({ search: params.toString() }, { replace: true, preventScrollReset: true });
+    }
     setActiveTab(tab);
     const content = panels.current;
     if (content && content.getBoundingClientRect().top < (isMobile ? 128 : 60)) {

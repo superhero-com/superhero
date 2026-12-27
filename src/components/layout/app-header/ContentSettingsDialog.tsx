@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
 import { SUPPORTED_LANGUAGES } from '@/i18n';
+import { useStatsPreference } from '@/hooks/useStatsPreference';
 import { isDexPath, useExperimentalDex } from '@/hooks/useExperimentalDex';
 import { useFeedTour } from '@/hooks/useFeedTour';
 import {
@@ -30,6 +31,9 @@ const ContentSettingsDialog = () => {
   const [enabled, setEnabled] = useExperimentalDex();
   const [choice, setChoice] = useState<boolean | null>(null);
   const experimental = choice ?? enabled;
+  const [stats, setStats] = useStatsPreference();
+  const [statsChoice, setStatsChoice] = useState<boolean | null>(null);
+  const showStats = statsChoice ?? stats;
   const draft = edited ?? settings;
   const showTour = tourChoice ?? tour.visible;
   const changeWeight = (key: WeightKey, value: WeightValue) => {
@@ -40,6 +44,7 @@ const ContentSettingsDialog = () => {
   };
   const apply = () => {
     if (edited) settings.save(draft);
+    if (showStats !== stats) setStats(showStats);
     if (enabled !== experimental) setEnabled(experimental);
     if (showTour !== tour.visible) tour.setVisible(showTour);
     const params = new URLSearchParams(location.search);
@@ -144,12 +149,24 @@ const ContentSettingsDialog = () => {
               <span>{t('settings.tour')}</span>
               <span className="content-prefs__switch" aria-hidden="true" />
             </button>
-            <details open={isDexPath(location.pathname)} className="content-prefs__advanced">
+            <details open={isDexPath(location.pathname) || location.pathname === '/stats'} className="content-prefs__advanced">
               <summary className="content-prefs__row">
                 <FlaskConical size={19} aria-hidden="true" />
                 <span>{t('dex:lab.advanced')}</span>
                 <ChevronDown size={18} aria-hidden="true" />
               </summary>
+              <button
+                type="button"
+                className="content-prefs__row"
+                role="switch"
+                aria-checked={showStats}
+                aria-describedby="stats-setting-help"
+                onClick={() => setStatsChoice(!showStats)}
+              >
+                <span>{t('common:pulse.enable')}</span>
+                <span className="content-prefs__switch" aria-hidden="true" />
+              </button>
+              <p id="stats-setting-help">{t('common:pulse.help')}</p>
               <button
                 type="button"
                 className="content-prefs__row"
@@ -171,6 +188,7 @@ const ContentSettingsDialog = () => {
                 setDraft({ weights: {} });
                 setShowTour(!signedIn);
                 setChoice(false);
+                setStatsChoice(false);
               }}
             >
               <RotateCcw size={15} aria-hidden="true" />

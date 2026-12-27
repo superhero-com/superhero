@@ -10,6 +10,10 @@ import {
   Link, MemoryRouter, Route, Routes,
 } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { getDefaultStore } from 'jotai';
+import {
+  currencyRatesAtom, currencyRatesLastErrorAtAtom, currencyRatesUpdatedAtAtom,
+} from '@/atoms/currencyAtoms';
 import { CONFIG } from '@/config';
 import { DAO_INCOMPATIBLE, VOTE_EXPIRED, VOTE_REPLACED } from '@/features/dao/utils/daoErrors';
 import {
@@ -203,6 +207,39 @@ describe('TokenDaosListView', () => {
     expect(within(item).queryByText(/Event: Superhero/)).toBeNull();
   });
 
+  it('links to holders and focuses the filtered proposals from the fund header', async () => {
+    renderAt(`/trends/dao/${SALE}`);
+    expect(await screen.findByRole('link', { name: /316 Token holders/i }))
+      .toHaveAttribute('href', '/trends/tokens/WORD-CRAFT?tab=holders');
+    const list = screen.getByRole('region', { name: 'Proposals' });
+    fireEvent.click(screen.getByRole('button', { name: /Active proposals/ }));
+    expect(list).toHaveFocus();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /Total proposals/ }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('only displays the USD equivalent when a current rate is available', async () => {
+    renderAt(`/trends/dao/${SALE}`);
+    await screen.findByRole('heading', { level: 1 });
+    const store = getDefaultStore();
+    const original = store.get(currencyRatesAtom);
+    try {
+      act(() => { store.set(currencyRatesAtom, { usd: 0.003 }); });
+      expect(screen.queryByText(/USD/)).toBeNull();
+      act(() => { store.set(currencyRatesUpdatedAtAtom, Date.now()); });
+      expect(screen.getByText('≈ $27.92 USD')).toBeVisible();
+      act(() => { store.set(currencyRatesLastErrorAtAtom, Date.now()); });
+      expect(screen.queryByText(/USD/)).toBeNull();
+    } finally {
+      act(() => {
+        store.set(currencyRatesAtom, original);
+        store.set(currencyRatesUpdatedAtAtom, 0);
+        store.set(currencyRatesLastErrorAtAtom, 0);
+      });
+    }
+  });
+
   it('filters open and closed votes', async () => {
     renderAt(`/trends/dao/${SALE}`);
     fireEvent.click(await screen.findByRole('button', { name: /^Closed/ }));
@@ -221,9 +258,12 @@ describe('TokenDaosListView', () => {
     mockVotes = [];
     renderAt(`/trends/dao/${SALE}`);
     const demo = within(await screen.findByRole('region', { name: /Practice vote/ }));
-    fireEvent.click(demo.getByRole('button', { name: 'Yes' }));
+    expect(demo.getByText(/No vote is recorded/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /Active proposals/ }));
+    expect(screen.getByText('No open votes right now.')).toBeVisible();
+    fireEvent.click(demo.getByRole('button', { name: 'Try yes' }));
     expect(demo.getByText(/This would pass/)).toBeInTheDocument();
-    fireEvent.click(demo.getByRole('button', { name: 'No' }));
+    fireEvent.click(demo.getByRole('button', { name: 'Try no' }));
     expect(demo.getByText(/This would fall short/)).toBeInTheDocument();
     fireEvent.click(demo.getByRole('button', { name: 'Reset practice vote' }));
     expect(demo.queryByText(/This would/)).toBeNull();

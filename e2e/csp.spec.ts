@@ -36,7 +36,7 @@ import { test, expect } from '@playwright/test';
 // cannot see them; only a walk under the real header can.
 const ROUTES = [
   '/', '/?sortBy=latest', '/welcome?demo=music', '/index.html',
-  '/trends', '/trends/tokens', '/trends/create',
+  '/trends', '/trends/tokens', '/trends/create', '/leaderboard', '/stats',
   '/wallet', '/invite', '/chat',
   '/defi/swap', '/defi/pool', '/defi/bridge', '/get-ae',
   '/voting', '/faq', '/terms',

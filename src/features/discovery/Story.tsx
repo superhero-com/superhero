@@ -1,7 +1,9 @@
 import { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Search, Trophy, Users } from 'lucide-react';
+import {
+  ChartNoAxesCombined, Search, Trophy, Users,
+} from 'lucide-react';
 import './Story.css';
 
 export type Panel = 'find' | 'rank' | 'hold';
@@ -24,7 +26,8 @@ export const Story = ({
 
 const pages = [
   { to: '/search', label: 'find', icon: Search },
-  { to: '/trends/leaderboard', label: 'leader', icon: Trophy },
+  { to: '/leaderboard', label: 'creators', icon: Trophy },
+  { to: '/trends/leaderboard', label: 'traders', icon: ChartNoAxesCombined },
   { to: '/trends/accounts', label: 'accounts', icon: Users },
 ];
 

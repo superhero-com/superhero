@@ -4,6 +4,7 @@ import {
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSetAtom } from 'jotai';
+import { useStatsPreference } from '@/hooks/useStatsPreference';
 import { useExperimentalDex } from '@/hooks/useExperimentalDex';
 import { contentSettingsOpenAtom } from '@/hooks/useContentSettings';
 import { More, Tune } from './InkIcons';
@@ -39,7 +40,11 @@ const MobileAppFooter = () => {
   );
   const setSettingsOpen = useSetAtom(contentSettingsOpenAtom);
   const [experimental] = useExperimentalDex();
-  const moreItems = useMemo(() => getMobileMoreNavigationItems(experimental), [experimental]);
+  const [stats] = useStatsPreference();
+  const moreItems = useMemo(
+    () => getMobileMoreNavigationItems(experimental, stats),
+    [experimental, stats],
+  );
   const footerRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);

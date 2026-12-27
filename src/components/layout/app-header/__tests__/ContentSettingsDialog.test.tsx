@@ -103,6 +103,24 @@ describe('Shared content settings', () => {
     expect(read()).toEqual({ weights: { reads: 'low' }, search: '' });
   });
 
+  it('stores the stats preference only after saving and resets it separately', () => {
+    const key = 'superhero.show-stats.v1';
+    const first = mount('/stats');
+    const toggle = screen.getByRole('switch', { name: 'Show community stats' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(localStorage.getItem(key)).toBeNull();
+    click('Save changes');
+    expect(localStorage.getItem(key)).toBe('true');
+    expect(localStorage.getItem('superhero.experimental-dex.v1')).toBeNull();
+    first.unmount();
+    mount('/stats');
+    expect(screen.getByRole('switch', { name: 'Show community stats' })).toBeChecked();
+    click('Reset');
+    click('Save changes');
+    expect(localStorage.getItem(key)).toBe('false');
+  });
+
   it('translates the advanced controls', async () => {
     await changeLanguage('ru');
     try {

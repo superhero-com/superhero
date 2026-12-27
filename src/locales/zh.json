@@ -180,7 +180,9 @@
     "viewLess": "收起",
     "emptyPool": "可以先体验示例。",
     "pnlAllHint": "仍持有的社区代币价值加上历次卖出所得，再减去购买代币的总成本。",
-    "roiAllHint": "累计变化额占社区代币总购买成本的百分比。"
+    "roiAllHint": "累计变化额占社区代币总购买成本的百分比。",
+    "creators": "创作者",
+    "traders": "交易者"
   },
   "common": {
     "viewer": {
@@ -1340,6 +1342,14 @@
       "dexExplore": {
         "pageTitle": "探索 – Superhero DEX",
         "pageDescription": "在 Superhero DEX 上探索代币、资金池和交易。"
+      },
+      "communityLeaderboard": {
+        "pageTitle": "排行榜 – Superhero",
+        "pageDescription": "谁引发热议？谁支持创作者？选择榜单，打开个人主页来认识他们。"
+      },
+      "communityStats": {
+        "pageTitle": "社区统计 – Superhero",
+        "pageDescription": "查看发帖、回复和新社区数量。选择一项，了解每天的变化。"
       }
     },
     "removeLiquidity": {
@@ -1714,12 +1724,12 @@
       "decide": "共同投票",
       "decideBody": "持有人用代币投赞成票或反对票。提案通过后任何人都可以执行。",
       "first": "我们先资助什么？",
-      "practice": "模拟投票 · 无需钱包",
+      "practice": "仅模拟投票",
       "practiceMusic": "#MUSIC 应该资助现场演出吗？",
       "practiceMeet": "要资助社区聚会吗？",
       "practiceText": "假设共有 100 枚代币。5 枚赞成，4 枚反对。试试投出你的一枚。",
-      "wouldPass": "提案会通过。10 枚代币参与，6 枚赞成。仍需有人执行结果。",
-      "wouldFail": "提案未通过。10 枚代币参与，但只有 5 枚赞成。",
+      "wouldPass": "模拟通过。加上你的模拟票，支持率为 60%，参与率为 10%。",
+      "wouldFail": "模拟未通过。参与率达到 10%，但只有 50% 赞成。",
       "reset": "重置模拟投票",
       "learn": "如何投票",
       "contribution": "你需缴纳 {{fee}} AE",
@@ -1728,7 +1738,10 @@
       "eventSample": "例如，屋顶音乐会",
       "eventPitch": "介绍演出者、场地费用和观众参加方式。",
       "projectPitch": "你会创作什么？请说明预算、发布日期和受益人。",
-      "network": "使用 AE 或受委托的投票权参与网络投票。要支持话题项目，请打开社区基金。"
+      "network": "使用 AE 或受委托的投票权参与网络投票。要支持话题项目，请打开社区基金。",
+      "simulation": "这只是模拟。不会记录投票、锁定代币或转移 AE。",
+      "tryYes": "模拟赞成",
+      "tryNo": "模拟反对"
     },
     "community": {
       "discuss": "讨论想法",
@@ -1817,7 +1830,9 @@
       "chat": "聊天",
       "articles": "文章",
       "account": "账户",
-      "shorts": "短视频"
+      "shorts": "短视频",
+      "leaderboard": "排行榜",
+      "stats": "社区统计"
     },
     "transactionNotification": {
       "fieldBio": "简介",
@@ -2042,6 +2057,58 @@
       "ruleText": "投票按代币加权。至少 10% 的代币参与且赞成票至少占 55% 才能通过。提案人的 555 AE 费用已计入社区基金。代币锁定到投票结束。",
       "result": "赞成 {{yes}}% · 反对 {{no}}%",
       "shortBuild": "启动"
+    },
+    "pulse": {
+      "enable": "显示社区统计",
+      "help": "在此设备的「更多」中添加公开活动图表。不会启用使用情况跟踪。",
+      "title": "社区英雄",
+      "intro": "谁引发热议？谁支持创作者？选择榜单，打开个人主页来认识他们。",
+      "categories": {
+        "followers": "粉丝最多",
+        "received": "收到打赏最多",
+        "replies": "收到回复最多",
+        "sent": "送出打赏最多",
+        "activity": "最活跃"
+      },
+      "scope": {
+        "followers": "按目前在 Superhero 上的粉丝数排名，数量相同时并列。",
+        "received": "按有记录以来收到的 AE 打赏总额排名。",
+        "sent": "按有记录以来送出的 AE 打赏总额排名。",
+        "recentTips": "按最近 {{count}} 笔打赏中的 AE 总额排名。",
+        "replies": "按作者在讨论最多的 {{count}} 条帖子和评论中收到的回复总数排名。",
+        "activity": "过去 30 个完整自然日（UTC）发表的帖子和回复。"
+      },
+      "units": {
+        "followers": "粉丝数",
+        "replies": "收到的回复",
+        "activity": "帖子和回复"
+      },
+      "tipCount": "打赏 · {{count}}",
+      "empty": "暂无活动记录。",
+      "error": "无法加载此活动。",
+      "public": "公开活动",
+      "statsIntro": "查看发帖、回复和新社区数量。选择一项，了解每天的变化。",
+      "locked": "在设置的「高级」中打开「显示社区统计」并保存，即可查看公开活动。",
+      "days": "{{count}} 天",
+      "period": "时间范围",
+      "metric": "选择图表",
+      "metrics": {
+        "posts": "帖子",
+        "replies": "回复",
+        "launches": "代币发行",
+        "transactions": "代币交易"
+      },
+      "notes": {
+        "posts": "每日新增公开帖子。回复单独统计。",
+        "replies": "每天发表的回复，包括对旧帖的回复。",
+        "launches": "每天创建的社区代币。",
+        "transactions": "每日社区代币交易笔数。"
+      },
+      "topics": "热门标签",
+      "prev": "前一天",
+      "next": "后一天",
+      "unreported": "暂无数据",
+      "missing": "斜纹表示当天没有报告（{{days}} 天中有 {{count}} 天）。总数仅包含已有报告的日期。"
     }
   },
   "dex": {

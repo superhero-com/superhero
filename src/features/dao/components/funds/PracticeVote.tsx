@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RotateCcw } from 'lucide-react';
+import { FlaskConical, RotateCcw } from 'lucide-react';
 import { VoteMeters } from '../VoteStatus';
 import { voteTally } from '../../utils/voteRules';
 import './funds.css';
@@ -8,7 +8,6 @@ import './funds.css';
 // Local teaching example. No identifiers, wallet or transaction handlers.
 export const PracticeVote = ({ music = false }: { music?: boolean }) => {
   const { t } = useTranslation('common');
-  const { t: dao } = useTranslation('dao');
   const [choice, setChoice] = useState<boolean>();
   const result = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -22,11 +21,15 @@ export const PracticeVote = ({ music = false }: { music?: boolean }) => {
       <div className="fund-demo-title">
         <img alt="" loading="lazy" src={`/manifesto/${music ? 'concert' : 'garden'}.webp`} />
         <div>
-          <span>{t('funds.practice')}</span>
+          <span>
+            <FlaskConical size={15} aria-hidden />
+            {t('funds.practice')}
+          </span>
           <h3>{t(music ? 'funds.practiceMusic' : 'funds.practiceMeet')}</h3>
         </div>
       </div>
       <div className="fund-demo-body">
+        <p className="fund-demo-note">{t('funds.simulation')}</p>
         <p>{t('funds.practiceText')}</p>
         <div className="fund-demo-buttons">
           {[true, false].map((value) => (
@@ -36,7 +39,7 @@ export const PracticeVote = ({ music = false }: { music?: boolean }) => {
               aria-pressed={choice === value}
               onClick={() => setChoice(value)}
             >
-              {dao(value ? 'voting.ballot.yes' : 'voting.ballot.no')}
+              {t(value ? 'funds.tryYes' : 'funds.tryNo')}
             </button>
           ))}
           <button type="button" aria-label={t('funds.reset')} disabled={choice === undefined} onClick={() => setChoice(undefined)}>

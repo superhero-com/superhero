@@ -24,6 +24,7 @@ export const Head = ink('M12 2a5 5 0 1 1 0 10 5 5 0 0 1 0-10ZM2 22l2-6 5-3 3 3 3
 export const More = ink('M3 10h5L6 15H1Zm8 0h5l-2 5H9Zm8 0h5l-2 5h-5Z');
 export const Search = ink('M10 1a9 9 0 1 0 4.7 16.7L20 23l3-3-5.4-5.4A9 9 0 0 0 10 1Zm0 3.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z');
 export const Star = ink('M12 0l2.2 7.2L21 3l-4.2 6.8L24 12l-7.2 2.2L21 21l-6.8-4.2L12 24l-2.2-7.2L3 21l4.2-6.8L0 12l7.2-2.2L3 3l6.8 4.2Z');
+export const Chart = ink('M1 21l2-8h5l-2 8Zm7 0 3-13h5l-3 13Zm7 0 4-18h5l-4 18Z');
 export const Trophy = ink('M5 2h14v2h4v5l-4 4h-3l-2.5 2v3H18l1 4H5l1-4h4.5v-3L8 13H5L1 9V4h4ZM3 6v2l3 3h1L5 6Zm18 0h-2l-2 5h1l3-3Z');
 
 export const Add = ink('M6 2h12l4 4v12l-4 4H6l-4-4V6Zm4 4v4H6v4h4v4h4v-4h4v-4h-4V6Z');

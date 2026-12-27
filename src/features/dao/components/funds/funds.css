@@ -82,7 +82,12 @@
   gap:10px;
 }
 .fund-cover--treasury h1 svg { color:var(--ink-pink); flex-shrink:0; }
+.fund-cover--treasury > div { max-width:70%; }
 .fund-amount {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:2px 14px;
   margin:8px 0 0;
   color:var(--ink-yellow);
   font:400 clamp(64px,6.3cqw,86px)/1.18 var(--ink-type);
@@ -93,11 +98,35 @@
   text-shadow:2px 3px #190623;
 }
 .fund-amount span { font-size:.58em; padding-inline-start:.22em; }
-.fund-counts,.fund-counts div,.fund-counts dt { display:flex; align-items:center; margin:0; }
-.fund-counts { margin-top:14px; gap:8px 20px; flex-wrap:wrap; }
-.fund-counts div { position:relative; gap:5px; font-size:13px; color:#e7dfef; font-weight:500; }
-.fund-counts svg { position:absolute; inset-inline-start:0; color:var(--ink-cyan); }
-.fund-counts dd { margin:0; padding-inline-start:23px; color:#fff; order:-1; font-size:14px; font-weight:750; }
+.fund-cover:dir(rtl) .fund-amount { justify-content:flex-end; }
+.fund-amount small {
+  display:inline-block;
+  color:var(--ink-cyan);
+  font:700 clamp(16px,2cqw,22px)/1.4 Inter,system-ui,sans-serif;
+  transform:skew(5deg);
+}
+.fund-counts { display:flex; flex-wrap:wrap; margin-top:14px; gap:8px; }
+.fund-counts :is(a,button) {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:7px 9px;
+  color:#e7dfef;
+  font-size:13px;
+  font-weight:550;
+  text-decoration:none;
+  background:#130d21eb;
+  border:1px solid #544266;
+  border-radius:6px;
+  cursor:pointer;
+}
+.fund-counts :is(a,button):is(:hover,:focus-visible) { color:white; border-color:var(--ink-cyan); background:#233041; }
+.fund-counts svg { color:var(--ink-cyan); }
+.fund-counts:dir(rtl) svg:last-child { transform:scaleX(-1); }
+.fund-counts strong { color:#fff; font-size:14px; }
+.fund-proposals { scroll-margin-top:86px; }
+.fund-proposals:focus { outline:2px solid var(--ink-cyan); outline-offset:3px; }
+.fund-proposals + .fund-demo { margin-top:18px; }
 .fund-cover.is-compact { min-height:130px; padding:18px 26px; }
 .fund-cover.is-compact .fund-amount { font-size:46px; margin-top:3px; }
 .fund-cover.is-compact h1 { font-size:23px; }
@@ -183,12 +212,25 @@
 .fund-extra summary { width:fit-content; cursor:pointer; color:var(--ink-cyan); font-size:14px; font-weight:650; }
 .fund-extra[open] summary { margin-bottom:14px; }
 .fund-extra .dao-v-rules { margin-top:14px; }
-.fund-demo { background:#0f0c17; border:1px solid #4c3858; border-radius:8px; overflow:hidden; }
+.fund-demo { background:#0f0c17; border:1px dashed var(--ink-pink); border-radius:8px; overflow:hidden; }
 .fund-demo-title { min-height:118px; padding:18px; }
 .fund-demo-title > div { max-width:64%; }
 .fund-demo-title > img { object-position:60% 42%; }
 .fund-demo-title::before { background:linear-gradient(90deg,#191129 25%,#191129d9 48%,transparent 83%); }
-.fund-demo-title span { color:var(--ink-pink); font-size:13px; font-weight:700; line-height:1.3; }
+.fund-demo-title span {
+  display:inline-flex;
+  gap:6px;
+  align-items:center;
+  background:var(--ink-pink);
+  color:#170b21;
+  padding:6px 12px;
+  clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%);
+  font-size:13px;
+  font-weight:850;
+  line-height:1.3;
+  text-transform:uppercase;
+}
+.fund-demo .fund-demo-note { color:var(--ink-pink); font-weight:650; margin-bottom:9px; }
 .dao-v .fund-demo .fund-demo-title h3 { margin:6px 0 0; color:#fff; font-size:clamp(22px,2.2cqw,30px); }
 .fund-demo-body { padding:16px 18px; }
 .fund-demo-body p { margin:0; color:#dfdaeb; font-size:14px; line-height:1.55; }
@@ -358,7 +400,7 @@
   .fund-guide { gap:8px; }
   .fund-guide li > div { padding:13px; margin-inline-end:21%; }
   .fund-guide img { width:23%; }
-  .fund-counts { gap:6px 14px; }
+  .fund-counts { gap:6px; }
   .fund-page .fund-cover { padding:20px; }
 }
 @container fund (max-width:700px) {
@@ -398,12 +440,14 @@
   .fund-cover h1 { font-size:32px; }
   .fund-cover--treasury h1,.fund-cover.is-compact h1 { font-size:21px; line-height:1.25; gap:5px; }
   .fund-amount { font-size:50px; }
+  .fund-amount small { flex-basis:100%; }
+  .fund-cover:dir(rtl) .fund-amount small { text-align:right; }
   .fund-cover.is-compact { min-height:112px; }
   .fund-cover.is-compact h1 { max-width:100%; }
-  .fund-counts { gap:4px 12px; }
-  .fund-counts div { font-size:12px; gap:4px; }
-  .fund-counts dd { font-size:13px; padding:0; }
-  .fund-counts svg { display:none; }
+  .fund-counts { gap:6px; }
+  .fund-counts :is(a,button) { font-size:12px; gap:4px; padding:7px; }
+  .fund-counts strong { font-size:13px; }
+  .fund-counts svg:first-child { display:none; }
   .fund-page .dao-v-list-head { gap:8px; }
   .fund-page .dao-v-list-head .ui-primary { padding-inline:12px; font-size:13px; }
   .fund-demo-title,.fund-demo-body { padding:14px; }

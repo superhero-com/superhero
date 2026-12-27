@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom';
+import { ChevronRight } from 'lucide-react';
+import { dollarAmount, useLaunchUsd } from '@/features/trending/components/LaunchAmount';
 import { useTranslation } from 'react-i18next';
 import {
   Bank, People, Vote, Paper,
@@ -11,14 +14,16 @@ type HeaderProps = {
   creating: boolean;
   openCount?: number;
   total?: number;
+  onShowProposals: (filter: 'open' | 'all') => void;
 };
 
 export const TreasuryHeader = ({
-  token, creating, openCount, total,
+  token, creating, openCount, total, onShowProposals,
 }: HeaderProps) => {
   const { t } = useTranslation('dao');
   const { t: common, i18n } = useTranslation('common');
   const balance = treasuryBalance(token);
+  const usd = useLaunchUsd();
   const name = token.name || token.symbol;
   return (
     <header className={`fund-cover fund-cover--treasury${creating ? ' is-compact' : ''}`}>
@@ -29,33 +34,38 @@ export const TreasuryHeader = ({
           {common('funds.treasury', { tag: name })}
         </h1>
         <div className="fund-amount" dir="ltr" title={balance?.toFixed()}>
-          {formatAmount(balance)}
-          {balance && <span>AE</span>}
+          <div>
+            {formatAmount(balance)}
+            {balance && <span>AE</span>}
+          </div>
+          {balance && usd && (
+            <small>{`≈ ${dollarAmount(balance.times(usd).toNumber(), i18n.language)} USD`}</small>
+          )}
         </div>
         {!creating && (
-          <dl className="fund-counts">
-            <div>
-              <dt>
-                <People size={18} aria-hidden="true" />
-                {t('voting.page.holders')}
-              </dt>
-              <dd>{token.holders_count?.toLocaleString(i18n.language) ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>
-                <Vote size={18} aria-hidden="true" />
-                {t('voting.page.openVotes')}
-              </dt>
-              <dd data-testid="dao-open-votes">{openCount ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>
-                <Paper size={16} aria-hidden="true" />
-                {t('voting.page.allVotes')}
-              </dt>
-              <dd>{total ?? '—'}</dd>
-            </div>
-          </dl>
+          <div className="fund-counts">
+            <Link to={`/trends/tokens/${encodeURIComponent(name || token.sale_address)}?tab=holders`}>
+              <People size={17} aria-hidden />
+              <strong>{token.holders_count?.toLocaleString(i18n.language) ?? '—'}</strong>
+              {' '}
+              {t('voting.page.holders')}
+              <ChevronRight size={14} aria-hidden />
+            </Link>
+            <button type="button" onClick={() => onShowProposals('open')}>
+              <Vote size={17} aria-hidden />
+              <strong data-testid="dao-open-votes">{openCount ?? '—'}</strong>
+              {' '}
+              {t('voting.page.openVotes')}
+              <ChevronRight size={14} aria-hidden />
+            </button>
+            <button type="button" onClick={() => onShowProposals('all')}>
+              <Paper size={16} aria-hidden />
+              <strong>{total ?? '—'}</strong>
+              {' '}
+              {t('voting.page.allVotes')}
+              <ChevronRight size={14} aria-hidden />
+            </button>
+          </div>
         )}
       </div>
     </header>

@@ -1,4 +1,6 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import {
+  useLayoutEffect, useMemo, useRef, useState,
+} from 'react';
 import { Encoded } from '@aeternity/aepp-sdk';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import BigNumber from 'bignumber.js';
@@ -42,6 +44,12 @@ const TokenDaosListView = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>('all');
+  const proposals = useRef<HTMLElement>(null);
+  const showProposals = (next: Filter) => {
+    setFilter(next);
+    proposals.current?.focus({ preventScroll: true });
+    proposals.current?.scrollIntoView?.({ block: 'start' });
+  };
   const creating = searchParams.get('create') === '1';
 
   const { data: token, isLoading, error } = useQuery({
@@ -115,7 +123,7 @@ const TokenDaosListView = () => {
     list = <div className="dao-v-empty dao-v-muted" role="status">{t('loading')}</div>;
   } else if (votesError) {
     list = <VotesRetry text={t('voting.list.loadError')} onRetry={() => refetch()} />;
-  } else if (votes.length === 0) {
+  } else if (votes.length === 0 && (filter === 'all' || missingNote)) {
     list = missingNote || (
       <div className="fund-first">
         <p>
@@ -123,7 +131,6 @@ const TokenDaosListView = () => {
           {' '}
           {common('funds.first')}
         </p>
-        <PracticeVote music={tokenName.toUpperCase() === 'MUSIC'} />
       </div>
     );
   } else if (shown.length === 0) {
@@ -177,6 +184,7 @@ const TokenDaosListView = () => {
           <TreasuryHeader
             token={token}
             creating={creating}
+            onShowProposals={showProposals}
             openCount={votesData && currentBlockHeight != null && !missingCount
               ? openCount : undefined}
             total={votesData ? votesData.votes.length + missingCount : undefined}
@@ -206,7 +214,7 @@ const TokenDaosListView = () => {
                   }}
                 />
               ) : (
-                <section className="dao-v-card" aria-labelledby="dao-v-list-title">
+                <section ref={proposals} tabIndex={-1} className="dao-v-card fund-proposals" aria-labelledby="dao-v-list-title">
                   <div className="dao-v-list-head">
                     <div>
                       <h2 id="dao-v-list-title">{t('voting.list.title')}</h2>
@@ -216,7 +224,7 @@ const TokenDaosListView = () => {
                       {t('voting.list.create')}
                     </Button>
                   </div>
-                  {votes.length > 0 && (
+                  {votesData && !votesError && (
                     <div className="dao-v-filters" role="group" aria-label={t('voting.list.filterLabel')}>
                       {filters.map(({ id, count }) => (
                         <button
@@ -241,6 +249,9 @@ const TokenDaosListView = () => {
                     </details>
                   )}
                 </section>
+              )}
+              {!creating && votesData && !votesError && !missingCount && votes.length === 0 && (
+                <PracticeVote music={tokenName.toUpperCase() === 'MUSIC'} />
               )}
               {!creating && showEarlier && (
                 <section className="dao-v-card mt-4" aria-labelledby="dao-v-earlier-title">

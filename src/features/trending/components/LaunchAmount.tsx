@@ -13,7 +13,7 @@ export function useLaunchUsd() {
   return updated && !failed && Number.isFinite(usd) && usd > 0 ? usd : undefined;
 }
 
-function dollarAmount(value: number, language: string) {
+export function dollarAmount(value: number, language: string) {
   const precision = value > 0 && value < 0.1
     ? { maximumSignificantDigits: 3 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   return value.toLocaleString(language, { style: 'currency', currency: 'USD', ...precision });

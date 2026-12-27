@@ -96,10 +96,16 @@ const CREATE_TOKEN_ITEM: NavigationItem = {
   icon: Ink.Add,
 };
 
-const secondaryItems = (experimental = false) => [
+const secondaryItems = (experimental = false, stats = false): NavigationItem[] => [
   {
-    id: 'search', path: '/search', labelKey: 'nav.search', icon: Ink.Search, matchPaths: ['/trends/leaderboard', '/trends/accounts'],
-  } as NavigationItem,
+    id: 'search', path: '/search', labelKey: 'nav.search', icon: Ink.Search, matchPaths: ['/trends/accounts'],
+  },
+  {
+    id: 'leaderboard', path: '/leaderboard', labelKey: 'nav.leaderboard', icon: Ink.Trophy, matchPaths: ['/trends/leaderboard'],
+  },
+  ...(stats ? [{
+    id: 'stats', path: '/stats', labelKey: 'nav.stats', icon: Ink.Chart,
+  }] : []),
   ...(TRENDING_ENABLED ? [CREATE_TOKEN_ITEM] : []),
   GET_AE_ITEM,
   ...(TRENDING_ENABLED ? [DAO_ITEM, GOVERNANCE_ITEM, REFER_EARN_ITEM] : []),
@@ -112,20 +118,22 @@ const secondaryItems = (experimental = false) => [
   ...(experimental ? [DEFI_ITEM] : []),
 ];
 
-export const getNavigationItems = (experimental = false): NavigationItem[] => [
+export const getNavigationItems = (experimental = false, stats = false): NavigationItem[] => [
   MANIFESTO_ITEM,
   FEED_ITEM,
   ...(TRENDING_ENABLED ? [EXPLORE_ITEM] : []),
   ...SHORTS_ITEMS,
   ...ARTICLES_ITEMS,
   CHAT_ITEM,
-  ...secondaryItems(experimental).map((item) => ({ ...item, secondary: true })),
+  ...secondaryItems(experimental, stats).map((item) => ({ ...item, secondary: true })),
 ];
 
-type AccountMenu = (account?: string | null, experimental?: boolean) => NavigationItem[];
-
-export const getAppNavigationItems: AccountMenu = (activeAccount, experimental = false) => [
-  ...getNavigationItems(experimental),
+export const getAppNavigationItems = (
+  activeAccount?: string | null,
+  experimental = false,
+  stats = false,
+): NavigationItem[] => [
+  ...getNavigationItems(experimental, stats),
   {
     id: 'account',
     labelKey: 'nav.superheroId',
@@ -160,10 +168,13 @@ export const getMobileFooterNavigationItems = (
 /**
  * Items shown inside the mobile "More" dropdown.
  */
-export const getMobileMoreNavigationItems = (experimental = false): NavigationItem[] => [
+export const getMobileMoreNavigationItems = (
+  experimental = false,
+  stats = false,
+): NavigationItem[] => [
   MANIFESTO_ITEM,
   ...ARTICLES_ITEMS,
-  ...secondaryItems(experimental),
+  ...secondaryItems(experimental, stats),
 ];
 
 const isUnderPath = (pathname: string, path: string) => (path === '/'

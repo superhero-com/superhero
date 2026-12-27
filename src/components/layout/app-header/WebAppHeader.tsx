@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSetAtom } from 'jotai';
+import { useStatsPreference } from '@/hooks/useStatsPreference';
 import { useExperimentalDex } from '@/hooks/useExperimentalDex';
 import { contentSettingsOpenAtom } from '@/hooks/useContentSettings';
 import { HeaderLogo } from '../../../icons';
@@ -45,9 +46,10 @@ const WebAppHeader = () => {
 
   const setSettingsOpen = useSetAtom(contentSettingsOpenAtom);
   const [experimental] = useExperimentalDex();
+  const [stats] = useStatsPreference();
   const sidebarItems = useMemo(
-    () => getAppNavigationItems(activeAccount, experimental),
-    [activeAccount, experimental],
+    () => getAppNavigationItems(activeAccount, experimental, stats),
+    [activeAccount, experimental, stats],
   );
 
   const handleConnect = useCallback(() => {

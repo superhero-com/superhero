@@ -1,9 +1,9 @@
 /* eslint-disable no-console */
 import {
-  ArrowRight, ArrowUpRight, Check, ChevronDown, Repeat, X,
+  ArrowRight, ArrowUpRight, ChartNoAxesCombined, Check, ChevronDown, Repeat, X,
 } from 'lucide-react';
 import type { TokenDto } from '@/api/generated/models/TokenDto';
-import LivePriceFormatter from '@/features/shared/components/LivePriceFormatter';
+import { useQuery } from '@tanstack/react-query';
 import { collectionLabel } from '@/utils/collection';
 import { detectMatchingCollections, preferredCollection } from '@/utils/collectionNameChars';
 import { useAtom } from 'jotai';
@@ -20,6 +20,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { track } from '@/lib/journey';
+import { LaunchAmount, useLaunchUsd } from '../components/LaunchAmount';
+import { estimateLaunchFee, launchMetadata } from '../libs/estimateLaunchFee';
 import BondingCurveGraph from '../components/BondingCurveGraph';
 import { createCommunity } from '../libs/createCommunity';
 import { trackTokenCreation } from '../utils/pendingTokenCreation';
@@ -55,7 +57,9 @@ const CreateTokenView = () => {
   const { t: create } = useTranslation('trending', { keyPrefix: 'createToken' });
   const navigate = useNavigate();
   const location = useLocation();
-  const { activeAccount, sdk, isActiveAccount } = useAeSdk();
+  const {
+    activeAccount, sdk, staticAeSdk, isActiveAccount,
+  } = useAeSdk();
   const [, setTransactionType] = useAtom(transactionTypeAtom);
   const [, setCreateTokenDetails] = useAtom(createTokenDetailsAtom);
   const {
@@ -77,7 +81,10 @@ const CreateTokenView = () => {
   const initialTokenName = normalizeName(searchParams.get('tokenName') || '');
   const [tokenName, setTokenName] = useState(initialTokenName);
   const [inputMode, setInputMode] = useState<'AE' | 'TOKEN'>('AE');
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(presets.AE[0]);
+  const usd = useLaunchUsd();
+  // Use a fresh valid example until the creator picks an available hashtag.
+  const [exampleName] = useState(() => `SH-${Date.now().toString(36).toUpperCase()}`);
   const [collectionModel, setCollectionModel] = useState<CollectionId>();
   const [isCreating, setIsCreating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
@@ -209,6 +216,37 @@ const CreateTokenView = () => {
     return () => { cancelled = true; };
   }, [tokenName, settled, unsupported, activeFactorySchema, retry]);
 
+  const buying = !quote.error && quote.tokenUnits > 0n;
+  const feeName = canSubmitName || !tokenName ? tokenName || exampleName : undefined;
+  const feeCollection = selectedCollection?.id;
+  const factoryAddress = activeFactorySchema?.address;
+  const stableCount = useDebouncedValue(quote.count, 350);
+  const ready = buying && stableCount === quote.count && !loading && !!feeName
+    && !!feeCollection && !!factoryAddress && !!staticAeSdk;
+  const fee = useQuery({
+    queryKey: ['launch-fee', factoryAddress, feeCollection, feeName, stableCount],
+    enabled: ready && !isCreating,
+    queryFn: () => {
+      if (!staticAeSdk || !factoryAddress || !feeCollection || !feeName) {
+        throw new Error('Launch preview unavailable');
+      }
+      return estimateLaunchFee(
+        staticAeSdk,
+        factoryAddress,
+        feeCollection,
+        feeName,
+        quote.tokenUnits,
+        quote.sendUnits,
+      );
+    },
+    retry: 1,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    gcTime: 60_000,
+  });
+  const networkFee = ready && !fee.isError ? fee.data : undefined;
+  const feePending = feeName || checking ? 'estimating' : 'validName';
+
   const switchMode = () => {
     setInputMode(inputMode === 'AE' ? 'TOKEN' : 'AE');
     const converted = inputMode === 'AE' ? quote.count : quote.cost.toStringWithoutPrecision();
@@ -219,7 +257,7 @@ const CreateTokenView = () => {
   const deploy = async () => {
     // The submit button is disabled in these cases, but a form can still be
     // submitted around it, and a rejected deploy costs the user a signature.
-    if (!canSubmitName || isCreating || quote.error || !activeAccount) return;
+    if (!canSubmitName || isCreating || !buying || !activeAccount) return;
 
     setTransactionType('create-token');
     setCreateTokenDetails({
@@ -229,6 +267,8 @@ const CreateTokenView = () => {
       tokenAmount: inputMode === 'TOKEN' ? quote.count : undefined,
       estimatedCost: inputMode === 'TOKEN' ? quote.cost : undefined,
       estimatedTokens: inputMode === 'AE' ? quote.tokens : undefined,
+      networkFee,
+      costUnits: quote.costUnits,
     });
 
     const notificationPayload: TxPayload = {
@@ -260,10 +300,8 @@ const CreateTokenView = () => {
           token: {
             name: tokenName,
           },
-          metaInfo: new Map(Object.entries({
-            collection: 'word', description: '', website: '', twitter: '',
-          })),
-          initialBuyCount: quote.count === '0' ? 0 : quote.count,
+          metaInfo: launchMetadata(),
+          initialBuyCount: quote.count,
         },
         undefined,
         factory.address,
@@ -305,8 +343,6 @@ const CreateTokenView = () => {
   const music = preview === 'MUSIC';
   const community = `/trends/tokens/${encodeURIComponent(preview)}`;
   const tag = `#${preview}`;
-  const buying = quote.count !== '0';
-  const clearAmount = () => setAmount('');
 
   return (
     <main className="launch">
@@ -488,7 +524,10 @@ const CreateTokenView = () => {
                     <span>02</span>
                     {copy('start')}
                   </h2>
-                  <span className="launch-optional">{copy('optional')}</span>
+                  <a href="#pricing" className="launch-link">
+                    <ChartNoAxesCombined size={16} aria-hidden="true" />
+                    {copy('seeCurve')}
+                  </a>
                 </div>
                 <p>{copy('buyText')}</p>
                 <div className="launch-row launch-units">
@@ -510,7 +549,8 @@ const CreateTokenView = () => {
                     value={amount}
                     maxLength={42}
                     onChange={(e) => setAmount(e.target.value.trim())}
-                    placeholder="0"
+                    required
+                    disabled={!!found}
                     autoComplete="off"
                   />
                   <strong>{inputMode === 'AE' ? 'AE' : create('tokensUnit')}</strong>
@@ -521,12 +561,11 @@ const CreateTokenView = () => {
                       type="button"
                       key={value}
                       aria-pressed={value === amount}
-                      onClick={() => setAmount(amount === value ? '' : value)}
+                      onClick={() => setAmount(value)}
                     >
                       {presetLabel(value, inputMode)}
                     </button>
                   ))}
-                  {amount && <button type="button" onClick={clearAmount}>{copy('clear')}</button>}
                 </div>
                 <div role="status" id="launch-estimate">
                   {quote.error && <p className="launch-warning">{copy(quote.error)}</p>}
@@ -540,7 +579,7 @@ const CreateTokenView = () => {
                       ) : (
                         <>
                           <span>{copy('total')}</span>
-                          <LivePriceFormatter row aePrice={quote.cost} watchPrice={false} />
+                          <LaunchAmount units={quote.costUnits} usd={usd} />
                         </>
                       )}
                     </div>
@@ -561,18 +600,31 @@ const CreateTokenView = () => {
                 </div>
               )}
               {buying && (
-                <div className="launch-row">
-                  <span>{copy('total')}</span>
-                  <strong dir="ltr">
-                    {quote.cost.toStringWithoutPrecision()}
-                    {' '}
-                    AE
-                  </strong>
+                <div className="launch-bill" aria-live="polite">
+                  <div className="launch-row">
+                    <span>{copy('total')}</span>
+                    <LaunchAmount units={quote.costUnits} usd={usd} />
+                  </div>
+                  <div className="launch-row">
+                    <span>{copy('network')}</span>
+                    {networkFee !== undefined && <LaunchAmount units={networkFee} usd={usd} />}
+                    {networkFee === undefined && (ready && fee.isError ? (
+                      <button type="button" className="launch-link" onClick={() => fee.refetch()}>
+                        {copy('retryFee')}
+                      </button>
+                    ) : <span>{copy(feePending)}</span>)}
+                  </div>
+                  {networkFee !== undefined && (
+                    <div className="launch-row launch-sum">
+                      <span>{copy('sum')}</span>
+                      <LaunchAmount units={quote.costUnits + networkFee} usd={usd} />
+                    </div>
+                  )}
+                  {!usd && <p>{copy('missingUsd')}</p>}
                 </div>
               )}
-              {!quote.error && <p>{copy(buying ? 'feeLine' : 'skip')}</p>}
               <p>{copy('sign')}</p>
-              {buying && <p className="launch-warning">{t('common.comic.risk')}</p>}
+              <p className="launch-warning">{t('common.comic.risk')}</p>
               {errorMessage && <p className="launch-warning" role="alert">{errorMessage}</p>}
               <div className="launch-actions">
                 {!activeAccount && (
@@ -589,7 +641,7 @@ const CreateTokenView = () => {
                   <button
                     type="submit"
                     className="launch-submit"
-                    disabled={isCreating || !canSubmitName || !!quote.error}
+                    disabled={isCreating || !canSubmitName || !buying}
                   >
                     {isCreating ? create('submit.waitingForConfirmation') : copy('create')}
                     {isCreating ? <Spinner /> : <ArrowRight size={18} aria-hidden="true" />}
@@ -636,9 +688,9 @@ const CreateTokenView = () => {
               <ArrowRight size={17} />
             </Link>
           </div>
-          <BondingCurveGraph reward={found ? undefined : quote.reward} />
-          {(!buying || found) && <p className="launch-risk">{t('common.comic.risk')}</p>}
+          {found && <p className="launch-risk">{t('common.comic.risk')}</p>}
         </aside>
+        <BondingCurveGraph reward={found ? undefined : quote.reward} usd={usd} />
       </div>
     </main>
   );

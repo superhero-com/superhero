@@ -3,6 +3,7 @@ import FractionFormatter from '@/features/shared/components/FractionFormatter';
 import LivePriceFormatter from '@/features/shared/components/LivePriceFormatter';
 import { formatTradeUnits } from '@/features/trending/libs/exactTokenTradeQuote';
 import type { TradeConfirmation } from '@/features/trending/libs/submittedTokenOrder';
+import { LaunchAmount, useLaunchUsd } from '@/features/trending/components/LaunchAmount';
 import { TransactionConfirmDetailRow } from '@/features/trending/components/TransactionConfirmDetailRow';
 import { Decimal } from '@/libs/decimal';
 import { formatFractionalPrice } from '@/utils/common';
@@ -160,6 +161,7 @@ const CreateTokenTransactionConfirm = ({
 }: TransactionConfirmModalProps) => {
   const { t } = useTranslation();
   const details = useAtomValue(createTokenDetailsAtom);
+  const usd = useLaunchUsd();
 
   const handleConfirm = () => { onConfirm(); onClose(); };
   const handleCancel = () => { onCancel(); onClose(); };
@@ -235,6 +237,16 @@ const CreateTokenTransactionConfirm = ({
                 </TransactionConfirmDetailRow>
               )}
             </>
+          )}
+          <TransactionConfirmDetailRow label={t('common.launch.network')}>
+            {details?.networkFee !== undefined
+              ? <LaunchAmount units={details.networkFee} usd={usd} />
+              : t('common.launch.walletFee')}
+          </TransactionConfirmDetailRow>
+          {details?.costUnits !== undefined && details.networkFee !== undefined && (
+            <TransactionConfirmDetailRow label={t('common.launch.sum')}>
+              <LaunchAmount units={details.costUnits + details.networkFee} usd={usd} />
+            </TransactionConfirmDetailRow>
           )}
         </div>
       )}

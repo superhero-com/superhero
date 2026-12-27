@@ -49,11 +49,15 @@ vi.mock('@/api/backend', () => ({
 }));
 vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
-    activeAccount: 'ak_active', sdk: mocks.wallet.sdk, isActiveAccount: () => true,
+    activeAccount: 'ak_active', sdk: mocks.wallet.sdk, staticAeSdk: mocks.wallet.sdk, isActiveAccount: () => true,
   }),
 }));
 vi.mock('@/hooks/useCommunityFactory', () => ({ useCommunityFactory: () => mocks.factory }));
 vi.mock('../../components/BondingCurveGraph', () => ({ default: () => null }));
+vi.mock('../../libs/estimateLaunchFee', () => ({
+  launchMetadata: () => new Map(),
+  estimateLaunchFee: async () => 37500000000000000n,
+}));
 vi.mock('../../libs/createCommunity', () => ({
   createCommunity: (...args: unknown[]) => mocks.createCommunity(...args),
 }));
@@ -185,14 +189,14 @@ describe('confirming a new token', () => {
     expect(numberIn(await dialogRow('Estimated cost ~'))).toBeCloseTo(signedPurchase().cost, 1);
   });
 
-  it('mentions no purchase when there is none', async () => {
+  it('includes the first buy, estimated fee and total at confirmation', async () => {
     await openForm();
+    await screen.findByText('1.0375 AE');
     submit();
-
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('BITCOIN')).toBeInTheDocument();
-    expect(within(dialog).queryByText('Initial Buy')).not.toBeInTheDocument();
-    expect(signedPurchase()).toEqual({ tokens: 0, cost: 0 });
+    expect(await dialogRow('You spend')).toBe('1.00 AE');
+    expect(await dialogRow('Estimated network fee')).toBe('0.0375 AE');
+    expect(await dialogRow('Estimated total')).toBe('1.0375 AE');
+    expect(signedPurchase().cost).toBeCloseTo(1, 8);
   });
 
   it('keeps the name as it is while the wallet has it, and the form after a cancel', async () => {

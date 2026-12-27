@@ -1,7 +1,9 @@
-/* eslint-disable object-curly-newline */
 import {
   act, fireEvent, render, screen, waitFor,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createStore, Provider } from 'jotai';
+import { currencyRatesAtom, currencyRatesUpdatedAtAtom } from '@/atoms/currencyAtoms';
 import BigNumber from 'bignumber.js';
 import { MemoryRouter } from 'react-router-dom';
 import {
@@ -71,6 +73,7 @@ vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
     activeAccount: 'ak_active',
     sdk: wallet.sdk,
+    staticAeSdk: wallet.sdk,
     isActiveAccount: (address: string) => address === 'ak_active',
   }),
 }));
@@ -89,8 +92,10 @@ vi.mock('@/features/transaction-notification', () => ({
   }),
 }));
 
-vi.mock('@/features/shared/components/LivePriceFormatter', () => ({
-  default: () => <span data-testid="live-price" />,
+const estimateFee = vi.hoisted(() => vi.fn());
+vi.mock('../../libs/estimateLaunchFee', () => ({
+  launchMetadata: () => new Map(),
+  estimateLaunchFee: (...args: unknown[]) => estimateFee(...args),
 }));
 
 vi.mock('@/components/ConnectWalletButton', () => ({
@@ -102,11 +107,18 @@ vi.mock('../../libs/createCommunity', () => ({
   createCommunity: (...args: any[]) => createCommunityMock(...args),
 }));
 
-function renderView() {
+function renderView(withRates = true) {
+  const store = createStore();
+  store.set(currencyRatesAtom, { usd: 0.003 });
+  if (withRates) store.set(currencyRatesUpdatedAtAtom, Date.now());
   return render(
-    <MemoryRouter>
-      <CreateTokenView />
-    </MemoryRouter>,
+    <Provider store={store}>
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <CreateTokenView />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </Provider>,
   );
 }
 
@@ -127,6 +139,7 @@ beforeEach(() => {
   wallet = createSigningSdk('ak_active');
   backendMocks.getToken.mockReset();
   backendMocks.getToken.mockResolvedValue(null);
+  estimateFee.mockReset().mockResolvedValue(aettos('0.0375'));
   createCommunityMock.mockReset();
   createCommunityMock.mockResolvedValue('th_hash');
   factoryMocks.value = {
@@ -387,16 +400,68 @@ describe('CreateTokenView language auto-detection', () => {
 });
 
 describe('CreateTokenView initial buy', () => {
-  it('launches a public hashtag without buying or giving away a first allocation', async () => {
+  it('quotes a positive editable default and keeps it when the active preset is clicked', async () => {
     renderView();
     const input = await typeName('#neon jams');
     expect(input).toHaveValue('NEON-JAMS');
     expect(screen.getByText('Available')).toBeInTheDocument();
-    expect(screen.getByText(/only pay the network fee/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1 AE' }));
+    expect(screen.getByLabelText('Amount to spend (AE)')).toHaveValue('1');
+    expect(await screen.findByText('0.0375 AE')).toBeInTheDocument();
+    expect(screen.getByText('≈ $0.000113')).toBeInTheDocument();
+    expect(screen.getByText('1.0375 AE')).toBeInTheDocument();
     await act(async () => { fireEvent.submit(input.closest('form')!); });
-    expect(createCommunityMock.mock.calls[0][2]).toMatchObject({
-      token: { name: 'NEON-JAMS' }, initialBuyCount: 0,
-    });
+    const { token, initialBuyCount } = createCommunityMock.mock.calls[0][2];
+    expect(token.name).toBe('NEON-JAMS');
+    expect(buyPrice(0n, aettos(initialBuyCount))).toBe(aettos(1));
+  });
+
+  it.each(['', '0', '0.0', '0,00', '-1'])('blocks an invalid first buy of "%s" in both units', async (value) => {
+    renderView();
+    const input = await typeName('NEON-JAMS');
+    const checkRejected = async (label: string) => {
+      const amount = screen.getByLabelText(label);
+      fireEvent.change(amount, { target: { value } });
+      expect(amount).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByRole('button', { name: 'Launch community' })).toBeDisabled();
+      await act(async () => { fireEvent.submit(input.closest('form')!); });
+    };
+    await checkRejected('Amount to spend (AE)');
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Tokens' }));
+    await checkRejected('Tokens to buy');
+    expect(createCommunityMock).not.toHaveBeenCalled();
+  });
+
+  it('does not show a previous estimate while the creator changes the buy', async () => {
+    renderView();
+    await typeName('NEON-JAMS');
+    expect(await screen.findByText('1.0375 AE')).toBeInTheDocument();
+    estimateFee.mockResolvedValue(aettos('0.04'));
+    fireEvent.click(screen.getByRole('button', { name: '10 AE' }));
+    expect(screen.queryByText('Estimated total')).not.toBeInTheDocument();
+    await act(async () => { vi.advanceTimersByTime(500); });
+    expect(await screen.findByText('10.04 AE')).toBeInTheDocument();
+    expect(estimateFee.mock.lastCall![3]).toBe('NEON-JAMS');
+  });
+
+  it('shows no total for a failed simulation and offers a retry', async () => {
+    estimateFee.mockRejectedValue(new Error('offline'));
+    renderView();
+    await typeName('NEW-SHOW');
+    await act(async () => { vi.advanceTimersByTime(1600); });
+    const retryFee = await screen.findByRole('button', { name: 'Fee unavailable · Retry' });
+    expect(screen.queryByText('Estimated total')).not.toBeInTheDocument();
+    estimateFee.mockResolvedValue(aettos('0.04'));
+    fireEvent.click(retryFee);
+    expect(await screen.findByText('1.04 AE')).toBeInTheDocument();
+  });
+
+  it('does not use a persisted USD price as a live exchange rate', async () => {
+    renderView(false);
+    await typeName('NEW-SHOW');
+    expect(await screen.findByText('1.0375 AE')).toBeInTheDocument();
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+    expect(screen.getAllByText('USD rate unavailable.')).toHaveLength(2);
   });
 
   it('does not mistake a failed name check for an available hashtag', async () => {
@@ -438,10 +503,14 @@ describe('CreateTokenView initial buy', () => {
     renderView();
     await typeName('NEW-SHOW');
     fireEvent.click(screen.getByRole('button', { name: '10 AE' }));
-    fireEvent.click(screen.getByText('How pricing & fees work'));
+    fireEvent.click(screen.getByRole('button', { name: '$10' }));
+    expect(screen.getByText('≈ $10.00')).toBeInTheDocument();
     const slider = screen.getByRole('slider', { name: 'Tokens in circulation' });
-    fireEvent.change(slider, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'At launch' }));
     expect(slider).toHaveAttribute('aria-valuetext', '0');
+    expect(slider).toHaveAttribute('max', '500000000');
+    fireEvent.change(slider, { target: { value: '500000000' } });
+    expect(slider).toHaveAttribute('aria-valuetext', '500,000,000');
     expect(screen.getByLabelText('Amount to spend (AE)')).toHaveValue('10');
     expect(createCommunityMock).not.toHaveBeenCalled();
   });

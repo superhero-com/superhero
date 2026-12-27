@@ -134,7 +134,7 @@
 }
 .fund-guide li:nth-child(3) img { object-position:64% 73%; }
 .fund-guide li > div { margin-inline-end:28%; padding:16px; }
-.fund-guide h3 { font-size:clamp(18px,1.7cqw,23px); line-height:1.25; }
+.fund-guide h3 { color:#fdfaff; font-size:clamp(18px,1.7cqw,23px); line-height:1.25; }
 .fund-guide h3 span { margin-inline-end:8px; color:var(--accent); }
 .fund-guide p,.community .community-funds.expanded .fund-guide p {
   margin:6px 0 0;
@@ -309,7 +309,7 @@
 .fund-community dd { color:#fff; margin:0; font-size:16px; font-weight:600; overflow-wrap:anywhere; }
 .fund-community > dl > div:first-child dd { color:var(--ink-yellow); }
 .fund-community-actions { position:relative; padding:0 18px 14px; }
-.fund-community-actions .fund-enter { position:relative; z-index:1; padding:8px 14px; min-height:40px; font-size:13px; max-width:63%; }
+.fund-community-actions .fund-enter { position:relative; z-index:1; padding:8px 14px; min-height:40px; font-size:13px; max-width:63%; text-wrap:balance; }
 .fund-community-actions summary { position:absolute; inset-inline-end:18px; top:0; line-height:1.3; padding:11px 0; max-width:34%; cursor:pointer; font-size:13px; color:var(--ink-cyan); }
 .fund-community-actions details dl { border-top:1px solid var(--ink-line); padding:12px 0 0; margin:14px 0; }
 .fund-community-actions details dd { font-size:13px; }
@@ -391,6 +391,7 @@
 }
 @container fund (max-width:500px) {
   .fund-page .fund-cover { padding:16px; margin-bottom:12px; }
+  .fund-cover .fund-enter { padding-inline:13px; font-size:13px; text-wrap:balance; }
   .fund-cover > div { max-width:82%; }
   .fund-page .fund-network::before { background:linear-gradient(90deg,#140d22 20%,#140d22e0 58%,#120d1e55); }
   .fund-cover--treasury > div { max-width:100%; }

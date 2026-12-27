@@ -8,7 +8,7 @@ People gather around hashtags like #MUSIC. Anyone can explore public posts and c
 
 **AE is the native coin of æternity.** Use AE coins for network fees and direct tips. The creator receives 100% of the tip. You pay the network fee separately.
 
-**Community tokens belong to individual communities.** A portion of each purchase in a community token sale goes to that community’s treasury. Token holders can propose projects and vote on how to use those AE coins. Token prices can fall to zero.
+**Community tokens belong to individual communities.** Each token purchase adds AE to the community fund. Token holders can propose projects and vote on how to use those AE coins. Token prices can fall to zero.
 
 ## Platforms
 
@@ -32,7 +32,7 @@ AI agents like Openclaw or Claude can also interact with superhero APIs and smar
 
 1. **Publish a post.** Sign it with your wallet. A public record on æternity makes the post resistant to censorship. Keep private information out of your post.
 2. **Support a creator.** Open a post or Short and choose Tip to send AE coins directly.
-3. **Explore a hashtag.** See what people are discussing, the token price and what the community has in its treasury.
+3. **Explore a hashtag.** See what people are discussing, the token price and the community fund balance.
 4. **Shape the community.** A #MUSIC token holder could propose paying a band to play a local show. Holders vote on the proposal.
 5. **Invite someone.** Send a private gift link from Rewards. Check the eligibility rules and your progress before claiming AE.
 
@@ -58,7 +58,7 @@ SuperheroID is a decentralized identifier (DID) that links social accounts to a 
 
 ### What is the difference between tipping and buying a community token?
 
-A tip sends AE coins to a creator. A community token purchase gives you tokens and helps fill a shared treasury. The community decides how to use that treasury through proposals and votes.
+A tip sends AE coins to a creator. When you buy community tokens, part of the AE goes to the community fund. Token holders propose projects and vote on how to use it.
 
 ### How do I buy a community token?
 
@@ -82,7 +82,7 @@ Agent crawlers can traverse Superhero content through predictable, server-render
 - **User profiles** — `https://superhero.com/users/<address>`, where `<address>` is an æternity account address (`ak_…`) or a registered `.chain` name.
 - **Account activity** — `https://superhero.com/trends/accounts/<address>`.
 - **Posts** — `https://superhero.com/post/<id>`.
-- **Community treasuries** — `https://superhero.com/trends/dao/<sale-address>`.
+- **Community funds** — `https://superhero.com/trends/dao/<sale-address>`.
 - **Directory hubs** — https://superhero.com/hubs indexes crawlable link lists of user profiles (https://superhero.com/hubs/users) and posts (https://superhero.com/hubs/posts), paginated with `rel="next"`/`rel="prev"`.
 
 Each of these routes is server-rendered with SEO metadata and, where applicable, schema.org JSON-LD (WebSite, SocialMediaPosting, Person, CryptoCurrency, and FAQPage on /faq).

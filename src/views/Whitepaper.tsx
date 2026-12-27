@@ -120,7 +120,7 @@ The architecture of Superhero is guided by the following core principles:
 
 2. **Self-Sovereign Identity** — Users are identified by their æternity wallet addresses. There is no account creation process controlled by a third party. Users own their keys, their identity, and their content.
 
-3. **Transparent Economics** — Every token price, every DAO treasury balance, every referral payout, and every governance vote is verifiable on-chain. There are no hidden fees, opaque algorithms, or undisclosed fee allocations.
+3. **Transparent Economics** — Every token price, every community fund balance, every referral payout, and every governance vote is verifiable on-chain. There are no hidden fees, opaque algorithms, or undisclosed fee allocations.
 
 4. **Composability** — The protocol is built from modular, interface-driven smart contracts (TokenSale, BondingCurve, DAO, CommunityManagement) that can be individually upgraded or replaced through governance votes without disrupting the broader system.
 
@@ -352,7 +352,7 @@ The Superhero protocol is composed of several interdependent smart contract laye
 - **Factory** - CommunityFactory.aes - Collection registry, community deployment, ProtocolDAO token issuance
 - **Token Sale** - AffiliationBondingCurveTokenSale.aes - Bonding curve pricing, buy/sell execution, affiliation fee distribution
 - **Pricing** - BondingCurveExponential.aes - Exponential price curve computation
-- **Governance** - DAO.aes, DAOVote.aes, ReplaceableDAO.aes - Treasury management, proposal creation, voting, DAO migration
+- **Governance** - DAO.aes, DAOVote.aes, ReplaceableDAO.aes - Community fund management, proposal creation, voting, DAO migration
 - **Community** - CommunityManagement.aes - Moderator management, token threshold enforcement, community metadata
 - **Affiliation** - AffiliationTreasury.aes - Multi-level referral reward accounting and distribution
 - **Token Standard** - AEX-9 - Fungible token interface for community tokens and ProtocolDAO tokens
@@ -395,7 +395,7 @@ Security is a first-order design concern across all protocol components.
 
 - **Quorum and supermajority** — Votes require at least 10% token stake participation and 55% approval, preventing low-turnout capture.
 - **Time-bounded execution** — Successful votes expire approximately 2 days after closing, limiting the window for stale or context-shifted proposals to be applied.
-- **DAO migration safeguard** — The \`ChangeDAO\` vote subject requires the target contract to implement \`is_dao() = true\`, preventing accidental or malicious transfer of treasury funds to non-DAO addresses.
+- **DAO migration safeguard** — The \`ChangeDAO\` vote subject requires the target contract to implement \`is_dao() = true\`, preventing accidental or malicious transfer of the community fund balance to non-DAO addresses.
 - **Token locking** — Tokens used for voting are locked in the vote contract, preventing vote manipulation through token transfers during an active vote.
 
 ### Smart Contract Auditing
@@ -434,7 +434,7 @@ The following summarizes how value moves through the protocol on each community 
 \`\`\`
 Buyer pays AE
   ├── 99.0%  → Bonding Curve Reserve (redeemable by sellers)
-  ├──  0.5%  → Community DAO Treasury (governed by token holders)
+  ├──  0.5%  → Community fund (governed by token holders)
   └──  0.5%  → Affiliation System
                 ├── 0.300% → Level 1 Referrer
                 ├── 0.125% → Level 2 Referrer
@@ -450,7 +450,7 @@ Buyer also receives:
 
 Superhero represents a fundamental rearchitecture of social platform economics. By anchoring content on an immutable blockchain, governing communities through transparent token-holder DAOs, and pricing participation via mathematically deterministic bonding curves, the protocol eliminates the extractive intermediaries that characterize centralized social media.
 
-The system's design ensures that every participant captures value proportional to their contribution: creators own their content irrevocably, community token holders govern their shared treasury, referrers are rewarded for network growth, and all economic parameters are publicly verifiable on-chain. The exponential bonding curve guarantees perpetual solvency, while the affiliation system and ProtocolDAO token issuance create compounding incentives for organic platform adoption.
+The system's design ensures that every participant captures value proportional to their contribution: creators own their content irrevocably, token holders govern the community fund, referrers are rewarded for network growth, and all economic parameters are publicly verifiable on-chain. The exponential bonding curve guarantees perpetual solvency, while the affiliation system and ProtocolDAO token issuance create compounding incentives for organic platform adoption.
 
 Superhero is not merely a decentralized alternative to existing social platforms — it is an entirely new primitive for community formation, economic coordination, and collective governance on the open internet.
 
@@ -461,7 +461,7 @@ Superhero is not merely a decentralized alternative to existing social platforms
 | **AE**                                          | The native cryptocurrency of the æternity blockchain, used for transaction fees, staking, and as the base currency for community token bonding curves.             |
 | **AEX-9**                                       | The æternity fungible token standard, analogous to ERC-20 on Ethereum. All community tokens and ProtocolDAO tokens conform to this standard.                       |
 | **Bonding Curve**                               | A mathematical function that determines token price as a function of circulating supply. Superhero uses an exponential bonding curve to price community tokens.    |
-| **DAO (Decentralized Autonomous Organization)** | An on-chain governance entity controlled by token holders through proposal and voting mechanisms. Each Superhero community has its own DAO governing its treasury. |
+| **DAO (Decentralized Autonomous Organization)** | An on-chain governance entity controlled by token holders through proposal and voting mechanisms. Each Superhero community has its own DAO governing its community fund. |
 | **Delegated Posting**                           | A mechanism allowing a third party to submit a post on behalf of an author, verified through cryptographic signatures, enabling gasless user experiences.          |
 | **FATE VM**                                     | The virtual machine powering smart contract execution on the æternity blockchain, optimized for functional language execution.                                     |
 | **Key-Block**                                   | A block in the æternity blockchain produced by miners/validators, used as the time reference for vote durations and governance deadlines.                          |

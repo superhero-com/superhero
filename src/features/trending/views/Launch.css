@@ -75,6 +75,7 @@
   letter-spacing:.005em;
   margin:0;
 }
+.launch-panel h2 { color:#fdfaff; }
 .launch-panel h2 span { color:var(--ink-cyan); }
 .launch-panel section + section h2 span { color:var(--ink-pink); }
 .launch-panel .launch-review h2 span { color:var(--ink-yellow); }
@@ -172,7 +173,7 @@
 .launch-preview h3 { font-size:21px; color:var(--ink-cyan); }
 .launch-preview li:nth-child(2) h3 { color:var(--ink-pink); }
 .launch-preview li:nth-child(3) h3 { color:var(--ink-yellow); }
-.launch-preview li p { font-size:13px; margin-top:4px; text-wrap:pretty; }
+.launch-preview li p { font-size:13px; margin-top:4px; text-wrap:pretty; overflow-wrap:anywhere; }
 .launch-preview > .launch-link { margin:2px 20px 18px; }
 .launch-bill {
   background:#0d0b14;

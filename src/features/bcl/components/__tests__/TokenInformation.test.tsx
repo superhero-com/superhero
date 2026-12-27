@@ -21,7 +21,7 @@ const mount = (data: Partial<TokenDto>) => {
 };
 
 describe('Token information', () => {
-  it('converts aetto treasury units, shows the full creator address and uses the configured explorer', () => {
+  it('shows the community fund in AE, the creator address and the configured explorer', () => {
     mount({
       creator_address: creator, sale_address: 'ct_sale', address: 'ct_token', dao_balance: '1324670000000000000000', created_at: '2025-04-18T12:00:00Z',
     });
@@ -35,7 +35,7 @@ describe('Token information', () => {
     expect(screen.getByRole('link', { name: 'View on æScan · Token contract' })).toHaveAttribute('href', 'https://testnet.aescan.io/contracts/ct_token');
   });
 
-  it('distinguishes zero treasury from unknown data and does not invent contract addresses', () => {
+  it('distinguishes a zero balance from missing fund data and never invents addresses', () => {
     const view = mount({ dao_balance: '0', created_at: 'not-a-date', creator_address: creator });
     expect(screen.getByText('0')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Contracts' }));

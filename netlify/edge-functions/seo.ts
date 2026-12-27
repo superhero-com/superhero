@@ -303,7 +303,7 @@ async function buildMeta(pathname: string, fullUrl: URL): Promise<Meta> {
       if (r.ok) {
         const data: any = await r.json();
         const symbol = data?.symbol || data?.name || address;
-        const desc = data?.metaInfo?.description || `Read #${symbol} posts, join the chat, explore the community treasury, vote and trade.`;
+        const desc = data?.metaInfo?.description || `Read #${symbol} posts, join the chat, explore the community fund, vote and trade.`;
         const rawTokenImg = data?.logo_url || data?.image_url || data?.logo;
         const tokenImg = absolutize(
           rawTokenImg as string | undefined,

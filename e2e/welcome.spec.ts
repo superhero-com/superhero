@@ -77,10 +77,11 @@ test('local topics request real feed filters, persist and can be cleared', async
   await expect(page.locator('.sh-topics')).toHaveCount(0);
 });
 
-test('practice vote updates the illustrated treasury and can be replayed both ways', async ({ page }) => {
+test('practice vote updates the community fund for both outcomes', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Try a demo' }).click();
   await expect(page.getByText(/Practice only/)).toBeVisible();
+  await expect(page.locator('.practice-ledger')).toContainText('#MUSIC community fund');
   await expect(page.locator('.practice-ledger')).toContainText('1,999.90 AE');
   await practiceButton(page, 'Practice buying #MUSIC');
   await expect(page.locator('.practice-ledger')).toContainText('2,000.00 AE');

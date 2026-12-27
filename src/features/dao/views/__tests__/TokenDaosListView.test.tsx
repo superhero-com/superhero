@@ -180,7 +180,7 @@ describe('TokenDaosListView', () => {
     expect(screen.getByTestId('dao-open-votes')).toHaveTextContent('1');
     const items = within(screen.getByRole('region', { name: 'Proposals' })).getAllByRole('listitem');
     expect(items).toHaveLength(2);
-    expect(within(items[0]).getByText('Send 1,500 AE from the treasury to')).toBeInTheDocument();
+    expect(within(items[0]).getByText('Send 1,500 AE from the community fund to')).toBeInTheDocument();
     expect(within(items[0]).getByText('Open')).toBeInTheDocument();
     expect(within(items[0]).getByRole('progressbar', { name: '40% of all tokens voted, 10% needed' })).toBeInTheDocument();
     expect(within(items[1]).getByText('Not passed')).toBeInTheDocument();
@@ -314,9 +314,9 @@ describe('Create proposal', () => {
   });
 
   it.each([
-    ['0.0001', 'Send 0.0001 AE from the treasury'],
-    ['1.000000000000000001', 'Send 1.000000000000000001 AE from the treasury'],
-    ['1.2345', 'Send 1.2345 AE from the treasury'],
+    ['0.0001', 'Send 0.0001 AE from the community fund'],
+    ['1.000000000000000001', 'Send 1.000000000000000001 AE from the community fund'],
+    ['1.2345', 'Send 1.2345 AE from the community fund'],
   ])('reviews %s AE as the exact amount that is sent', async (amount, text) => {
     await fillPayout(amount);
     expect(await screen.findByText(text)).toBeInTheDocument();
@@ -348,7 +348,7 @@ describe('Create proposal', () => {
   it('asks for a wallet on review when none is connected', async () => {
     await fillPayout();
     expect(await screen.findByRole('heading', { name: 'Review and create' })).toBeInTheDocument();
-    expect(screen.getByText('Send 150 AE from the treasury')).toBeInTheDocument();
+    expect(screen.getByText('Send 150 AE from the community fund')).toBeInTheDocument();
     expect(screen.getByText('Creating this vote costs 555 AE')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect wallet to create' })).toBeInTheDocument();
   });
@@ -514,7 +514,8 @@ describe('Create proposal', () => {
     fireEvent.change(screen.getByLabelText('Who receives the AE?'), { target: { value: AK } });
     fireEvent.change(screen.getByLabelText('Why should token holders say yes?'), { target: { value: 'Venue and snacks' } });
     fireEvent.click(screen.getByRole('button', { name: /Review proposal/ }));
-    expect(await screen.findByText('Send 150 AE from the treasury to fund the event')).toBeInTheDocument();
+    const action = 'Send 150 AE from the community fund for the event';
+    expect(await screen.findByText(action)).toBeInTheDocument();
     expect(screen.getByText(/Superhero Meetup · Sofia · /)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Create proposal · 555 AE' }));

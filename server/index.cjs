@@ -224,7 +224,7 @@ async function buildMeta(pathname, origin){
     const data = await fetchToken(tokenName);
     if (data) {
       const symbol = data?.symbol || data?.name || address;
-      const desc = data?.metaInfo?.description || `Read #${symbol} posts, join the chat, explore the community treasury, vote and trade.`;
+      const desc = data?.metaInfo?.description || `Read #${symbol} posts, join the chat, explore the community fund, vote and trade.`;
       const tokenImg = absolutize((data?.logo_url || data?.image_url || data?.logo), origin);
       return {
         title: `#${symbol} community – Superhero`,
@@ -252,7 +252,7 @@ async function buildMeta(pathname, origin){
     const data = await fetchToken(tokenName);
     if (data) {
       const symbol = data?.symbol || data?.name || address;
-      const desc = data?.metaInfo?.description || `Read #${symbol} posts, join the chat, explore the community treasury, vote and trade.`;
+      const desc = data?.metaInfo?.description || `Read #${symbol} posts, join the chat, explore the community fund, vote and trade.`;
       const tokenImg = absolutize((data?.logo_url || data?.image_url || data?.logo), origin);
       return {
         title: `#${symbol} community – Superhero`,
@@ -289,8 +289,8 @@ async function buildMeta(pathname, origin){
   if (dao) {
     const sale = dao[1];
     return {
-      title: `Community treasury – ${sale} – Superhero`,
-      description: 'See the community treasury, project proposals and votes on Superhero.',
+      title: `Community fund – ${sale} – Superhero`,
+      description: 'See the community fund, project proposals and votes on Superhero.',
       canonical: `${origin}/trends/dao/${sale}`,
       ogImage: `${origin}/og-default.png`,
     };

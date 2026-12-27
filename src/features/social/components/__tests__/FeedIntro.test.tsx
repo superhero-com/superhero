@@ -67,10 +67,10 @@ describe('Feed product tour', () => {
     expect(compose).toHaveBeenCalledOnce();
   });
 
-  it('explains treasury funding, publishing, full direct tips, and what a vote funds', () => {
+  it('explains the community fund, publishing, direct tips and voting', () => {
     mount();
     const panel = () => screen.getByRole('paragraph');
-    expect(panel()).toHaveTextContent('Each token purchase adds AE to its treasury.');
+    expect(panel()).toHaveTextContent('Each token purchase adds AE to the community fund.');
     fireEvent.click(button('Next slide'));
     expect(panel()).toHaveTextContent('On-chain posts resist censorship');
     fireEvent.click(button('Next slide'));

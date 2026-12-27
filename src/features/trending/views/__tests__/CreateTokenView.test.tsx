@@ -172,6 +172,23 @@ it('lets a visitor estimate and resume a launch without deploying on connection'
   expect(wallet.prompts).toEqual([]);
 });
 
+it('shows the sale before sharing and voting for both #MUSIC and a new hashtag', async () => {
+  const { container } = renderView();
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Launch your community.');
+  expect(container.querySelector('.launch-cover p')).toHaveTextContent('For creators');
+  const guide = screen.getByRole('list', { name: 'How a community starts' });
+  expect([...guide.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
+    'Start a community token sale', 'Share your first post', 'Vote on a project',
+  ]);
+  expect(guide).toHaveTextContent('Posting #MUSIC alone won’t reserve the token name.');
+  expect(guide).toHaveTextContent('Token holders can vote to pay the band.');
+  await typeName('live-gigs');
+  expect(guide).toHaveTextContent('Posting #LIVE-GIGS alone won’t reserve the token name.');
+  expect(guide).toHaveTextContent('Post your idea with #LIVE-GIGS');
+  expect(guide).toHaveTextContent('community fund');
+  expect(guide).not.toHaveTextContent('#MUSIC');
+});
+
 describe('CreateTokenView language auto-detection', () => {
   it.each([
     ['BITCOIN', 'English'],

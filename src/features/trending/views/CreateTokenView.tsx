@@ -701,15 +701,15 @@ const CreateTokenView = () => {
             </header>
             <ol aria-label={copy('heading')}>
               {[
-                { id: 'gather', text: music ? 'gatherText' : 'general', art: 'signal' },
                 { id: 'sale', text: 'saleText', art: 'price' },
+                { id: 'gather', text: music ? 'gatherText' : 'general', art: 'signal' },
                 { id: 'fund', text: music ? 'fundText' : 'fundGeneral', art: 'treasury' },
               ].map(({ id, text, art }) => (
                 <li key={id}>
                   <img src={`/manifesto/${art}.webp`} alt="" />
                   <div>
                     <h3>{copy(id)}</h3>
-                    <p>{copy(text)}</p>
+                    <p>{copy(text, { tag })}</p>
                   </div>
                 </li>
               ))}

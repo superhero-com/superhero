@@ -82,10 +82,10 @@ describe('HeroBannerCarousel', () => {
     expect(screen.queryByRole('link', { name: 'Launch a community' })).not.toBeInTheDocument();
   });
 
-  it('links to both community treasuries and the community launcher', () => {
+  it('links to both community funds and the community launcher', () => {
     showCarousel();
     fireEvent.click(screen.getByRole('button', { name: 'Go to slide 3' }));
-    const daoLinks = screen.getAllByRole('link', { name: 'Explore treasuries' });
+    const daoLinks = screen.getAllByRole('link', { name: 'Explore community funds' });
     expect(daoLinks.length).toBeGreaterThan(0);
     daoLinks.forEach((link) => expect(link).toHaveAttribute('href', '/trends/daos'));
     expect(screen.getByRole('link', { name: 'Launch a community' })).toHaveAttribute('href', '/trends/create');

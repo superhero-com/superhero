@@ -288,7 +288,8 @@
   .community-funds.expanded footer { gap:12px; }
 }
 @container community (max-width:370px) {
-  .community-tabs button { font-size:11px; overflow-wrap:anywhere; padding-inline:2px; }
+  .community-tabs { overflow-x:auto; }
+  .community-tabs button { font-size:11px; line-height:1.2; overflow-wrap:normal; min-width:min-content; padding-inline:2px; }
   .community-compose { padding:10px; }
   .community-compose > div svg { display:none; }
   .community-action { font-size:12px; padding-inline:11px; }

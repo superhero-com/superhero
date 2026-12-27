@@ -178,7 +178,7 @@ describe('a token the API does not know', () => {
     renderPage(`/trends/tokens/${encodeURIComponent(name)}`);
     await lookupGivesUp();
 
-    ['Chat', 'Trade', 'Treasury', 'Token holders', 'Voting'].forEach((tab) => {
+    ['Chat', 'Trade', 'Community fund', 'Token holders', 'Voting'].forEach((tab) => {
       const button = screen.getByRole('button', { name: tab });
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute('title', LOCKED);
@@ -199,7 +199,7 @@ describe('a token the API does not know', () => {
     renderPage(`/trends/tokens/${encodeURIComponent(name)}`);
     await lookupGivesUp();
 
-    ['Trade', 'Chat', 'Treasury', 'Token holders', 'Voting'].forEach((tab) => {
+    ['Trade', 'Chat', 'Community fund', 'Token holders', 'Voting'].forEach((tab) => {
       const button = screen.getByRole('button', { name: tab });
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute('title', LOCKED);
@@ -424,9 +424,9 @@ describe('hashtag community', () => {
     expect(screen.getByLabelText('Post in #MUSIC')).toHaveValue('A track for Friday');
   });
 
-  it('converts the treasury from aettos and opens proposals for the correct sale', async () => {
+  it('converts the community fund from aettos and opens proposals for the correct sale', async () => {
     await music();
-    fireEvent.click(screen.getByRole('button', { name: 'Explore treasury' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Explore community fund' }));
     expect(screen.getByText('76.89')).toHaveTextContent('76.89 AE');
     expect(screen.getByRole('link', { name: 'Create proposal' })).toHaveAttribute('href', '/trends/dao/ct_sale?create=1&kind=payout');
     fireEvent.click(screen.getByRole('button', { name: 'See votes' }));
@@ -436,10 +436,10 @@ describe('hashtag community', () => {
     expect(screen.getByLabelText('Post in #MUSIC')).toBeVisible();
   });
 
-  it('exposes treasury and holders in the phone cover', async () => {
+  it('shows the community fund and holders on the mobile cover', async () => {
     onPhone();
     await music();
-    fireEvent.click(screen.getByRole('button', { name: 'Community treasury 76.89 AE' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Community fund 76.89 AE' }));
     expect(screen.getByText('What should we fund next?')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Token holders (7)' }));
     expect(screen.getByText('Token holder list')).toBeVisible();

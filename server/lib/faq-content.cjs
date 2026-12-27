@@ -22,7 +22,7 @@ const FAQ_ENTRIES = [
     titleKey: 'qQuickStartTitle',
     answerKeys: ['qQuickStartLi1', 'qQuickStartLi2', 'qQuickStartLi3', 'qQuickStartLi4'],
     question: 'Can I explore without a wallet?',
-    answer: 'Yes. Open More and choose Start here to practice, or browse Feed, Articles and Shorts. Search for #MUSIC to see a community, its posts and its treasury. Connect or create a wallet when you want to sign a post, vote or send a tip. Keep a little AE, the native coin of æternity, for network fees.',
+    answer: 'Yes. Open More and choose Start here to practice, or browse Feed, Articles and Shorts. Search for #MUSIC to see posts and explore the community fund. Connect or create a wallet when you want to sign a post, vote or send a tip. Keep a little AE, the native coin of æternity, for network fees.',
   },
   {
     titleKey: 'qSocialTitle',
@@ -52,13 +52,13 @@ const FAQ_ENTRIES = [
     titleKey: 'qDaoTitle',
     answerKeys: ['qDaoAnswer'],
     question: 'How could #MUSIC fund a concert?',
-    answer: 'A holder can propose paying a band from the #MUSIC treasury. The proposal names a recipient and a budget. Token holders vote. Check the voting deadline and result before counting on a payout.',
+    answer: 'A holder can propose paying a band from the #MUSIC community fund. The proposal names a recipient and a budget. Token holders vote. Check the voting deadline and result before counting on a payout.',
   },
   {
     titleKey: 'qGovernanceTitle',
     answerKeys: ['qGovernanceAnswer'],
     question: 'How are network polls different?',
-    answer: 'Community token holders vote on how to use the AE coins in their community treasury. Network polls cover æternity as a whole. Voting power depends on AE and can include delegation.',
+    answer: 'Token holders vote on how to use the AE coins in their community fund. Network polls cover æternity as a whole. Voting power depends on AE and can include delegation.',
   },
   {
     titleKey: 'qHoldersVsTxTitle',
@@ -88,7 +88,7 @@ const FAQ_ENTRIES = [
     titleKey: 'qTipTitle',
     answerKeys: ['qTipAnswer'],
     question: 'Does a tip go to the artist or the community?',
-    answer: 'The artist gets 100% of your direct tip in AE coins. You pay the network fee separately. When you buy a community token, part of the purchase goes to the community treasury.',
+    answer: 'The artist gets 100% of your direct tip in AE coins. You pay the network fee separately. When you buy a community token, part of the purchase goes to the community fund.',
   },
   {
     titleKey: 'qBuySellTitle',
@@ -100,7 +100,7 @@ const FAQ_ENTRIES = [
     titleKey: 'qFeesTitle',
     answerKeys: ['qFeesAnswer'],
     question: 'Where do my AE coins go when I buy a community token?',
-    answer: 'Part of each purchase goes to the community treasury. The rest covers the token reserve and referral fee. You pay the network fee separately. Check the quote before signing.',
+    answer: 'Part of each purchase goes to the community fund. The rest covers the token reserve and referral fee. You pay the network fee separately. Check the quote before signing.',
   },
   {
     titleKey: 'qAnalyticsTitle',

@@ -74,21 +74,21 @@ describe('HeroBannerCarousel', () => {
   it('keeps only the selected slide accessible and preserves the posting callback', () => {
     const post = showCarousel();
     expect(screen.getAllByRole('heading')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Launch a #trend' })).toHaveAttribute('href', '/trends/create');
+    expect(screen.getByRole('link', { name: 'Launch a community' })).toHaveAttribute('href', '/trends/create');
     fireEvent.click(screen.getByRole('button', { name: 'Go to slide 2' }));
     expect(screen.getByRole('heading', { name: 'Post on-chain. Get tipped instantly.' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start posting' }));
     expect(post).toHaveBeenCalledOnce();
-    expect(screen.queryByRole('link', { name: 'Launch a #trend' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Launch a community' })).not.toBeInTheDocument();
   });
 
-  it('sends the DAO call to action to the DAO list instead of the trend launcher', () => {
+  it('links to both community treasuries and the community launcher', () => {
     showCarousel();
     fireEvent.click(screen.getByRole('button', { name: 'Go to slide 3' }));
-    const daoLinks = screen.getAllByRole('link', { name: 'Explore DAOs' });
+    const daoLinks = screen.getAllByRole('link', { name: 'Explore treasuries' });
     expect(daoLinks.length).toBeGreaterThan(0);
     daoLinks.forEach((link) => expect(link).toHaveAttribute('href', '/trends/daos'));
-    expect(screen.getByRole('link', { name: 'Launch a #trend' })).toHaveAttribute('href', '/trends/create');
+    expect(screen.getByRole('link', { name: 'Launch a community' })).toHaveAttribute('href', '/trends/create');
   });
 
   it('retains all language collection destinations', () => {
@@ -159,7 +159,7 @@ describe('HeroBannerCarousel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss banner' }));
     await act(async () => { await new Promise((resolve) => { requestAnimationFrame(resolve); }); });
     expect(screen.getAllByRole('link')).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Launch a #trend' })).toHaveAttribute('href', '/trends/create');
+    expect(screen.getByRole('link', { name: 'Launch a community' })).toHaveAttribute('href', '/trends/create');
     const next = screen.getByRole('button', { name: 'Next slide' });
     act(() => next.focus());
     expect(mocks.collapsed.plugins().autoplay.stop).toHaveBeenCalled();
@@ -167,7 +167,7 @@ describe('HeroBannerCarousel', () => {
     fireEvent.mouseLeave(screen.getByRole('region', { name: 'Superhero banner' }));
     expect(mocks.collapsed.plugins().autoplay.play).not.toHaveBeenCalled();
     fireEvent.click(next);
-    expect(screen.queryByRole('link', { name: 'Launch a #trend' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Launch a community' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start posting' }));
     expect(post).toHaveBeenCalledOnce();
     // JSDOM has no pointer hit testing; the pointer has left the region.

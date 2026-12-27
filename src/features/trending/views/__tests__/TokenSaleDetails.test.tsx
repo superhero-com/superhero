@@ -63,7 +63,7 @@ vi.mock('@/features/trending/components/tabs', async () => ({
   ...await import('@/features/trending/components/tabs/TokenFeedTab'),
   TokenInfoTab: () => <p>Token info</p>,
   TokenTransactionsTab: () => <p>Token transactions</p>,
-  TokenHoldersTab: () => <p>Token holders</p>,
+  TokenHoldersTab: () => <p>Token holder list</p>,
   TokenTradeTab: ({ onBuy, onSell }: { onBuy: () => void; onSell: () => void }) => (
     <div>
       <button type="button" onClick={onBuy}>Buy</button>
@@ -178,7 +178,7 @@ describe('a token the API does not know', () => {
     renderPage(`/trends/tokens/${encodeURIComponent(name)}`);
     await lookupGivesUp();
 
-    ['Chat', 'Trade', 'Treasury', 'Holders', 'Voting'].forEach((tab) => {
+    ['Chat', 'Trade', 'Treasury', 'Token holders', 'Voting'].forEach((tab) => {
       const button = screen.getByRole('button', { name: tab });
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute('title', LOCKED);
@@ -199,7 +199,7 @@ describe('a token the API does not know', () => {
     renderPage(`/trends/tokens/${encodeURIComponent(name)}`);
     await lookupGivesUp();
 
-    ['Trade', 'Chat', 'Treasury', 'Holders', 'Voting'].forEach((tab) => {
+    ['Trade', 'Chat', 'Treasury', 'Token holders', 'Voting'].forEach((tab) => {
       const button = screen.getByRole('button', { name: tab });
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute('title', LOCKED);
@@ -317,7 +317,7 @@ describe('trade panels', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
     expect(tradeCard()).toHaveTextContent('Selling');
     expect(screen.getByRole('figure', { name: 'Price chart' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Transactions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Activity' }));
     expect(screen.getByText('Token transactions')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Token info' }));
     expect(screen.getByRole('button', { name: 'Token info' })).toHaveAttribute('aria-pressed', 'true');
@@ -326,7 +326,7 @@ describe('trade panels', () => {
   it.each(['0', 'false', 'OFF'])('hides them for showTrade=%s', async (value) => {
     renderPage(`/trends/tokens/SUPER?showTrade=${value}`);
     await tokenLoaded();
-    expect(screen.getByRole('button', { name: `Holders (${HOLDERS})` })).toBeEnabled();
+    expect(screen.getByRole('button', { name: `Token holders (${HOLDERS})` })).toBeEnabled();
 
     expect(tradeCard()).not.toBeInTheDocument();
     expect(screen.queryByRole('figure', { name: 'Price chart' })).not.toBeInTheDocument();
@@ -413,7 +413,7 @@ describe('hashtag community', () => {
     await music();
     expect(screen.getByRole('heading', { name: '#MUSIC' })).toBeVisible();
     expect(screen.getByText('Token feed #music all')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Holders only' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Token holders only' }));
     expect(screen.getByText('Token feed #music holders')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'New post' }));
     const editor = screen.getByLabelText('Post in #MUSIC');
@@ -441,8 +441,8 @@ describe('hashtag community', () => {
     await music();
     fireEvent.click(screen.getByRole('button', { name: 'Community treasury 76.89 AE' }));
     expect(screen.getByText('What should we fund next?')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Holders (7)' }));
-    expect(screen.getByText('Token holders')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Token holders (7)' }));
+    expect(screen.getByText('Token holder list')).toBeVisible();
   });
 
   it('lets visitors open the buy form without losing access to posts', async () => {

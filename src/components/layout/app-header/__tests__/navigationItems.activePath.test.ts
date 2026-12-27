@@ -49,7 +49,9 @@ describe('getActiveNavigationPath', () => {
   });
 
   it('keeps creation and financial tools accessible in More on both layouts', () => {
-    const paths = ['/search', '/trends/create', '/trends/daos', '/voting'];
+    const paths = [
+      '/search', '/trends/create', '/get-ae', '/trends/daos', '/voting', '/trends/invite', '/welcome', '/faq',
+    ];
     expect(items.filter((item) => item.secondary).map((item) => item.path)).toEqual(paths);
     expect(getMobileMoreNavigationItems().map((item) => item.path))
       .toEqual(expect.arrayContaining(['/articles', ...paths]));

@@ -4,11 +4,29 @@ import React, { lazy } from 'react';
 import {
   RouteObject, Navigate, useLocation, useParams,
 } from 'react-router-dom';
+import { useAtomValue } from 'jotai';
+import { activeAccountAtom } from './atoms/accountAtoms';
+import { safeLocalStringStorage } from './utils/jotaiSafeLocalStorage';
+import { WELCOME_SEEN } from './features/welcome/visit';
 import SocialLayout from './components/layout/SocialLayout';
 import { PageHead } from './seo/PageHead';
 import { postDetailPath } from './features/notifications/notificationNavigation';
 
 const FeedList = lazy(() => import('./features/social/views/FeedList'));
+const Welcome = lazy(() => import('./features/welcome/Welcome'));
+
+// Only intercept a fresh visit to the bare root. Feed links, wallet sessions,
+// invitations, drafts, sorting parameters and deep links keep their destinations.
+const FeedEntry = () => {
+  const { key, search, hash } = useLocation();
+  const account = useAtomValue(activeAccountAtom);
+  if (key === 'default' && !search && !hash && !account
+    && !safeLocalStringStorage.getItem(WELCOME_SEEN)) {
+    return <Navigate to="/welcome" replace />;
+  }
+  return <SocialLayout><FeedList standalone={false} /></SocialLayout>;
+};
+
 const PoolPortfolio = lazy(() => import('./features/discovery/Portfolio'));
 const SearchPage = lazy(() => import('./features/discovery/Search'));
 const NotFound = lazy(() => import('./views/NotFound'));
@@ -248,11 +266,12 @@ const exchangeRoutes: RouteObject[] = [
 ];
 
 export const routes: RouteObject[] = [
+  { path: '/welcome', element: <Welcome /> },
+  { path: '/', element: <FeedEntry /> },
   {
     path: '/',
     element: <SocialLayout />,
     children: [
-      { index: true, element: <FeedList standalone={false} /> },
       ...articleRoutes,
       // Post routes - slug-based (also handles IDs, which will redirect in PostDetail)
       { path: 'post/:slug', element: <PostDetail standalone={false} /> },

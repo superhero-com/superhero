@@ -79,6 +79,10 @@ export const HomeSales = () => {
             {t('homeSales.seeSales')}
             <ArrowRight size={18} />
           </Link>
+          <Link className="manifesto__text-link" to="/welcome?demo=music">
+            {t('welcome.tryMusic')}
+            <ArrowRight size={17} />
+          </Link>
           <Link className="manifesto__text-link" to="/trends/create">
             <Plus size={17} />
             {t('homeSales.launchLink')}

@@ -1,6 +1,7 @@
 // Start the matching page alongside the app shell. Only hint at the page's
 // own code and styles, never its optional tools or a different route's assets.
 const routes = new Map([
+  ['features/welcome/Welcome.tsx', '/welcome'],
   ['features/manifesto/Home.tsx', '/home'],
   ['features/social/views/FeedList.tsx', '/'],
   ['features/trending/views/TokenList.tsx', '/trends/tokens'],
@@ -21,14 +22,20 @@ export function routeFiles(bundle) {
 
 export const routeScript = (files) => `(function () {
   var path = location.pathname.replace(/\\/$/, '') || '/';
+  try {
+    if (path === '/' && !location.search && !location.hash &&
+        !localStorage.getItem('sh:welcome:v1') && !JSON.parse(localStorage.getItem('account:activeAccount'))) {
+      path = '/welcome';
+    }
+  } catch {}
   var files = new Map(${JSON.stringify(files)}).get(path);
   if (!files) return;
-  if (path === '/home') {
+  if (path === '/home' || (path === '/welcome' && !location.search)) {
     var cover = document.createElement('link');
     cover.rel = 'preload';
     cover.as = 'image';
     cover.fetchPriority = 'high';
-    cover.href = '/manifesto/cover.webp';
+    cover.href = path === '/home' ? '/manifesto/cover.webp' : '/manifesto/start/hero.webp';
     document.head.appendChild(cover);
   }
   files.forEach(function (name) {

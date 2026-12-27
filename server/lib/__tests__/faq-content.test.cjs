@@ -32,7 +32,7 @@ describe('faq-content.cjs — FAQ_ENTRIES', () => {
     const questions = FAQ_ENTRIES.map((e) => e.question);
     // Anchors present on the /faq page (src/views/FAQ.tsx / src/locales/en.json).
     expect(questions).toContain('What can I do here?');
-    expect(questions).toContain('How do I buy or sell a hashtag token?');
+    expect(questions).toContain('How do I buy or sell a community token?');
     const superhero = FAQ_ENTRIES.find((e) => e.question === 'What can I do here?');
     expect(superhero.answer).toContain('pay a creator directly');
   });

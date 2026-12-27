@@ -1,7 +1,10 @@
 import React, {
   useMemo, useState, useCallback, useEffect, useRef, useLayoutEffect,
 } from 'react';
-import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { interestsAtom } from '@/features/welcome/visit';
+import {
+  Link, useLocation, useNavigate, useNavigationType,
+} from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useAtomValue } from 'jotai';
@@ -99,15 +102,18 @@ const FeedList = ({
   const urlSortBy = urlQuery.get('sortBy') || order;
   const activeAccount = useAtomValue(activeAccountAtom);
   // "following" needs a connected wallet; without one it falls back to the default feed.
+  const interests = useAtomValue(interestsAtom);
   const followingAvailable = !!activeAccount;
   let sortBy: string;
-  if (urlSortBy === 'following' && followingAvailable) sortBy = 'following';
+  if (urlSortBy === 'interests' && interests.length) sortBy = 'interests';
+  else if (urlSortBy === 'following' && followingAvailable) sortBy = 'following';
   // Force "latest" if popular feed is disabled, otherwise use URL param or default to "hot"
   else if (!popularFeedEnabled) sortBy = 'latest';
   else if (!urlSortBy || ['popular', 'hot', 'following'].includes(urlSortBy)) sortBy = 'hot';
   // Any other value, like the old app's ?sortBy=highest, has always shown the newest-first feed.
   else sortBy = 'latest';
-  const isFollowingFeed = sortBy === 'following';
+  const byInterest = sortBy === 'interests';
+  const isFilteredFeed = byInterest || sortBy === 'following';
   const filterBy = urlQuery.get('filterBy') || 'all';
   const openFromLink = urlQuery.get('post') === 'new';
   const [editorOpen, setEditorOpen] = useState(openFromLink);
@@ -674,7 +680,8 @@ const FeedList = ({
     hasEnoughPopularPosts,
   ]);
 
-  // Following: posts from accounts the connected wallet follows.
+  const selectedTopics = byInterest ? interests : undefined;
+  // Both filtered feeds share pagination and rendering, with separate query keys.
   const {
     items: followingList,
     followsNobody,
@@ -684,7 +691,7 @@ const FeedList = ({
     isFetchingNextPage: fetchingMoreFollowing,
     fetchNextPage: fetchNextFollowing,
     refetch: refetchFollowing,
-  } = useFollowingFeed(activeAccount, languageParam, isFollowingFeed);
+  } = useFollowingFeed(activeAccount, languageParam, isFilteredFeed, selectedTopics);
 
   // Track if we have data from both queries (cached or fresh)
   // This ensures posts and activities appear together, not incrementally
@@ -723,7 +730,7 @@ const FeedList = ({
 
   // Combine posts with token-created events and sort by created_at DESC
   const combinedList = useMemo<FeedItem[]>(() => {
-    if (sortBy === 'following') return followingList;
+    if (sortBy === 'following' || sortBy === 'interests') return followingList;
     if (sortBy === 'hot') {
       // For hot: popular posts first, then latest posts (filtered to exclude popular ones)
       const combined = [...popularList, ...latestListForHot];
@@ -855,7 +862,7 @@ const FeedList = ({
     [sortBy, popularList, latestListForHot, list],
   );
   const { count: newPostsCount, acknowledge: acknowledgeNewPosts } = useNewPostsWatcher({
-    enabled: sortBy === 'hot' ? !!popularData?.pages.length : !!latestData?.pages.length,
+    enabled: !isFilteredFeed && (sortBy === 'hot' ? !!popularData?.pages.length : !!latestData?.pages.length),
     language: languageParam,
     knownPosts: feedPostsShown as any[],
   });
@@ -912,7 +919,7 @@ const FeedList = ({
     ? latestLoading
     : (!bothQueriesReady && (latestLoading || activitiesLoading));
   let initialLoading = sortBy === 'hot' ? hotInitialLoading : latestInitialLoading;
-  if (isFollowingFeed) initialLoading = followingLoading;
+  if (isFilteredFeed) initialLoading = followingLoading;
 
   // Hot's latest-post backfill only runs once popular is exhausted, so its
   // failure is a feed error only while nothing is on screen. With popular items
@@ -927,7 +934,7 @@ const FeedList = ({
   let fetchingMoreFeedItems = sortBy === 'hot'
     ? fetchingMorePopular || fetchingMoreLatestForHot
     : fetchingMoreLatest || fetchingMoreActivities;
-  if (isFollowingFeed) {
+  if (isFilteredFeed) {
     feedError = followingError;
     hasMoreFeedItems = hasMoreFollowing;
     fetchingMoreFeedItems = fetchingMoreFollowing;
@@ -938,7 +945,7 @@ const FeedList = ({
   const renderEmptyState = () => {
     if (feedError) {
       const onRetry = () => {
-        if (isFollowingFeed) refetchFollowing();
+        if (isFilteredFeed) refetchFollowing();
         else if (sortBy !== 'hot') refetchLatest();
         else if (popularError) refetchPopular();
         else refetchLatestForHot();
@@ -961,7 +968,15 @@ const FeedList = ({
     }
     // A language filter also hides followed accounts' posts in other languages,
     // so "they haven't posted" is only true without one.
-    if (isFollowingFeed && (followsNobody || !languageParam)) {
+    if (byInterest && !languageParam) {
+      return (
+        <div className="sh-topics-empty">
+          <p>{t('common:welcome.quiet')}</p>
+          <button type="button" onClick={() => handleSortChange('latest')}>{t('common:welcome.allPosts')}</button>
+        </div>
+      );
+    }
+    if (isFilteredFeed && (followsNobody || !languageParam)) {
       return (
         <EmptyState
           type="empty"
@@ -1249,7 +1264,7 @@ const FeedList = ({
       setShowLoadMore(true);
       fetchingRef.current = true;
       const tasks: Promise<any>[] = [];
-      if (isFollowingFeed) {
+      if (isFilteredFeed) {
         if (hasMoreFollowing && !fetchingMoreFollowing) tasks.push(fetchNextFollowing());
       } else if (sortBy === 'hot') {
         const lastPage = popularData?.pages?.[popularData.pages.length - 1];
@@ -1296,7 +1311,7 @@ const FeedList = ({
     hasMoreFeedItems,
     sortBy,
     languageParam,
-    isFollowingFeed,
+    isFilteredFeed,
     hasMoreFollowing,
     fetchingMoreFollowing,
     fetchNextFollowing,
@@ -1335,6 +1350,17 @@ const FeedList = ({
       {isHomepage && !openFromLink && !editorOpen && (
         <FeedIntro connected={!!activeAccount} onCompose={() => setEditorOpen(true)} />
       )}
+      {isHomepage && interests.length > 0 && !editorOpen && (
+        <div className="sh-topics">
+          <button type="button" aria-pressed={byInterest} onClick={() => handleSortChange('interests')}>
+            {t('common:welcome.myTopics')}
+          </button>
+          {interests.map((tag) => (
+            <Link key={tag} dir="ltr" to={`/trends/tokens/${tag}`}>{`#${tag}`}</Link>
+          ))}
+          <Link to="/welcome?topics=1">{t('common:welcome.edit')}</Link>
+        </div>
+      )}
       <SortControls
         sortBy={sortBy}
         onSortChange={handleSortChange}
@@ -1355,6 +1381,8 @@ const FeedList = ({
                 const currentSortBy = sortByRef.current;
                 if (currentSortBy === 'hot') {
                   refetchPopular();
+                } else if (currentSortBy === 'interests') {
+                  refetchFollowing();
                 } else if (currentSortBy !== 'following') {
                   refetchLatest();
                 }
@@ -1381,7 +1409,7 @@ const FeedList = ({
         {sortBy === 'latest' && (latestData?.pages.length > 0 || activityList.length > 0) && renderFeedItems}
 
         {/* Following: plain newest-first posts from followed accounts */}
-        {isFollowingFeed && filteredAndSortedList.map((item) => renderPostItem(item as PostDto))}
+        {isFilteredFeed && filteredAndSortedList.map((item) => renderPostItem(item as PostDto))}
 
         {/* Hot: render popular posts (which seamlessly includes
         recent posts after popular posts are exhausted) */}
@@ -1409,7 +1437,7 @@ const FeedList = ({
               <AeButton
                 loading={fetchingMoreFeedItems}
                 onClick={async () => {
-                  if (isFollowingFeed) {
+                  if (isFilteredFeed) {
                     if (hasMoreFollowing && !fetchingMoreFollowing) await fetchNextFollowing();
                     return;
                   }

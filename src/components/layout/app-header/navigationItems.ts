@@ -27,6 +27,7 @@ const MANIFESTO_ITEM: NavigationItem = {
   id: 'manifesto',
   labelKey: 'nav.manifesto',
   path: '/home',
+  matchPaths: ['/welcome'],
   icon: Ink.House,
 };
 
@@ -85,7 +86,7 @@ const GET_AE_ITEM: NavigationItem = {
   id: 'get-ae',
   labelKey: 'nav.getAe',
   path: '/get-ae',
-  icon: Ink.Bank,
+  icon: Ink.Coin,
 };
 
 const CREATE_TOKEN_ITEM: NavigationItem = {
@@ -100,8 +101,15 @@ const secondaryItems = (experimental = false) => [
     id: 'search', path: '/search', labelKey: 'nav.search', icon: Ink.Search, matchPaths: ['/trends/leaderboard', '/trends/accounts'],
   } as NavigationItem,
   ...(TRENDING_ENABLED ? [CREATE_TOKEN_ITEM] : []),
+  GET_AE_ITEM,
+  ...(TRENDING_ENABLED ? [DAO_ITEM, GOVERNANCE_ITEM, REFER_EARN_ITEM] : []),
+  {
+    id: 'guide', labelKey: 'welcome.tour', path: '/welcome', icon: Ink.Star,
+  },
+  {
+    id: 'faq', labelKey: 'welcome.help', path: '/faq', icon: Ink.Help,
+  },
   ...(experimental ? [DEFI_ITEM] : []),
-  ...(TRENDING_ENABLED ? [DAO_ITEM, GOVERNANCE_ITEM] : []),
 ];
 
 export const getNavigationItems = (experimental = false): NavigationItem[] => [
@@ -111,7 +119,6 @@ export const getNavigationItems = (experimental = false): NavigationItem[] => [
   ...SHORTS_ITEMS,
   ...ARTICLES_ITEMS,
   CHAT_ITEM,
-  ...(TRENDING_ENABLED ? [REFER_EARN_ITEM] : []),
   ...secondaryItems(experimental).map((item) => ({ ...item, secondary: true })),
 ];
 
@@ -157,7 +164,6 @@ export const getMobileMoreNavigationItems = (experimental = false): NavigationIt
   MANIFESTO_ITEM,
   ...ARTICLES_ITEMS,
   ...secondaryItems(experimental),
-  GET_AE_ITEM,
 ];
 
 const isUnderPath = (pathname: string, path: string) => (path === '/'

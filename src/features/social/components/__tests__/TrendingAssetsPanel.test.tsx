@@ -45,7 +45,7 @@ describe('Trending assets panel', () => {
     expect(card).toHaveAttribute('href', `/trends/tokens/${encodeURIComponent('牛来 / AE')}`);
     expect(card).toHaveTextContent('0.000000004106 AE');
     expect(card).toHaveTextContent('316');
-    expect(screen.getByRole('link', { name: 'All trends' })).toHaveAttribute('href', '/trends/tokens');
+    expect(screen.getByRole('link', { name: 'All communities' })).toHaveAttribute('href', '/trends/tokens');
   });
 
   it('preserves tiny prices, converts cap from aettos, and aligns the chart with the change period', () => {
@@ -70,8 +70,8 @@ describe('Trending assets panel', () => {
     const card = screen.getByRole('link', { name: 'View 牛来 / AE' });
     expect(within(card).getByText('0.00%')).toHaveClass('is-neutral');
     expect(within(card).getByText('Price per token').nextElementSibling).toHaveTextContent('0 AE');
-    expect(within(card).getByText('Market cap').nextElementSibling).toHaveTextContent('0 AE');
-    expect(within(card).getByText('Holders').nextElementSibling).toHaveTextContent('0');
+    expect(within(card).getByText('Token valuation').nextElementSibling).toHaveTextContent('0 AE');
+    expect(within(card).getByText('Token holders').nextElementSibling).toHaveTextContent('0');
     rerender(view([token({
       price_data: { ae: 'invalid' },
       market_cap_data: { ae: 'invalid' },

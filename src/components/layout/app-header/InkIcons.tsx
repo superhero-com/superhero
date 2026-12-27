@@ -11,6 +11,8 @@ function ink(path: string) {
   return InkIcon;
 }
 
+export const Coin = ink('M12 1a11 11 0 1 0 0 22 11 11 0 1 0 0-22ZM8 7a5 5 0 1 0 4 8l1-1.2-1.6-2.1L10 13.5a2.5 2.5 0 1 1 0-3l4 5a5 5 0 0 0 6-1l-2-1.7a2.5 2.5 0 0 1-3.6 0l-.1-.2h6.6C21 7 16 5.7 13 8.3L14.5 10q2.5-1.7 3.5.5h-5L12 9Q10.4 7 8 7Z');
+export const Help = ink('M5 2h16l2 4-3 14-4 2H2L5 2Zm2 7h3q0-2 2-2t2 1.5q0 1-2 2t-2 4h3q0-1.5 2-2.5t2-4Q17 4 12 4T7 9Zm3 7-.5 3h3l.5-3Z');
 export const House = ink('M1 11 12 2l11 9-2 2-1-1v9h-6v-7h-4v7H4v-9l-1 1Z');
 export const Feed = ink('M11 1h9l-7 9h8L6 24l4-10H3Z');
 export const Tag = ink('M8 2h3L10 7h5l1-5h3l-1 5h5l-.7 3H17l-.9 4H21l-.6 3h-5l-1 5h-3l1-5h-5l-1 5h-3l1-5H1l.6-3H5l.9-4H3l.6-3h3.1ZM9.4 10l-.9 4h4.7l.9-4Z');

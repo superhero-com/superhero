@@ -34,7 +34,7 @@ describe('Feed product tour', () => {
 
   it('advances on a timer and pauses on demand and while the mouse is over it', () => {
     mount();
-    expect(screen.getByRole('heading')).toHaveTextContent('Build the trend.');
+    expect(screen.getByRole('heading')).toHaveTextContent('Find your people.');
     tick();
     expect(screen.getByRole('heading')).toHaveTextContent('Own your words.');
     fireEvent.click(button('Pause slideshow'));
@@ -52,7 +52,7 @@ describe('Feed product tour', () => {
 
   it('supports touch, keyboard, wrapping, and direct actions for every slide', () => {
     const { compose } = mount();
-    expect(screen.getByRole('link', { name: 'Explore trends' })).toHaveAttribute('href', '/trends/tokens');
+    expect(screen.getByRole('link', { name: 'Explore communities' })).toHaveAttribute('href', '/trends/tokens');
     fireEvent.click(button('Previous slide'));
     expect(screen.getByRole('link')).toHaveAttribute('href', '/trends/daos');
     fireEvent.keyDown(button('Next slide'), { key: 'ArrowLeft' });
@@ -67,10 +67,10 @@ describe('Feed product tour', () => {
     expect(compose).toHaveBeenCalledOnce();
   });
 
-  it('explains trading fees, publishing, full direct tips, and what a vote funds', () => {
+  it('explains treasury funding, publishing, full direct tips, and what a vote funds', () => {
     mount();
     const panel = () => screen.getByRole('paragraph');
-    expect(panel()).toHaveTextContent('treasury, funded by trading fees');
+    expect(panel()).toHaveTextContent('Each token purchase adds AE to its treasury.');
     fireEvent.click(button('Next slide'));
     expect(panel()).toHaveTextContent('On-chain posts resist censorship');
     fireEvent.click(button('Next slide'));
@@ -84,7 +84,7 @@ describe('Feed product tour', () => {
     mount();
     tick();
     expect(button('Play slideshow')).toBeInTheDocument();
-    expect(screen.getByRole('heading')).toHaveTextContent('Build the trend.');
+    expect(screen.getByRole('heading')).toHaveTextContent('Find your people.');
   });
 
   it('stays dismissed on return', () => {
@@ -108,6 +108,6 @@ describe('Feed product tour', () => {
     intro.unmount();
     localStorage.setItem('superhero.feedIntro.dismissed', '0');
     mount(true);
-    expect(screen.getByRole('heading')).toHaveTextContent('Build the trend.');
+    expect(screen.getByRole('heading')).toHaveTextContent('Find your people.');
   });
 });

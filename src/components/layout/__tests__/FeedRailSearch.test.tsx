@@ -54,7 +54,7 @@ it('promotes an exact hashtag over partial matches and narrows the full search l
     </QueryClientProvider>,
   );
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '#music' } });
-  expect((await screen.findAllByRole('button', { name: /Trend #/ }))[0]).toHaveTextContent('#MUSIC');
+  expect((await screen.findAllByRole('button', { name: /Community #/ }))[0]).toHaveTextContent('#MUSIC');
   fireEvent.click(screen.getByRole('button', { name: 'People' }));
   expect(screen.queryByText('#MUSIC')).toBeNull();
   expect(screen.getByRole('link')).toHaveAttribute('href', '/trends/tokens?q=%23music&type=users');

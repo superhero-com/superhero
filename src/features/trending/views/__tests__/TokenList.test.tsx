@@ -242,8 +242,8 @@ describe('TokenList search experience', () => {
     await waitFor(() => {
       expect(screen.getByTestId('token-list-table')).toBeInTheDocument();
     });
-    expect(screen.getByText('Hashtag tokens')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Create a token' })).toBeInTheDocument();
+    expect(screen.getByText('Discover communities')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Launch a community' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'People' }));
     await waitFor(() => {
@@ -259,7 +259,7 @@ describe('TokenList search experience', () => {
   });
 
   it.each([
-    ['Tokens', tokenServiceMocks.listAll, 'Unable to load tokens right now. Please try again.', 'No token sales are available right now.', 'DEFAULT'],
+    ['Community tokens', tokenServiceMocks.listAll, 'Unable to load tokens right now. Please try again.', 'No community token sales are available right now.', 'DEFAULT'],
     ['People', searchApiMocks.fetchTopTraders, 'Unable to load leaderboard. Please try again.', 'No leaderboard data is available right now.', 'alpha.chain'],
   ])('says that %s failed to load rather than that there are none, and can retry', async (tab, load, failed, none, shown) => {
     load.mockRejectedValueOnce(new Error('Service unavailable'));
@@ -275,7 +275,7 @@ describe('TokenList search experience', () => {
   });
 
   it.each([
-    ['Tokens', tokenServiceMocks.listAll, 'No token sales are available right now.'],
+    ['Community tokens', tokenServiceMocks.listAll, 'No community token sales are available right now.'],
     ['People', searchApiMocks.fetchTopTraders, 'No leaderboard data is available right now.'],
   ])('says that there are no %s when there are none', async (tab, load, none) => {
     load.mockResolvedValueOnce({
@@ -291,7 +291,7 @@ describe('TokenList search experience', () => {
   it('opens one category with view all and returns to all results', async () => {
     renderView();
 
-    fireEvent.change(screen.getByLabelText('Search trends, people or posts'), {
+    fireEvent.change(screen.getByLabelText('Search hashtags, people or posts'), {
       target: { value: 'hello' },
     });
 
@@ -305,14 +305,14 @@ describe('TokenList search experience', () => {
     expect(screen.getByText('user.chain')).toBeInTheDocument();
     expect(screen.getByText('Searchable post')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Tokens 4' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Community tokens 4' })).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(screen.getByRole('button', { name: 'View all' }));
 
     expect(await screen.findByText('DELTA')).toBeInTheDocument();
     expectSectionFetched('tokens', 'hello', 1);
     expect(screen.queryByText('user.chain')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tokens 4' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Community tokens 4' })).toHaveAttribute('aria-pressed', 'true');
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
 
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
@@ -382,7 +382,7 @@ describe('TokenList search experience', () => {
 
     expect(await screen.findByText('BETA')).toBeInTheDocument();
     expectSectionFetched('tokens', 'hello', 1);
-    expect(screen.getByRole('combobox', { name: 'Sort by' })).toHaveTextContent('Market Cap');
+    expect(screen.getByRole('combobox', { name: 'Sort by' })).toHaveTextContent('Token valuation');
     expect(screen.getByRole('combobox', { name: 'Collection' })).toHaveTextContent('All');
 
     fireEvent.click(screen.getByRole('button', { name: 'Price header' }));
@@ -403,7 +403,7 @@ describe('TokenList search experience', () => {
       orderBy: 'price', orderDirection: 'ASC', collection: 'CHINESE',
     });
     expect(screen.getByText('1 result')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tokens 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Community tokens 1' })).toHaveAttribute('aria-pressed', 'true');
 
     chooseOption('Sort by', 'Newest');
 
@@ -430,7 +430,7 @@ describe('TokenList search experience', () => {
 
     renderView();
 
-    fireEvent.change(screen.getByLabelText('Search trends, people or posts'), {
+    fireEvent.change(screen.getByLabelText('Search hashtags, people or posts'), {
       target: { value: 'missing' },
     });
 
@@ -452,7 +452,7 @@ describe('TokenList search experience', () => {
       expect(screen.getByText('Top Traders')).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: 'People' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Tokens' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Community tokens' })).toBeInTheDocument();
   });
 
   it('does not offer to load more when a collection filter has zero tokens', async () => {
@@ -468,7 +468,7 @@ describe('TokenList search experience', () => {
       expect(tokenServiceMocks.listAll).toHaveBeenCalled();
     });
 
-    expect(await screen.findByText('No token sales are available right now.')).toBeInTheDocument();
+    expect(await screen.findByText('No community token sales are available right now.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Load More' })).not.toBeInTheDocument();
 
     // Give any runaway effect a chance to re-fetch before asserting it settled.
@@ -483,7 +483,7 @@ describe('TokenList search experience', () => {
 
     renderView();
 
-    fireEvent.change(screen.getByLabelText('Search trends, people or posts'), {
+    fireEvent.change(screen.getByLabelText('Search hashtags, people or posts'), {
       target: { value: 'fail' },
     });
 

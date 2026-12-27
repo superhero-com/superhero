@@ -90,11 +90,11 @@ const click = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 describe.each([
   [
     'trades', <TokenTrades token={TOKEN} />, (id: string) => trade(id),
-    /trades will appear/i, /failed to load/i, '/api/transactions?token_address=ct_sale',
+    /trades will appear/i, /couldn’t load activity/i, '/api/transactions?token_address=ct_sale',
   ],
   [
     'holders', <TokenHolders token={TOKEN} />, (id: string) => holder(id, '1e+24'),
-    /no holders found/i, /failed to load/i, '/api/tokens/ct_sale/holders?',
+    /no token holders found/i, /failed to load/i, '/api/tokens/ct_sale/holders?',
   ],
 ])('the %s of a token', (_, table, row, empty, failed, address) => {
   it('are asked for by its address', async () => {

@@ -183,7 +183,7 @@ describe('DaoVoteDetailsView ballot', () => {
     renderView();
     expect(await screen.findByRole('progressbar', { name: '60% yes, 55% needed' })).toHaveAttribute('aria-valuenow', '60');
     expect(screen.getByRole('progressbar', { name: '4% of all tokens voted, 10% needed' })).toBeInTheDocument();
-    expect(screen.getByText('Not passing yet: more holders need to vote.')).toBeInTheDocument();
+    expect(screen.getByText('Not passing yet: more token holders need to vote.')).toBeInTheDocument();
   });
 
   it('shows a share just under a pass mark below it, not as the mark', async () => {

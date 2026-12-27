@@ -24,7 +24,7 @@ describe('Personal shortcuts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save Stage lights' }));
     first.unmount();
     preview();
-    const trends = within(screen.getByRole('region', { name: 'Saved trends' }));
+    const trends = within(screen.getByRole('region', { name: 'Saved communities' }));
     const books = within(screen.getByRole('region', { name: 'Reading list' }));
     expect(trends.getByRole('link')).toHaveAttribute('href', '/trends/tokens/NEW%20SOUND');
     expect(books.getByRole('link')).toHaveAttribute('href', '/articles/post_9');
@@ -35,7 +35,7 @@ describe('Personal shortcuts', () => {
 
   it('closes the mobile saved list with Escape or a click outside', () => {
     render(<MemoryRouter><Saved kind="trends" /></MemoryRouter>);
-    const summary = screen.getByText('Saved trends').closest('summary')!;
+    const summary = screen.getByText('Saved communities').closest('summary')!;
     fireEvent.click(summary);
     const panel = summary.closest('details')!;
     expect(panel.open).toBe(true);
@@ -52,7 +52,7 @@ describe('Personal shortcuts', () => {
     const opener = screen.getByText('How tokens work');
     fireEvent.click(opener);
     expect(screen.getByText('Fund the gig')).toBeVisible();
-    expect(screen.getByText(/Hashtag tokens can lose all their value/)).toBeVisible();
+    expect(screen.getByText(/Community tokens can lose all their value/)).toBeVisible();
     expect(screen.getByRole('link', { name: 'Explore #MUSIC' })).toHaveAttribute('href', '/trends/tokens/MUSIC');
     fireEvent.click(opener);
     expect(screen.getByText('Fund the gig')).not.toBeVisible();

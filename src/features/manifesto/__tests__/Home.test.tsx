@@ -42,11 +42,11 @@ describe('Superhero manifesto', () => {
     expect(screen.getByRole('link', { name: '#MUSIC' })).toHaveAttribute('href', '/trends/tokens/MUSIC');
     expect(screen.getByText('0.000125 AE')).toBeInTheDocument();
     expect(screen.getByText('76 AE')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'View token sale' }))
+    expect(screen.getByRole('link', { name: 'View community token sale' }))
       .toHaveAttribute('href', '/trends/tokens/MUSIC?openTrade=1');
     expect(screen.getByRole('link', { name: 'Open #MUSIC treasury' }))
       .toHaveAttribute('href', '/trends/dao/ct_example');
-    expect(screen.getByRole('link', { name: 'Explore token sales' }))
+    expect(screen.getByRole('link', { name: 'Explore community token sales' }))
       .toHaveAttribute('href', '/trends/tokens');
     expect(screen.getByRole('link', { name: 'Launch your own' }))
       .toHaveAttribute('href', '/trends/create');
@@ -56,7 +56,7 @@ describe('Superhero manifesto', () => {
     mount();
     fireEvent.click(screen.getByText('When do I need a wallet?'));
     expect(screen.getByText(/without signing in/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Get AE' })).toHaveAttribute('href', '/get-ae');
+    expect(screen.getByRole('link', { name: 'Get AE coins' })).toHaveAttribute('href', '/get-ae');
     fireEvent.click(screen.getByText('How can I support creators?'));
     expect(screen.getByRole('link', { name: 'Read Articles' })).toHaveAttribute('href', '/articles');
   });
@@ -69,7 +69,7 @@ describe('Superhero manifesto', () => {
     fireEvent.click(screen.getByRole('button', { name: 'A meetup' }));
     expect(screen.getByRole('figure')).toHaveTextContent('workshops');
     expect(screen.getByRole('button', { name: 'A garden' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('link', { name: 'Explore community funds' })).toHaveAttribute('href', '/trends/daos');
+    expect(screen.getByRole('link', { name: 'Explore community treasuries' })).toHaveAttribute('href', '/trends/daos');
   });
 
   it.each(['zh', 'ar', 'ru'] as const)('renders the cover, all three principles and the examples in %s', async (lang) => {

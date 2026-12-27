@@ -30,7 +30,7 @@ describe('post reading layout', () => {
     expect(within(text as HTMLElement).queryByTestId('market-card')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '#LONG-TREND' }))
       .toHaveAttribute('href', '/trends/tokens/LONG-TREND?showTrade=0');
-    const cards = screen.getByRole('region', { name: 'Mentioned trends' });
+    const cards = screen.getByRole('region', { name: 'Mentioned communities' });
     expect(within(cards).getAllByTestId('market-card')).toHaveLength(2);
     expect(within(cards).getAllByTestId('market-card')[0]).toHaveAttribute('data-compact', 'true');
   });

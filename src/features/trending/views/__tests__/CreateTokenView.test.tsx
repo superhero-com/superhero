@@ -378,7 +378,7 @@ describe('CreateTokenView language auto-detection', () => {
 
     expect(await screen.findByText('Trading live')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Launch community' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'View token sale' }))
+    expect(screen.getByRole('link', { name: 'View community token sale' }))
       .toHaveAttribute('href', '/trends/tokens/BITCOIN?openTrade=1');
     expect(screen.queryByLabelText('Amount to spend (AE)')).not.toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Try another hashtag' }));

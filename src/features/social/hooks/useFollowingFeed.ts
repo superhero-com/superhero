@@ -14,20 +14,22 @@ const followingFeedKey = (viewer?: string, language?: Language) => [
   'following-feed', ...socialGraphScope(), viewer, language,
 ];
 
-/** Home "Following" feed: posts from accounts `viewer` follows, newest first. */
+/** Newest posts from followed accounts or locally selected interests, never both. */
 export function useFollowingFeed(
   viewer: string | undefined,
   language: Language | undefined,
   enabled: boolean,
+  interests?: string[],
 ) {
-  const isEnabled = enabled && !!viewer?.startsWith('ak_');
+  const topics = interests?.join(',');
+  const isEnabled = enabled && (interests ? !!topics : !!viewer?.startsWith('ak_'));
 
   const feedQuery = useInfiniteQuery({
-    queryKey: followingFeedKey(viewer, language),
+    queryKey: topics ? ['interest-feed', topics, language] : followingFeedKey(viewer, language),
     enabled: isEnabled,
     initialPageParam: 1,
     queryFn: ({ pageParam }) => SuperheroApi.listPosts({
-      followedBy: viewer,
+      ...(topics ? { topics } : { followedBy: viewer }),
       page: pageParam,
       limit: FOLLOWING_FEED_PAGE_SIZE,
       orderBy: 'created_at',
@@ -50,7 +52,7 @@ export function useFollowingFeed(
       return true;
     });
   }, [feedQuery.data]);
-  const feedEmpty = feedQuery.isSuccess && items.length === 0;
+  const feedEmpty = !interests && feedQuery.isSuccess && items.length === 0;
 
   // Only an empty feed needs this, to tell "follows nobody" from "nobody posted".
   const followsAnyoneQuery = useQuery({
@@ -68,7 +70,7 @@ export function useFollowingFeed(
 
   return {
     items,
-    followsNobody: followsAnyoneQuery.data === false,
+    followsNobody: !interests && followsAnyoneQuery.data === false,
     isLoading: isEnabled && (feedQuery.isPending || (feedEmpty && followsAnyoneQuery.isPending)),
     // A failed refresh leaves the loaded posts valid, and the next focus retries it.
     error: feedQuery.isRefetchError && items.length ? null : feedQuery.error,

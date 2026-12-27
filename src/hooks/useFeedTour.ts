@@ -1,3 +1,5 @@
+import { WELCOME_SEEN } from '@/features/welcome/visit';
+import { safeLocalStringStorage } from '@/utils/jotaiSafeLocalStorage';
 import { useAtom } from 'jotai';
 import { atomWithStorage } from 'jotai/utils';
 
@@ -14,7 +16,8 @@ function stillDismissed() {
 
 export function useFeedTour(connected = false) {
   const [choice, setChoice] = useAtom(dismissed);
-  const visible = choice === 0 || (choice !== 1 && !connected && !stillDismissed());
+  const visible = choice === 0 || (choice !== 1 && !connected
+    && !safeLocalStringStorage.getItem(WELCOME_SEEN) && !stillDismissed());
   const setVisible = (value: boolean) => {
     try { setChoice(value ? 0 : 1); } catch { /* In-memory change still applies. */ }
   };

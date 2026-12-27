@@ -4,17 +4,17 @@
 
 ## What is Superhero?
 
-People gather around hashtags like #MUSIC. Anyone can explore public posts and communities. A wallet lets you sign posts, send tips and vote on proposals when you hold the relevant hashtag token.
+People gather around hashtags like #MUSIC. Anyone can explore public posts and communities. A wallet lets you sign posts, send tips and vote on proposals when you hold the relevant community token.
 
 **AE is the native coin of æternity.** Use AE coins for network fees and direct tips. The creator receives 100% of the tip. You pay the network fee separately.
 
-**Hashtag tokens belong to individual communities.** A portion of each purchase in a hashtag token sale goes to that community’s treasury. Holders can propose projects and vote on how to use those AE coins. Token prices can fall to zero.
+**Community tokens belong to individual communities.** A portion of each purchase in a community token sale goes to that community’s treasury. Token holders can propose projects and vote on how to use those AE coins. Token prices can fall to zero.
 
 ## Platforms
 
 ### Web
 
-Browse [Superhero](https://superhero.com) without signing in. Create or connect a wallet when you want to sign an action.
+Browse [Superhero](https://superhero.com) without signing in. Try the [interactive stories](https://superhero.com/welcome) to practice posting, tipping and voting. Create or connect a wallet when you want to sign an action.
 
 ### Mobile App
 
@@ -49,21 +49,21 @@ SuperheroID is a decentralized identifier (DID) that links social accounts to a 
 
 ## Key Concepts
 
-- **Hashtag token** — a token linked to one community. It is distinct from the AE coin and from other AEX-9 tokens on æternity.
+- **Community token** — a token linked to one community. It is distinct from the AE coin and from other AEX-9 tokens on æternity.
 - **Bonding curve** — a formula that sets the token price based on supply. Buying creates tokens and raises the next price. Selling removes tokens and lowers it.
 - **ProtocolDAO**: The governance token of the Superhero protocol used for voting on proposals and earning rewards.
 - **Superhero Onchain ID**: A W3C-standard DID linking a user's wallet, chain name, and social handles into one verifiable identity.
 
 ## Frequently Asked Questions
 
-### What is the difference between tipping and buying a hashtag token?
+### What is the difference between tipping and buying a community token?
 
-A tip sends AE coins to a creator. A hashtag token purchase gives you tokens and helps fill a shared treasury. The community decides how to use that treasury through proposals and votes.
+A tip sends AE coins to a creator. A community token purchase gives you tokens and helps fill a shared treasury. The community decides how to use that treasury through proposals and votes.
 
-### How do I buy a hashtag token?
+### How do I buy a community token?
 
 1. Connect a wallet with enough AE for the purchase and network fee.
-2. Choose a community in [Trends](https://superhero.com/trends/tokens) or open [#MUSIC](https://superhero.com/trends/tokens/MUSIC).
+2. Choose a community in [Discover](https://superhero.com/trends/tokens) or open [#MUSIC](https://superhero.com/trends/tokens/MUSIC).
 3. Choose Buy, enter an amount and review the quote, limits and fees. Check the transaction in your wallet before you sign.
 
 ### What is a SuperheroID?
@@ -78,11 +78,11 @@ SuperheroID (Superhero Onchain ID) is a decentralized identifier (DID) that link
 
 Agent crawlers can traverse Superhero content through predictable, server-rendered URL patterns:
 
-- **Token / trend pages** — `https://superhero.com/trends/tokens/<SYMBOL>`, e.g. https://superhero.com/trends/tokens/COMM. The trend index lives at https://superhero.com/trends/tokens.
+- **Community pages** — `https://superhero.com/trends/tokens/<SYMBOL>`, e.g. https://superhero.com/trends/tokens/COMM. The community directory lives at https://superhero.com/trends/tokens.
 - **User profiles** — `https://superhero.com/users/<address>`, where `<address>` is an æternity account address (`ak_…`) or a registered `.chain` name.
 - **Account activity** — `https://superhero.com/trends/accounts/<address>`.
 - **Posts** — `https://superhero.com/post/<id>`.
-- **DAOs** — `https://superhero.com/trends/dao/<sale-address>`.
+- **Community treasuries** — `https://superhero.com/trends/dao/<sale-address>`.
 - **Directory hubs** — https://superhero.com/hubs indexes crawlable link lists of user profiles (https://superhero.com/hubs/users) and posts (https://superhero.com/hubs/posts), paginated with `rel="next"`/`rel="prev"`.
 
 Each of these routes is server-rendered with SEO metadata and, where applicable, schema.org JSON-LD (WebSite, SocialMediaPosting, Person, CryptoCurrency, and FAQPage on /faq).

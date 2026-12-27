@@ -75,6 +75,7 @@ const Home = () => {
               {' '}
               <ArrowRight size={19} aria-hidden="true" />
             </Link>
+            <Link to="/welcome" className="manifesto__start">{common('welcome.tour')}</Link>
             <button type="button" onClick={() => read(document.getElementById('token-sales'))}>
               {common('homeSales.saleTitle')}
               <ArrowDown size={17} aria-hidden="true" />

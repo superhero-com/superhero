@@ -111,10 +111,18 @@ async function fetchToken(name){
 }
 
 async function buildMeta(pathname, origin){
+  if (pathname === '/welcome') {
+    return {
+      title: 'Welcome to Superhero',
+      description: 'Pick your topics or try a practice story. Learn how to share a post, tip a creator and vote on community projects without a wallet.',
+      canonical: `${origin}/welcome`,
+      ogImage: `${origin}/manifesto/start/hero.webp`,
+    };
+  }
   // Root
   if (pathname === '/' || pathname === '') {
     return {
-      title: 'Superhero – Posts, creators and hashtag tokens',
+      title: 'Superhero – Posts, creators and community tokens',
       description: 'Read posts by hashtag, follow creators and send tips in AE. Explore and trade community tokens on Superhero.',
       canonical: `${origin}/`,
       ogImage: `${origin}/og-default.png`,
@@ -130,8 +138,8 @@ async function buildMeta(pathname, origin){
   // Trends page
   if (pathname === '/trends' || pathname === '/trends/tokens') {
     return {
-      title: 'Superhero.com – Tokenize Trends. Own the Hype. Build Communities.',
-      description: 'Discover and tokenize trending topics. Trade tokens, build communities, and own the hype on Superhero.',
+      title: 'Discover communities – Superhero',
+      description: 'Find your community by hashtag. Read posts, join the chat and see which projects token holders can fund.',
       canonical: `${origin}/trends/tokens`,
       ogImage: `${origin}/og-default.png`,
       jsonLd: {
@@ -281,8 +289,8 @@ async function buildMeta(pathname, origin){
   if (dao) {
     const sale = dao[1];
     return {
-      title: `DAO – ${sale} – Superhero`,
-      description: 'View DAO details, proposals, and votes on Superhero.',
+      title: `Community treasury – ${sale} – Superhero`,
+      description: 'See the community treasury, project proposals and votes on Superhero.',
       canonical: `${origin}/trends/dao/${sale}`,
       ogImage: `${origin}/og-default.png`,
     };
@@ -292,7 +300,7 @@ async function buildMeta(pathname, origin){
     const sale = daov[1];
     const voteId = daov[2];
     return {
-      title: `DAO Vote ${voteId} – ${sale} – Superhero`,
+      title: `Community vote ${voteId} – ${sale} – Superhero`,
       description: 'Vote details on Superhero.',
       canonical: `${origin}/trends/dao/${sale}/vote/${voteId}/${daov[3]}`,
       ogImage: `${origin}/og-default.png`,

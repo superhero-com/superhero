@@ -830,7 +830,7 @@ const TokenList = () => {
                   <Link to="/trends/create" className="ink-create" aria-label={t('tokenList.tokenizeTrend')}>
                     <Plus size={17} aria-hidden="true" />
                     <span className="ink-full-label">{t('tokenList.tokenizeTrend')}</span>
-                    <span className="ink-short-label">{copy('comic.create')}</span>
+                    <span className="ink-short-label">{copy('welcome.shortBuild')}</span>
                   </Link>
                 </div>
               </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight, Search, Users,
 } from 'lucide-react';
@@ -21,6 +21,11 @@ type CommunityPage = { items: TokenDto[]; meta: { currentPage: number; totalPage
 
 type OrderBy = 'market_cap' | 'treasury' | 'created_at' | 'holders_count';
 const Daos = () => {
+  const [params] = useSearchParams();
+  const proposing = params.get('create') === '1';
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [proposing]);
   const { t, i18n } = useTranslation('governance');
   const { t: daoT } = useTranslation('dao');
   const { t: common } = useTranslation('common');
@@ -113,8 +118,8 @@ const Daos = () => {
               </div>
             </dl>
             <div className="fund-community-actions">
-              <Link to={`/trends/dao/${token.sale_address}`} className="fund-enter">
-                {daoT('openDao')}
+              <Link to={`/trends/dao/${token.sale_address}${proposing ? '?create=1' : ''}`} className="fund-enter">
+                {proposing ? common('welcome.project') : daoT('openDao')}
                 {' '}
                 <ArrowRight size={15} aria-hidden="true" />
               </Link>
@@ -168,9 +173,9 @@ const Daos = () => {
           <header className="fund-cover">
             <img alt="" src="/manifesto/treasury.webp" fetchPriority="high" />
             <div>
-              <h1 id="gov-communities-title">{common('nav.dao')}</h1>
-              <p>{common('funds.intro')}</p>
-              {music?.sale_address && (
+              <h1 id="gov-communities-title">{common(proposing ? 'welcome.project' : 'nav.dao')}</h1>
+              <p>{common(proposing ? 'welcome.pickCommunity' : 'funds.intro')}</p>
+              {!proposing && music?.sale_address && (
                 <Link to={`/trends/dao/${music.sale_address}`} className="fund-enter">
                   {common('funds.example')}
                   {' '}

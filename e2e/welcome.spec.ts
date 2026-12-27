@@ -1,0 +1,133 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.use({ baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:5173' });
+
+const feedButton = (page: Page) => page.locator('button[aria-controls="feed-composer"]');
+const practiceButton = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+
+test('a first visit loads only the welcome route, which is skippable and replayable', async ({ page }) => {
+  const assets: string[] = [];
+  page.on('request', (r) => assets.push(new URL(r.url()).pathname));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/own your voice/i);
+  expect(assets.filter((name) => name === '/manifesto/start/hero.webp')).toHaveLength(1);
+  expect(assets.filter((name) => /\/(FeedList|Practice|CreatePost|RightRail)[.-]/.test(name))).toEqual([]);
+  await page.getByRole('link', { name: 'Skip to feed' }).click();
+  await expect(feedButton(page)).toBeVisible();
+  await page.goto('/');
+  await expect(feedButton(page)).toBeVisible();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Swap', exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Start here' }).click();
+  await expect(page.locator('.start-panels > *')).toHaveCount(4);
+});
+
+test('direct composition is never redirected', async ({ page }) => {
+  await page.goto('/?post=new');
+  await expect(page.locator('#feed-composer textarea')).toBeVisible();
+});
+
+test('local topics request real feed filters, persist and can be cleared', async ({ page }) => {
+  const filters: string[] = [];
+  await page.route('**/api/posts?*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has('topics')) filters.push(params.get('topics')!);
+    return route.fulfill({ json: { items: [], meta: { currentPage: 1, totalPages: 1 } } });
+  });
+  await page.goto('/');
+  await page.getByRole('link', { name: /pick topics/i }).click();
+  await practiceButton(page, '#ART');
+  await practiceButton(page, '#MUSIC');
+  await page.getByRole('link', { name: 'See my feed' }).click();
+  await expect(page.getByText('No posts in English yet')).toBeVisible();
+  expect(filters).toEqual(['MUSIC,ART']);
+  await practiceButton(page, 'Show all languages');
+  await expect(page.getByText(/No posts on your topics/)).toBeVisible();
+  expect(filters).toEqual(['MUSIC,ART', 'MUSIC,ART']);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'My topics' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Edit topics' }).click();
+  await practiceButton(page, '#ART');
+  await practiceButton(page, '#MUSIC');
+  await page.getByRole('link', { name: 'Show all posts' }).click();
+  await expect(feedButton(page)).toBeVisible();
+  await expect(page.locator('.sh-topics')).toHaveCount(0);
+});
+
+test('practice vote updates the illustrated treasury and can be replayed both ways', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Try a demo' }).click();
+  await expect(page.getByText(/Practice only/)).toBeVisible();
+  await expect(page.locator('.practice-ledger')).toContainText('1,999.90 AE');
+  await practiceButton(page, 'Practice buying #MUSIC');
+  await expect(page.locator('.practice-ledger')).toContainText('2,000.00 AE');
+  await page.getByText('How does voting work?').click();
+  await expect(page.locator('.practice-rules')).toContainText('555 AE');
+  await practiceButton(page, 'Vote yes');
+  await expect(page.locator('.practice-tally')).toContainText('60% yes · 40% no');
+  await expect(page.locator('.practice-ledger')).toContainText('800.00 AE');
+  await expect(page.getByRole('link', { name: 'Explore #MUSIC' })).toHaveAttribute('href', '/trends/tokens/MUSIC');
+  await practiceButton(page, 'Play again');
+  await practiceButton(page, 'Practice buying #MUSIC');
+  await practiceButton(page, 'Vote no');
+  await expect(page.locator('.practice-tally')).toContainText('40% yes · 60% no');
+  await expect(page.locator('.practice-ledger')).toContainText('2,000.00 AE');
+  await expect(page.getByText(/without approval/)).toBeVisible();
+});
+
+test('switch stories, sign a sample poster, tip and send a mock meetup invite on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/welcome?demo=art');
+  await practiceButton(page, 'Orbit');
+  await expect(page.locator('.practice-ledger')).toContainText('Orbit');
+  await practiceButton(page, 'Sign a practice post');
+  await practiceButton(page, '5 AE');
+  await practiceButton(page, 'Tip 5 AE in demo');
+  await expect(page.locator('.practice-ledger')).toContainText('Artist +5 AE');
+  await page.getByRole('link', { name: '#TECH', exact: true }).click();
+  await practiceButton(page, 'Code club');
+  await practiceButton(page, 'Launch demo club');
+  await practiceButton(page, 'Sunday');
+  await practiceButton(page, 'Send practice invite');
+  await expect(page.locator('.practice-ledger')).toContainText('Sunday');
+  await expect(page.locator('.practice-ledger')).toContainText('Code club');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('the mobile Create menu links directly to each action', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/welcome');
+  await practiceButton(page, 'Create');
+  await expect(page.getByRole('menuitem')).toHaveCount(5);
+  const actions = [
+    ['Write a post', '/?post=new'], ['Write an article', '/articles/new'],
+    ['Upload a Short', '/shorts/studio/upload'], ['Launch a community', '/trends/create'],
+    ['Propose a project', '/trends/daos?create=1'],
+  ];
+  await Promise.all(actions.map(([name, path]) => (
+    expect(page.getByRole('menuitem', { name })).toHaveAttribute('href', path)
+  )));
+  await page.getByRole('menuitem', { name: 'Propose a project' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/propose a project/i);
+});
+
+const layouts = [['en', 1024], ['ru', 360], ['zh', 390], ['ar', 320]] as const;
+layouts.forEach(([language, width]) => {
+  test(`renders the first visit and practice in ${language} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 760 });
+    await page.addInitScript((lang) => localStorage.setItem('lng', lang), language);
+    await page.goto('/welcome');
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await expect(page.locator('.start-panels > *')).toHaveCount(4);
+    await expect(page.locator('main')).not.toContainText('welcome.');
+    await page.locator('.start-intro .ink-action').click();
+    await expect(page.locator('.practice-note')).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('welcome.');
+    const sheet = page.locator('.start-sheet');
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(await sheet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+});

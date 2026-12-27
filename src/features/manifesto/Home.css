@@ -55,6 +55,7 @@
   min-height: 44px;
   text-decoration: none;
 }
+.manifesto__links .manifesto__start { color: var(--acid); font-weight: 750; font-size: 14px; }
 .manifesto__links button svg { color: var(--acid); }
 .manifesto__links button:hover, .manifesto__strip :is(a, button):hover { color: var(--acid); text-decoration: underline; }
 .manifesto__chapters { padding: 3.5cqi var(--gutter) 4cqi; }

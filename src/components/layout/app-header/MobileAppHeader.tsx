@@ -8,14 +8,13 @@ import { DEFAULT_PAST_TIMEFRAME } from '@/utils/constants';
 import { tokenPrice } from '@/features/trending/components/TokenRanking/ranking';
 import { Decimal } from '@/libs/decimal';
 import { formatFractionalPrice } from '@/utils/common';
-import { TRENDING_ENABLED } from '@/config';
 import { useQuery } from '@tanstack/react-query';
 import { LogOut, User } from 'lucide-react';
 import React, { Suspense, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import AddressAvatar from '../../AddressAvatar';
-import { Prize as Gift } from './InkIcons';
+import { CreateMenu } from './CreateMenu';
 import LanguageSwitcher from '../LanguageSwitcher';
 import Favicon from '../../../svg/favicon.svg?react';
 import { HeaderLogo } from '../../../icons';
@@ -149,16 +148,7 @@ const MobileAppHeader = () => {
             </Link>
             <LanguageSwitcher variant="compact" side="bottom" align="start" />
             <div className="flex-grow" />
-            {TRENDING_ENABLED && (
-              <Link
-                to="/trends/invite"
-                className="flex items-center justify-center min-h-[44px] min-w-[44px] rounded-lg text-[var(--standard-font-color)] transition-colors duration-200 hover:bg-white/10 no-underline hover:no-underline"
-                style={{ textDecoration: 'none' }}
-                aria-label={t('nav.earnRewards')}
-              >
-                <Gift className="h-5 w-5" aria-hidden="true" />
-              </Link>
-            )}
+            <CreateMenu compact />
             {activeAccount && <Suspense fallback={null}><NotificationBell /></Suspense>}
             {activeAccount ? (
               <DropdownMenu>

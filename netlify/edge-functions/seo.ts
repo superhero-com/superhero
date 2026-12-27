@@ -143,6 +143,14 @@ async function buildMeta(pathname: string, fullUrl: URL): Promise<Meta> {
       ogImage: `${fullUrl.origin}/manifesto/cover.webp`,
     };
   }
+  if (pathname === '/welcome') {
+    return {
+      title: 'Welcome to Superhero',
+      description: 'Pick your topics or try a practice story. Learn how to share a post, tip a creator and vote on community projects without a wallet.',
+      canonical: `${fullUrl.origin}/welcome`,
+      ogImage: `${fullUrl.origin}/manifesto/start/hero.webp`,
+    };
+  }
   // Root
   if (pathname === '/' || pathname === '') {
     const rootDescription = [
@@ -150,7 +158,7 @@ async function buildMeta(pathname: string, fullUrl: URL): Promise<Meta> {
       'Explore and trade community tokens on Superhero.',
     ].join(' ');
     return {
-      title: 'Superhero – Posts, creators and hashtag tokens',
+      title: 'Superhero – Posts, creators and community tokens',
       description: rootDescription,
       canonical: `${fullUrl.origin}/`,
       ogImage: `${fullUrl.origin}/og-default.png`,
@@ -166,11 +174,11 @@ async function buildMeta(pathname: string, fullUrl: URL): Promise<Meta> {
   // Trends page
   if (pathname === '/trends' || pathname === '/trends/tokens') {
     const trendsDescription = [
-      'Discover and tokenize trending topics.',
-      'Trade tokens, build communities, and own the hype on Superhero.',
+      'Find your community by hashtag.',
+      'Read posts, join the chat and see which projects token holders can fund.',
     ].join(' ');
     return {
-      title: 'Superhero.com – Tokenize Trends. Own the Hype. Build Communities.',
+      title: 'Discover communities – Superhero',
       description: trendsDescription,
       canonical: `${fullUrl.origin}/trends/tokens`,
       ogImage: `${fullUrl.origin}/og-default.png`,

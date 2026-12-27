@@ -142,6 +142,6 @@ describe('GovernancePolls', () => {
   it('gives the list a page heading for screen readers', () => {
     renderPolls();
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Network polls' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Network governance' })).toBeInTheDocument();
   });
 });

@@ -10,6 +10,7 @@ import { contentSettingsOpenAtom } from '@/hooks/useContentSettings';
 import { HeaderLogo } from '../../../icons';
 import { NotificationBell } from '../../../features/notifications';
 import './Navigation.css';
+import { CreateMenu } from './CreateMenu';
 import { More, Tune } from './InkIcons';
 import HeaderWalletButton from './HeaderWalletButton';
 import LanguageSwitcher from '../LanguageSwitcher';
@@ -150,6 +151,7 @@ const WebAppHeader = () => {
           </button>
           {secondary.map(renderItem)}
         </div>
+        <CreateMenu />
       </nav>
       <div className="mt-auto flex flex-col gap-3 px-4 pt-2 pb-6">
         <LanguageSwitcher className="sh-side__language" variant="bar" side="top" align="start" />

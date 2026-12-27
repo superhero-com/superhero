@@ -1,6 +1,7 @@
 import { BookOpen, ChevronDown, ArrowRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
+import { CoinBasics } from './CoinBasics';
 
 const panels = [
   { key: 'find', art: 'trends' },
@@ -20,6 +21,7 @@ export const TokenComic = ({ compact = false }: { compact?: boolean }) => {
         <ChevronDown size={16} aria-hidden="true" />
       </summary>
       <div className="comic-story">
+        <CoinBasics />
         <ol>
           {panels.map(({ key, art }, index) => (
             <li key={key}>
@@ -34,6 +36,10 @@ export const TokenComic = ({ compact = false }: { compact?: boolean }) => {
         </ol>
         <footer>
           <p>{t('comic.risk')}</p>
+          <Link to="/welcome?demo=music">
+            {t('welcome.tryMusic')}
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
           {showExample && (
           <Link to="/trends/tokens/MUSIC">
             {t('comic.example')}

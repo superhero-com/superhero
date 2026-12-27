@@ -277,7 +277,7 @@ describe('Create proposal', () => {
     fireEvent.click(await screen.findByRole('radio', { name: /^Fund a project/ }));
     fireEvent.change(await screen.findByLabelText('How much AE?'), { target: { value: amount } });
     fireEvent.change(screen.getByLabelText('Who receives the AE?'), { target: { value: AK } });
-    fireEvent.change(screen.getByLabelText('Why should holders say yes?'), { target: { value: 'Fund the meetup' } });
+    fireEvent.change(screen.getByLabelText('Why should token holders say yes?'), { target: { value: 'Fund the meetup' } });
     fireEvent.click(screen.getByRole('button', { name: /Review proposal/ }));
   };
 
@@ -307,7 +307,7 @@ describe('Create proposal', () => {
     expect(screen.getByText('Pick the event date.')).toBeInTheDocument();
     expect(screen.getByText('Enter an amount.')).toBeInTheDocument();
     expect(screen.getByText('Enter an account address.')).toBeInTheDocument();
-    expect(screen.getByText('Tell holders why.')).toBeInTheDocument();
+    expect(screen.getByText('Tell token holders why.')).toBeInTheDocument();
     expect(screen.getByLabelText('How much AE?')).toHaveAttribute('aria-invalid', 'true');
   });
 
@@ -487,7 +487,7 @@ describe('Create proposal', () => {
     fireEvent.change(screen.getByLabelText('Event date'), { target: { value: '2099-03-14' } });
     fireEvent.change(screen.getByLabelText('How much AE?'), { target: { value: '150' } });
     fireEvent.change(screen.getByLabelText('Who receives the AE?'), { target: { value: AK } });
-    fireEvent.change(screen.getByLabelText('Why should holders say yes?'), { target: { value: 'Venue and snacks' } });
+    fireEvent.change(screen.getByLabelText('Why should token holders say yes?'), { target: { value: 'Venue and snacks' } });
     fireEvent.click(screen.getByRole('button', { name: /Review proposal/ }));
     expect(await screen.findByText('Send 150 AE from the treasury to fund the event')).toBeInTheDocument();
     expect(screen.getByText(/Superhero Meetup · Sofia · /)).toBeInTheDocument();
@@ -506,7 +506,7 @@ describe('Create proposal', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Other proposal types' }));
     fireEvent.click(await screen.findByRole('radio', { name: /^Move to a new DAO/ }));
     fireEvent.change(screen.getByLabelText('Address of the new DAO'), { target: { value: DAO } });
-    fireEvent.change(screen.getByLabelText('Why should holders say yes?'), { target: { value: 'Better rules' } });
+    fireEvent.change(screen.getByLabelText('Why should token holders say yes?'), { target: { value: 'Better rules' } });
     fireEvent.click(screen.getByRole('button', { name: 'Review proposal' }));
   };
 

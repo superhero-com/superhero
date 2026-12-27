@@ -325,7 +325,7 @@ const KNOWN_FUNCTIONS: Record<string, readonly KnownFn[]> = {
     ],
   }],
   create_community: [{
-    title: 'Create a token',
+    title: 'Launch a community',
     effect: 'Creates a new community token and spends the AE attached to this call on the '
       + 'first tokens.',
     argTypes: [isStringArg, isStringArg, isIntArg, isBoolArg, isMapArg],

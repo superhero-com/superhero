@@ -35,7 +35,7 @@ import { test, expect } from '@playwright/test';
 // live inside the dependency rather than in our source, so a source-level allowlist review
 // cannot see them; only a walk under the real header can.
 const ROUTES = [
-  '/', '/index.html',
+  '/', '/?sortBy=latest', '/welcome?demo=music', '/index.html',
   '/trends', '/trends/tokens', '/trends/create',
   '/wallet', '/invite', '/chat',
   '/defi/swap', '/defi/pool', '/defi/bridge', '/get-ae',
@@ -114,6 +114,7 @@ test.describe('production asset delivery', () => {
     const seen: string[] = [];
     page.on('request', (request) => seen.push(new URL(request.url()).pathname));
     await page.goto('/');
+    await page.getByRole('link', { name: 'Skip to feed' }).click();
     const toggle = page.locator('button[aria-controls="feed-composer"]');
     const input = page.locator('#feed-composer textarea');
     await expect(toggle).toBeVisible();

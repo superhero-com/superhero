@@ -62,19 +62,28 @@ export async function topics(dates: string[]): Promise<Topic[]> {
 }
 
 export type Board = 'followers' | 'received' | 'replies' | 'sent' | 'activity';
-export type Score = { address: string; value: BigNumber; events: number };
+export type Score = {
+  address: string;
+  value: BigNumber;
+  events: number;
+  discussion?: string;
+};
 export type Ranking = { scores: Score[]; sample?: number; limited?: boolean };
 
 function tally() {
   const scores = new Map<string, Score>();
   return {
-    add(address: string, value: BigNumber.Value) {
+    add(address: string, value: BigNumber.Value, discussion?: string) {
       if (!address?.startsWith('ak_')) return;
       const amount = new BigNumber(value);
       if (!amount.isFinite() || !amount.gt(0)) return;
       const score = scores.get(address);
       scores.set(address, {
-        address, value: amount.plus(score?.value ?? 0), events: (score?.events ?? 0) + 1,
+        address,
+        value: amount.plus(score?.value ?? 0),
+        events: (score?.events ?? 0) + 1,
+        // The API orders discussions by replies, so keep the author's first (busiest) one.
+        discussion: score?.discussion ?? discussion,
       });
     },
     ranked() {
@@ -136,7 +145,7 @@ export async function tipRankings() {
   };
 }
 
-type Discussion = { sender_address: string; total_comments: number };
+type Discussion = { id: string; sender_address: string; total_comments: number };
 type Author = { sender_address: string; total_all: number };
 
 export async function loadRanking(board: Exclude<Board, 'received' | 'sent'>, signal: AbortSignal): Promise<Ranking> {
@@ -148,7 +157,7 @@ export async function loadRanking(board: Exclude<Board, 'received' | 'sent'>, si
     const page = await PostsService.listAll({
       limit: 100, orderBy: 'total_comments', orderDirection: 'DESC',
     }) as { items: Discussion[] };
-    page.items.forEach((post) => sums.add(post.sender_address, post.total_comments));
+    page.items.forEach((post) => sums.add(post.sender_address, post.total_comments, post.id));
     return { scores: sums.ranked(), sample: page.items.length };
   }
   const dates = reportDates(30);

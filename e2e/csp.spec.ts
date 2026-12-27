@@ -37,6 +37,7 @@ import { test, expect } from '@playwright/test';
 const ROUTES = [
   '/', '/?sortBy=latest', '/welcome?demo=music', '/index.html',
   '/trends', '/trends/tokens', '/trends/create', '/leaderboard', '/stats',
+  '/trends/tokens?view=leaderboard&by=traders',
   '/wallet', '/invite', '/chat',
   '/defi/swap', '/defi/pool', '/defi/bridge', '/get-ae',
   '/voting', '/faq', '/terms',

@@ -59,7 +59,7 @@ export const TrendsCover = ({ title }: { title: string }) => {
       <div className="ink-space" />
       <div className="ink-hero-text">
         <div className="ink-panel"><img alt="" src="/manifesto/hashtag.webp" /></div>
-        <h1 className="ink-title">{title}</h1>
+        <h2 className="ink-title">{title}</h2>
         <p>{t('comic.intro')}</p>
       </div>
       <TokenComic />

@@ -64,9 +64,9 @@ describe('chat navigation', () => {
     expect(chat?.isExternal).toBeFalsy();
   });
 
-  it('keeps rankings public and stats independent of the Swap preference', () => {
+  it('keeps rankings inside Discover and stats independent of the Swap preference', () => {
     [getMobileMoreNavigationItems, getNavigationItems].forEach((links) => {
-      expect(ids(links())).toContain('leaderboard');
+      expect(ids(links())).not.toContain('leaderboard');
       expect(ids(links(true))).not.toContain('stats');
       expect(ids(links(false, true))).toContain('stats');
       expect(ids(links(false, true))).not.toContain('dex');

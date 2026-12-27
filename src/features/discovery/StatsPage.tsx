@@ -196,7 +196,7 @@ const StatsPage = () => {
       </Story>
       {enabled && <ActivityReport />}
       <div className="story-actions">
-        <Link to="/leaderboard">
+        <Link to="/trends/tokens?view=leaderboard">
           {t('nav.leaderboard')}
           <ArrowUpRight aria-hidden />
         </Link>

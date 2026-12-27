@@ -2177,6 +2177,37 @@
       "next": "Next day",
       "unreported": "No report",
       "missing": "Striped days have no report ({{count}} of {{days}}). Totals only include reported days."
+    },
+    "discover": {
+      "highlights": "Highlights",
+      "communities": "Communities",
+      "trending": "Trending",
+      "thread": "Open top discussion",
+      "allRanks": "See all rankings",
+      "allCommunities": "Explore all communities",
+      "allPosts": "See more posts",
+      "following": "Your communities",
+      "spotlight": "Discover picks",
+      "community": "Community spotlight",
+      "fund": "Community fund",
+      "discussion": "Popular discussion",
+      "talk": "Join the conversation",
+      "fundCopy": "{{amount}} AE in the community fund. See what token holders can vote to support.",
+      "music": "Share a track, meet other fans or pitch a live show for the community to fund.",
+      "openclaw": "Building with OpenClaw? Share a setup, ask a question or find someone to build with.",
+      "open": {
+        "community": "Visit community",
+        "fund": "Explore fund",
+        "discussion": "Read discussion"
+      },
+      "previous": "Previous pick",
+      "next": "Next pick",
+      "shuffle": "Surprise me",
+      "facts": "{{holders}} token holders · {{amount}} AE in the community fund",
+      "facts_one": "{{holders}} token holder · {{amount}} AE in the community fund",
+      "preview": "Posts & communities",
+      "noPreview": "No posts or communities to preview yet.",
+      "launched": "Launched"
     }
   },
   "dex": {
@@ -3741,8 +3772,8 @@
       "resultsCount_other": "{{count}} results",
       "noCategoryResults": "Nothing found for “{{query}}”.",
       "viewAll": "View all",
-      "pageTitle": "Discover communities – Superhero",
-      "pageDescription": "Search for a hashtag, see its posts and check the price of its token. Find creators and traders by name or address.",
+      "pageTitle": "Discover – Superhero",
+      "pageDescription": "Explore trending communities, meet creators, join popular conversations and see who leads the Superhero rankings.",
       "tokenizedTrends": "Discover communities",
       "tokenizeTrend": "Launch a community",
       "noTokenSales": "No community token sales are available right now.",

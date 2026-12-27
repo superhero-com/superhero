@@ -2109,6 +2109,37 @@
       "next": "后一天",
       "unreported": "暂无数据",
       "missing": "斜纹表示当天没有报告（{{days}} 天中有 {{count}} 天）。总数仅包含已有报告的日期。"
+    },
+    "discover": {
+      "highlights": "精选",
+      "communities": "社区",
+      "trending": "热门社区",
+      "thread": "查看热门讨论",
+      "allRanks": "查看所有榜单",
+      "allCommunities": "探索所有社区",
+      "allPosts": "查看更多帖子",
+      "following": "你关注的社区",
+      "spotlight": "发现精选",
+      "community": "社区聚焦",
+      "fund": "社区基金",
+      "discussion": "热门讨论",
+      "talk": "加入讨论",
+      "fundCopy": "社区基金有 {{amount}} AE。看看代币持有者可以投票支持哪些项目。",
+      "music": "分享歌曲、结识乐迷，或提议用社区基金支持一场演出。",
+      "openclaw": "在用 OpenClaw 开发？分享你的配置、提出问题或寻找合作伙伴。",
+      "open": {
+        "community": "进入社区",
+        "fund": "查看基金",
+        "discussion": "阅读讨论"
+      },
+      "previous": "上一个",
+      "next": "下一个",
+      "shuffle": "随机发现",
+      "facts": "{{holders}} 名代币持有者 · 社区基金 {{amount}} AE",
+      "facts_one": "{{holders}} 名代币持有者 · 社区基金 {{amount}} AE",
+      "preview": "帖子和社区",
+      "noPreview": "暂无可预览的帖子或社区。",
+      "launched": "创建的社区"
     }
   },
   "dex": {
@@ -3609,8 +3640,8 @@
       "resultsCount_other": "{{count}} 个结果",
       "noCategoryResults": "未找到与“{{query}}”相关的结果。",
       "viewAll": "查看全部",
-      "pageTitle": "探索社区 – Superhero",
-      "pageDescription": "在 Superhero 上搜索代币化趋势、创作者、交易者和帖子。",
+      "pageTitle": "发现 – Superhero",
+      "pageDescription": "发现热门社区，认识创作者，参与讨论并查看 Superhero 排行榜。",
       "tokenizedTrends": "探索社区",
       "tokenizeTrend": "创建社区",
       "noTokenSales": "目前没有可用的代币销售。",

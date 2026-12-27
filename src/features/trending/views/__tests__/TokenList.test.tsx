@@ -1,4 +1,5 @@
 /* eslint-disable object-curly-newline */
+import BigNumber from 'bignumber.js';
 import React from 'react';
 import {
   act, fireEvent, render, screen, waitFor,
@@ -11,6 +12,7 @@ import {
 import TokenList from '../TokenList';
 
 const searchApiMocks = vi.hoisted(() => ({
+  loadRanking: vi.fn(),
   fetchTrendSearchPreview: vi.fn(),
   fetchTrendSearchSection: vi.fn(),
   fetchPopularPosts: vi.fn(),
@@ -38,6 +40,17 @@ vi.mock('../../../../api/generated', () => ({
   TokensService: {
     listAll: (...args: any[]) => tokenServiceMocks.listAll(...args),
   },
+}));
+
+vi.mock('@/components/AddressAvatar', () => ({ default: () => null }));
+vi.mock('../LeaderboardView', () => ({ default: () => <div>Trader filters</div> }));
+vi.mock('@/features/discovery/activityData', () => ({
+  cacheOptions: { retry: false },
+  loadRanking: (...args: any[]) => searchApiMocks.loadRanking(...args),
+  tipRankings: vi.fn(),
+}));
+vi.mock('@/api/backend', () => ({
+  SuperheroApi: { getProfilesByAddresses: async () => [{ address: 'ak_person', public_name: 'alpha.chain' }] },
 }));
 
 const factoryMocks = vi.hoisted(() => ({
@@ -134,6 +147,9 @@ describe('TokenList search experience', () => {
   beforeEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    searchApiMocks.loadRanking.mockResolvedValue({
+      scores: [{ address: 'ak_person', value: new BigNumber(12), events: 12 }],
+    });
 
     tokenServiceMocks.listAll.mockResolvedValue({
       items: [{ address: 'ct_default', sale_address: 'ct_default_sale', name: 'DEFAULT' }],
@@ -226,7 +242,7 @@ describe('TokenList search experience', () => {
 
   it('keeps the activity strip out of the directory until requested', async () => {
     renderView();
-    await screen.findByTestId('token-list-table');
+    await screen.findByRole('heading', { name: '#DEFAULT' });
     const activity = screen.getByRole('button', { name: 'Recent activity' });
     expect(screen.queryByTestId('latest-carousel')).toBeNull();
     fireEvent.click(activity);
@@ -236,53 +252,47 @@ describe('TokenList search experience', () => {
     expect(screen.queryByTestId('latest-carousel')).toBeNull();
   });
 
-  it('shows default tab content and switches to users and posts tabs', async () => {
+  it('starts on highlights and links to the directory, full rankings and conversations', async () => {
     renderView();
-
-    await waitFor(() => {
-      expect(screen.getByTestId('token-list-table')).toBeInTheDocument();
-    });
-    expect(screen.getByText('Discover communities')).toBeInTheDocument();
+    await screen.findByRole('heading', { name: '#DEFAULT' });
+    expect(screen.getByRole('button', { name: 'Highlights' })).toHaveAttribute('aria-pressed', 'true');
+    expect((await screen.findByText('alpha.chain')).closest('a')).toHaveAttribute('href', '/users/ak_person');
     expect(screen.getByRole('link', { name: 'Launch a community' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Explore all communities' }));
+    expect(await screen.findByTestId('token-list-table')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'People' }));
-    await waitFor(() => {
-      expect(screen.getByText('alpha.chain')).toBeInTheDocument();
-    });
-    expect(screen.getByText('Top Traders')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Leaderboard' }));
+    expect(await screen.findByText('alpha.chain')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Most followed' })).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Posts' }));
-    await waitFor(() => {
-      expect(screen.getByText('Popular post')).toBeInTheDocument();
-    });
+    expect(await screen.findByText('Popular post')).toBeInTheDocument();
     expect(screen.getByText('Popular Posts')).toBeInTheDocument();
   });
 
   it.each([
-    ['Community tokens', tokenServiceMocks.listAll, 'Unable to load tokens right now. Please try again.', 'No community token sales are available right now.', 'DEFAULT'],
-    ['People', searchApiMocks.fetchTopTraders, 'Unable to load leaderboard. Please try again.', 'No leaderboard data is available right now.', 'alpha.chain'],
+    ['Communities', tokenServiceMocks.listAll, 'Unable to load tokens right now. Please try again.', 'No community token sales are available right now.', 'DEFAULT'],
+    ['Leaderboard', searchApiMocks.loadRanking, 'Couldn’t load this activity.', 'No activity recorded yet.', 'alpha.chain'],
   ])('says that %s failed to load rather than that there are none, and can retry', async (tab, load, failed, none, shown) => {
     load.mockRejectedValueOnce(new Error('Service unavailable'));
-    renderView();
-    fireEvent.click(screen.getByRole('button', { name: tab }));
+    renderView([`/trends/tokens?view=${tab.toLowerCase()}`]);
 
     expect(await screen.findByText(failed)).toBeInTheDocument();
     expect(screen.queryByText(none)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: /Retry|Try again/ }));
     expect(await screen.findByText(shown)).toBeInTheDocument();
     expect(screen.queryByText(failed)).not.toBeInTheDocument();
   });
 
   it.each([
-    ['Community tokens', tokenServiceMocks.listAll, 'No community token sales are available right now.'],
-    ['People', searchApiMocks.fetchTopTraders, 'No leaderboard data is available right now.'],
+    ['Communities', tokenServiceMocks.listAll, 'No community token sales are available right now.'],
+    ['Leaderboard', searchApiMocks.loadRanking, 'No activity recorded yet.'],
   ])('says that there are no %s when there are none', async (tab, load, none) => {
-    load.mockResolvedValueOnce({
+    load.mockResolvedValueOnce(tab === 'Leaderboard' ? { scores: [] } : {
       items: [], meta: { totalItems: 0, totalPages: 0, currentPage: 1 },
     });
-    renderView();
-    fireEvent.click(screen.getByRole('button', { name: tab }));
+    renderView([`/trends/tokens?view=${tab.toLowerCase()}`]);
 
     expect(await screen.findByText(none)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
@@ -448,11 +458,9 @@ describe('TokenList search experience', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'View all' })[1]);
 
-    await waitFor(() => {
-      expect(screen.getByText('Top Traders')).toBeInTheDocument();
-    });
-    expect(screen.getByRole('button', { name: 'People' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Community tokens' })).toBeInTheDocument();
+    expect(await screen.findByText('Trader filters')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Leaderboard' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Communities' })).toBeInTheDocument();
   });
 
   it('does not offer to load more when a collection filter has zero tokens', async () => {

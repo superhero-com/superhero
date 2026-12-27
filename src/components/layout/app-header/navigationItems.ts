@@ -43,6 +43,7 @@ const EXPLORE_ITEM: NavigationItem = {
   id: 'explore',
   labelKey: 'nav.explore',
   path: '/trends/tokens',
+  matchPaths: ['/leaderboard', '/trends/leaderboard'],
   icon: Ink.Tag,
 };
 
@@ -99,9 +100,6 @@ const CREATE_TOKEN_ITEM: NavigationItem = {
 const secondaryItems = (experimental = false, stats = false): NavigationItem[] => [
   {
     id: 'search', path: '/search', labelKey: 'nav.search', icon: Ink.Search, matchPaths: ['/trends/accounts'],
-  },
-  {
-    id: 'leaderboard', path: '/leaderboard', labelKey: 'nav.leaderboard', icon: Ink.Trophy, matchPaths: ['/trends/leaderboard'],
   },
   ...(stats ? [{
     id: 'stats', path: '/stats', labelKey: 'nav.stats', icon: Ink.Chart,

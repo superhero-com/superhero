@@ -2,7 +2,7 @@ import { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  ChartNoAxesCombined, Search, Trophy, Users,
+  Compass, Search, Trophy, Users,
 } from 'lucide-react';
 import './Story.css';
 
@@ -26,8 +26,8 @@ export const Story = ({
 
 const pages = [
   { to: '/search', label: 'find', icon: Search },
-  { to: '/leaderboard', label: 'creators', icon: Trophy },
-  { to: '/trends/leaderboard', label: 'traders', icon: ChartNoAxesCombined },
+  { to: '/trends/tokens', label: 'trends', icon: Compass },
+  { to: '/trends/tokens?view=leaderboard', label: 'leader', icon: Trophy },
   { to: '/trends/accounts', label: 'accounts', icon: Users },
 ];
 

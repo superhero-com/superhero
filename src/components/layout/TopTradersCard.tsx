@@ -110,7 +110,7 @@ const TopTradersCard = () => {
           ))}
         </ol>
       )}
-      <Link to="/trends/leaderboard" className="rail-card__cta">
+      <Link to="/trends/tokens?view=leaderboard&by=traders" className="rail-card__cta">
         <span>{t('rightRail.viewLeaderboard')}</span>
         <ArrowUpRight aria-hidden="true" />
       </Link>

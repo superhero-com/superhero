@@ -57,6 +57,29 @@ describe('Community leaderboard', () => {
     expect(within(rows[1]).getByRole('link')).toHaveAttribute('href', '/users/ak_c');
   });
 
+  it('loads a creator’s work only on demand and excludes posts by others', async () => {
+    vi.spyOn(SuperheroApi, 'fetchJson').mockResolvedValue({ items: [{ Follow: ['ak_a', 'ak_b'] }], next_cursor: null });
+    const tokens = vi.spyOn(SuperheroApi, 'listTokens').mockResolvedValue({
+      items: [{ name: 'ART', creator_address: 'ak_b', sale_address: 'ct_art' }],
+    });
+    const posts = vi.spyOn(SuperheroApi, 'listPosts').mockResolvedValue({
+      items: [
+        { id: '111_v3', content: 'A gallery opening', sender_address: 'ak_b' },
+        { id: '222_v3', content: 'Someone else', sender_address: 'ak_c' },
+      ],
+    });
+    mount('leaderboard');
+    const preview = await screen.findByRole('button', { name: 'Posts & communities' });
+    expect(tokens).not.toHaveBeenCalled();
+    expect(posts).not.toHaveBeenCalled();
+    fireEvent.click(preview);
+    expect((await screen.findByText('#ART')).closest('a')).toHaveAttribute('href', '/trends/tokens/ART');
+    expect((await screen.findByText('A gallery opening')).closest('a')).toHaveAttribute('href', '/post/111');
+    expect(screen.queryByText('Someone else')).toBeNull();
+    expect(posts).toHaveBeenCalledWith(expect.objectContaining({ accountAddress: 'ak_b' }));
+    expect(tokens).toHaveBeenCalledWith(expect.objectContaining({ creatorAddress: 'ak_b' }));
+  });
+
   it('ranks tip recipients and senders by exact AE, and counts replies received', async () => {
     vi.spyOn(SuperheroApi, 'fetchJson').mockResolvedValue({ items: [], next_cursor: null });
     const tip = (amount: string, hash: string) => ({
@@ -67,7 +90,7 @@ describe('Community leaderboard', () => {
     });
     const posts = vi.spyOn(PostsService, 'listAll').mockResolvedValue({
       items: [
-        { sender_address: 'ak_author', total_comments: 3 },
+        { id: '99_v3', sender_address: 'ak_author', total_comments: 3 },
         { sender_address: 'ak_other', total_comments: 2 },
         { sender_address: 'ak_author', total_comments: 2 },
       ],
@@ -81,6 +104,7 @@ describe('Community leaderboard', () => {
     expect(tips).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('Most replied to'));
     expect((await screen.findByText('5')).closest('a')).toHaveAttribute('href', '/users/ak_author');
+    expect(screen.getByRole('link', { name: 'Open top discussion' })).toHaveAttribute('href', '/post/99');
     expect(posts).toHaveBeenCalledWith(expect.objectContaining({ orderBy: 'total_comments' }));
   });
 });

@@ -38,7 +38,8 @@ test('guests can visit rankings and opt into public stats without enabling Swap'
   });
   await page.route('**/api/analytics?*', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/posts/analytics/top-topics?*', (route) => route.fulfill({ json: [] }));
-  await page.goto('/leaderboard');
+  await page.goto('/leaderboard?by=followers');
+  await expect(page).toHaveURL(/by=followers&view=leaderboard/);
   await expect(page.getByRole('link', { name: /hero.chain/ })).toHaveAttribute('href', `/users/${address}`);
   await expect(page.getByRole('link', { name: 'Community stats' })).toHaveCount(0);
   await page.goto('/stats');
@@ -53,6 +54,45 @@ test('guests can visit rankings and opt into public stats without enabling Swap'
   await page.reload();
   await expect(page.getByRole('button', { name: 'Posts 6', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Swap', exact: true })).toHaveCount(0);
+});
+
+test('Discover connects highlights, follows, community funds, search and rankings', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const items = [
+    {
+      name: 'ART', sale_address: 'ct_art', holders_count: 2, dao_balance: '1000000000000000000',
+    },
+    { name: 'MUSIC', sale_address: 'ct_music', holders_count: 3 },
+  ];
+  await page.route('**/api/tokens?*', (route) => route.fulfill({
+    json: { items, meta: { totalItems: items.length, currentPage: 1, totalPages: 1 } },
+  }));
+  await page.route('**/api/social-graph/page?*', (route) => route.fulfill({
+    json: { items: [], next_cursor: null },
+  }));
+  await page.route('**/api/posts/popular?*', (route) => route.fulfill({ json: { items: [] } }));
+  await page.goto('/trends/tokens');
+  const spot = page.locator('.discover-spot');
+  await expect(spot.getByRole('heading')).toHaveText('#MUSIC');
+  await spot.getByRole('button', { name: 'Next pick' }).click();
+  await expect(spot.getByRole('link')).toHaveAttribute('href', '/trends/tokens/ART');
+  await spot.locator('.sh-follow').click();
+  await spot.getByRole('button', { name: 'Next pick' }).click();
+  await expect(spot.getByRole('link')).toHaveAttribute('href', '/trends/dao/ct_art');
+  await spot.getByRole('button', { name: 'Surprise me' }).click();
+  await expect(spot.getByRole('link')).toHaveAttribute('href', /trends\/tokens/);
+  await page.reload();
+  await expect(spot.getByRole('heading')).toHaveText('#ART');
+  await page.locator('.discover-select select').selectOption('replies');
+  await page.getByRole('link', { name: 'See all rankings' }).click();
+  const replies = page.getByRole('button', { name: 'Most replied to' });
+  await expect(replies).toHaveAttribute('aria-pressed', 'true');
+  const search = page.getByLabel('Search hashtags, people or posts');
+  await expect(search).toBeInViewport();
+  await search.fill('art');
+  await expect(page).toHaveURL(/q=art/);
+  await search.clear();
+  await expect(replies).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('direct composition is never redirected', async ({ page }) => {

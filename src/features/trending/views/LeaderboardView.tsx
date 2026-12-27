@@ -1,9 +1,7 @@
 import { useState } from 'react';
-import { DiscoveryNav, Story } from '@/features/discovery/Story';
 import '@/features/discovery/Ranks.css';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Head } from '../../../seo/Head';
 import {
   LeaderboardFilters,
   LeaderboardCard,
@@ -156,15 +154,7 @@ const LeaderboardView = () => {
   };
 
   return (
-    <div className="story-page rank-page">
-      <Head
-        title={t('leaderboardPageTitle')}
-        description={t('explore:leaderboardDescription')}
-        canonicalPath="/trends/leaderboard"
-      />
-
-      <DiscoveryNav />
-      <Story section={copy('trends')} title={copy('leader')} intro={copy('leaderIntro')} art="rank" />
+    <div className="rank-page">
       <div className="flex flex-col gap-3 mb-6">
         <div>
           <div>

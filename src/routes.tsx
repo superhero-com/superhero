@@ -29,7 +29,15 @@ const FeedEntry = () => {
 };
 
 const PoolPortfolio = lazy(() => import('./features/discovery/Portfolio'));
-const CommunityLeaderboard = lazy(() => import('./features/discovery/CommunityLeaderboard'));
+// Shared ranking links from before the boards moved into Discover.
+const NavigateLeaderboard = ({ traders = false }: { traders?: boolean }) => {
+  const { search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set('view', 'leaderboard');
+  if (traders) params.set('by', 'traders');
+  return <Navigate to={{ pathname: '/trends/tokens', search: params.toString(), hash }} replace />;
+};
+
 const StatsPage = lazy(() => import('./features/discovery/StatsPage'));
 const SearchPage = lazy(() => import('./features/discovery/Search'));
 const NotFound = lazy(() => import('./views/NotFound'));
@@ -48,9 +56,6 @@ const TrendAccountDetails = lazy(
 );
 const TrendCreate = lazy(
   () => import('./features/trending/views/CreateTokenView'),
-);
-const LeaderboardView = lazy(
-  () => import('./features/trending/views/LeaderboardView'),
 );
 const TokenSaleDetails = lazy(
   () => import('./features/trending/views/TokenSaleDetails'),
@@ -287,7 +292,7 @@ export const routes: RouteObject[] = [
   { path: '/trends', element: <Navigate to="/trends/tokens" replace /> },
   { path: '/trends/visx', element: <PageHead page="trendCloud"><TrendCloudVisx /></PageHead> },
   { path: '/trends/tokens/:tokenName', element: <TokenSaleDetails /> },
-  { path: '/trends/leaderboard', element: <LeaderboardView /> },
+  { path: '/trends/leaderboard', element: <NavigateLeaderboard traders /> },
   { path: '/tx-queue/:id', element: <PageHead page="txQueue"><TxQueue /></PageHead> },
   { path: '/trends/invite', element: <PageHead page="invite"><TrendInvite /></PageHead> },
   { path: '/trends/daos', element: <PageHead page="daos"><TrendDaos /></PageHead> },
@@ -334,7 +339,7 @@ export const routes: RouteObject[] = [
     ],
   },
   { path: '/home', element: <PageHead page="manifesto" ogImage="/manifesto/cover.webp"><ManifestoHome /></PageHead> },
-  { path: '/leaderboard', element: <PageHead page="communityLeaderboard"><CommunityLeaderboard /></PageHead> },
+  { path: '/leaderboard', element: <NavigateLeaderboard /> },
   { path: '/stats', element: <PageHead page="communityStats" noindex><StatsPage /></PageHead> },
   { path: '/analytics', element: <Navigate to="/stats" replace /> },
   { path: '/search', element: <PageHead page="searchPage"><SearchPage /></PageHead> },

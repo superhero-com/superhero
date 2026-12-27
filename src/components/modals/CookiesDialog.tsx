@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { canAskForAnalyticsConsent, useAnalyticsConsent } from '@/lib/journey';
 import AeButton from '../AeButton';
+import { AnalyticsChoices } from '../AnalyticsConsentBanner';
 
 const CookiesDialog = ({ onClose }: { onClose: () => void }) => {
   const { t } = useTranslation('common');
-  const [, setConsent] = useAnalyticsConsent();
+  const [consent, setConsent] = useAnalyticsConsent();
   const canAsk = canAskForAnalyticsConsent();
   const choose = (answer: 'granted' | 'denied') => {
     setConsent(answer);
@@ -17,13 +18,7 @@ const CookiesDialog = ({ onClose }: { onClose: () => void }) => {
         {t(canAsk ? 'analyticsConsent.title' : 'views.privacy.title')}
       </h3>
       {canAsk ? (
-        <>
-          <p className="text-white/80 mb-4 leading-relaxed">{t('analyticsConsent.description')}</p>
-          <div className="flex gap-2">
-            <AeButton variant="secondary" onClick={() => choose('denied')}>{t('analyticsConsent.decline')}</AeButton>
-            <AeButton variant="secondary" onClick={() => choose('granted')}>{t('analyticsConsent.allow')}</AeButton>
-          </div>
-        </>
+        <AnalyticsChoices answer={consent} choose={choose} />
       ) : (
         <>
           <p className="text-white/80 mb-4 leading-relaxed">{t('views.privacy.appendixP1')}</p>

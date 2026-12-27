@@ -690,11 +690,16 @@
       "proTips": "Pro Tips"
     },
     "analyticsConsent": {
-      "title": "Help us improve Superhero",
-      "description": "Allow usage statistics? We record which pages and steps are used under a random ID, never your wallet, name or posts. Nothing is recorded unless you allow it.",
+      "title": "Help shape Superhero",
+      "description": "May we count which pages you visit and which features you use? We use a random ID and never include your wallet address, name or posts. Nothing is counted until you allow it.",
       "learnMore": "Privacy Policy",
       "allow": "Allow",
-      "decline": "No thanks"
+      "decline": "No thanks",
+      "setting": "Usage statistics",
+      "preview": "Local preview · No data sent",
+      "active": "On",
+      "inactive": "Off",
+      "pending": "Not set"
     },
     "buyAeRail": {
       "buttonSubtitle": "Earn, buy or receive AE",

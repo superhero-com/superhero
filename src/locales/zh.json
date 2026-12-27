@@ -572,11 +572,16 @@
       "proTips": "专业提示"
     },
     "analyticsConsent": {
-      "title": "帮助我们改进 Superhero",
-      "description": "允许使用统计吗？我们以随机 ID 记录使用了哪些页面和步骤，绝不记录你的钱包、名称或帖子。除非你允许，否则不会记录任何内容。",
+      "title": "一起让 Superhero 更好",
+      "description": "可以统计你访问了哪些页面、使用了哪些功能吗？我们使用随机 ID，统计数据绝不包含你的钱包地址、姓名或帖子。只有你同意后，我们才会开始统计。",
       "learnMore": "隐私政策",
       "allow": "允许",
-      "decline": "不用了"
+      "decline": "不用了",
+      "setting": "使用统计",
+      "preview": "本地预览 · 不发送数据",
+      "active": "已开启",
+      "inactive": "已关闭",
+      "pending": "未设置"
     },
     "buyAeRail": {
       "buttonSubtitle": "赚取、购买或接收 AE",

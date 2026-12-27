@@ -7,6 +7,7 @@ import {
   ChevronDown, FlaskConical, Languages, ListFilter, PanelsTopLeft, RotateCcw, SlidersHorizontal, X,
 } from 'lucide-react';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
+import { AnalyticsConsentSettings } from '@/components/AnalyticsConsentBanner';
 import { WalletContentSettings } from '@/features/profile-images/WalletContentSettings';
 import { SUPPORTED_LANGUAGES } from '@/i18n';
 import { useStatsPreference } from '@/hooks/useStatsPreference';
@@ -150,6 +151,7 @@ const ContentSettingsDialog = () => {
               <span>{t('settings.tour')}</span>
               <span className="content-prefs__switch" aria-hidden="true" />
             </button>
+            <AnalyticsConsentSettings />
             {signedIn && <WalletContentSettings />}
             <details open={isDexPath(location.pathname) || location.pathname === '/stats'} className="content-prefs__advanced">
               <summary className="content-prefs__row">

@@ -1,36 +1,77 @@
-import { useId, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useId } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { BarChart3 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { ChevronDown, ShieldCheck } from 'lucide-react';
 import { canAskForAnalyticsConsent, useAnalyticsConsent } from '@/lib/journey';
+import { CONSENT_PREVIEW, type AnalyticsConsent, type AnalyticsConsentState } from '@/lib/journey/consent';
+import './AnalyticsConsentBanner.css';
 
-const choiceClass = 'min-h-11 flex-1 rounded-xl border border-white/20 bg-white/10 px-4 text-sm font-semibold text-white hover:bg-white/15 hover:text-white focus-visible:ring-2 focus-visible:ring-[var(--neon-teal)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#12121a]';
+type PromptProps = {
+  descriptionId?: string;
+  answer?: AnalyticsConsentState;
+  choose: (answer: AnalyticsConsent) => void;
+};
 
-/**
- * Asks once whether usage statistics may be recorded. Nothing is recorded before "Allow".
- *
- * Not a blocking modal: the page stays usable and the question waits. "Allow" and "No thanks"
- * carry the same weight, and either answer is kept so the question is not asked again. Where
- * nothing would be recorded anyway (Do Not Track, Global Privacy Control, analytics off in
- * this build) the question is not asked.
- */
-const AnalyticsConsentBanner = ({ canAsk = canAskForAnalyticsConsent }: {
-  /** Injected in tests. */
-  canAsk?: () => boolean;
-}) => {
+export const AnalyticsChoices = ({ descriptionId, answer, choose }: PromptProps) => {
   const { t } = useTranslation('common');
+  return (
+    <div className="usage-choices">
+      <p id={descriptionId}>{t('analyticsConsent.description')}</p>
+      <div className="usage-privacy">
+        <a href="/privacy" target="_blank" rel="noopener noreferrer">
+          <ShieldCheck size={15} aria-hidden />
+          {t('analyticsConsent.learnMore')}
+        </a>
+        {CONSENT_PREVIEW && <small>{t('analyticsConsent.preview')}</small>}
+      </div>
+      <div className="usage-actions">
+        <button type="button" aria-pressed={answer && answer === 'denied'} onClick={() => choose('denied')}>
+          {t('analyticsConsent.decline')}
+        </button>
+        <button type="button" aria-pressed={answer && answer === 'granted'} onClick={() => choose('granted')}>
+          {t('analyticsConsent.allow')}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+type Eligibility = { canAsk?: () => boolean };
+
+const statuses = {
+  unset: 'analyticsConsent.pending',
+  granted: 'analyticsConsent.active',
+  denied: 'analyticsConsent.inactive',
+} as const;
+
+// The choice takes effect immediately, independently of the local feed settings draft.
+export const AnalyticsConsentSettings = ({ canAsk = canAskForAnalyticsConsent }: Eligibility) => {
+  const { t } = useTranslation('common');
+  const [consent, setConsent] = useAnalyticsConsent();
+  if (!canAsk()) return null;
+  return (
+    <details className="usage-settings">
+      <summary className="content-prefs__row">
+        <ShieldCheck size={19} aria-hidden />
+        <span>{t('analyticsConsent.setting')}</span>
+        <span aria-live="polite">{t(statuses[consent])}</span>
+        <ChevronDown size={18} aria-hidden />
+      </summary>
+      <AnalyticsChoices choose={setConsent} answer={consent} />
+    </details>
+  );
+};
+
+const AnalyticsConsentBanner = ({ canAsk = canAskForAnalyticsConsent }: Eligibility) => {
+  const { t, i18n } = useTranslation('common');
   const { pathname } = useLocation();
   const [consent, setConsent] = useAnalyticsConsent();
-  // Read once per mount: the browser signals it depends on don't change while the page is open.
-  const [askable] = useState(canAsk);
   const titleId = useId();
   const descriptionId = useId();
 
-  // The chat composer owns the bottom of the screen; ask on the next page instead.
-  const isChatRoute = pathname === '/chat' || pathname.startsWith('/chat/');
-  if (!askable || consent !== 'unset' || isChatRoute) return null;
+  // Ask in the Chat lobby, never over a message thread or the policy itself.
+  if (consent !== 'unset' || !canAsk() || /^\/chat\/.+/.test(pathname)
+    || /^\/privacy\/?$/.test(pathname)) return null;
 
   return (
     <section
@@ -38,56 +79,17 @@ const AnalyticsConsentBanner = ({ canAsk = canAskForAnalyticsConsent }: {
       aria-modal="false"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      className={cn(
-        // Below lg the mobile footer bar is shown: sit above it. From lg the fixed 16rem sidebar
-        // is shown: sit beside it, never over its account controls.
-        'fixed z-[1500] left-3 right-3 sm:left-6 sm:right-auto sm:w-[400px] lg:left-[calc(16rem+24px)]',
-        'bottom-[calc(var(--mobile-footer-actual-height,calc(var(--mobile-footer-height)+env(safe-area-inset-bottom)))+12px)] lg:bottom-6',
-        // Keep the first post readable while a visitor considers both options.
-        pathname === '/' && 'lg:left-auto lg:right-4 lg:bottom-24 lg:w-[300px] xl:w-[360px]',
-        'rounded-2xl border border-white/15 bg-[#12121a] p-5 text-white shadow-[0_16px_48px_rgba(0,0,0,0.6)]',
-      )}
+      className="usage-prompt sh-ink"
+      dir={i18n.dir()}
+      lang={i18n.language}
       data-testid="analytics-consent"
     >
-      <div className="flex items-start gap-3">
-        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5" aria-hidden="true">
-          <BarChart3 className="h-4 w-4 text-[var(--neon-teal)]" />
-        </div>
-        <div className="min-w-0">
-          <h2 id={titleId} className="m-0 text-base font-semibold text-white">
-            {t('analyticsConsent.title')}
-          </h2>
-          <p id={descriptionId} className="mt-1 mb-0 text-sm leading-relaxed text-white/70">
-            {t('analyticsConsent.description')}
-            {' '}
-            <Link
-              to="/privacy"
-              className="text-[var(--neon-teal)] underline underline-offset-2 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--neon-teal)] rounded-sm"
-            >
-              {t('analyticsConsent.learnMore')}
-            </Link>
-          </p>
-        </div>
-      </div>
-      <div className="mt-4 flex gap-2">
-        {/* Same size and style for both answers: saying no is as easy as saying yes. */}
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => setConsent('denied')}
-          className={choiceClass}
-        >
-          {t('analyticsConsent.decline')}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => setConsent('granted')}
-          className={choiceClass}
-        >
-          {t('analyticsConsent.allow')}
-        </Button>
-      </div>
+      <header>
+        <img src="/manifesto/start/space.webp" alt="" />
+        <span>{t('analyticsConsent.setting')}</span>
+        <h2 className="ink-title" id={titleId}>{t('analyticsConsent.title')}</h2>
+      </header>
+      <AnalyticsChoices descriptionId={descriptionId} choose={setConsent} />
     </section>
   );
 };

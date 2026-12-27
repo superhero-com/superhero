@@ -88,6 +88,11 @@ per-deploy value and credentials that don't carry between previews.
 journey analytics (`src/lib/journey`): nothing is queued or sent. When it is on,
 the journey id lives only in memory for one page load and is never stored. For the Docker images, set it in the GitHub Environment (see below).
 
+To preview the consent card without sending any analytics, set both
+`VITE_JOURNEY_ANALYTICS=false` and `VITE_PREVIEW_ANALYTICS_CONSENT=true` in
+`.env.development.local`. The Vite development server keeps the preview choice
+separate from real consent. Review either choice in **More → Settings → Usage statistics**.
+
 ### CI/CD configuration (GitHub Environments)
 
 Every configurable value is listed with its default in [`.env.example`](.env.example)

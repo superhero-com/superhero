@@ -9,7 +9,7 @@ import { getAppNavigationItems, getMobileFooterNavigationItems, getNavigationIte
  *
  * Nothing about key custody depends on this. The chat key is derived from the
  * wallet on unlock and held in memory only; what is stored is encrypted.
- * Without a wallet on the device, `/chat` says so instead of failing.
+ * Without a wallet, `/chat` still lists the public rooms.
  */
 
 describe('chat navigation', () => {

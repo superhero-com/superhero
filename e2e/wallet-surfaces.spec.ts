@@ -20,7 +20,7 @@ import { forceBrowserTab, forceStandalone } from './helpers/display-mode';
  *     which signs; this page never sees a secret. No import on the web.
  *  4. Chat — BOTH surfaces. Its key is derived from the wallet on unlock and
  *     held in memory only, so a browser tab stores nothing the app does not.
- *     Without a wallet the page says to connect one; it is never a dead end.
+ *     Without a wallet the page still lists the public rooms.
  *
  * Every one of these fails INVISIBLY when it regresses — an option that should
  * not be there works right up until the user needs the key back, and an option
@@ -153,7 +153,7 @@ test.describe('chat is on both surfaces', () => {
       await expect(tabs.getByRole('link')).toHaveText(['Feed', 'Discover', 'Shorts', 'Chat']);
       await tabs.getByRole('link', { name: 'Chat' }).click();
       await expect(page).toHaveURL(/\/chat$/);
-      await expect(page.getByText('Connect an account to use chat.')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Community rooms' })).toBeVisible();
 
       await page.goto('/');
       await page.getByRole('button', { name: 'Open menu' }).click();

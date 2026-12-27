@@ -1,4 +1,5 @@
 import type { AccountBase, AeSdkBase, Encoded } from '@aeternity/aepp-sdk';
+import type { QuickIntent } from '@/features/wallet/quick-policy';
 import i18n from '@/i18n';
 
 /**
@@ -23,13 +24,24 @@ const bound = (target: object, key: PropertyKey, self: object = target): unknown
 };
 
 /** `account`, running `assertCurrent` right before each signature it is asked for. */
-function guardSignatures(account: AccountBase, assertCurrent: () => void): AccountBase {
+function guardSignatures(
+  account: AccountBase,
+  assertCurrent: () => void,
+  quickIntent?: QuickIntent,
+): AccountBase {
+  // The allowance follows only this action, even if another action starts before it signs.
+  let pending = quickIntent && structuredClone(quickIntent);
   return new Proxy(account, {
     get(target, key) {
       const value = bound(target, key);
       if (!SIGNING_METHODS.includes(key) || typeof value !== 'function') return value;
       return async (...args: unknown[]) => {
+        const intent = pending;
+        pending = undefined;
         assertCurrent();
+        if (key === 'signTransaction' && intent) {
+          return value(args[0], { ...args[1] as object, quickIntent: intent });
+        }
         return value(...args);
       };
     },
@@ -44,11 +56,13 @@ function guardSignatures(account: AccountBase, assertCurrent: () => void): Accou
  * An action finishes as that account, whatever the wallet switches to meanwhile. Pass
  * `isActiveAccount` (from `useAeSdk`) to stop it at its next signature instead, once the app or
  * the wallet moved to another account.
+ * Only a supporting inline account receives the optional intent on its first signing attempt.
  */
 export function pinSigner<Sdk extends AeSdkBase>(
   sdk: Sdk,
   expectedAccount: string,
   isActiveAccount?: (address: string) => boolean,
+  quickIntent?: QuickIntent,
 ): Sdk {
   // eslint-disable-next-line no-underscore-dangle
   const selected = sdk._resolveAccount();
@@ -57,10 +71,14 @@ export function pinSigner<Sdk extends AeSdkBase>(
     throw new AccountChangedError();
   }
   const { address } = selected;
-  const account = isActiveAccount ? guardSignatures(selected, () => {
+  const intent = quickIntent && 'supportsQuickApproval' in selected
+    && selected.supportsQuickApproval === true ? quickIntent : undefined;
+  const account = isActiveAccount || intent ? guardSignatures(selected, () => {
     // The wallet first: once disconnected it says so itself, while the app has no account then.
-    if (sdk.address !== address || !isActiveAccount(address)) throw new AccountChangedError();
-  }) : selected;
+    if (sdk.address !== address || (isActiveAccount && !isActiveAccount(address))) {
+      throw new AccountChangedError();
+    }
+  }, intent) : selected;
 
   const orPinned = <Other>(other: Other) => (
     other === undefined || other === address ? account : other

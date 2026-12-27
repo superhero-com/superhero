@@ -39,6 +39,8 @@ const LIBRARY_NOISE = new Set([
   'https://react.i18next.com', 'https://reactrouter.com', 'https://redux-toolkit.js.org',
   'https://redux.js.org', 'https://schema.org', 'https://socket.io',
   'https://www.tradingview.com', 'https://yoursite.com', 'wss://relay.example.com',
+  // Copyright attribution in the worker's bundled Buffer implementation.
+  'https://feross.org',
   // hls.js compares MP4 event scheme IDs against https://aomedia.org/emsg/ID3.
   'https://aomedia.org',
   // Azure SDK token scope, not an HTTP destination.

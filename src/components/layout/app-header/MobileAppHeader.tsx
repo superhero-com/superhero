@@ -12,6 +12,7 @@ import { LogOut, User } from 'lucide-react';
 import React, { Suspense, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { QuickApprovalMenuItem } from './QuickApprovalMenuItem';
 import AddressAvatar from '../../AddressAvatar';
 import { CreateMenu } from './CreateMenu';
 import LanguageSwitcher from '../LanguageSwitcher';
@@ -165,6 +166,7 @@ const MobileAppHeader = () => {
                     <User className="mr-2 h-4 w-4" />
                     {t('labels.profile')}
                   </DropdownMenuItem>
+                  <QuickApprovalMenuItem address={activeAccount} />
                   <DropdownMenuSeparator className="my-2" />
                   <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
                     <LogOut className="mr-2 h-4 w-4" />

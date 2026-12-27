@@ -11,6 +11,7 @@ import { useAccount } from '@/hooks';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useChainName } from '@/hooks/useChainName';
 import { useWalletConnect } from '@/hooks/useWalletConnect';
+import { QuickApprovalMenuItem } from './QuickApprovalMenuItem';
 import { Head } from './InkIcons';
 
 const HeaderWalletButton = () => {
@@ -62,6 +63,7 @@ const HeaderWalletButton = () => {
             AE
           </strong>
         </div>
+        <QuickApprovalMenuItem address={activeAccount} />
         <DropdownMenuSeparator className="bg-white/10" />
         <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-2 focus:bg-white/10 focus:text-white">
           <Link to={`/users/${activeAccount}`}>

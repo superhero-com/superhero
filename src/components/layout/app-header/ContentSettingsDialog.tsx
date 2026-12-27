@@ -9,6 +9,8 @@ import {
 import { activeAccountAtom } from '@/atoms/accountAtoms';
 import { AnalyticsConsentSettings } from '@/components/AnalyticsConsentBanner';
 import { WalletContentSettings } from '@/features/profile-images/WalletContentSettings';
+import { QuickApprovalSettings } from '@/features/wallet/components/QuickApprovalSettings';
+import { indexForAddress } from '@/features/wallet/manifest-store';
 import { SUPPORTED_LANGUAGES } from '@/i18n';
 import { useStatsPreference } from '@/hooks/useStatsPreference';
 import { isDexPath, useExperimentalDex } from '@/hooks/useExperimentalDex';
@@ -23,7 +25,8 @@ const ContentSettingsDialog = () => {
   const { t, i18n } = useTranslation('social');
   const setOpen = useSetAtom(contentSettingsOpenAtom);
   const settings = useContentSettings();
-  const signedIn = !!useAtomValue(activeAccountAtom);
+  const address = useAtomValue(activeAccountAtom);
+  const signedIn = !!address;
   const tour = useFeedTour(signedIn);
   const location = useLocation();
   const navigate = useNavigate();
@@ -152,6 +155,9 @@ const ContentSettingsDialog = () => {
               <span className="content-prefs__switch" aria-hidden="true" />
             </button>
             <AnalyticsConsentSettings />
+            {address && indexForAddress(address) !== null && (
+              <QuickApprovalSettings key={address} address={address} />
+            )}
             {signedIn && <WalletContentSettings />}
             <details open={isDexPath(location.pathname) || location.pathname === '/stats'} className="content-prefs__advanced">
               <summary className="content-prefs__row">

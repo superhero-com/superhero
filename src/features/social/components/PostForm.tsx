@@ -433,9 +433,13 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
       : { type: TxPayloadType.CreateComment, postId: postId! } as const;
 
     try {
-      const signer = pinSigner(sdk, author, isActiveAccount);
       const attachedMedia = await postImages.prepare();
       if (attachedMedia.length > MAX_POST_IMAGES) throw new Error('Attach up to four images per post.');
+      const signer = pinSigner(sdk, author, isActiveAccount, isPost
+        ? { kind: 'post', content: serialized, media: attachedMedia }
+        : {
+          kind: 'reply', postId: postId!, content: serialized, media: attachedMedia,
+        });
       const contract = await initializeContractTyped<TippingV3ContractApi>(
         signer,
         { aci: TIPPING_V3_ACI as any, address: CONFIG.CONTRACT_V3_ADDRESS },

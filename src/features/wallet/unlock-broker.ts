@@ -36,6 +36,8 @@ export const UNLOCK_CANCELLED = 'inline wallet: cancelled';
 export interface UnlockResult {
   factorId: string;
   kek: CryptoKey;
+  /** Only set by the explicit opt-in on an eligible transaction prompt. */
+  startQuick?: boolean;
 }
 
 /** One pending unlock, handed to the prompt host to render and settle. */

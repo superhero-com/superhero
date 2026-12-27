@@ -104,8 +104,10 @@ const TipModal = ({
     const notification: TxPayload = { type: TxPayloadType.Tip, id: payload || 'profile', account: activeAccount! };
     notifySubmitted(notification);
     try {
-      const signer = pinSigner(sdk, activeAccount!, isActiveAccount);
       const memo = short ? shortTipPayload(short) : payload ?? 'TIP_PROFILE';
+      const signer = pinSigner(sdk, activeAccount!, isActiveAccount, {
+        kind: 'tip', recipient: toAddress, amount: value.toString(), payload: memo,
+      });
       if (short) {
         if (short.network !== CONFIG.NETWORK || activeNetwork.networkId !== short.network
           || (await signer.getNodeInfo()).nodeNetworkId !== short.network) throw new Error(t('common.shorts.tipNetwork'));

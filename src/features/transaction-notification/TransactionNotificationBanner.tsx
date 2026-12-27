@@ -1,3 +1,4 @@
+import { indexForAddress } from '@/features/wallet/manifest-store';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
 import Spinner from '@/components/Spinner';
 import { Decimal } from '@/libs/decimal';
@@ -596,7 +597,15 @@ export const TransactionNotificationBanner = () => {
   const [visible, setVisible] = useState(false);
   const bannerRef = useRef<HTMLDivElement>(null);
 
-  const isActive = notificationState.status !== 'idle';
+  // The inline wallet already owns the review surface. Don't ask users to
+  // open a second wallet while it is signing an eligible action in this tab.
+  const inlineReview = notificationState.status === 'submitted' && activeAccount
+    && (notificationState.payload.type === TxPayloadType.Tip
+      || notificationState.payload.type === TxPayloadType.TimelineLike
+      || notificationState.payload.type === TxPayloadType.CreatePost
+      || notificationState.payload.type === TxPayloadType.CreateComment)
+    && indexForAddress(activeAccount) !== null;
+  const isActive = !inlineReview && notificationState.status !== 'idle';
 
   useEffect(() => {
     if (isActive) {
@@ -620,7 +629,7 @@ export const TransactionNotificationBanner = () => {
     };
   }, [isActive, notificationHost]);
 
-  if (!isActive && !visible) return null;
+  if (inlineReview || (!isActive && !visible)) return null;
 
   const content = (() => {
     switch (notificationState.status) {

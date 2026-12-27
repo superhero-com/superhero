@@ -34,6 +34,7 @@ import { deriveAccount } from '../derivation';
 import { createIndexedDbVaultStore } from '../vault-store';
 import type { VaultStore } from '../vault-store';
 import { unlockVault, type VaultRecord } from '../vault-record';
+import { QuickApprovalSettings } from './QuickApprovalSettings';
 
 /**
  * The inline-wallet onboarding flow.
@@ -247,8 +248,7 @@ const WalletOnboarding = ({
   // Enrollment state. `dek` is the transient unlocked Data-Encryption-Key: adding
   // any factor requires it by construction (vault-record.addFactor), and it is
   // held ONLY for the protect/recovery steps and dropped at `done`. It is never
-  // persisted and must never be reused as a session unlock — the signer re-runs
-  // user-verification on every signature.
+  // persisted or reused for signing. A quick approval session needs its own unlock.
   const [record, setRecord] = useState<VaultRecord | null>(null);
   const [dek, setDek] = useState<CryptoKey | null>(null);
   const [deviceUnlockAvailable, setDeviceUnlockAvailable] = useState(false);
@@ -905,7 +905,7 @@ const WalletOnboarding = ({
                   <p className={description}>
                     {needsRecoveryCode
                       ? 'This device already has your wallet, but setup never finished.'
-                      : 'This device already has a wallet. You confirm each transaction when you sign — there is nothing to unlock now.'}
+                      : 'Your wallet is on this device. By default, you confirm each transaction.'}
                   </p>
                   <ErrorNote error={error} />
                   {/* Repair comes first when something is missing: it is the action we
@@ -967,6 +967,13 @@ const WalletOnboarding = ({
                       <CircleCheck className="h-4 w-4 shrink-0" />
                       Device unlock is set up. Your passphrase still works.
                     </p>
+                  )}
+                  {existingAddress && (
+                    <QuickApprovalSettings
+                      key={existingAddress}
+                      address={existingAddress}
+                      onboarding
+                    />
                   )}
                   {/* Demoted for a missing code, never blocked on it: the wallet works, and
                       refusing access to funds over a backup gap is the worse failure. `busy`
@@ -1279,8 +1286,8 @@ const WalletOnboarding = ({
                       </AeButton>
                     </div>
                     <p className="mt-2 text-xs text-amber-300/90">
-                      Write this down and keep it safe — it unlocks your wallet and signs every
-                      transaction. Never store it digitally.
+                      Write this down and keep it safe. It unlocks your wallet and lets you sign
+                      transactions. Never store it digitally.
                     </p>
                   </div>
                   )}
@@ -1487,7 +1494,7 @@ const WalletOnboarding = ({
                     {record && isPasskeyDerived(record)
                       ? 'Unlocks with your passkey. '
                       : `Unlocks with your ${passkeyEnrolled ? 'device, your passphrase, or your recovery code' : 'passphrase or your recovery code'}. `}
-                    You&apos;ll confirm every transaction.
+                    By default, you confirm each transaction.
                   </p>
                   {record && isPasskeyDerived(record) && (
                     <div className="mb-5 rounded-lg border border-border bg-muted/50 px-3 py-3 text-xs text-muted-foreground">
@@ -1498,6 +1505,9 @@ const WalletOnboarding = ({
                         <li>Enter the 12 words from your recovery phrase backup in order.</li>
                       </ol>
                     </div>
+                  )}
+                  {firstAddr && (
+                    <QuickApprovalSettings key={firstAddr} address={firstAddr} onboarding />
                   )}
                   <PrimaryButton onClick={() => onComplete?.(record as VaultRecord, firstAddr)}>
                     Open wallet

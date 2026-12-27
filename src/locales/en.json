@@ -185,6 +185,17 @@
     "traders": "Traders"
   },
   "common": {
+    "quickApprovals": {
+      "title": "Quick approvals",
+      "about": "Confirm once in this tab to auto-approve likes, unlikes, posts, replies, AE tips and sends for {{minutes}} minutes.",
+      "cap": "Each action must cost less than {{limit}} AE. This also caps the session total, including network fees and maximum gas.",
+      "label": "Auto-approve below",
+      "invalid": "Enter a positive amount with up to 18 decimal places. Your limit is still {{limit}} AE.",
+      "onboarding": "Change this anytime in More → Settings.",
+      "settings": "Saved instantly for this wallet on this device. Editing the limit ends the session.",
+      "remaining": "{{amount}} AE left until {{time}}",
+      "stop": "Stop now"
+    },
     "viewer": {
       "settings": "Wallet settings",
       "verify": "Verify wallet to load settings",

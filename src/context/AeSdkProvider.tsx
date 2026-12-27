@@ -1,6 +1,8 @@
 import WebSocketClient from '@/libs/WebSocketClient';
 import type { TradeConfirmation } from '@/features/trending/libs/submittedTokenOrder';
 import { createInlineSdkAccount } from '@/features/wallet/inline-sdk-account';
+import { useToast } from '@/components/ToastProvider';
+import { bindQuickWallet, stopQuickApprovals } from '@/features/wallet/quick-approval';
 import { indexForAddress } from '@/features/wallet/manifest-store';
 import { requestUnlock } from '@/features/wallet/unlock-broker';
 import { createIndexedDbVaultStore } from '@/features/wallet/vault-store';
@@ -154,10 +156,8 @@ const WalletSignPrompt = lazy(() => import('@/features/wallet/components/WalletS
 export const inlineSignerIndex = (address: string): number | null => indexForAddress(address);
 
 /**
- * The inline account for `address`: it signs in-page with user verification +
- * WYSIWYS confirm on EVERY signature via `requestUnlock` (`unlock-broker.ts` →
- * `WalletSignPrompt`), then unseal → derive → sign → drop. No unlocked seed is
- * cached between signatures — see `inline-signer.ts`.
+ * The inline account asks for confirmation and verification by default.
+ * Only explicitly authorized, budgeted actions can use the quick signing worker.
  */
 const inlineAccount = (address: string, index: number, networkId?: string) => (
   createInlineSdkAccount({
@@ -213,6 +213,22 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   const fetchingGeneration = useRef(false);
   const { openModal, closeModal } = useModal();
   const store = useStore();
+
+  const { push } = useToast();
+  useEffect(() => {
+    if (!activeAccount) return undefined;
+    const isCurrent = () => store.get(activeAccountAtom) === activeAccount;
+    const revoke = bindQuickWallet({
+      address: activeAccount,
+      networkId: activeNetwork.networkId,
+      isCurrent,
+      onUnavailable: () => push('Quick approvals couldn’t start. You’ll still be asked to sign.'),
+    });
+    const unsubscribe = store.sub(activeAccountAtom, () => {
+      if (!isCurrent()) stopQuickApprovals();
+    });
+    return () => { unsubscribe(); revoke(); };
+  }, [activeAccount, activeNetwork.networkId, store, push]);
 
   // Keep the refs in sync with the atom values
   useEffect(() => {

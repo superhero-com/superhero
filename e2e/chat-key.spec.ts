@@ -87,6 +87,20 @@ async function unlock(page: Page) {
   await expect(dialog(page)).toBeHidden();
 }
 
+/** Which factor made the wallet decides what the menu says; no secret is needed for that. */
+const saveVault = (page: Page, seed: 'passkey' | 'phrase') => page.evaluate(async (from) => {
+  const vaultPath = '/src/features/wallet/vault-store.ts';
+  const seedPath = '/src/features/wallet/passkey-seed.ts';
+  const [{ createIndexedDbVaultStore }, { seedPrfSalt }] = await Promise.all([
+    import(vaultPath), import(seedPath),
+  ]);
+  const prfSalt = btoa(String.fromCharCode(...seedPrfSalt()));
+  await createIndexedDbVaultStore().save({
+    factors: from === 'passkey'
+      ? [{ type: 'webauthn-prf', webauthn: { prfSalt } }] : [{ type: 'passphrase' }],
+  });
+}, seed);
+
 test('creates a chat account, unlocks it after a reload and opens it in another browser', async ({ browser }) => {
   const links = new ChatLinks();
   const extension = new TestExtension();
@@ -238,19 +252,7 @@ test('switches between a wallet on this device and the extension, and chat follo
   }, [DEVICE, derived]);
   const peer = getPublicKey(generateSecretKey());
   await page.goto(`/chat/dm/${peer}`);
-  // Which factor made the wallet decides what the menu says; no secret is needed for that.
-  await page.evaluate(async () => {
-    const vaultPath = '/src/features/wallet/vault-store.ts';
-    const seedPath = '/src/features/wallet/passkey-seed.ts';
-    const [{ createIndexedDbVaultStore }, { seedPrfSalt }] = await Promise.all([
-      import(vaultPath), import(seedPath),
-    ]);
-    await createIndexedDbVaultStore().save({
-      factors: [{
-        type: 'webauthn-prf', webauthn: { prfSalt: btoa(String.fromCharCode(...seedPrfSalt())) },
-      }],
-    });
-  });
+  await saveVault(page, 'passkey');
   await createChatAccount(page);
   await expect(composer(page)).toBeVisible();
   await composer(page).fill('Only for the extension account');
@@ -340,6 +342,34 @@ test('the side menu names the chat account and opens the switcher', async ({ bro
   await expect(page.getByRole('dialog', { name: 'Accounts' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Accounts' })).toBeHidden();
+  await page.context().close();
+});
+
+test('the side menu says how the wallet on this device got its chat key', async ({ browser }) => {
+  const links = new ChatLinks();
+  const page = await openBrowser(browser, new TestExtension(), links, { viewport: SIZES[0] });
+  const npub = nip19.npubEncode(getPublicKey(generateSecretKey()));
+  links.links.set(DEVICE, npub);
+  await page.goto('/faq');
+  await page.evaluate(([address, derived]) => {
+    localStorage.setItem('account:activeAccount', JSON.stringify(address));
+    localStorage.removeItem('wallet:walletInfo');
+    localStorage.setItem('wallet.inlineManifest', JSON.stringify({
+      accounts: [{ index: 0, address, label: 'Account 1' }], activeAddress: address,
+    }));
+    localStorage.setItem('chat_derived_npubs', JSON.stringify({ [address]: derived }));
+  }, [DEVICE, npub]);
+  const expectSource = async (text: string, name: string) => {
+    await page.goto('/faq');
+    await button(page, 'Open Menu').click();
+    await expect(page.getByRole('dialog', { name: 'Menu' })).toContainText(text);
+    await shot(page, name, [SIZES[0]]);
+  };
+  await expectSource('from this wallet', 'menu-this-wallet');
+  await saveVault(page, 'passkey');
+  await expectSource('from your passkey', 'menu-passkey');
+  await saveVault(page, 'phrase');
+  await expectSource('from your recovery phrase', 'menu-phrase');
   await page.context().close();
 });
 

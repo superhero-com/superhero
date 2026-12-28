@@ -394,7 +394,7 @@ test('fresh registration survives refresh while the account API is stale or unav
   // Once confirmed by the backend, a later network failure is unknown, not unlinked.
   lookupMode = 'offline';
   await page.reload();
-  await expect(page.getByRole('alert')).toContainText('Could not check your chat registration');
+  await expect(page.getByRole('alert')).toContainText('We couldn’t check your chat account');
   await expect(page.getByRole('heading', { name: 'Enable Chat', exact: true })).toBeHidden();
   lookupMode = 'linked';
   await page.getByRole('button', { name: 'Retry', exact: true }).click();

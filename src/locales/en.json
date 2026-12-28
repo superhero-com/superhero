@@ -1896,7 +1896,14 @@
       "chat": "Join the conversation",
       "chatText": "Message someone directly or find a group around a hashtag."
     },
+    "schedule": {
+      "postNow": "Post now",
+      "publishNow": "Publish now",
+      "schedule": "Schedule",
+      "options": "More ways to publish"
+    },
     "nav": {
+      "calendar": "Calendar",
       "search": "Search",
       "manifesto": "Home",
       "settings": "Settings",

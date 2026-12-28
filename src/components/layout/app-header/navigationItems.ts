@@ -23,6 +23,13 @@ const ARTICLES_ITEMS: NavigationItem[] = [{
   id: 'articles', labelKey: 'nav.articles', path: '/articles', icon: Ink.Paper,
 }];
 
+const CALENDAR_ITEM: NavigationItem = {
+  id: 'calendar',
+  labelKey: 'nav.calendar',
+  path: '/calendar',
+  icon: Ink.Calendar,
+};
+
 const MANIFESTO_ITEM: NavigationItem = {
   id: 'manifesto',
   labelKey: 'nav.manifesto',
@@ -122,6 +129,7 @@ export const getNavigationItems = (experimental = false, stats = false): Navigat
   ...(TRENDING_ENABLED ? [EXPLORE_ITEM] : []),
   ...SHORTS_ITEMS,
   ...ARTICLES_ITEMS,
+  CALENDAR_ITEM,
   CHAT_ITEM,
   ...secondaryItems(experimental, stats).map((item) => ({ ...item, secondary: true })),
 ];
@@ -172,6 +180,7 @@ export const getMobileMoreNavigationItems = (
 ): NavigationItem[] => [
   MANIFESTO_ITEM,
   ...ARTICLES_ITEMS,
+  CALENDAR_ITEM,
   ...secondaryItems(experimental, stats),
 ];
 

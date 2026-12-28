@@ -279,6 +279,7 @@ describe('ArticleEditor', () => {
   it('publishes: pins the document, then signs one post with exactly the returned text and media', async () => {
     renderAt('/articles/new');
     fill('  Free to read  ', 'Body text here.');
+    expect(screen.getByRole('button', { name: 'More ways to publish' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await confirmPublish();
     expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
@@ -292,7 +293,7 @@ describe('ArticleEditor', () => {
         content: 'Free to read\n\nexcerpt',
         media: [`ipfs:superhero:articles:${CID}`],
       },
-    }));
+    }), undefined);
     expect(screen.getByRole('link', { name: 'View article' })).toHaveAttribute('href', '/articles/901_v3');
     expect(screen.getByRole('link', { name: 'View post' })).toHaveAttribute('href', '/post/901');
     expect(readDraft('ak_writer')).toBeNull();
@@ -365,6 +366,8 @@ describe('ArticleEditor', () => {
     expect(screen.getByRole('textbox', { name: 'Article' })).toHaveValue(stored.body);
     expect(screen.getByTestId('cover-field')).toHaveTextContent(COVER);
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    // Only a new article can be scheduled.
+    expect(screen.queryByRole('button', { name: 'More ways to publish' })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New title' } });
     await confirmPublish();
     expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
@@ -373,7 +376,7 @@ describe('ArticleEditor', () => {
       document: expect.objectContaining({
         media: [`ipfs:superhero:articles:${CID}`, 'article-edit:77_v3'],
       }),
-    }));
+    }), undefined);
     expect(screen.getByRole('link', { name: 'View article' })).toHaveAttribute('href', '/articles/77_v3');
     expect(screen.getByRole('link', { name: 'View post' })).toHaveAttribute('href', '/post/77');
     expect(mocks.track.mock.calls[0][0]).toMatchObject({

@@ -164,6 +164,8 @@ if (SHORTS_ENABLED) {
   devRoutes.push({ path: '/shorts/*', element: <PageHead page="shorts"><Shorts /></PageHead> });
 }
 
+const CalendarPage = lazy(() => Promise.all([import('./features/calendar/CalendarPage'), loadRouteCopy('calendar')])
+  .then(([m]) => ({ default: m.CalendarPage })));
 const ManifestoHome = lazy(() => import('./features/manifesto/Home'));
 const ArticlesList = lazy(() => import('./features/articles/ArticlesList'));
 const ArticleReader = lazy(() => import('./features/articles/ArticleReader'));
@@ -340,6 +342,7 @@ export const routes: RouteObject[] = [
   },
   { path: '/home', element: <PageHead page="manifesto" ogImage="/manifesto/cover.webp"><ManifestoHome /></PageHead> },
   { path: '/leaderboard', element: <NavigateLeaderboard /> },
+  { path: '/calendar', element: <CalendarPage /> },
   { path: '/stats', element: <PageHead page="communityStats" noindex><StatsPage /></PageHead> },
   { path: '/analytics', element: <Navigate to="/stats" replace /> },
   { path: '/search', element: <PageHead page="searchPage"><SearchPage /></PageHead> },

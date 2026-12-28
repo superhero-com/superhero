@@ -29,6 +29,7 @@ import { useApplyPendingChainName } from '@/hooks/usePreferredChainName';
 import { isPreferredChainNamePending } from '@/utils/preferredChainName';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useModal } from '@/hooks/useModal';
+import { useLinkX } from '@/hooks/useLinkX';
 import { useProfile } from '@/hooks/useProfile';
 import { useClaimChainName } from '@/hooks/useClaimChainName';
 import {
@@ -42,13 +43,6 @@ import {
   TxPayloadType,
   useTransactionNotification,
 } from '@/features/transaction-notification';
-import {
-  buildXAuthorizeUrl,
-  generateCodeVerifier,
-  generateOAuthState,
-  getXCallbackRedirectUri,
-  storeXOAuthPKCE,
-} from '@/utils/xOAuth';
 import { useQueryClient } from '@tanstack/react-query';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import {
@@ -394,7 +388,7 @@ const ProfileEditor = ({
   // Whether the account had a preferred name linked when the editor loaded: a
   // newly claimed name only becomes the display name when none is linked.
   const hasLinkedPreferredNameRef = useRef(false);
-  const [connectingX, setConnectingX] = useState(false);
+  const { connectingX, linkX } = useLinkX();
   const { push } = useToast();
   const { activeAccount } = useAeSdk();
   const { openModal } = useModal();
@@ -1454,30 +1448,10 @@ const ProfileEditor = ({
                     }
                     const targetAddr = (address as string) || (activeAccount as string);
                     if (!targetAddr) return;
-                    setConnectingX(true);
                     try {
-                      const redirectUri = getXCallbackRedirectUri();
-                      const state = generateOAuthState();
-                      const codeVerifier = generateCodeVerifier();
-                      storeXOAuthPKCE({
-                        state,
-                        codeVerifier,
-                        address: targetAddr,
-                        redirectUri,
-                      });
-                      const url = await buildXAuthorizeUrl({
-                        clientId: (CONFIG as any).X_OAUTH_CLIENT_ID,
-                        redirectUri,
-                        state,
-                        codeVerifier,
-                      });
-                      // Sent by the pagehide beacon as the browser leaves for X.
-                      track('x_connect_start');
-                      window.location.href = url;
+                      await linkX(targetAddr);
                     } catch (e) {
                       setFormError(resolveErrorMessage(e));
-                    } finally {
-                      setConnectingX(false);
                     }
                   }}
                 >

@@ -10,6 +10,7 @@ import ModalProvider from './components/ModalProvider';
 import {
   useAeSdk, useAccount, useIsMobile, useWalletConnect,
 } from './hooks';
+import { loadRouteCopy } from './i18n';
 import { routes } from './routes';
 import './styles/genz-components.scss';
 import './styles/mobile-optimizations.scss';
@@ -73,6 +74,10 @@ const ReceiveModal = React.lazy(
 const FollowConnectionsModal = React.lazy(
   () => import('./features/social/components/FollowConnectionsModal'),
 );
+
+const CalendarWatcher = React.lazy(() => Promise.all([
+  import('./features/calendar/CalendarWatcher'), loadRouteCopy('calendar'),
+]).then(([m]) => ({ default: m.CalendarWatcher })));
 
 const ShortsWalletSync = SHORTS_ENABLED
   ? React.lazy(() => import('./features/shorts/shorts-wallet-sync')) : null;
@@ -285,6 +290,9 @@ const App = () => {
           <Suspense fallback={<div className="loading-fallback" />}>
             <div className="app-routes-container">{useRoutes(routes as any)}</div>
           </Suspense>
+          {activeAccount && (
+            <Suspense fallback={null}><CalendarWatcher owner={activeAccount} /></Suspense>
+          )}
           {/* Keep floating prompts clear of the chat composer. */}
           {!isMobile && !isChatRoute && <FeedbackButton />}
           <div className="app-install-affordances">

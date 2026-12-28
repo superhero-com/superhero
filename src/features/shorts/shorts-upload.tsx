@@ -7,6 +7,10 @@ import {
   Sparkles, TriangleAlert, ChevronDown,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { LazyScheduleDialog } from '@/features/calendar/LazyScheduleDialog';
+import { PublishMenu } from '@/features/calendar/PublishMenu';
+import { plannedDay } from '@/features/calendar/useMomentLabel';
+import type { CalendarChannels } from '@/features/calendar/types';
 import type { useShorts } from './use-shorts';
 import './shorts-upload.css';
 import {
@@ -38,6 +42,7 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
   const [synthetic, setSynthetic] = useState(s.uploadDraft?.synthetic ?? false);
   const [sponsored, setSponsored] = useState(s.uploadDraft?.sponsored ?? false);
   const [rights, setRights] = useState(s.uploadDraft?.rights ?? false);
+  const [scheduling, setScheduling] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const topics = s.config?.topics.filter((value) => value !== 'All') || [];
@@ -140,14 +145,24 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
   const drop = (event: DragEvent) => {
     event.preventDefault(); choose(Array.from(event.dataTransfer.files));
   };
-  const sendVideo = async () => {
+  const videoData = () => {
     const data = new FormData();
     data.set('file', file!); data.set('title', title.trim());
     data.set('description', description.trim()); data.set('topic', selectedTopic);
     data.set('language', language); data.set('captions', captions);
     data.set('synthetic', String(synthetic)); data.set('sponsored', String(sponsored));
     data.set('rights', 'true');
-    await s.publishUpload(data, inputKey);
+    return data;
+  };
+  const sendVideo = () => s.publishUpload(videoData(), inputKey);
+  /** Uploads the video as a private draft, which stays in the Studio until it is published. */
+  const saveToCalendar = async (at: number, channels: CalendarChannels) => {
+    const { addItem } = await import('@/features/calendar/store');
+    const short = await s.prepareDraft(videoData(), inputKey);
+    if (!short) throw new Error();
+    await addItem(s.actor, {
+      at, channels, content: { kind: 'reel', shortId: short.id, title: title.trim() },
+    });
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -423,15 +438,40 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
                     {t('upload.back')}
                   </button>
                   )}
-                  <button type="submit" className="primary" disabled={disabled} aria-describedby={step === 1 ? 'su-details-status' : undefined}>
-                    {nextLabel}
-                    <ArrowRight size={17} aria-hidden="true" />
-                  </button>
+                  <div className="sh-split-row">
+                    <button type="submit" className="primary" disabled={disabled} aria-describedby={step === 1 ? 'su-details-status' : undefined}>
+                      {nextLabel}
+                      <ArrowRight size={17} aria-hidden="true" />
+                    </button>
+                    {step === 2 && s.actor && (
+                      <PublishMenu
+                        nowLabel={t('common:schedule.publishNow')}
+                        disabled={disabled}
+                        onNow={sendVideo}
+                        onSchedule={() => setScheduling(true)}
+                      />
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </form>
+        {scheduling && s.actor && (
+          <LazyScheduleDialog
+            key={s.actor}
+            owner={s.actor}
+            kind="reel"
+            day={plannedDay()}
+            progress={uploading ? t('upload.uploaded', { percent: s.uploadProgress }) : phaseTitles[phase]}
+            problem={s.messageTone === 'error' ? s.message : ''}
+            onSave={saveToCalendar}
+            onClose={(saved) => {
+              setScheduling(false);
+              if (saved) s.resetUpload();
+            }}
+          />
+        )}
         <aside id="su-preview" className="su-preview" aria-label={t('upload.previewLabel')} inert={publishing}>
           <div className="su-preview-heading">
             <span>{t('upload.yourShortHeading')}</span>

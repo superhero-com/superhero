@@ -27,6 +27,7 @@ export const Star = ink('M12 0l2.2 7.2L21 3l-4.2 6.8L24 12l-7.2 2.2L21 21l-6.8-4
 export const Chart = ink('M1 21l2-8h5l-2 8Zm7 0 3-13h5l-3 13Zm7 0 4-18h5l-4 18Z');
 export const Trophy = ink('M5 2h14v2h4v5l-4 4h-3l-2.5 2v3H18l1 4H5l1-4h4.5v-3L8 13H5L1 9V4h4ZM3 6v2l3 3h1L5 6Zm18 0h-2l-2 5h1l3-3Z');
 
+export const Calendar = ink('M6 1h3l-.4 3h6L15 1h3l-.4 3H23l-3 18H1L4 4h1.6ZM6 9 4.5 19h12.9L18.9 9Zm2 2h3l-.5 3h-3Zm5 0h3l-.5 3h-3Z');
 export const Add = ink('M6 2h12l4 4v12l-4 4H6l-4-4V6Zm4 4v4H6v4h4v4h4v-4h4v-4h-4V6Z');
 export const Swap = ink('M2 6h13V2l8 6-8 5V9H2Zm20 9H9v-4l-8 6 8 5v-4h13Z');
 export const Bank = ink('M1 7 12 1l11 6v2H1Zm3 4h3v7H4Zm6.5 0h3v7h-3Zm6.5 0h3v7h-3ZM2 20h20v2H2Z');

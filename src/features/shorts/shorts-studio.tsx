@@ -1,5 +1,5 @@
 import {
-  Add, Chart, Feed, House, Paper, Reel,
+  Add, Calendar, Chart, Feed, House, Paper, Reel,
 } from '@/components/layout/app-header/InkIcons';
 import { CreateMenu } from '@/components/layout/app-header/CreateMenu';
 import { HeaderLogo } from '@/icons';
@@ -367,6 +367,10 @@ export const ShortsStudio = ({ s }: { s: State }) => {
           <Link to="/articles/new">
             <Paper size={19} aria-hidden />
             {tSocial('articles.editor.studioLink')}
+          </Link>
+          <Link to="/calendar">
+            <Calendar size={19} aria-hidden />
+            {t('common:nav.calendar')}
           </Link>
           <div className="studio-mobile-create"><CreateMenu compact /></div>
         </nav>

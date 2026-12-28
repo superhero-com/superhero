@@ -2,12 +2,17 @@ import {
   useCallback, useEffect, useRef, useState,
 } from 'react';
 import { useImageSession } from '@/features/profile-images/useImageSession';
-import { imageRequest, imageReference } from '@/features/profile-images/api';
-import { uploadProfileImage } from '@/features/profile-images/direct-upload';
 import { AccountChangedError } from '@/utils/pinSigner';
+import { uploadPostImages } from '../utils/uploadPostImages';
 import { compressPostImage, MAX_POST_IMAGES, validatePostImage } from '../utils/postImages';
 
 interface Attachment { id: string; file: File; preview: string; compressed?: Blob }
+
+async function compressed(item: Attachment): Promise<Blob> {
+  const attachment = item;
+  attachment.compressed ??= await compressPostImage(item.file);
+  return attachment.compressed;
+}
 
 export function usePostImages() {
   const { authenticate, activeAccount, current } = useImageSession('post');
@@ -64,36 +69,13 @@ export function usePostImages() {
     try {
       setProgress('Approve image uploads in your wallet…');
       const session = await authenticate(); check();
-      const cids: string[] = [];
       const batch = [...selected.current];
-      // Upload sequentially within the server admission limit.
-      // eslint-disable-next-line no-restricted-syntax
-      for (const [index, item] of batch.entries()) {
-        check();
-        const label = `Image ${index + 1} of ${batch.length}`;
-        setProgress(`${label}: compressing…`);
-        // eslint-disable-next-line no-await-in-loop
-        item.compressed ??= await compressPostImage(item.file);
-        check(); setProgress(`${label}: uploading…`);
-        // eslint-disable-next-line no-await-in-loop
-        const cid = await uploadProfileImage(
-          item.compressed,
-          'post',
-          session.address,
-          session.token,
-          check,
-          () => setProgress(`${label}: preparing…`),
-          controller.signal,
-        );
-        cids.push(cid);
-      }
-      check();
-      const unique = [...new Set(cids)];
-      const result = await imageRequest<{ media: string[] }>('/attachments', { cids: unique }, session.token, controller.signal);
-      check();
-      if (!Array.isArray(result.media) || result.media.length !== unique.length
-        || result.media.some((reference, index) => reference !== imageReference(unique[index]))) throw new Error('Invalid image attachment response.');
-      return result.media;
+      return await uploadPostImages(batch.map((item) => () => compressed(item)), {
+        session,
+        check,
+        signal: controller.signal,
+        onProgress: (index, step) => setProgress(`Image ${index + 1} of ${batch.length}: ${step}…`),
+      });
     } catch (cause) {
       // A switch aborts the upload, which then fails with the browser's own words.
       checkAccount();
@@ -102,7 +84,9 @@ export function usePostImages() {
       if (operation.current === controller) { operation.current = null; setProgress(''); }
     }
   };
+  /** The files as they would be uploaded, to keep on this device until the post is published. */
+  const compress = () => Promise.all(selected.current.map(compressed));
   return {
-    images, error, progress, select, remove, reset, prepare,
+    images, error, progress, select, remove, reset, prepare, compress,
   };
 }

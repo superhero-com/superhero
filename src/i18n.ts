@@ -111,6 +111,12 @@ const ROUTE_COPY = {
     ar: () => import('./features/shorts/locales/ar.json'),
     ru: () => import('./features/shorts/locales/ru.json'),
   },
+  calendar: {
+    en: () => import('./features/calendar/locales/en.json'),
+    zh: () => import('./features/calendar/locales/zh.json'),
+    ar: () => import('./features/calendar/locales/ar.json'),
+    ru: () => import('./features/calendar/locales/ru.json'),
+  },
 };
 type RouteNamespace = keyof typeof ROUTE_COPY;
 const openedRoutes = new Set<RouteNamespace>();

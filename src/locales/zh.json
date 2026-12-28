@@ -1829,7 +1829,14 @@
       "chat": "加入对话",
       "chatText": "发送私信或通过话题标签寻找社群。"
     },
+    "schedule": {
+      "postNow": "立即发布",
+      "publishNow": "立即发布",
+      "schedule": "定时",
+      "options": "更多发布方式"
+    },
     "nav": {
+      "calendar": "日历",
       "search": "搜索",
       "manifesto": "首页",
       "settings": "设置",

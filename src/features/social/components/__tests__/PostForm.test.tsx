@@ -55,6 +55,7 @@ vi.mock('react-i18next', () => ({
       if (key === 'aria.media') return 'media';
       return key;
     },
+    i18n: { dir: () => 'ltr' },
   }),
 }));
 
@@ -538,6 +539,15 @@ describe('PostForm', () => {
       expect(pending.meta).toEqual(expect.objectContaining({ postId: '42_v3', topic: '#nancy' }));
       expect(JSON.parse(pending.meta.post!))
         .toEqual(expect.objectContaining({ id: '42_v3', content: '#NANCY gm' }));
+    });
+
+    it('offers to schedule a post, never a reply', () => {
+      const { unmount } = renderForm({});
+      // One for each layout of the composer; CSS shows one of them.
+      expect(screen.getAllByRole('button', { name: 'schedule.options' })).not.toHaveLength(0);
+      unmount();
+      renderForm({ isPost: false, postId: '7' });
+      expect(screen.queryByRole('button', { name: 'schedule.options' })).not.toBeInTheDocument();
     });
 
     it('does the same for a reply, under its parent', async () => {

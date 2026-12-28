@@ -13,6 +13,10 @@ import {
 } from '@/components/ui/dialog';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { CONFIG } from '@/config';
+import { LazyScheduleDialog } from '@/features/calendar/LazyScheduleDialog';
+import { PublishMenu } from '@/features/calendar/PublishMenu';
+import { plannedDay } from '@/features/calendar/useMomentLabel';
+import type { CalendarChannels } from '@/features/calendar/types';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useSentCall } from '@/hooks/useSentCall';
 import { SendOnceError } from '@/libs/sendOnce';
@@ -21,10 +25,9 @@ import { useImageSession } from '@/features/profile-images/useImageSession';
 import { compressPostImage, POST_IMAGE_ACCEPT } from '@/features/social/utils/postImages';
 import { Head } from '@/seo/Head';
 import { copyToClipboard } from '@/utils/address';
-import { AccountChangedError, pinSigner } from '@/utils/pinSigner';
 import { cachePublication } from './cache-publication';
 import {
-  ArticleNotFoundError, fetchArticle, fetchArticlesConfig, fetchArticleSummary, pinArticleDocument,
+  ArticleNotFoundError, fetchArticle, fetchArticlesConfig, fetchArticleSummary,
 } from './api';
 import { ArticleMarkdown } from './article-markdown';
 import { ARTICLE_ID_PATTERN, articlePath } from './article-link';
@@ -39,9 +42,8 @@ import {
   TITLE_MAX, validateArticle, wordCount, type EditorErrors, type EditorIntent,
 } from './editor-rules';
 import { readingMinutes } from './reading-time';
-import {
-  publishedArticle, sendArticle, sentArticleKey, type SentArticle,
-} from './share-post';
+import { publishArticle } from './publish-article';
+import { publishedArticle, sentArticleKey, type SentArticle } from './share-post';
 import { useArticle, versionTime } from './use-article';
 import type { Article } from './types';
 import './articles.css';
@@ -200,6 +202,7 @@ export const ArticleEditorForm = ({
   const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const [done, setDone] = useState<Article>();
   const publishing = useRef(false);
   const conflictRef = useRef<HTMLDivElement>(null);
@@ -348,11 +351,6 @@ export const ArticleEditorForm = ({
     }
   };
 
-  /**
-   * Publish: the document (Markdown + images) is pinned on IPFS by the API, then the
-   * writer's wallet signs one Tipping post that carries its reference. An edit is a
-   * new version: the same steps with `supersedes` set to the article id.
-   */
   const publish = async () => {
     if (guest || publishing.current) return;
     publishing.current = true;
@@ -375,28 +373,17 @@ export const ArticleEditorForm = ({
         ));
         return;
       }
-      const session = await authenticate();
-      if (session.address !== author) throw new AccountChangedError();
-      // Before the document is pinned, which it should not be without the writer's wallet to sign
-      // its post. The post is then signed by this account or not at all.
-      const signer = pinSigner(sdk, author, isActiveAccount);
-      const language = initial?.language || i18n.resolvedLanguage?.slice(0, 2) || null;
-      const { reference, content, media } = await pinArticleDocument({
-        title: title.trim(),
-        body,
-        cover,
-        language,
-        supersedes: articleId ?? null,
-      }, session.token);
-      setStep('sharing');
-      await sendArticle(signer, author, {
-        ...text,
-        document: { reference, content, media },
-        language,
+      await publishArticle({
+        sdk,
+        author,
+        isActiveAccount,
+        authenticate,
+        text,
+        language: initial?.language || i18n.resolvedLanguage?.slice(0, 2) || null,
         edited: initial && {
           id: initial.id, authorName: initial.authorName, publishedAt: initial.publishedAt,
         },
-        sentAt: new Date().toISOString(),
+        onSharing: () => setStep('sharing'),
       });
     } catch (cause) {
       if (!(cause instanceof SendOnceError)) setFailure(saveError(cause));
@@ -408,6 +395,18 @@ export const ArticleEditorForm = ({
       setStep(undefined);
       setConfirm(false);
     }
+  };
+
+  /** Keeps the article in the calendar, with its images: their uploads don't last until then. */
+  const saveToCalendar = async (at: number, channels: CalendarChannels) => {
+    const [{ addItem }, { keepArticleImages }] = await Promise.all([
+      import('@/features/calendar/store'), import('@/features/calendar/publish'),
+    ]);
+    await addItem(author, {
+      at,
+      channels,
+      content: { kind: 'article', ...text, language: i18n.resolvedLanguage?.slice(0, 2) || null },
+    }, await keepArticleImages(text));
   };
 
   if (done) return <Published article={done} />;
@@ -628,10 +627,20 @@ export const ArticleEditorForm = ({
           {guest ? (
             <ConnectWalletButton className="article-editor__connect" />
           ) : (
-            <button type="submit" className="article-reader__button article-reader__button--primary" disabled={busy || uploading}>
-              {published ? <Check aria-hidden="true" /> : <Send aria-hidden="true" />}
-              {t(published ? 'articles.editor.saveChanges' : 'articles.editor.publish')}
-            </button>
+            <div className="sh-split-row">
+              <button type="submit" className="article-reader__button article-reader__button--primary" disabled={busy || uploading}>
+                {published ? <Check aria-hidden="true" /> : <Send aria-hidden="true" />}
+                {t(published ? 'articles.editor.saveChanges' : 'articles.editor.publish')}
+              </button>
+              {!published && (
+                <PublishMenu
+                  nowLabel={t('common:schedule.publishNow')}
+                  disabled={busy || uploading}
+                  onNow={() => { if (check('publish')) setConfirm(true); }}
+                  onSchedule={() => { if (check('publish')) setScheduling(true); }}
+                />
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -642,6 +651,21 @@ export const ArticleEditorForm = ({
         </p>
       )}
 
+      {!guest && scheduling && (
+        <LazyScheduleDialog
+          owner={author}
+          kind="article"
+          day={plannedDay()}
+          onSave={saveToCalendar}
+          onClose={(saved) => {
+            setScheduling(false);
+            if (!saved) return;
+            setTitle('');
+            setBody('');
+            setCover(null);
+          }}
+        />
+      )}
       {!guest && confirm && !conflict && (
         <ConfirmDialog
           title={t('articles.editor.publishConfirmTitle')}

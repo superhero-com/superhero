@@ -98,6 +98,8 @@
 .cal-images button { position:absolute; top:0; inset-inline-end:0; display:grid; place-items:center; width:44px; height:44px; color:#fff; background:#0f0c18cc; border:0; border-radius:6px; cursor:pointer; }
 
 @media (max-width:767px) {
+  /* Room to scroll the last day clear of the install button. */
+  .cal-page.cal-page { padding-bottom:84px; }
   .cal-bar h2 { flex-basis:100%; }
   .cal-bar>.cal-button--main { margin-inline-start:auto; }
   .cal-weekdays,.cal-day--other,.cal-day--empty { display:none; }

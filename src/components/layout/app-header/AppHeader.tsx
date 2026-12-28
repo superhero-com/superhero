@@ -1,6 +1,7 @@
 import { SHORTS_ENABLED } from '@/shorts-enabled';
 import { lazy, Suspense } from 'react';
 import { useAtomValue } from 'jotai';
+import { accountSwitcherOpenAtom } from '@/features/accounts/state';
 import { contentSettingsOpenAtom } from '@/hooks/useContentSettings';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { useLocation } from 'react-router-dom';
@@ -9,9 +10,11 @@ import MobileAppHeader from './MobileAppHeader';
 import MobileAppFooter from './MobileAppFooter';
 
 const ContentSettingsDialog = lazy(() => import('./ContentSettingsDialog'));
+const AccountSwitcher = lazy(() => import('@/features/accounts/AccountSwitcher'));
 
 const AppHeader = () => {
   const showSettings = useAtomValue(contentSettingsOpenAtom);
+  const showAccounts = useAtomValue(accountSwitcherOpenAtom);
   const { pathname } = useLocation();
   // Match the lg navigation breakpoint. Hidden menus also subscribe to wallet
   // state and register listeners, so only mount the navigation in use.
@@ -27,6 +30,7 @@ const AppHeader = () => {
         </>
       ) : <WebAppHeader />}
       {showSettings && <Suspense fallback={null}><ContentSettingsDialog /></Suspense>}
+      {showAccounts && <Suspense fallback={null}><AccountSwitcher /></Suspense>}
     </>
   );
 };

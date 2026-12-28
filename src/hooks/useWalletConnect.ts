@@ -33,6 +33,9 @@ import {
   scanningForAccountsAtom,
   reconnectWalletAtom,
   walletNotFoundAtom,
+  leftExternalAccountAtom,
+  type ExternalSwitch,
+  type LeftExternalAccount,
 } from '../atoms/walletAtoms';
 import { liquidityPositionsAtom } from '../features/dex/atoms/positionsAtoms';
 import i18n from '../i18n';
@@ -119,6 +122,7 @@ export function useWalletConnect() {
   const connectingWalletRef = useRef(connectingWallet);
   const connectWalletRef = useRef<(() => Promise<string | null>) | null>(null);
   const reconnectWalletRef = useRef<(() => Promise<string | null>) | null>(null);
+  const switchToExternalRef = useRef<((address: string) => Promise<ExternalSwitch>) | null>(null);
 
   // Use only the current build network (mainnet or testnet; VITE_NETWORK)
   const availableNetworks = [CURRENT_NETWORK];
@@ -375,6 +379,48 @@ export function useWalletConnect() {
     }
   }
 
+  /**
+   * Moves the app to an account of the user's extension. Only once the extension answered with that
+   * very account: until then, and when it fails, the app stays on the account it was on.
+   */
+  async function switchToExternal(address: string): Promise<ExternalSwitch> {
+    await store.get(reconnectionAtom)?.result;
+    const account = store.get(activeAccountAtom);
+    const left = store.get(leftExternalAccountAtom) as LeftExternalAccount;
+    let info = store.get(walletInfoAtom) ?? left?.walletInfo;
+    let promptLimit: ReturnType<typeof setTimeout> | undefined;
+    setConnectingWallet(true);
+    try {
+      if (!aeSdk.rpcClient) {
+        wallet.current ??= await scanForWallets();
+        if (!wallet.current) return 'not-found';
+        info = await aeSdk.connectToWallet(wallet.current.getConnection());
+      }
+      await Promise.race([
+        // As in subscribeAddress, the runtime expects the string values.
+        aeSdk.subscribeAddress('subscribe' as any, 'connected'),
+        new Promise((_resolve, reject) => {
+          promptLimit = setTimeout(() => reject(new Error('No answer')), RECONNECT_PROMPT_LIMIT_MS);
+        }),
+      ]);
+      // The user moved to another account, or signed out, while the wallet's prompt was open.
+      if (store.get(activeAccountAtom) !== account) return 'failed';
+      if (aeSdk.addresses()[0] !== address) return 'other-account';
+      store.set(walletNotFoundAtom, false);
+      setWalletInfo(info);
+      setWalletConnected(true);
+      setAccounts([address]);
+      setActiveAccount(address);
+      return 'switched';
+    } catch {
+      return 'failed';
+    } finally {
+      clearTimeout(promptLimit);
+      setConnectingWallet(false);
+    }
+  }
+  switchToExternalRef.current = switchToExternal;
+
   useEffect(() => {
     activeAccountRef.current = activeAccount;
   }, [activeAccount]);
@@ -399,6 +445,7 @@ export function useWalletConnect() {
       localStorage.removeItem('wallet:balance');
       localStorage.removeItem('dex:recentActivities');
       localStorage.removeItem('liquidityPositions');
+      localStorage.removeItem('wallet:leftExternalAccount');
     } catch {
       // ignore storage errors
     }
@@ -424,6 +471,7 @@ export function useWalletConnect() {
     store.set(reconnectionAtom, undefined);
     setConnectingWallet(false);
     setWalletInfo(undefined);
+    store.set(leftExternalAccountAtom, null);
 
     setWalletConnected(false);
     setActiveAccount(undefined);
@@ -498,7 +546,10 @@ export function useWalletConnect() {
   const attemptReconnection = useCallback(async () => {
     // Ahead of the early returns: a later signature reconnects through the atom, even on a page
     // where nothing does so now.
-    store.set(reconnectWalletAtom, { reconnect: () => reconnectWalletRef.current() });
+    store.set(reconnectWalletAtom, {
+      reconnect: () => reconnectWalletRef.current(),
+      switchTo: (address) => switchToExternalRef.current(address),
+    });
 
     // Prevent multiple reconnection attempts
     if (reconnectionAttemptedRef.current) {

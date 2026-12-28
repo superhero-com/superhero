@@ -65,9 +65,17 @@ export const walletConnectedAtom = atom<boolean>(false);
 export const connectingWalletAtom = atom<boolean>(false);
 export const scanningForAccountsAtom = atom<boolean>(false);
 
-type WalletReconnect = { reconnect: () => Promise<unknown> };
+/** `other-account`: the wallet answered, but has another account selected. */
+export type ExternalSwitch = 'switched' | 'other-account' | 'not-found' | 'failed';
+type WalletReconnect = {
+  reconnect: () => Promise<unknown>;
+  switchTo: (address: string) => Promise<ExternalSwitch>;
+};
 /** Takes a saved session back through the app shell's connection, which outlives any screen. */
-export const reconnectWalletAtom = atom<WalletReconnect>({ reconnect: async () => null });
+export const reconnectWalletAtom = atom<WalletReconnect>({
+  reconnect: async () => null,
+  switchTo: async (): Promise<ExternalSwitch> => 'failed',
+});
 
 /** The last reconnect found no wallet on this page: the extension is off or was removed. */
 export const walletNotFoundAtom = atom<boolean>(false);
@@ -88,3 +96,7 @@ export const hasBalanceAtom = atom((get) => {
 // getOnInit: hydrate synchronously so the reconnection flow can tell a previously
 // connected wallet session apart from a fresh visit on the very first render.
 export const walletInfoAtom = atomWithStorage<WalletInfo | undefined>('wallet:walletInfo', undefined, safeLocalJSONStorage, { getOnInit: true });
+
+export type LeftExternalAccount = { address: string; walletInfo?: WalletInfo } | null;
+/** The outside wallet's account the user left for one on this device. Forgotten on log out. */
+export const leftExternalAccountAtom = atomWithStorage<LeftExternalAccount>('wallet:leftExternalAccount', null, safeLocalJSONStorage, { getOnInit: true });

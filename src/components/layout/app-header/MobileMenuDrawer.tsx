@@ -6,13 +6,15 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSetAtom } from 'jotai';
 import {
-  Check, Copy, Ellipsis, Globe, LogOut, User,
+  Check, ChevronDown, Copy, Ellipsis, Globe, LogOut, User,
 } from 'lucide-react';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import AddressAvatar from '@/components/AddressAvatar';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/ae-dropdown-menu';
+import { AccountChatLine } from '@/features/accounts/AccountChatLine';
+import { accountSwitcherOpenAtom } from '@/features/accounts/state';
 import { AccountSettingsItem } from '@/features/profile-images/AccountSettingsDialog';
 import { useViewerAccess } from '@/features/profile-images/useViewerAccess';
 import { useChainName } from '@/hooks/useChainName';
@@ -51,6 +53,7 @@ const MobileMenuDrawer = ({ open, onOpenChange }: Props) => {
   const { disconnectWallet } = useWalletConnect();
   const { signOut } = useViewerAccess();
   const setSettingsOpen = useSetAtom(contentSettingsOpenAtom);
+  const setSwitcherOpen = useSetAtom(accountSwitcherOpenAtom);
   const [experimental] = useExperimentalDex();
   const [stats] = useStatsPreference();
   const { chainName } = useChainName(activeAccount || '');
@@ -165,9 +168,16 @@ const MobileMenuDrawer = ({ open, onOpenChange }: Props) => {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              <strong className="mt-2 block truncate text-lg leading-tight">
-                {chainName || t('labels.profile')}
-              </strong>
+              <button
+                type="button"
+                className="mobile-menu__name"
+                aria-haspopup="dialog"
+                onClick={() => { onOpenChange(false); setSwitcherOpen(true); }}
+              >
+                <strong className="truncate">{chainName || t('labels.profile')}</strong>
+                <ChevronDown size={18} aria-hidden="true" />
+                <span className="sr-only">{t('accounts.title')}</span>
+              </button>
               <button
                 type="button"
                 className="mobile-menu__address"
@@ -180,6 +190,7 @@ const MobileMenuDrawer = ({ open, onOpenChange }: Props) => {
                 {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
               </button>
               <span role="status" className="sr-only">{copied && t('buttons.copied')}</span>
+              <AccountChatLine address={activeAccount} />
             </div>
           ) : (
             <div className="mobile-menu__account"><ConnectWalletButton block /></div>

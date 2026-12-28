@@ -2262,6 +2262,35 @@
       "fileHint": "Keep this file private. Open it in Superhero with your chat password.",
       "fileWallet": "Wallet",
       "fileAccount": "Chat account"
+    },
+    "accounts": {
+      "title": "Accounts",
+      "hint": "Tap an account to switch.",
+      "chat": "Chat account",
+      "checking": "Checking chat…",
+      "failed": "Couldn’t check chat",
+      "none": "Chat not set up",
+      "confirm": "Confirm in your wallet…",
+      "kind": {
+        "device": "On this device",
+        "extension": "Extension",
+        "external": "External wallet"
+      },
+      "source": {
+        "passkey": "from your passkey",
+        "phrase": "from your recovery phrase",
+        "device": "from this wallet",
+        "created": "created here",
+        "imported": "imported",
+        "elsewhere": "key not on this device",
+        "linked": "linked",
+        "notLinked": "not linked yet"
+      },
+      "problem": {
+        "other-account": "Select {{address}} in your wallet, then try again.",
+        "not-found": "We couldn’t find your wallet extension. Turn it on, then try again.",
+        "failed": "Your wallet didn’t confirm. Try again."
+      }
     }
   },
   "dex": {

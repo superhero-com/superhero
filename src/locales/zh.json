@@ -2194,6 +2194,35 @@
       "fileHint": "请妥善保管此文件。在 Superhero 中用聊天密码打开它。",
       "fileWallet": "钱包",
       "fileAccount": "聊天账户"
+    },
+    "accounts": {
+      "title": "账户",
+      "hint": "点按账户即可切换。",
+      "chat": "聊天账户",
+      "checking": "正在检查聊天…",
+      "failed": "无法检查聊天",
+      "none": "未设置聊天",
+      "confirm": "请在钱包中确认…",
+      "kind": {
+        "device": "在此设备上",
+        "extension": "扩展程序",
+        "external": "外部钱包"
+      },
+      "source": {
+        "passkey": "来自你的通行密钥",
+        "phrase": "来自你的恢复短语",
+        "device": "来自此钱包",
+        "created": "在此创建",
+        "imported": "已导入",
+        "elsewhere": "密钥不在此设备上",
+        "linked": "已关联",
+        "notLinked": "尚未关联"
+      },
+      "problem": {
+        "other-account": "请在钱包中选择 {{address}}，然后重试。",
+        "not-found": "找不到你的钱包扩展程序。请启用后重试。",
+        "failed": "钱包未确认。请重试。"
+      }
     }
   },
   "dex": {

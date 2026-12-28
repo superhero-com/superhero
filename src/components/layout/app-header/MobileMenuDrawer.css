@@ -70,12 +70,22 @@ html[data-mobile-menu='open'] {
   color: #fff;
   cursor: pointer;
 }
+.mobile-menu__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 18px;
+  cursor: pointer;
+}
+.mobile-menu__name svg { flex: none; color: #beb9cf; }
 .mobile-menu__address {
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  margin-block: -8px -6px;
+  margin-block: -12px -8px;
   color: #beb9cf;
   font-size: 14px;
   cursor: pointer;

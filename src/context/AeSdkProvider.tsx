@@ -23,7 +23,9 @@ import {
   type MessageSignRequest,
   transactionsQueueAtom,
 } from '../atoms/txQueueAtoms';
-import { reconnectWalletAtom, walletInfoAtom, walletNotFoundAtom } from '../atoms/walletAtoms';
+import {
+  reconnectWalletAtom, walletConnectedAtom, walletInfoAtom, walletNotFoundAtom,
+} from '../atoms/walletAtoms';
 import { useModal } from '../hooks/useModal';
 import {
   buildAddressLinkMessage,
@@ -731,12 +733,20 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       return;
     }
 
+    // The extension stays connected while the user is on an account of this device, and must not
+    // move the app off it.
+    const onDeviceAccount = () => {
+      const active = store.get(activeAccountAtom) as string | undefined;
+      return !!active && !store.get(walletConnectedAtom) && inlineSignerIndex(active) !== null;
+    };
+
     const aeSdkInstance = new SenderCheckedAepp({
       name: 'Superhero',
       nodes,
       ttl: 10000,
       onCompiler: new CompilerHttp(CURRENT_NETWORK.compilerUrl),
       onAddressChange: (a: any) => {
+        if (onDeviceAccount()) return;
         const newAddress = Object.keys(a.current || {})[0] as any;
 
         // Only update if there's an actual change
@@ -748,6 +758,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       onDisconnect: () => {
         // Clear persisted wallet state to prevent auto-reconnect attempts with stale data
         setWalletInfo(undefined);
+        if (onDeviceAccount()) return;
         setActiveAccount(undefined);
         setAccounts([]);
       },
@@ -778,6 +789,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     setActiveAccount,
     setWalletInfo,
     addStaticAccount,
+    store,
   ]);
 
   const scanForAccounts = useCallback(async () => {

@@ -5,8 +5,19 @@ import type { NostrLinkStatus } from './useNostrLinkCheck';
 // "enable posting" flow flips it to `'prompt'` to open that dialog and observes `'linked'`.
 export const nostrLinkStatusAtom = atom<NostrLinkStatus>('idle');
 
+type NostrLink = { address: string; npub: string | null };
+const lastNostrLinkAtom = atom(null as NostrLink | null);
+/** Every link found or made on this page, so the account menu shows a new one at once. */
+export const nostrLinksAtom = atom<Record<string, string | null>>({});
+
 /** What the last successful check found; `npub` is null for a wallet without a chat account. */
-export const nostrLinkAtom = atom(null as { address: string; npub: string | null } | null);
+export const nostrLinkAtom = atom(
+  (get) => get(lastNostrLinkAtom),
+  (_get, set, link: NostrLink | null) => {
+    set(lastNostrLinkAtom, link);
+    if (link) set(nostrLinksAtom, (links) => ({ ...links, [link.address]: link.npub }));
+  },
+);
 
 /** Raised to repeat a failed check. */
 export const nostrLinkAttemptAtom = atom(0);

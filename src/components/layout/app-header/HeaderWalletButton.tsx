@@ -1,10 +1,14 @@
 import { AccountSettingsItem } from '@/features/profile-images/AccountSettingsDialog';
+import { AccountChatLine } from '@/features/accounts/AccountChatLine';
+import { accountSwitcherOpenAtom } from '@/features/accounts/state';
 import { useViewerAccess } from '@/features/profile-images/useViewerAccess';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/ae-dropdown-menu';
+import { useSetAtom } from 'jotai';
+import { Users } from 'lucide-react';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -20,6 +24,7 @@ const HeaderWalletButton = () => {
   const { signOut } = useViewerAccess();
   const { decimalBalance } = useAccount();
   const navigate = useNavigate();
+  const setSwitcherOpen = useSetAtom(accountSwitcherOpenAtom);
   const handleLogout = async () => {
     signOut?.();
     await disconnectWallet();
@@ -81,6 +86,7 @@ const HeaderWalletButton = () => {
             showAddressAndChainName
             contentClassName="px-3 pb-2"
           />
+          <AccountChatLine address={activeAccount} />
 
           <DropdownMenuSeparator className="my-3" />
 
@@ -96,6 +102,10 @@ const HeaderWalletButton = () => {
             </span>
           </div>
 
+          <DropdownMenuItem className="min-h-11 cursor-pointer gap-2" onSelect={() => setSwitcherOpen(true)}>
+            <Users className="size-4" aria-hidden="true" />
+            {t('accounts.title')}
+          </DropdownMenuItem>
           <AccountSettingsItem />
           <DropdownMenuItem
             onClick={handleLogout}

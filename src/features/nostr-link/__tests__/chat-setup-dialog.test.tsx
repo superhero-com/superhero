@@ -11,8 +11,8 @@ import { encryptChatKey } from '@/features/chat/identity/chat-key-crypto';
 import { listChatKeys, type StoredChatKey } from '@/features/chat/identity/chat-key-store';
 import { generateKeys } from '@/features/chat/nostr/crypto';
 import { isRoomSessionUnlocked, lockRoomSession } from '@/features/chat/session/room-session';
-import ChatSetupDialog, { type ChatSetupDialogProps } from '../ChatSetupDialog';
 import { saveManifest } from '@/features/wallet/manifest-store';
+import ChatSetupDialog, { type ChatSetupDialogProps } from '../ChatSetupDialog';
 import { nostrLinkAtom, nostrLinksAtom } from '../state';
 
 const ADDRESS = 'ak_ext';
@@ -217,8 +217,9 @@ describe('importing from the accounts list', () => {
     setup({ anyWallet: true });
     importEncrypted();
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(mocks.link).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ address: ADDRESS }));
-    expect(await listChatKeys()).toEqual([expect.objectContaining({ address: ADDRESS })]);
+    const forActive = expect.objectContaining({ address: ADDRESS });
+    expect(mocks.link).toHaveBeenCalledExactlyOnceWith(forActive);
+    expect(await listChatKeys()).toEqual([forActive]);
   });
 
   it.each([

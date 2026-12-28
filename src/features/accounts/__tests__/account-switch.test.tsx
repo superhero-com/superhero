@@ -87,7 +87,12 @@ describe('switching between a wallet on this device and an extension', () => {
     wallet.install();
     wallet.startAnnouncing();
   });
-  afterEach(() => wallet.uninstall());
+  afterEach(async () => {
+    // Closes the connection: the SDK would go on listening on the window all tests share.
+    fireEvent.click(screen.getByRole('button', { name: 'log out', hidden: true }));
+    await active('none', 'no');
+    wallet.uninstall();
+  });
 
   it('goes to the device wallet and back, on one extension connection', async () => {
     const store = show();

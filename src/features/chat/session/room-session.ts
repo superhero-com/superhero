@@ -7,14 +7,10 @@
  * session, so once it is locked (explicit / 30-min idle / tab teardown) every
  * sign + decrypt rejects instead of using a stale key.
  *
- * Unlocking is the inline-wallet-only path (`deriveNostrIdentity` + the unlock
- * broker): an extension / WalletConnect account has no seed on this origin, so
- * `unlockRoomSession` throws and the caller surfaces "chat needs the in-app
- * wallet" — the same constraint as the stage-2 link flow.
+ * `resolveChatKey` finds the key: derived from a wallet on this device, or the
+ * password-encrypted key saved for an extension / WalletConnect account.
  */
-import { createIndexedDbVaultStore } from '@/features/wallet/vault-store';
-import { requestUnlock } from '@/features/wallet/unlock-broker';
-import { indexForAddress } from '@/features/wallet/manifest-store';
+import { resolveChatKey } from '../identity/chat-key';
 import {
   NostrKeySession, bindNostrSessionTeardown, DEFAULT_NOSTR_IDLE_TIMEOUT_MS,
 } from '../identity/nostr-session';
@@ -89,15 +85,11 @@ export function ensureRoomSessionTeardown(): void {
 }
 
 /**
- * Unlock the room session for `address` (inline wallet only). Verifies the user,
- * derives the account's nostr key, and caches it in the session. Throws when the
- * device has no in-app wallet vault.
+ * Unlock the room session for `address`. Verifies the user, resolves the account's
+ * nostr key, and caches it in the session. Throws `ChatKeyMissingError` when this
+ * device has no chat key for the account.
  */
 export async function unlockRoomSession(address: string): Promise<string> {
-  const accountIndex = indexForAddress(address);
-  if (accountIndex === null) {
-    throw new Error('Chat needs the in-app wallet for this account on this device.');
-  }
   if (isRoomSessionUnlocked(address)) {
     roomKeySession.touch();
     return roomKeySession.keys!.publicKey;
@@ -110,21 +102,14 @@ export async function unlockRoomSession(address: string): Promise<string> {
     if (version !== unlockVersion) throw new Error('Chat unlock was cancelled.');
   };
   const promise = (async () => {
-    const [record, { deriveNostrIdentity }] = await Promise.all([
-      createIndexedDbVaultStore().load(),
-      import('@/features/wallet/nostr-key'),
-    ]);
-    assertCurrent();
-    if (!record) throw new Error('Chat needs the in-app wallet on this device.');
-    // Every chat entry point shares this one verification and its derived key.
-    const keys = await deriveNostrIdentity(
-      record,
-      (r) => requestUnlock(r, {
+    // Every chat entry point shares this one verification and its key.
+    const keys = await resolveChatKey(address, {
+      context: {
         kind: 'chat-session',
         idleMinutes: Math.round(DEFAULT_NOSTR_IDLE_TIMEOUT_MS / 60_000),
-      }),
-      accountIndex,
-    );
+      },
+      assertCurrent,
+    });
     assertCurrent();
     sessionAddress = address;
     roomKeySession.unlock(keys);

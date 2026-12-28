@@ -1,7 +1,8 @@
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
-import { deriveInlineLinkIdentity } from '@/features/nostr-link/identity-source';
+import { installIndexedDb } from '@/__tests__/helpers/browserStorage';
+import { deriveLinkIdentity } from '@/features/nostr-link/identity-source';
 import { lockRoomSession, unlockRoomSession } from '../session/room-session';
 
 const mocks = vi.hoisted(() => ({
@@ -20,6 +21,7 @@ vi.mock('@/features/wallet/nostr-key', () => ({
 }));
 
 beforeEach(() => {
+  installIndexedDb();
   lockRoomSession();
   mocks.index.mockReset().mockReturnValue(null);
   mocks.load.mockClear();
@@ -29,16 +31,16 @@ beforeEach(() => {
 describe('chat identity belongs to the selected wallet account', () => {
   it.each([
     ['chat unlock', unlockRoomSession],
-    ['identity linking', deriveInlineLinkIdentity],
-  ])('%s rejects an extension account even when another in-app vault exists', async (_, unlock) => {
-    await expect(unlock('ak_external')).rejects.toThrow('for this account');
+    ['identity linking', deriveLinkIdentity],
+  ])('%s does not open the vault on this device for an extension account', async (_, unlock) => {
+    await expect(unlock('ak_external')).rejects.toThrow('no chat key on this device');
     expect(mocks.load).not.toHaveBeenCalled();
     expect(mocks.derive).not.toHaveBeenCalled();
   });
 
   it.each([
     ['chat unlock', unlockRoomSession],
-    ['identity linking', deriveInlineLinkIdentity],
+    ['identity linking', deriveLinkIdentity],
   ])('%s uses the selected in-app account index', async (_, unlock) => {
     mocks.index.mockReturnValue(3);
     // Stop at the key boundary; only the account selection is under test.

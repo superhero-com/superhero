@@ -7,7 +7,7 @@ import { useAeSdk } from '@/hooks/useAeSdk';
 import { useTransactionNotification } from '@/features/transaction-notification';
 import { fetchNostrLink, linkNostrIdentity } from './link-flow';
 import { wasDismissedRecently, markDismissed, clearDismissal } from './storage';
-import { deriveInlineLinkIdentity, type DeriveLinkIdentity } from './identity-source';
+import { deriveLinkIdentity, type DeriveLinkIdentity } from './identity-source';
 import { nostrLinkStatusAtom } from './state';
 
 export type NostrLinkStatus =
@@ -29,7 +29,7 @@ export type NostrLinkStatus =
  * its own without reinventing this flow.
  */
 export function useNostrLinkCheck(
-  deriveIdentity: DeriveLinkIdentity = deriveInlineLinkIdentity,
+  deriveIdentity: DeriveLinkIdentity = deriveLinkIdentity,
 ) {
   const [status, setStatus] = useAtom(nostrLinkStatusAtom);
   const [checkAttempt, setCheckAttempt] = useState(0);

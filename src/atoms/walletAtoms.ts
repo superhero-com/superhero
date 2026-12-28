@@ -16,7 +16,11 @@ export const addressAtom = atomWithStorage<string | null>('wallet:address', null
 // Preserve aettos exactly. Older persisted sessions stored rounded numbers.
 export const balanceAtom = atomWithStorage<Record<string, string | number>>('wallet:balance', {}, safeLocalJSONStorage);
 export const selectedCurrencyAtom = atomWithStorage<CurrencyCode>('wallet:currency', 'usd', safeLocalJSONStorage);
-export const tokenBalancesAtom = atomWithStorage<TokenBalance[]>('wallet:tokenBalances', [], safeLocalJSONStorage);
+export const tokenBalancesAtom = atomWithStorage<TokenBalance[]>(
+  'wallet:tokenBalances',
+  [],
+  createJSONStorage<TokenBalance[]>(getSafeLocalStringStorage),
+);
 export const tokenPricesAtom = atomWithStorage<Record<string, string>>('wallet:tokenPrices', {}, safeLocalJSONStorage);
 export const cookiesConsentAtom = atomWithStorage<Record<string, boolean>>('wallet:cookiesConsent', {}, safeLocalJSONStorage);
 /** An account's balance of one AEX-9 token. */
@@ -35,6 +39,13 @@ export const aex9BalancesAtom = atom<Record<string, Aex9Balance[]>>({});
 // Non-persisted wallet state
 export const profileAtom = atom<Record<string, any>>({});
 export const pinnedItemsAtom = atom<any[]>([]);
+// An unfinished login must resume after a reload, including the wallet deep-link round trip.
+export const nameSetupAtom = atomWithStorage<string | null>(
+  'wallet:pendingNameSetup',
+  null,
+  safeLocalJSONStorage,
+  { getOnInit: true },
+);
 export const chainNamesAtom = atomWithStorage<Record<string, string>>('wallet:chainNames', {}, safeLocalJSONStorage);
 export const chainNameLookupCheckedAtAtom = atomWithStorage<Record<string, number>>('wallet:chainNames:checkedAt', {}, safeLocalJSONStorage);
 /**

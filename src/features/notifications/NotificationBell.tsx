@@ -18,7 +18,12 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Check } from 'lucide-react';
+import {
+  Bell, Check, RefreshCw, X, ArrowUpRight,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import '../discovery/Story.css';
+import './Inbox.css';
 import moment from 'moment';
 import AddressAvatar from '@/components/AddressAvatar';
 import { useAeSdk } from '@/hooks';
@@ -26,9 +31,24 @@ import { useNotificationsContext } from './NotificationsContext';
 import { getNotificationActor, getNotificationLink } from './notificationNavigation';
 import type { FeedItem } from './notification-feed-client';
 
-const PANEL_WIDTH = 380;
+const PANEL_WIDTH = 418;
+const filters = ['all', 'unread', 'social', 'rooms', 'money'];
+function category(item: FeedItem) {
+  const link = getNotificationLink(item);
+  if (link === '/wallet' || item.type === 'tip-received') return 'money';
+  if (item.type.startsWith('room-') || item.type === 'token-price-alert') return 'rooms';
+  return 'social';
+}
+function destination(item: FeedItem) {
+  const link = getNotificationLink(item);
+  if (!link) return '';
+  if (link === '/wallet') return 'viewMoney';
+  if (link.startsWith('/post/')) return 'viewPost';
+  if (link.startsWith('/users/')) return 'profile';
+  return 'viewRoom';
+}
 
-const ACCENT = '#4ecdc4';
+const ACCENT = '#e6ff38';
 
 const NotificationRow = ({
   item,
@@ -37,13 +57,15 @@ const NotificationRow = ({
   item: FeedItem;
   onClick: (clicked: FeedItem) => void;
 }) => {
+  const { t } = useTranslation('discovery');
   const actor = getNotificationActor(item);
+  const action = destination(item);
   const unread = !item.read_at;
   return (
     <button
       type="button"
       onClick={() => onClick(item)}
-      className={`w-full text-left flex gap-3 px-4 py-3 transition-colors hover:bg-white/[0.06] focus:bg-white/[0.06] focus:outline-none ${
+      className={`bell-row w-full text-left flex gap-3 px-4 py-3 transition-colors hover:bg-white/[0.06] focus:bg-white/[0.06] focus:outline-none ${
         unread ? 'bg-white/[0.03]' : ''
       }`}
     >
@@ -73,8 +95,14 @@ const NotificationRow = ({
         <div className="text-[12px] leading-snug text-white/55 mt-0.5 line-clamp-2">
           {item.body}
         </div>
-        <div className="text-[11px] text-white/35 mt-1">
-          {moment(item.created_at).fromNow()}
+        <div className="bell-time">
+          <time dateTime={item.created_at} title={moment(item.created_at).format('LLL')}>{moment(item.created_at).fromNow()}</time>
+          {action && (
+          <span>
+            {t(action)}
+            <ArrowUpRight size={13} aria-hidden />
+          </span>
+          )}
         </div>
       </div>
     </button>
@@ -82,6 +110,10 @@ const NotificationRow = ({
 };
 
 const NotificationBell = ({ className = '' }: { className?: string }) => {
+  const { t } = useTranslation('discovery');
+  const [filter, setFilter] = useState('all');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const { activeAccount } = useAeSdk();
   const navigate = useNavigate();
   const {
@@ -133,17 +165,21 @@ const NotificationBell = ({ className = '' }: { className?: string }) => {
   }, [place, refresh]);
 
   const close = useCallback(() => setOpen(false), []);
+  useEffect(() => { setFilter('all'); setFailed(false); setOpen(false); }, [activeAccount]);
+  useEffect(() => {
+    if (open) panelRef.current?.focus({ preventScroll: true });
+  }, [open]);
 
   // Outside-click / Esc close; a resize would drift the fixed panel, so close it.
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (panelRef.current?.contains(t) || btnRef.current?.contains(t)) return;
+      const target = e.target as Node;
+      if (panelRef.current?.contains(target) || btnRef.current?.contains(target)) return;
       close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') { close(); btnRef.current?.focus(); }
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -179,6 +215,13 @@ const NotificationBell = ({ className = '' }: { className?: string }) => {
   );
 
   if (!activeAccount) return null;
+  const visible = items.filter((item) => filter === 'all'
+    || (filter === 'unread' ? !item.read_at : category(item) === filter));
+  const update = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setFailed(false);
+    try { await action(); } catch { setFailed(true); } finally { setBusy(false); }
+  };
 
   // Show "Mark all read" whenever anything is unread — either a visible row OR
   // the server badge (unreadCount), which counts unread items beyond the loaded
@@ -206,11 +249,11 @@ const NotificationBell = ({ className = '' }: { className?: string }) => {
         // the count is the only part a sighted user has that they don't.
         aria-label={
           connected && unreadCount > 0
-            ? `Notifications, ${unreadCount} unread`
-            : 'Notifications'
+            ? t('unreadCount', { n: unreadCount })
+            : t('notifications')
         }
         aria-expanded={open}
-        className={`relative flex items-center justify-center w-10 h-10 rounded-full border border-white/10 bg-white/5 text-[var(--standard-font-color)] transition-colors duration-200 hover:bg-white/10 cursor-pointer ${className}`}
+        className={`bell-toggle relative flex items-center justify-center w-10 h-10 rounded-full border border-white/10 bg-white/5 text-[var(--standard-font-color)] transition-colors duration-200 hover:bg-white/10 cursor-pointer ${className}`}
       >
         <Bell className="w-[18px] h-[18px]" />
         {pulse && (
@@ -232,86 +275,71 @@ const NotificationBell = ({ className = '' }: { className?: string }) => {
           <div
             ref={panelRef}
             role="dialog"
-            aria-label="Notifications"
-            className="fixed z-[2000] rounded-2xl border border-white/10 bg-[#0f0f17] shadow-[0_12px_40px_rgba(0,0,0,0.5)] flex flex-col overflow-hidden"
+            aria-label={t('notifications')}
+            tabIndex={-1}
+            className="bell-inbox fixed z-[2000] rounded-2xl border border-white/10 bg-[#0f0f17] shadow-[0_12px_40px_rgba(0,0,0,0.5)] flex flex-col overflow-hidden"
             style={{
               top: pos.top,
               left: pos.left,
               width: pos.width,
-              maxHeight: 'min(70vh, 560px)',
+              maxHeight: `min(660px, calc(100dvh - ${pos.top + 12}px))`,
             }}
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10 flex-shrink-0">
-              <div className="text-[15px] font-semibold text-white">Notifications</div>
-              {connected && canMarkAllRead && (
-                <button
-                  type="button"
-                  onClick={() => markRead().catch(() => {})}
-                  className="flex items-center gap-1 text-[12px] font-medium hover:underline"
-                  style={{ color: ACCENT }}
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  Mark all read
-                </button>
+            <div className="bell-top">
+              <h2 className="bell-title">{t('notifications')}</h2>
+              {connected && (
+                <button type="button" aria-label={t('refresh')} disabled={busy} onClick={() => update(refresh)}><RefreshCw size={17} /></button>
               )}
+              <button type="button" aria-label={t('close')} onClick={() => { close(); btnRef.current?.focus(); }}><X size={19} /></button>
             </div>
-
-            {!connected ? (
-              <div className="px-6 py-10 flex flex-col items-center text-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center">
-                  <Bell className="w-5 h-5 text-white/70" />
-                </div>
-                <div className="text-[13px] text-white/70">
-                  Turn on notifications to see replies, transfers and room activity here.
-                </div>
-                <button
-                  type="button"
-                  onClick={() => connect()}
-                  disabled={connecting}
-                  className="mt-1 rounded-full px-4 py-2 text-[13px] font-semibold bg-gradient-to-r from-[#ff6b6b] to-[#4ecdc4] text-black disabled:opacity-60"
-                >
-                  {connecting ? 'Connecting…' : 'Turn on notifications'}
-                </button>
-                {error && <div className="text-[12px] text-rose-400">{error}</div>}
-              </div>
-            ) : (
-              <div className="overflow-y-auto">
-                {showPushHint && (
-                  <button
-                    type="button"
-                    onClick={() => enablePush()}
-                    className="w-full text-left px-4 py-2.5 text-[12px] bg-white/[0.03] border-b border-white/5 hover:bg-white/[0.06]"
-                    style={{ color: ACCENT }}
-                  >
-                    Enable browser push to get notified when the tab is closed →
+            <div className="bell-content">
+              {!connected ? (
+                <div className="bell-welcome">
+                  <div className="strip-art strip-art--find" aria-hidden />
+                  <p>{t('connectText')}</p>
+                  <small>{t('connectNote')}</small>
+                  <button type="button" disabled={connecting || busy} onClick={() => update(connect)}>
+                    {t(connecting ? 'connecting' : 'enable')}
                   </button>
-                )}
-                {showPushOff && (
-                  <div className="flex items-center justify-between gap-2 px-4 py-2.5 text-[12px] bg-white/[0.03] border-b border-white/5">
-                    <span className="text-white/55">
-                      Browser push is on for this device.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => disablePush()}
-                      className="flex-shrink-0 font-medium text-white/70 hover:text-white hover:underline"
-                    >
-                      Turn off
-                    </button>
-                  </div>
-                )}
-                {error && <div className="px-4 py-2 text-[12px] text-rose-400">{error}</div>}
-                {items.length === 0 ? (
-                  <div className="px-6 py-12 text-center text-[13px] text-white/40">
-                    No notifications yet.
-                  </div>
-                ) : (
-                  <div className="divide-y divide-white/5">
-                    {items.map((it) => (
-                      <NotificationRow key={it.id} item={it} onClick={onRowClick} />
+                </div>
+              ) : (
+                <>
+                  <div className="bell-filters">
+                    {filters.map((key) => (
+                      <button key={key} type="button" aria-pressed={key === filter} onClick={() => setFilter(key)}>{t(key)}</button>
                     ))}
                   </div>
-                )}
+                  <div className="bell-meta">
+                    <span role="status">{items.length === 50 ? t('latest') : t('count', { count: visible.length })}</span>
+                    {canMarkAllRead && (
+                      <button type="button" disabled={busy} onClick={() => update(() => markRead())}>
+                        <Check size={15} />
+                        {t('readAll')}
+                      </button>
+                    )}
+                  </div>
+                  {!visible.length && (
+                    <div className="bell-empty">
+                      <p>{t(items.length ? 'caught' : 'empty')}</p>
+                      {filter === 'all'
+                        ? <button type="button" onClick={() => { close(); navigate('/search'); }}>{t('find')}</button>
+                        : <button type="button" onClick={() => setFilter('all')}>{t('showAll')}</button>}
+                    </div>
+                  )}
+                  {visible.map((it) => (
+                    <NotificationRow key={it.id} item={it} onClick={onRowClick} />
+                  ))}
+                </>
+              )}
+              {(error || failed) && <p className="bell-failure" role="alert">{error || t('failed')}</p>}
+            </div>
+            {(showPushHint || showPushOff) && (
+              <div className="bell-push">
+                {showPushOff && <small>{t('pushOn')}</small>}
+                <button type="button" disabled={busy} onClick={() => update(showPushOff ? disablePush : enablePush)}>
+                  <Bell size={15} />
+                  {t(showPushOff ? 'pushOff' : 'push')}
+                </button>
               </div>
             )}
           </div>,

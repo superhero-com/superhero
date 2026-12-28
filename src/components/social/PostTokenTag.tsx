@@ -100,7 +100,7 @@ const TokenRow = ({
   const spoken = [normalized];
   if (loading) spoken.push('loading');
   if (showPrice) spoken.push('with price');
-  if (showMcap) spoken.push('market cap');
+  if (showMcap) spoken.push(t('social.tokenTag.marketCap'));
   if (showChange) {
     spoken.push(isFlatChange(changePct ?? 0)
       ? `unchanged over ${PRICE_MOVEMENT_TIMEFRAME_DEFAULT}`

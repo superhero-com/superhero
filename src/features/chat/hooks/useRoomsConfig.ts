@@ -20,13 +20,15 @@ import { isAllowedRelayOrigin } from '../core/relay-config';
 /** Relay config rarely changes — cache it for the whole session-ish. */
 const ROOMS_CONFIG_STALE_MS = 5 * 60 * 1000;
 
+class NoRoomRelay extends Error {}
+
 export function useRoomsConfig() {
   const query = useQuery({
     queryKey: roomsQueryKeys.config,
     queryFn: async () => {
       const config = await RoomsService.getRoomConfig();
       if (!config.relay_url?.trim()) {
-        throw new Error('Token-gated chat is not configured on this server. Please try again later.');
+        throw new NoRoomRelay('Token-gated chat is not configured on this server. Please try again later.');
       }
       // Reject an insecure or off-allowlist relay URL up front rather than at connect time.
       const relayUrl = ensureSecureRelayUrl(config.relay_url);
@@ -38,6 +40,7 @@ export function useRoomsConfig() {
       return { ...config, relay_url: relayUrl };
     },
     staleTime: ROOMS_CONFIG_STALE_MS,
+    retry: (failures, error) => !(error instanceof NoRoomRelay) && failures < 2,
   });
 
   return {

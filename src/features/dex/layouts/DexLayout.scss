@@ -145,3 +145,21 @@
   --active-bg: rgba(76, 175, 80, 0.1);
   --active-color: #4caf50;
 }
+
+@media (max-width:390px) {
+  .dex-workspace .dex-navigation__explore.is-expanded {
+    display:grid;
+    grid-template-columns:1fr 1fr 1.4fr;
+    gap:1px;
+    overflow:visible;
+  }
+  .dex-workspace .dex-navigation__explore .dex-navigation__link {
+    padding:0 4px;
+    min-width:0;
+    white-space:normal;
+    overflow-wrap:anywhere;
+    text-align:center;
+    font-size:11px;
+  }
+  .dex-workspace .dex-navigation__explore svg { display:none; }
+}

@@ -191,6 +191,12 @@ describe('resolveLinkedPreferredAensNameForCache', () => {
 });
 
 describe('patchAccountCacheEntry', () => {
+  it('retains cached profile details when only a link changes', () => {
+    const cached = { fullname: 'DJ', avatarurl: 'image', username: 'music' };
+    expect(patchAccountCacheEntry(cached, { bioChanged: true, formBio: 'Gig tonight' }))
+      .toMatchObject({ ...cached, bio: 'Gig tonight' });
+  });
+
   it('clears links.bio on unlink', () => {
     const next = patchAccountCacheEntry(
       { links: { bio: 'old' }, bio: 'old', profile: { bio: 'old' } },

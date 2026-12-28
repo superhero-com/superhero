@@ -24,6 +24,11 @@ export const PAGE_HEAD_IDS = [
   'chatDm',
   'chatRoom',
   'chatRoomInfo',
+  'manifesto',
+  'searchPage',
+  'communityLeaderboard',
+  'communityStats',
+  'dexPortfolio',
   'landing',
   'wallet',
   'meet',
@@ -50,10 +55,14 @@ type PageHeadProps = {
   page: PageHeadId;
   // Defaults to the current path; set it when a legacy path duplicates a canonical one.
   canonicalPath?: string;
+  ogImage?: string;
+  noindex?: boolean;
   children?: React.ReactNode;
 };
 
-export const PageHead = ({ page, canonicalPath, children }: PageHeadProps) => {
+export const PageHead = ({
+  page, canonicalPath, children, ogImage, noindex,
+}: PageHeadProps) => {
   const { t } = useTranslation();
   const { pathname } = useLocation();
 
@@ -63,6 +72,8 @@ export const PageHead = ({ page, canonicalPath, children }: PageHeadProps) => {
         title={t(`common.views.${page}.pageTitle`)}
         description={t(`common.views.${page}.pageDescription`)}
         canonicalPath={canonicalPath ?? pathname}
+        ogImage={ogImage}
+        noindex={noindex}
       />
       {children}
     </>

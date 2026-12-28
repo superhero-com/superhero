@@ -171,6 +171,26 @@ describe('WalletSignPrompt — per-signature unlock + WYSIWYS confirm', () => {
     pending.catch(() => {});
   });
 
+  it('requires explicit consent for this request only, after verification', async () => {
+    render(<WalletSignPrompt />);
+    const context = { ...SPEND_CONTEXT, quickLimit: '4.01' };
+    const first = request(recordWith('passphrase'), context);
+    const second = request(recordWith('passphrase'), context);
+    const optIn = await screen.findByRole('checkbox', { name: /Quick approvals/ });
+    expect(optIn).not.toBeChecked();
+    expect(optIn).toHaveAccessibleName(/15 min.*4.01 AE.*fees and maximum gas/);
+    fireEvent.click(optIn);
+    const sign = screen.getByRole('button', { name: 'Sign & start quick approvals' });
+    expect(sign).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'test' } });
+    fireEvent.click(sign);
+    await expect(first).resolves.toMatchObject({ startQuick: true, kek: KEK });
+    await waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked());
+    fireEvent.change(screen.getByLabelText('Passphrase'), { target: { value: 'test 2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Approve & sign' }));
+    await expect(second).resolves.not.toHaveProperty('startQuick');
+  });
+
   it('decodes the transaction and shows the raw bytes before any KEK is released', async () => {
     render(<WalletSignPrompt />);
     const pending = request(recordWith('passphrase'), SPEND_CONTEXT);

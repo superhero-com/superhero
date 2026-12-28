@@ -1,7 +1,8 @@
+import { WalletButton } from '@/components/WalletButton';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowUpRight, Check, ChevronDown, Settings2, Wallet,
+  ArrowUpRight, Check, ChevronDown, Settings2,
 } from 'lucide-react';
 import type { TokenDto } from '@/api/generated/models/TokenDto';
 import Spinner from '@/components/Spinner';
@@ -193,18 +194,21 @@ const TokenTradePanel = ({
             )}
           </dl>
         )}
-        <button
-          type="button"
-          className={`trade-submit ${isBuying ? 'is-buy' : 'is-sell'}`}
-          disabled={disabled}
-          onClick={() => { if (connected) placeTokenTradeOrder(); else onConnect(); }}
-        >
-          {(loadingTransaction || connecting) && <Spinner className="w-4 h-4" />}
-          {!loadingTransaction && !connecting && !connected && <Wallet aria-hidden="true" />}
-          <span>{action}</span>
-          {loadingTransaction && !isBuying && <bdi>{sellStep}</bdi>}
-          {connected && !disabled && <ArrowUpRight aria-hidden="true" />}
-        </button>
+        {connected ? (
+          <button
+            type="button"
+            className={`trade-submit ${isBuying ? 'is-buy' : 'is-sell'}`}
+            disabled={disabled}
+            onClick={() => placeTokenTradeOrder()}
+          >
+            {(loadingTransaction || connecting) && <Spinner className="w-4 h-4" />}
+            <span>{action}</span>
+            {loadingTransaction && !isBuying && <bdi>{sellStep}</bdi>}
+            {!disabled && <ArrowUpRight aria-hidden="true" />}
+          </button>
+        ) : (
+          <WalletButton className="w-full" disabled={disabled} onClick={onConnect}>{action}</WalletButton>
+        )}
         <p className="trade-note">{t('tradePanel.note')}</p>
         {onClose && <button type="button" className="trade-cancel" onClick={onClose}>{t('tradePanel.cancel')}</button>}
       </section>

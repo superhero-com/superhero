@@ -6,7 +6,13 @@ import {
   type LeaderboardItem,
 } from './leaderboard';
 
-export type SearchTab = 'tokens' | 'users' | 'posts';
+type SearchSections = {
+  tokens: SearchSection<TrendTokenItem>;
+  users: SearchSection<TrendUserItem>;
+  posts: SearchSection<TrendPostItem>;
+};
+
+export type SearchTab = keyof SearchSections;
 
 export type SearchMeta = {
   totalItems: number;
@@ -181,6 +187,12 @@ type ListTokensParams = NonNullable<Parameters<typeof SuperheroApi.listTokens>[0
 
 export type TokenSearchOptions = Pick<ListTokensParams, 'orderBy' | 'orderDirection' | 'collection'>;
 
+export function fetchTrendSearchSection<T extends SearchTab>(
+  tab: T,
+  search: string,
+  page?: number,
+  tokenOptions?: TokenSearchOptions,
+): Promise<SearchSections[T]>;
 export async function fetchTrendSearchSection(
   tab: SearchTab,
   search: string,
@@ -336,6 +348,6 @@ export async function fetchFeedRailSearchItems(search: string): Promise<FeedRail
   const term = search.trim();
   if (!term) return [];
 
-  const preview = await fetchTrendSearchPreviewWithLimit(term, FEED_RAIL_SEARCH_LIMIT);
+  const preview = await fetchTrendSearchPreviewWithLimit(term.replace(/^#(?=.)/, ''), FEED_RAIL_SEARCH_LIMIT);
   return mergeFeedRailSearchGroupedWithBackfill(preview, FEED_RAIL_SEARCH_LIMIT);
 }

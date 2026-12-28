@@ -9,6 +9,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
+import { ReadingGuide } from '../features/dex/MarketIntro';
 import './TokenDetail.scss';
 import DexTokenHeader from '../features/dex/components/DexTokenHeader';
 import { TokenPricePerformance } from '../features/dex/components';
@@ -98,7 +99,7 @@ export default function TokenDetail() {
   }, [aex9Data]);
 
   return (
-    <div className="dex-token-detail mx-auto mb-10 md:px-5 md:py-0 flex flex-col gap-6 md:gap-8 min-h-screen">
+    <div className="market-detail dex-token-detail">
       <DexTokenHeader
         address={tokenAddress}
         token={tokenDetails}
@@ -106,6 +107,7 @@ export default function TokenDetail() {
         failed={detailsFailed}
         onRetry={() => { retryDetails(); }}
       />
+      <ReadingGuide />
       {loading && <div className="flex justify-center p-5"><Spinner className="w-6 h-6" /></div>}
       {error && <div className="text-sm text-red-400" role="alert">{error}</div>}
       {!loading && !error && tokenDetails && (

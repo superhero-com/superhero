@@ -1,0 +1,556 @@
+/* Community treasuries and network polls share the print palette, but keep separate ballots. */
+.app-routes-container .fund-page,
+.app-routes-container .community .dao-v {
+  --ui-surface:var(--ink-card);
+  --ui-text:#fdfaff;
+  --ui-muted:var(--ink-muted);
+  --ui-border:var(--ink-line);
+  --gov-raised:#1b1727;
+  --gov-focus:var(--ink-cyan);
+  --gov-accent:var(--ink-cyan);
+  --gov-accent-bg:#183033;
+  --dv-surface-2:#100d18;
+  --dv-blue:var(--ink-cyan);
+  --dv-blue-border:#508383;
+  --dv-blue-bg:#13272b;
+  --dv-green:var(--ink-cyan);
+  --dv-green-bg:#122c2e;
+  --dv-track:#363045;
+  --dv-tick:#fff;
+  --gov-radius:9px;
+  color-scheme:dark;
+  color:#fcfaff;
+}
+.app-routes-container .fund-page {
+  container:fund / inline-size;
+  width:100%;
+  padding:0 16px 100px;
+}
+.fund-page .dao-v-topline { margin:0 0 9px; align-items:center; }
+.fund-page .dao-v-topline a { color:var(--ink-muted); font-size:13px; font-weight:600; min-height:36px; }
+.fund-page .dao-v-topline a:hover { color:var(--ink-yellow); }
+.fund-talk { display:flex; align-items:center; gap:8px; }
+.fund-page .fund-talk a {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:38px;
+  padding:6px 14px;
+  border-radius:6px;
+  background:#70efed0c;
+  border:1px solid #70efed40;
+  color:var(--ink-cyan);
+  font-size:13px;
+  font-weight:700;
+  text-decoration:none;
+}
+.fund-page .fund-talk a:is(:hover,:focus-visible) {
+  color:var(--ink-yellow);
+  border-color:currentColor;
+  text-decoration:none;
+}
+.fund-community .fund-talk { padding:0 18px 16px; }
+.fund-community .fund-talk a { flex:1; padding-inline:6px; }
+@container fund (max-width:740px) {
+  .fund-page .dao-v-topline { gap:4px 10px; }
+  .dao-v-topline .fund-talk { order:1; flex-basis:100%; margin-bottom:4px; }
+  .dao-v-topline .fund-talk a { flex:1; min-height:42px; }
+}
+.fund-cover, .fund-demo-title, .fund-community-head {
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  align-items:center;
+  overflow:hidden;
+  background:#140c21 url(/manifesto/stars.svg);
+}
+.fund-cover {
+  padding:25px 30px;
+  min-height:clamp(192px,18cqw,240px);
+  border:1px solid #594063;
+  border-radius:10px;
+  margin-bottom:18px;
+}
+.fund-cover > img, .fund-demo-title > img, .fund-community-head > img {
+  position:absolute;
+  inset-block:0;
+  inset-inline-end:0;
+  height:100%;
+  object-fit:cover;
+  width:75%;
+  z-index:-2;
+}
+.fund-cover > img { object-position:78% 55%; }
+.fund-cover::before,.fund-demo-title::before,.fund-community-head::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(90deg,#120d1ef0,#120c21fa 25%,#120a1dd9 39%,transparent 63%);
+  z-index:-1;
+}
+.fund-cover > div { max-width:56%; min-width:0; }
+.fund-cover h1,.fund-community-head h2,.dao-v .fund-demo .fund-demo-title h3,.fund-guide h3,
+.fund-page.dao-v .dao-v-card h2,.fund-page.dao-v .dao-v-rules h3,.fund-page.dao-v .fund-ballot h3,
+.network-page .gov-panel h2 {
+  margin:0;
+  font:400 clamp(26px,2.6cqw,34px)/1.15 var(--ink-type);
+  letter-spacing:.005em;
+  text-transform:uppercase;
+  transform:skewX(-5deg);
+  overflow-wrap:anywhere;
+}
+.fund-cover h1 { color:var(--ink-yellow); font-size:clamp(44px,5.1cqw,74px); }
+.fund-cover p { margin:10px 0 16px; color:#f5eefc; font-size:16px; line-height:1.45; max-width:42ch; }
+.fund-cover--treasury h1 {
+  color:white;
+  font-size:clamp(24px,2.4cqw,36px);
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.fund-cover--treasury h1 svg { color:var(--ink-pink); flex-shrink:0; }
+.fund-cover--treasury > div { max-width:70%; }
+.fund-amount {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:2px 14px;
+  margin:8px 0 0;
+  color:var(--ink-yellow);
+  font:400 clamp(64px,6.3cqw,86px)/1.18 var(--ink-type);
+  transform:skew(-5deg);
+  width:fit-content;
+  max-width:100%;
+  overflow-wrap:anywhere;
+  text-shadow:2px 3px #190623;
+}
+.fund-amount span { font-size:.58em; padding-inline-start:.22em; }
+.fund-cover:dir(rtl) .fund-amount { justify-content:flex-end; }
+.fund-amount small {
+  display:inline-block;
+  color:var(--ink-cyan);
+  font:700 clamp(16px,2cqw,22px)/1.4 Inter,system-ui,sans-serif;
+  transform:skew(5deg);
+}
+.fund-counts { display:flex; flex-wrap:wrap; margin-top:14px; gap:8px; }
+.fund-counts :is(a,button) {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:7px 9px;
+  color:#e7dfef;
+  font-size:13px;
+  font-weight:550;
+  text-decoration:none;
+  background:#130d21eb;
+  border:1px solid #544266;
+  border-radius:6px;
+  cursor:pointer;
+}
+.fund-counts :is(a,button):is(:hover,:focus-visible) { color:white; border-color:var(--ink-cyan); background:#233041; }
+.fund-counts svg { color:var(--ink-cyan); }
+.fund-counts:dir(rtl) svg:last-child { transform:scaleX(-1); }
+.fund-counts strong { color:#fff; font-size:14px; }
+.fund-proposals { scroll-margin-top:86px; }
+.fund-proposals:focus { outline:2px solid var(--ink-cyan); outline-offset:3px; }
+.fund-proposals + .fund-demo { margin-top:18px; }
+.fund-cover.is-compact { min-height:130px; padding:18px 26px; }
+.fund-cover.is-compact .fund-amount { font-size:46px; margin-top:3px; }
+.fund-cover.is-compact h1 { font-size:23px; }
+.fund-cover.is-compact > img { width:66%; object-position:80% 50%; }
+
+.fund-guide {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+  padding:0;
+  list-style:none;
+  margin:0 0 20px;
+}
+.fund-guide li {
+  --accent:var(--ink-cyan);
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  border:1px solid #3b3249;
+  border-radius:8px;
+  background:var(--ink-card);
+}
+.fund-guide li:nth-child(2) { --accent:var(--ink-pink); }
+.fund-guide li:nth-child(3) { --accent:var(--ink-yellow); }
+.fund-guide img {
+  position:absolute;
+  z-index:-1;
+  inset-inline-end:0;
+  width:31%;
+  height:100%;
+  object-fit:cover;
+  object-position:65% 50%;
+  clip-path:polygon(18% 0,100% 0,100% 100%,0 100%);
+}
+.fund-guide li:nth-child(3) img { object-position:64% 73%; }
+.fund-guide li > div { margin-inline-end:28%; padding:16px; }
+.fund-guide h3 { color:#fdfaff; font-size:clamp(18px,1.7cqw,23px); line-height:1.25; }
+.fund-guide h3 span { margin-inline-end:8px; color:var(--accent); }
+.fund-guide p,.community .community-funds.expanded .fund-guide p {
+  margin:6px 0 0;
+  color:#d4cce0;
+  font-size:13px;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+.fund-page .dao-v-grid { gap:18px; }
+.fund-page .dao-v-side { min-width:0; }
+.fund-page :is(.dao-v-list-head,.dao-v-panel-head) { margin-bottom:16px; gap:12px; align-items:center; }
+.fund-page .dao-v-panel-head { padding-bottom:14px; }
+.fund-page .dao-v-panel-head > span { color:var(--ink-cyan); background:#122427; border:0; font-weight:650; }
+.fund-page.dao-v .dao-v-card h2 { color:#fdfaff; font-size:28px; }
+.fund-page .dao-v-btn { border-radius:6px; font-weight:650; }
+.fund-page .fund-enter,.fund-page .dao-v-btn.ui-primary,.fund-page .gov-button.ui-primary {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:41px;
+  padding:9px 18px;
+  border-radius:0;
+  font-size:14px;
+  font-weight:730;
+  background:var(--ink-yellow);
+  color:#100d18;
+  text-decoration:none;
+  border:0;
+  clip-path:var(--ink-cut);
+}
+.fund-page :is(.fund-enter,.dao-v-btn.ui-primary,.gov-button.ui-primary):is(:hover,:focus-visible):not(:disabled) {
+  background:white;
+  color:#120e1d;
+}
+.fund-page :is(.fund-enter,.dao-v-btn,.gov-button):focus-visible { text-decoration:underline; }
+.fund-page :is(.dao-v-btn,.gov-button).ui-secondary { color:#f5f2ff; background:#241f31; border-color:#453d56; border-radius:6px; }
+.fund-page .dao-v-item { background:#100d17; border-radius:8px; padding:17px; }
+.fund-page .dao-v-item-foot .dao-v-link { padding:8px 20px; background:var(--ink-yellow); color:#170f21; clip-path:var(--ink-cut); }
+.fund-page .dao-v-chip[aria-pressed=true] { color:var(--ink-yellow); background:#292439; }
+.fund-page .dao-v-meter { height:9px; }
+.fund-page .dao-v-meter.is-met span { background:var(--ink-cyan); }
+.fund-page .dao-v-meter:not(.is-met) span { background:var(--ink-pink); }
+.fund-first > p { font-size:14px; color:var(--ink-muted); margin:4px 0 16px; }
+.fund-extra { padding:14px 0 0; border-top:1px solid var(--ink-line); margin-top:16px; }
+.fund-extra summary { width:fit-content; cursor:pointer; color:var(--ink-cyan); font-size:14px; font-weight:650; }
+.fund-extra[open] summary { margin-bottom:14px; }
+.fund-extra .dao-v-rules { margin-top:14px; }
+.fund-demo { background:#0f0c17; border:1px dashed var(--ink-pink); border-radius:8px; overflow:hidden; }
+.fund-demo-title { min-height:118px; padding:18px; }
+.fund-demo-title > div { max-width:64%; }
+.fund-demo-title > img { object-position:60% 42%; }
+.fund-demo-title::before { background:linear-gradient(90deg,#191129 25%,#191129d9 48%,transparent 83%); }
+.fund-demo-title span {
+  display:inline-flex;
+  gap:6px;
+  align-items:center;
+  background:var(--ink-pink);
+  color:#170b21;
+  padding:6px 12px;
+  clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%);
+  font-size:13px;
+  font-weight:850;
+  line-height:1.3;
+  text-transform:uppercase;
+}
+.fund-demo .fund-demo-note { color:var(--ink-pink); font-weight:650; margin-bottom:9px; }
+.dao-v .fund-demo .fund-demo-title h3 { margin:6px 0 0; color:#fff; font-size:clamp(22px,2.2cqw,30px); }
+.fund-demo-body { padding:16px 18px; }
+.fund-demo-body p { margin:0; color:#dfdaeb; font-size:14px; line-height:1.55; }
+.fund-demo-buttons { display:flex; align-items:center; gap:8px; margin-top:12px; }
+.fund-demo-buttons button {
+  padding:9px;
+  min-height:42px;
+  border:1px solid #494057;
+  color:var(--ink-muted);
+  border-radius:6px;
+  font-weight:700;
+  font-size:14px;
+}
+.fund-demo-buttons button:not(:last-child) { flex:1; color:var(--ink-cyan); border-color:#336967; background:#112828; }
+.fund-demo-buttons button:nth-child(2) { color:var(--ink-pink); border-color:#754367; background:#2f192d; }
+.fund-demo-buttons button:is(:hover,:focus-visible):enabled { border-color:currentColor; }
+.fund-demo-buttons button[aria-pressed=true]:first-child { background:var(--ink-cyan); color:#130d1e; }
+.fund-demo-buttons button[aria-pressed=true]:nth-child(2) { background:var(--ink-pink); color:#130d1e; }
+.fund-demo-buttons button:disabled { opacity:.45; }
+.fund-demo .dao-v-meters { margin-top:16px; }
+.fund-demo-body p.fund-demo-result { scroll-margin-bottom:96px; margin-top:14px; color:var(--ink-yellow); font-weight:600; }
+
+/* Proposal editor and binding ballots */
+.fund-page .dao-v-grid { grid-template-columns:minmax(0,1fr) clamp(306px,31cqw,360px); }
+.fund-page .dao-v-side { position:static; }
+.fund-detail-main { display:grid; gap:16px; min-width:0; }
+.fund-page.dao-v .dao-v-card,.community .fund-extra .dao-v-rules {
+  --pad:22px;
+  border-radius:10px;
+  padding:var(--pad);
+  border:1px solid var(--ink-line);
+  background:var(--ink-card);
+}
+.fund-page.dao-v .dao-v-rules h3,.community .fund-extra .dao-v-rules h3,.fund-page.dao-v .fund-ballot h3 {
+  margin:calc(-1 * var(--pad)) calc(-1 * var(--pad)) 16px;
+  padding:var(--pad);
+  min-height:88px;
+  border-radius:9px 9px 0 0;
+  background:linear-gradient(90deg,#170f26 30%,transparent 90%),url(/manifesto/ballot.webp) 60% 67%/cover;
+  display:flex;
+  align-items:center;
+  color:var(--ink-yellow);
+  text-shadow:2px 2px 2px #120e22;
+  font:400 25px/1.15 var(--ink-type);
+  text-transform:uppercase;
+  transform:none;
+}
+.fund-page .fund-ballot + .dao-v-rules h3 { min-height:0; padding-bottom:0; background:none; color:white; }
+.fund-page.dao-v .dao-v-rules h3 svg,.community .fund-extra .dao-v-rules h3 svg { display:none; }
+.fund-page .dao-v-rules li { gap:11px; }
+.fund-page .dao-v-rules li svg { color:var(--ink-cyan); }
+.fund-page .dao-v-rules ul { gap:15px; }
+.fund-page .fund-proposal { border-top:3px solid var(--ink-pink); }
+.fund-page .fund-proposal h1 { margin:12px 0; font-size:clamp(23px,2.1cqw,32px); font-weight:710; line-height:1.22; }
+.fund-page .dao-v-ask { color:var(--ink-yellow); }
+.fund-page .dao-v-choice { background:#100e17; border-radius:8px; }
+.fund-page .dao-v-choice.is-checked { border-color:var(--ink-cyan); background:#152b30; }
+.fund-page .dao-v-choice input { accent-color:var(--ink-cyan); }
+.fund-fee {
+  display:grid;
+  gap:3px;
+  padding:13px 16px;
+  border-inline-start:3px solid var(--ink-pink);
+  background:#271a31;
+  margin:0 0 20px;
+  border-radius:4px;
+  font-size:13px;
+  color:#e8ddee;
+  line-height:1.55;
+}
+.fund-fee strong { color:#ff98ce; font-size:15px; }
+.fund-form .dao-v-types { min-width:0; }
+.fund-form .dao-v-types legend { font-size:16px; }
+.fund-form .dao-v-type { background:#100d18; border-radius:7px; align-items:center; min-width:0; }
+.fund-form .dao-v-types > label { position:relative; padding:15px; padding-inline-start:33%; min-height:105px; overflow:hidden; }
+.fund-form .dao-v-type img {
+  position:absolute;
+  inset-inline-start:0;
+  inset-block-start:0;
+  width:30%;
+  height:100%;
+  object-fit:cover;
+  object-position:66% 50%;
+  clip-path:polygon(0 0,100% 0,84% 100%,0 100%);
+}
+.fund-form .dao-v-type strong { font-size:15px; }
+.fund-form .dao-v-type small { font-size:13px; margin-top:5px; }
+.fund-form .dao-v-type.is-checked { border-color:var(--ink-yellow); background:#28252a; box-shadow:inset 0 0 0 1px var(--ink-yellow); }
+.fund-form .dao-v-type.is-checked strong { color:var(--ink-yellow); }
+.fund-form .dao-v-type:hover { border-color:var(--ink-yellow); }
+.fund-form .dao-v-type:focus-within { outline:2px solid var(--ink-cyan); outline-offset:2px; }
+.fund-more,.fund-selection,#fund-options { grid-column:1/-1; }
+.fund-more { width:fit-content; display:flex; align-items:center; gap:6px; color:var(--ink-cyan); min-height:40px; font-size:14px; font-weight:600; }
+.fund-more[aria-expanded=true] svg { transform:rotate(180deg); }
+.fund-selection { font-weight:650; color:var(--ink-yellow); }
+#fund-options:not([hidden]) { display:grid; grid-template-columns:inherit; gap:10px; }
+.fund-page .dao-v-input:focus { border-color:var(--ink-cyan); }
+.fund-page .dao-v-input { padding-block:10px; }
+.fund-form .dao-v-quick { margin:-10px 0 22px; }
+.fund-form .dao-v-quick button { min-height:40px; }
+.fund-form .dao-v-quick button:hover { color:var(--ink-cyan); border-color:currentColor; }
+.fund-page .dao-v-summary dd,.fund-page .dao-v-ask strong { overflow-wrap:anywhere; }
+
+/* Community directory and network polls */
+.fund-explain { border-top:0; padding:0 0 16px; }
+.fund-explain summary { padding:6px 0; }
+.fund-directory { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr)); gap:16px; align-items:start; }
+.fund-community { background:var(--ink-card); border:1px solid var(--ink-line); border-radius:9px; overflow:hidden; }
+.fund-community-head { min-height:98px; padding:16px 18px; }
+.fund-community-head::before { background:linear-gradient(90deg,#100d1e 24%,#100d1ed6 49%,#100d1e1a 90%); }
+.fund-community-head > div { max-width:95%; }
+.fund-community-head h2 { font-size:26px; text-shadow:1px 2px 3px #100c19; }
+.fund-community-head a { color:white; text-decoration:none; }
+.fund-community-head a:hover { color:var(--ink-yellow); }
+.fund-community dl { display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; margin:16px 18px; }
+.fund-community dl > div:last-child { text-align:end; }
+.fund-community dt { color:var(--ink-muted); font-size:12px; margin-bottom:3px; }
+.fund-community dd { color:#fff; margin:0; font-size:16px; font-weight:600; overflow-wrap:anywhere; }
+.fund-community > dl > div:first-child dd { color:var(--ink-yellow); }
+.fund-community-actions { position:relative; padding:0 18px 14px; }
+.fund-community-actions .fund-enter { position:relative; z-index:1; padding:8px 14px; min-height:40px; font-size:13px; max-width:63%; text-wrap:balance; }
+.fund-community-actions summary { position:absolute; inset-inline-end:18px; top:0; line-height:1.3; padding:11px 0; max-width:34%; cursor:pointer; font-size:13px; color:var(--ink-cyan); }
+.fund-community-actions details dl { border-top:1px solid var(--ink-line); padding:12px 0 0; margin:14px 0; }
+.fund-community-actions details dd { font-size:13px; }
+.fund-page .gov-toolbar { gap:12px; }
+.fund-page .gov-search { flex:1; min-width:0; }
+.fund-page .gov-sort select { padding-inline-end:15px; }
+.fund-network > img { object-position:63% 67%; }
+.network-page .gov-panel h2 { font-size:23px; }
+.network-page .gov-proposal:hover { background:#251e35; }
+.network-page .gov-proposal h3 { color:#fcfaff; }
+.network-page .gov-panel { border-top:2px solid var(--ink-pink); }
+.network-page .gov-layout { gap:18px; }
+
+/* Compact guides on hashtag homepages */
+.community .community-funds.expanded header img { object-position:76% 61%; }
+.community .community-funds.expanded .fund-guide { grid-template-columns:1fr; gap:8px; }
+.community .community-funds .fund-guide li { background:#100d18; }
+.community .community-funds .fund-guide h3 { font-size:21px; margin:0; }
+.community .community-funds .fund-guide img { width:26%; }
+.community .community-funds .fund-guide li > div { margin-inline-end:25%; padding:13px 15px; }
+.community .fund-all { display:inline-flex; align-items:center; gap:6px; margin-top:20px; font-size:14px; color:var(--ink-cyan); }
+.community .dao-v-tab-head {
+  padding:20px;
+  margin:0 0 18px;
+  background:linear-gradient(90deg,#141022 20%,#141022c2 50%,transparent 90%),url(/manifesto/ballot.webp) 62% 66%/cover;
+  border-radius:7px;
+  flex-direction:column;
+  gap:16px;
+}
+.community .dao-v-tab-head .dao-v-chip { background:#20182f; border-color:#58476f; }
+.community .dao-v-tab-head .dao-v-chip:first-child { background:var(--ink-yellow); color:#120f19; border:0; border-radius:0; clip-path:var(--ink-cut); }
+.community .fund-extra .dao-v-rules { border-radius:10px; }
+.community .dao-v .fund-demo-title h3 { font:400 24px/1.24 var(--ink-type); }
+:is(.fund-cover,.fund-demo-title,.fund-community-head):dir(rtl)::before,
+:is(.fund-guide,.fund-form .dao-v-types):dir(rtl) img { transform:scaleX(-1); }
+:is(.fund-cover,.fund-demo-title,.fund-community-head,.fund-form):dir(rtl) :is(h1,h2,h3) { transform:none; }
+.fund-page:dir(rtl) :is(.dao-v-rules,.fund-ballot) h3 { background-position:0 50%; }
+
+@container fund (max-width:900px) {
+  .fund-page .dao-v-grid,.network-page .gov-layout { grid-template-columns:minmax(0,1fr); }
+  .fund-detail .fund-detail-main,.fund-detail .fund-ballot-side { display:contents; }
+  .fund-detail .fund-proposal { order:1; }
+  .fund-detail .fund-ballot { order:2; }
+  .fund-detail .fund-voters { order:3; }
+  .fund-detail .dao-v-rules { order:4; }
+  .fund-guide { gap:8px; }
+  .fund-guide li > div { padding:13px; margin-inline-end:21%; }
+  .fund-guide img { width:23%; }
+  .fund-counts { gap:6px; }
+  .fund-page .fund-cover { padding:20px; }
+}
+@container fund (max-width:700px) {
+  .fund-page .fund-guide { grid-template-columns:1fr; margin-bottom:14px; }
+  .fund-guide li > div { padding:12px 14px; margin-inline-end:26%; }
+  .fund-guide img { width:27%; }
+  .fund-guide h3 { font-size:20px; }
+  .fund-guide p { margin-top:4px; }
+  .fund-cover > div { max-width:72%; }
+  .fund-cover::before { background:linear-gradient(90deg,#140d22 21%,#140d22d9 53%,transparent 94%); }
+  .fund-cover > img { object-position:70% 50%; }
+  .fund-cover p { margin:8px 0 14px; font-size:14px; }
+  .fund-cover h1 { font-size:36px; }
+  .fund-cover--treasury h1 { font-size:22px; }
+  .fund-cover--treasury > div { max-width:100%; }
+  .fund-cover--treasury h1 { max-width:80%; }
+  .fund-cover--treasury:not(.is-compact) { min-height:174px; align-items:end; }
+  .fund-cover--treasury::before { background:linear-gradient(0deg,#120b1efd 1%,transparent 43%),linear-gradient(90deg,#120b1e 14%,#120b1eb8 49%,transparent 92%); }
+  .fund-cover--treasury > img { object-position:80% 53%; }
+  .fund-page.dao-v .dao-v-card { --pad:16px; }
+  .fund-page.dao-v .dao-v-card h2 { font-size:24px; }
+  .fund-page .fund-form .dao-v-types,.fund-page .dao-v-two { grid-template-columns:1fr; }
+  .fund-page .dao-v-two { gap:0; }
+  .fund-page .dao-v-types > label { min-height:88px; }
+  .fund-page .dao-v-input { font-size:16px; }
+  .fund-page .gov-toolbar { flex-direction:column; align-items:stretch; }
+  .fund-page .gov-sort { justify-content:space-between; }
+  .fund-page .gov-search { width:100%; flex:auto; }
+  .fund-directory { gap:12px; }
+}
+@container fund (max-width:500px) {
+  .fund-page .fund-cover { padding:16px; margin-bottom:12px; }
+  .fund-cover .fund-enter { padding-inline:13px; font-size:13px; text-wrap:balance; }
+  .fund-cover > div { max-width:82%; }
+  .fund-page .fund-network::before { background:linear-gradient(90deg,#140d22 20%,#140d22e0 58%,#120d1e55); }
+  .fund-cover--treasury > div { max-width:100%; }
+  .fund-cover h1 { font-size:32px; }
+  .fund-cover--treasury h1,.fund-cover.is-compact h1 { font-size:21px; line-height:1.25; gap:5px; }
+  .fund-amount { font-size:50px; }
+  .fund-amount small { flex-basis:100%; }
+  .fund-cover:dir(rtl) .fund-amount small { text-align:right; }
+  .fund-cover.is-compact { min-height:112px; }
+  .fund-cover.is-compact h1 { max-width:100%; }
+  .fund-counts { gap:6px; }
+  .fund-counts :is(a,button) { font-size:12px; gap:4px; padding:7px; }
+  .fund-counts strong { font-size:13px; }
+  .fund-counts svg:first-child { display:none; }
+  .fund-page .dao-v-list-head { gap:8px; }
+  .fund-page .dao-v-list-head .ui-primary { padding-inline:12px; font-size:13px; }
+  .fund-demo-title,.fund-demo-body { padding:14px; }
+  .fund-demo-title > div { max-width:75%; }
+  .fund-demo-buttons { gap:6px; }
+  .fund-page .gov-proposal { padding:14px; }
+  .fund-page.dao-v .dao-v-card { --pad:14px; }
+}
+@media (max-width:640px) {
+  .app-routes-container .fund-page { padding-inline:12px; }
+}
+
+/* Show the community before the payment details. Keep transaction text in the reading face. */
+.fund-proposal-tag {
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  margin:16px 0;
+  border-radius:7px;
+  min-height:110px;
+  overflow:hidden;
+  padding:16px;
+  color:white;
+  background:#140f22;
+}
+.fund-proposal-tag img {
+  position:absolute;
+  inset-inline-end:0;
+  inset-block:0;
+  width:70%;
+  height:100%;
+  object-fit:cover;
+  z-index:-1;
+  mask-image:linear-gradient(90deg,transparent,#000 78%);
+}
+.fund-proposal-tag bdi {
+  font:400 30px/1.2 var(--ink-type);
+  color:var(--ink-yellow);
+  overflow-wrap:anywhere;
+  max-width:80%;
+  transform:skewX(-5deg);
+  text-shadow:1px 2px #140f22;
+}
+.fund-proposal-tag span { margin-top:4px; font-size:14px; font-weight:650; }
+.fund-proposal-tag:dir(rtl) img { transform:scaleX(-1); }
+.fund-page.dao-v .fund-voters h2 { margin-bottom:14px; }
+.fund-detail .fund-proposal > h3 { margin:20px 0 8px; color:var(--ink-cyan); }
+.fund-page .dao-v-item > h3 { margin:14px 0 8px; font-size:17px; }
+.fund-page .fund-form .dao-v-confirm button[data-state=checked] { background:var(--ink-yellow); color:#171321; border-color:var(--ink-yellow); }
+.fund-page .fund-form .dao-v-confirm button { border-color:var(--ink-cyan); }
+.network-page .gov-form > h1,.network-page .gov-section-heading h1,.network-page .gov-ballot > h2 {
+  border-radius:7px;
+  padding:18px 30% 18px 18px;
+  background:linear-gradient(90deg,#20152e 18%,#20152edb 46%,transparent 90%),url(/manifesto/ballot.webp) 62% 64%/cover;
+  min-height:110px;
+  display:flex;
+  align-items:center;
+  margin:0 0 15px;
+  color:var(--ink-yellow);
+  font:400 clamp(26px,3cqw,40px)/1.2 var(--ink-type);
+  text-shadow:1px 2px 3px #170d1d;
+  text-transform:uppercase;
+  transform:none;
+  letter-spacing:0;
+}
+.network-page .gov-section-heading > div { width:100%; }
+.network-page .gov-section-heading h1 { margin-bottom:0; }
+.network-page .gov-form > h1 { background-image:linear-gradient(90deg,#20152e 18%,#20152edb 46%,transparent 90%),url(/manifesto/writer.webp); background-position:60% 42%; }
+.network-page .gov-ballot > h2 { font-size:24px; min-height:88px; margin:calc(-1 * var(--gov-space)) calc(-1 * var(--gov-space)) 18px; }
+.network-page .gov-ballot { position:static; order:initial; }
+.network-page .gov-ballot-choice { background:#100e17; border-radius:7px; }
+.network-page .gov-ballot-choice:has(input:checked) { background:#13272b; }
+@container fund (max-width:900px) {
+  .network-page .gov-layout:has(.gov-ballot) .gov-detail-stack { display:contents; }
+  .network-page .gov-layout:has(.gov-ballot) .gov-detail-stack > section:not(:first-of-type) { order:1; }
+}

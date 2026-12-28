@@ -65,6 +65,7 @@ export interface RemoveLiquidityExecutionParams {
   tokenASymbol?: string;
   tokenBSymbol?: string;
   liquidity: string; // LP tokens to remove
+  reviewedMinimums?: [bigint, bigint]; // raw amounts in original token A/B order
   liquidityPct?: string;
   slippagePct: number;
   deadlineMins: number;

@@ -65,17 +65,14 @@ export const WebChatSafetyNotice = ({ dismissible = true }: { dismissible?: bool
 
         <div className="min-w-0 flex-1">
           <p className="m-0 text-sm font-semibold text-foreground">
-            Chat works here, but the mobile app is the safer place for it
+            For more privacy, use the mobile app
           </p>
           <p className="m-0 mt-1 text-sm leading-relaxed text-muted-foreground">
-            Your messages are end-to-end encrypted either way. Your chat key stays in this
-            tab&apos;s memory, is never written to browser storage, and is dropped after 30 minutes
-            idle. Stored history is encrypted.
+            Browser extensions with page access can read open chats. The app isolates them.
           </p>
           <p className="m-0 mt-1 text-sm leading-relaxed text-muted-foreground">
-            What a browser cannot rule out is its own extensions: anything you install with
-            permission to read pages can read a conversation while it is open. The mobile app is
-            sandboxed, so it has no equivalent exposure.
+            Direct messages and stored history are encrypted. Your chat key stays in memory
+            in this tab and clears after 30 minutes of inactivity.
           </p>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">

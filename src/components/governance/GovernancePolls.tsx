@@ -83,7 +83,18 @@ const GovernancePolls = () => {
   return (
     <div className="gov-directory">
       <section className="gov-main" aria-labelledby="gov-polls-title">
-        <h1 id="gov-polls-title" className="sr-only">{t('experience.pollsTitle')}</h1>
+        <header className="fund-cover fund-network">
+          <img src="/manifesto/ballot.webp" alt="" fetchPriority="high" />
+          <div>
+            <h1 id="gov-polls-title">{t('common:nav.governance')}</h1>
+            <p>{t('common:funds.network')}</p>
+            <Link className="fund-enter" to="/trends/daos">
+              {t('common:nav.dao')}
+              {' '}
+              <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+        </header>
         <div className="gov-toolbar">
           <div className="gov-filter-summary">
             <div className="gov-filters" role="group" aria-label={t('polls.filterByStatus')}>

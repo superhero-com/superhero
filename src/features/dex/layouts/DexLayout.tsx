@@ -5,6 +5,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeftRight, Droplets, Package, Coins, Waves, ClipboardList, Compass, ChevronDown,
+  FlaskConical,
 } from 'lucide-react';
 import './DexLayout.scss';
 
@@ -26,7 +27,7 @@ interface DexLayoutProps {
 
 const DexLayout = ({ children }: DexLayoutProps) => {
   const { t } = useTranslation('dex');
-  const { pathname, search } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const isExploreActive = pathname.startsWith('/defi/explore/');
   const [isExploreExpanded, setIsExploreExpanded] = useState(isExploreActive);
   const exploreButton = useRef<HTMLButtonElement>(null);
@@ -35,6 +36,10 @@ const DexLayout = ({ children }: DexLayoutProps) => {
   useEffect(() => {
     setIsExploreExpanded(isExploreActive);
   }, [pathname, isExploreActive]);
+
+  useEffect(() => {
+    if (!hash && window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [pathname, hash]);
 
   // Carry only the selected assets between the two pair-based forms.
   const pairQuery = new URLSearchParams();
@@ -63,7 +68,7 @@ const DexLayout = ({ children }: DexLayoutProps) => {
       onKeyDown={handleEscape}
     >
       <item.icon aria-hidden="true" />
-      <span>{t(`dexLayout.${item.id}.label`)}</span>
+      <span>{t(item.id === 'pool' ? 'poolsGuide.nav' : `dexLayout.${item.id}.label`)}</span>
     </NavLink>
   );
 
@@ -94,7 +99,10 @@ const DexLayout = ({ children }: DexLayoutProps) => {
           <span className="dex-navigation__group-label">{t('dexLayout.exploreHeading')}</span>
           {exploreItems.map(renderLink)}
         </div>
-        <span className="dex-navigation__network">æternity</span>
+        <span className="dex-navigation__network">
+          <FlaskConical aria-hidden size={14} />
+          {t('lab.experimental')}
+        </span>
       </nav>
       <div className="flex-grow grid grid-cols-1 gap-0 p-1 px-2 lg:gap-0 lg:p-1 lg:px-4">
         <main className="min-w-0 overflow-hidden pt-1">{children}</main>

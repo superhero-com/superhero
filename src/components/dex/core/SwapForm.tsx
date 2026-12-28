@@ -14,12 +14,15 @@ import { useSwapQuote } from '../hooks/useSwapQuote';
 import { useTokenBalances } from '../hooks/useTokenBalances';
 import { useTokenList } from '../hooks/useTokenList';
 import { SwapQuoteParams } from '../types/dex';
+import { isConversion } from './swapAmounts';
+import { SwapCosts } from './SwapCosts';
 import SwapConfirmation from './SwapConfirmation';
 import SwapInfoDisplay from './SwapInfoDisplay';
 import SwapAmountField from './SwapAmountField';
 import SwapInlineSettings from './SwapInlineSettings';
 import SlippageWarning from './SlippageWarning';
 import './SwapForm.css';
+import BigNumber from 'bignumber.js';
 import { Decimal } from '../../../libs/decimal';
 import { ArrowDownUp, ArrowRight, Info, Settings2 } from 'lucide-react';
 
@@ -42,7 +45,8 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
   const { tokens, loading: tokensLoading } = useTokenList();
   const [tokenIn, setTokenIn] = useState<DexTokenDto | null>(null);
   const [tokenOut, setTokenOut] = useState<DexTokenDto | null>(null);
-  const { balances } = useTokenBalances(tokenIn, tokenOut);
+  const { balances, wrapBalances } = useTokenBalances(tokenIn, tokenOut);
+  const convert = isConversion(tokenIn?.address, tokenOut?.address);
 
   const { data: pair } = useQuery({
     queryKey: ['DexPairService.getPairByFromTokenAndToToken', tokenIn?.address, tokenOut?.address],
@@ -53,7 +57,7 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
         toToken: tokenOut.address == 'AE' ? CONFIG.DEX_WAE : tokenOut.address,
       });
     },
-    enabled: !!tokenIn?.address && !!tokenOut?.address,
+    enabled: !!tokenIn?.address && !!tokenOut?.address && !convert,
   });
 
   useEffect(() => {
@@ -236,7 +240,6 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
 
     try {
       // Use router's calculated amounts for execution (accounts for constant product formula)
-      // Display amounts (amountIn/amountOut) are ratio-based for correct pricing display
       const executionAmountOut = routeInfo.routerAmountOut || amountOut;
       const executionAmountIn = routeInfo.routerAmountIn || amountIn;
 
@@ -323,10 +326,13 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
     return !hasValidOutput || hasNoRoute;
   }, [tokenIn, tokenOut, amountIn, amountOut, quoteLoading, error, routeInfo.path.length, routeInfo.liquidityStatus]);
 
+  const needsAe = !!address && !!wrapBalances && Number(amountIn) > 0
+    && (Number(wrapBalances.ae) <= 0 || (tokenIn?.is_ae && Decimal.from(amountIn).gte(wrapBalances.ae)));
+  const tooPrecise = !!tokenIn && (amountIn.split('.')[1]?.length || 0) > tokenIn.decimals;
   const isSwapDisabled = useMemo(() => {
     const liquidityExceeded = routeInfo.liquidityStatus?.exceedsLiquidity === true;
-    return swapLoading || quoteLoading || !!error || !amountIn || Number(amountIn) <= 0 || Number(amountOut) <= 0 || !amountOut || !tokenIn || !tokenOut || hasInsufficientBalance || routeInfo.path.length === 0 || hasNoLiquidity || liquidityExceeded;
-  }, [swapLoading, quoteLoading, error, amountIn, amountOut, tokenIn, tokenOut, hasInsufficientBalance, routeInfo.path.length, hasNoLiquidity, routeInfo.liquidityStatus]);
+    return needsAe || tooPrecise || swapLoading || quoteLoading || !!error || !amountIn || Number(amountIn) <= 0 || Number(amountOut) <= 0 || !amountOut || !tokenIn || !tokenOut || hasInsufficientBalance || routeInfo.path.length === 0 || hasNoLiquidity || liquidityExceeded;
+  }, [needsAe, tooPrecise, swapLoading, quoteLoading, error, amountIn, amountOut, tokenIn, tokenOut, hasInsufficientBalance, routeInfo.path.length, hasNoLiquidity, routeInfo.liquidityStatus]);
 
   const updateInput = (value: string) => {
     setIsExactIn(true);
@@ -335,7 +341,7 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
   };
   const changeInputToken = (token: DexTokenDto) => { setTokenIn(token); setAmountOut(''); };
   const changeOutputToken = (token: DexTokenDto) => { setTokenOut(token); setAmountOut(''); };
-  const hasQuote = !quoteLoading && !error && !hasNoLiquidity && Number(amountOut) > 0;
+  const hasQuote = !tooPrecise && !quoteLoading && !error && !hasNoLiquidity && Number(amountOut) > 0;
 
   const handleTokenSwap = () => {
     const tempToken = tokenIn;
@@ -343,7 +349,7 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
     setTokenOut(tempToken);
     // Carry the receive amount over only when it is a quote the trader can see.
     // While a quote is pending or failed it is empty or stale, so keep what they typed.
-    if (hasQuote) setAmountIn(amountOut);
+    if (hasQuote) setAmountIn(new BigNumber(amountOut).toFixed());
     setAmountOut('');
     setIsExactIn(true);
 
@@ -351,22 +357,26 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
     updateUrlParams(tokenOut, tempToken);
   };
 
-  const actionLabel = swapLoading ? t('swap.confirmInWallet')
+  const actionLabel = tooPrecise ? t('swapCard.enterAmount')
+    : needsAe && !hasInsufficientBalance ? t('wrapCard.feeAction')
+    : swapLoading ? t('swap.confirmInWallet')
     : quoteLoading ? t('swapCard.gettingQuote')
       : error ? t('swapCard.quoteUnavailable')
         : hasNoLiquidity ? t('swapCard.noRoute')
           : hasInsufficientBalance ? t('swapCard.insufficient')
-            : !Number(amountIn) ? t('swapCard.enterAmount') : t('swapCard.review');
+            : !Number(amountIn) ? t('swapCard.enterAmount') : t(convert ? 'lab.reviewConvert' : 'swapCard.review');
 
   return (
     <section className="dex-swap" aria-label={t('swapCard.title')}>
       <header className="dex-swap__header">
-        <div><h2>{t('swapCard.title')}</h2><p>{t('swapCard.description')}</p></div>
-        <button type="button" className={`swap-settings-trigger${settingsOpen ? ' is-open' : ''}`} disabled={swapLoading} aria-expanded={settingsOpen} aria-controls={settingsId} aria-label={t('swap.swapSettings')} onClick={() => setSettingsOpen(!settingsOpen)}>
+        <div><h2>{t(convert ? 'lab.wrapped' : 'lab.yourSwap')}</h2>
+          <p>{t(convert ? 'wrapCard.exactConversion' : 'lab.choose')}</p>
+        </div>
+        {!convert && <button type="button" className={`swap-settings-trigger${settingsOpen ? ' is-open' : ''}`} disabled={swapLoading} aria-expanded={settingsOpen} aria-controls={settingsId} aria-label={t('swap.swapSettings')} onClick={() => setSettingsOpen(!settingsOpen)}>
           <Settings2 aria-hidden="true" /><span>{t('swap.settings')}</span>
-        </button>
+        </button>}
       </header>
-      {settingsOpen && <SwapInlineSettings id={settingsId} onClose={() => setSettingsOpen(false)} />}
+      {!convert && settingsOpen && <SwapInlineSettings id={settingsId} onClose={() => setSettingsOpen(false)} />}
       <SwapAmountField
         pay token={tokenIn} otherToken={tokenOut} amount={amountIn} balance={balances.in}
         connected={!!address} onTokenChange={changeInputToken} onAmountChange={updateInput}
@@ -379,20 +389,23 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
         </button>
       </div>
       <SwapAmountField
-        token={tokenOut} otherToken={tokenIn} amount={hasQuote ? amountOut : ''} balance={balances.out}
+        exact={convert} token={tokenOut} otherToken={tokenIn} amount={hasQuote ? amountOut : ''} balance={balances.out}
         connected={!!address} onTokenChange={changeOutputToken}
         tokens={filteredOutTokens} disabled={swapLoading} loading={tokensLoading}
         search={searchOut} onSearch={setSearchOut}
       />
-      {hasQuote ? (
+      {!convert && (hasQuote ? (
         <SwapInfoDisplay tokenIn={tokenIn} tokenOut={tokenOut} amountIn={amountIn} amountOut={amountOut} routeInfo={routeInfo} tokens={tokens} onSettings={() => setSettingsOpen(true)} />
       ) : (
         <div className="swap-idle-settings">
-          <span role="status">{quoteLoading ? t('swapCard.gettingQuote') : t('settings.slippageTolerance')}</span>
+          <span role="status">{quoteLoading ? t('swapCard.gettingQuote') : t('lab.limit')}</span>
           <button type="button" disabled={swapLoading} onClick={() => setSettingsOpen(true)}>{slippagePct}%<Settings2 aria-hidden="true" /><span className="sr-only">{t('swap.swapSettings')}</span></button>
         </div>
-      )}
-      {!settingsOpen && <SlippageWarning slippagePct={slippagePct} />}
+      ))}
+      <SwapCosts tokenIn={tokenIn} tokenOut={tokenOut} amount={amountIn} route={hasQuote ? routeInfo : undefined} tokens={tokens} />
+      {tooPrecise && <p className="exchange-alert" role="alert">{t('lab.tiny')}</p>}
+      {needsAe && !hasInsufficientBalance && <p className="exchange-alert" role="alert">{t('lab.feeReserve')}</p>}
+      {!convert && !settingsOpen && <SlippageWarning slippagePct={slippagePct} />}
       {(error || hasNoLiquidity || hasInsufficientBalance) && (
         <div className="swap-inline-state is-error" role="status">
           <Info aria-hidden="true" />
@@ -412,8 +425,8 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
         <button type="button" className="swap-primary" onClick={() => setShowConfirm(true)} disabled={isSwapDisabled}>
           {swapLoading && <Spinner className="w-4 h-4" />}{actionLabel}{!isSwapDisabled && <ArrowRight aria-hidden="true" />}
         </button>
-      ) : <ConnectWalletButton label={t('swapCard.connectWallet')} variant="swap" block />}
-      <p className="swap-bottom-note">{t(address ? 'swapCard.reviewHint' : 'swapCard.walletHint')}</p>
+      ) : <ConnectWalletButton label={t('swapCard.connectWallet')} block />}
+      <p className="swap-bottom-note">{t(convert ? 'wrapCard.reviewNote' : address ? 'swapCard.reviewHint' : 'swapCard.walletHint')}</p>
 
       {/* Confirmation Modal */}
       <SwapConfirmation
@@ -427,7 +440,7 @@ export default function SwapForm({ onPairSelected, onFromTokenSelected }: SwapFo
         isExactIn={isExactIn}
         slippagePct={slippagePct}
         deadlineMins={deadlineMins}
-        priceImpactPct={routeInfo.priceImpact || null}
+        priceImpactPct={routeInfo.priceImpact ?? null}
         routeInfo={routeInfo}
         tokens={tokens}
         loading={swapLoading}

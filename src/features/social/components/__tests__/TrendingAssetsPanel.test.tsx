@@ -8,6 +8,7 @@ import {
 import type { TokenDto } from '@/api/generated/models/TokenDto';
 import { changeLanguage } from '@/i18n';
 import TrendingAssetsPanel from '../TrendingAssetsPanel';
+import TrendingRail from '../TrendingRail';
 
 const token = (overrides: Record<string, unknown> = {}) => ({
   name: '牛来 / AE',
@@ -38,6 +39,16 @@ beforeEach(async () => {
 });
 
 describe('Trending assets panel', () => {
+  it('links home visitors directly to Communities using real counts and AE prices', () => {
+    render(<MemoryRouter><TrendingRail items={[token()]} loading={false} /></MemoryRouter>);
+    const card = screen.getByRole('link', { name: /牛来/ });
+    expect(card).toHaveAttribute('href', `/trends/tokens/${encodeURIComponent('牛来 / AE')}`);
+    expect(card).toHaveTextContent('0.000000004106 AE');
+    expect(card).toHaveTextContent('316');
+    expect(screen.getByRole('link', { name: 'All communities' }))
+      .toHaveAttribute('href', '/trends/tokens?view=communities');
+  });
+
   it('preserves tiny prices, converts cap from aettos, and aligns the chart with the change period', () => {
     render(view([token()]));
     const card = screen.getByRole('link', { name: 'View 牛来 / AE' });
@@ -60,8 +71,8 @@ describe('Trending assets panel', () => {
     const card = screen.getByRole('link', { name: 'View 牛来 / AE' });
     expect(within(card).getByText('0.00%')).toHaveClass('is-neutral');
     expect(within(card).getByText('Price per token').nextElementSibling).toHaveTextContent('0 AE');
-    expect(within(card).getByText('Market cap').nextElementSibling).toHaveTextContent('0 AE');
-    expect(within(card).getByText('Holders').nextElementSibling).toHaveTextContent('0');
+    expect(within(card).getByText('Token valuation').nextElementSibling).toHaveTextContent('0 AE');
+    expect(within(card).getByText('Token holders').nextElementSibling).toHaveTextContent('0');
     rerender(view([token({
       price_data: { ae: 'invalid' },
       market_cap_data: { ae: 'invalid' },

@@ -124,10 +124,10 @@ export const PendingTransaction = ({
 
       <div className="flex items-start gap-3">
         {!compact && (
-          <span className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[var(--neon-teal)] to-[#44a08d]">
+          <span className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-500/15 text-teal-300">
             {live
-              ? <Check className="h-4 w-4 text-white" strokeWidth={2.5} aria-hidden />
-              : <Clock className="h-4 w-4 text-white" aria-hidden />}
+              ? <Check className="h-4 w-4" strokeWidth={2.5} aria-hidden />
+              : <Clock className="h-4 w-4" aria-hidden />}
             {!live && (
               <span className="absolute inset-0 animate-ping rounded-full bg-[var(--neon-teal)] opacity-25" aria-hidden />
             )}

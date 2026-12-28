@@ -309,7 +309,7 @@ export function useInvitations() {
 
   // Generate invite keys function
   const generateInviteKeys = useCallback(async (
-    amount: number,
+    amount: number | string,
     invitesNumber = 1,
   ): Promise<string[]> => {
     if (!activeAccount) {
@@ -419,7 +419,9 @@ export function useInvitations() {
     invitations,
     claimedInvitations,
     recentlyRevokedInvitations,
-    loading,
+    loading: loading || claimedQuery.isLoading,
+    listUnavailable: transactionsQuery.isError || claimedQuery.isError,
+    refreshing: transactionsQuery.isFetching || claimedQuery.isFetching,
 
     // Actions
     generateInviteKeys,

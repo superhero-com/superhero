@@ -5,7 +5,7 @@ import { useLocation, useNavigate, useRoutes } from 'react-router-dom';
 import { useAtom } from 'jotai';
 import { SHORTS_ENABLED } from './shorts-enabled';
 import GlobalNewAccountEducation from './components/GlobalNewAccountEducation';
-import CollectInvitationLinkCard from './features/trending/components/Invitation/CollectInvitationLinkCard';
+import { invitationFromHash } from './utils/invitationHash';
 import ModalProvider from './components/ModalProvider';
 import {
   useAeSdk, useAccount, useIsMobile, useWalletConnect,
@@ -13,6 +13,8 @@ import {
 import { routes } from './routes';
 import './styles/genz-components.scss';
 import './styles/mobile-optimizations.scss';
+import './features/manifesto/ink.css';
+import './features/manifesto/edition.css';
 import { AppHeader } from './components/layout/app-header';
 import FeedbackButton from './components/FeedbackButton';
 import { NotificationsProvider } from './features/notifications';
@@ -23,16 +25,22 @@ import {
   profileEditModalOpenAtom,
   profileEditModalPendingAfterConnectAtom,
 } from './atoms/profileEditModalAtom';
-import ProfileEditModal from './components/modals/ProfileEditModal';
 import { PwaInstallPrompt } from './components/PwaInstallPrompt';
 import { PwaInstallFab, PwaInstallGuide } from './components/PwaInstallGuide';
 import { MobileAppInstallDialog } from './components/MobileAppInstall';
+import { useOnceRequested } from './hooks/useOnceRequested';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { usePreferredChainNameSync } from './hooks/usePreferredChainName';
+import { useResumeNameSetup } from './components/onboarding/useResumeNameSetup';
 import { useKeyboardInset } from './hooks/useKeyboardInset';
 import { isMobileDevice } from './utils/displayMode';
 import { useJourneyPageViews } from './lib/journey';
 import AnalyticsConsentBanner from './components/AnalyticsConsentBanner';
+
+const ProfileEditModal = React.lazy(() => import('./components/modals/ProfileEditModal'));
+const CollectInvitationLinkCard = React.lazy(
+  () => import('./features/trending/components/Invitation/CollectInvitationLinkCard'),
+);
 
 const CookiesDialog = React.lazy(
   () => import('./components/modals/CookiesDialog'),
@@ -91,7 +99,8 @@ const AppContainer = ({ isChatRoute, children }: {
 
 const App = () => {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const showInvitation = useOnceRequested(!!invitationFromHash(hash));
   const isChatRoute = pathname === '/chat' || pathname.startsWith('/chat/');
   const isMobile = useIsMobile();
   const { initSdk, activeAccount, sdkInitialized } = useAeSdk();
@@ -122,7 +131,9 @@ const App = () => {
     connectingWallet,
     walletConnected,
   } = useWalletConnect();
+  useResumeNameSetup(activeAccount, walletConnected);
   const [profileEditOpen, setProfileEditOpen] = useAtom(profileEditModalOpenAtom);
+  const mountProfileEditor = useOnceRequested(profileEditOpen);
   const [signInEditFlow, setProfileEditFlow] = useAtom(profileEditModalFlowAtom);
   const profileEditFlow = signInEditFlow.account === activeAccount
     ? signInEditFlow : NO_PROFILE_EDIT_FLOW;
@@ -229,7 +240,9 @@ const App = () => {
           <GlobalNewAccountEducation />
           <AppHeader />
           <div className="app-content">
-            <CollectInvitationLinkCard />
+            {showInvitation && (
+              <Suspense fallback={null}><CollectInvitationLinkCard /></Suspense>
+            )}
           </div>
           <Suspense fallback={<div className="loading-fallback" />}>
             <ModalProvider
@@ -248,23 +261,27 @@ const App = () => {
               }}
             />
           </Suspense>
-          <ProfileEditModal
-            open={profileEditOpen}
-            onClose={(updatedProfile) => {
-              if (updatedProfile) handleProfileEditSuccess();
-              else handleProfileEditDismiss();
-            }}
-          // Hide the dialog while a save runs (or when it's dismissed mid-save), keeping the
-          // flow flags (e.g. the post-onboarding redirect) intact — onClose(updated) settles
-          // them on success. No onSaveError handler on purpose: a failed save is not a
-          // cancel, so the flags survive and the flow can resume when the user retries.
-            onHide={() => setProfileEditOpen(false)}
-            showSkip={profileEditFlow.showSkip}
-            onSkip={handleProfileEditDismiss}
-            onClaimSuccess={
-            profileEditFlow.redirectToProfileOnClose ? handleProfileEditSuccess : undefined
-          }
-          />
+          {mountProfileEditor && (
+            <Suspense fallback={null}>
+              <ProfileEditModal
+                open={profileEditOpen}
+                onClose={(updatedProfile) => {
+                  if (updatedProfile) handleProfileEditSuccess();
+                  else handleProfileEditDismiss();
+                }}
+                // Hide the dialog while a save runs (or when it's dismissed mid-save), keeping the
+                // flow flags (e.g. the post-onboarding redirect) intact — onClose(updated) settles
+                // them on success. No onSaveError handler on purpose: a failed save is not a
+                // cancel, so the flags survive and the flow can resume when the user retries.
+                onHide={() => setProfileEditOpen(false)}
+                showSkip={profileEditFlow.showSkip}
+                onSkip={handleProfileEditDismiss}
+                onClaimSuccess={
+                  profileEditFlow.redirectToProfileOnClose ? handleProfileEditSuccess : undefined
+                }
+              />
+            </Suspense>
+          )}
           <Suspense fallback={<div className="loading-fallback" />}>
             <div className="app-routes-container">{useRoutes(routes as any)}</div>
           </Suspense>

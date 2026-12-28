@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import {
   fireEvent, render, screen, waitFor,
 } from '@testing-library/react';
@@ -21,7 +22,7 @@ const data = {
 };
 const setup = () => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <DexExploreTokens />
+    <MemoryRouter><DexExploreTokens /></MemoryRouter>
   </QueryClientProvider>,
 );
 const ready = () => screen.findByText('Token table');

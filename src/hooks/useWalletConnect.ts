@@ -142,10 +142,15 @@ export function useWalletConnect() {
       }
       // Always consume this query param so future disconnects don't
       // auto-restore a static account from stale URL state.
-      if (hasAddressQuery) navigate({ search: '' });
+      if (hasAddressQuery) {
+        const keepReceiveTab = location.pathname === '/get-ae' && location.hash === '#receive-ae';
+        navigate(keepReceiveTab ? { search: '', hash: location.hash } : { search: '' });
+      }
     }
     checkAddressWalletConnection();
-  }, [activeAccount, addStaticAccount, location.search, navigate]);
+  }, [
+    activeAccount, addStaticAccount, location.search, location.pathname, location.hash, navigate,
+  ]);
 
   // Drop per-account caches for addresses no longer in this session (balance, tokens,
   // DEX activity / LP) so localStorage does not grow without bound across past accounts.
@@ -242,11 +247,15 @@ export function useWalletConnect() {
   }
 
   async function deepLinkWalletConnect() {
+    const { origin, pathname, hash } = window.location;
+    // The address is read from the query. A fragment before it swallows the callback.
+    // Never include unrelated query data or private invitation fragments in wallet URLs.
+    const base = origin + pathname;
+    const section = pathname === '/get-ae' && hash === '#receive-ae' ? hash : '';
     openDeepLink({
       type: 'address',
-      'x-success': `${window.location.href.split('?')[0]
-      }?address={address}&networkId={networkId}`,
-      'x-cancel': window.location.href.split('?')[0],
+      'x-success': `${base}?address={address}&networkId={networkId}${section}`,
+      'x-cancel': base + section,
     });
   }
 

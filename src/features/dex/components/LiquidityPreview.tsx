@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DexTokenDto } from '../../../api/generated';
-import { fromAettos, subSlippage, toAettos } from '../../../libs/dex';
+import { depositMinimum } from '../utils/depositMinimum';
 import { formatLiquidityValue } from '../utils/liquidityEstimate';
 import type { AddLiquidityState } from '../types/pool';
 
@@ -35,8 +35,7 @@ const LiquidityPreview = ({
   const ratio = inverse ? preview?.ratioAinB : preview?.ratioBinA;
   const minimum = (amount: string, decimals: number) => {
     if (!valid) return '—';
-    const raw = subSlippage(toAettos(amount, decimals), slippagePct);
-    return formatLiquidityValue(fromAettos(raw < 1n ? 1n : raw, decimals));
+    return depositMinimum(amount, decimals, slippagePct);
   };
   return (
     <>

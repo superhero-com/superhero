@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import {
+  ChartNoAxesCombined, ChartPie, ChevronDown, Flame, Lightbulb, LockKeyhole, Moon, Search,
+  ShieldCheck, Smartphone, Sun, Sunrise, Sunset, Wallet, Zap,
+} from 'lucide-react';
 import { SuperheroApi } from '../../api/backend';
 import { useAeSdk } from '../../hooks';
 import { formatCompactNumber } from '../../utils/number';
@@ -24,11 +28,10 @@ const LiveClockDisplay = React.memo(({ currentBlockHeight }: LiveClockDisplayPro
   }, []);
 
   const hour = currentTime.getHours();
-  let timeEmoji = '🌅';
-  if (hour >= 6 && hour < 12) timeEmoji = '🌅';
-  else if (hour >= 12 && hour < 17) timeEmoji = '☀️';
-  else if (hour >= 17 && hour < 20) timeEmoji = '🌆';
-  else timeEmoji = '🌙';
+  let TimeIcon = Moon;
+  if (hour >= 6 && hour < 12) TimeIcon = Sunrise;
+  else if (hour >= 12 && hour < 17) TimeIcon = Sun;
+  else if (hour >= 17 && hour < 20) TimeIcon = Sunset;
 
   const timeString = currentTime.toLocaleTimeString('en-US', {
     hour12: false,
@@ -45,14 +48,11 @@ const LiveClockDisplay = React.memo(({ currentBlockHeight }: LiveClockDisplayPro
 
   return (
     <div className="relative z-10">
-      {/* Time Emoji and Label */}
       <div className="flex items-center justify-between mb-2">
         <span className="text-base text-[var(--neon-teal)] font-semibold uppercase tracking-wider">
           {t('layout.currentTime')}
         </span>
-        <span className="text-xl drop-shadow-[0_0_8px_rgba(78,205,196,0.5)]">
-          {timeEmoji}
-        </span>
+        <TimeIcon size={20} className="text-[var(--neon-teal)]" aria-hidden="true" />
       </div>
 
       {/* Main Time Display */}
@@ -162,42 +162,42 @@ const LeftRail = () => {
 
   const enhancedTips = [
     {
-      icon: '💎',
+      Icon: Wallet,
       color: 'var(--neon-teal)',
       textKey: 'tips.hardwareWallets',
       expandedKey: 'tips.hardwareWalletsExpanded',
       categoryKey: 'tips.categorySecurity',
     },
     {
-      icon: '🔒',
+      Icon: LockKeyhole,
       color: 'var(--neon-pink)',
       textKey: 'tips.verifyAddresses',
       expandedKey: 'tips.verifyAddressesExpanded',
       categoryKey: 'tips.categorySecurity',
     },
     {
-      icon: '⚡',
+      Icon: Zap,
       color: 'var(--neon-blue)',
       textKey: 'tips.keepAeForGas',
       expandedKey: 'tips.keepAeForGasExpanded',
       categoryKey: 'tips.categoryTrading',
     },
     {
-      icon: '🛡️',
+      Icon: ShieldCheck,
       color: 'var(--neon-yellow)',
       textKey: 'tips.neverShareKeys',
       expandedKey: 'tips.neverShareKeysExpanded',
       categoryKey: 'tips.categorySecurity',
     },
     {
-      icon: '📱',
+      Icon: Smartphone,
       color: 'var(--neon-purple)',
       textKey: 'tips.enable2fa',
       expandedKey: 'tips.enable2faExpanded',
       categoryKey: 'tips.categorySecurity',
     },
     {
-      icon: '🚀',
+      Icon: ChartPie,
       color: 'var(--neon-green)',
       textKey: 'tips.diversify',
       expandedKey: 'tips.diversifyExpanded',
@@ -210,9 +210,7 @@ const LeftRail = () => {
       {/* Enhanced Quick Stats Dashboard */}
       <div className="bg-gradient-to-br from-white/[0.08] to-white/[0.03] border border-white/[0.15] shadow-[0_8px_32px_rgba(0,0,0,0.3)] backdrop-blur-[20px] rounded-[20px] p-5 transition-all duration-300 ease-in-out relative overflow-hidden hover:-translate-y-1.5 hover:shadow-[0_20px_60px_rgba(0,0,0,0.4)] before:content-[''] before:absolute before:top-0 before:left-0 before:right-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[var(--neon-teal)] before:to-transparent before:opacity-0 before:transition-opacity before:duration-300 hover:before:opacity-100 mb-4">
         <div className="flex items-center gap-2 mb-4">
-          <span className="text-lg drop-shadow-[0_2px_4px_rgba(0,0,0,0.3)]">
-            📊
-          </span>
+          <ChartNoAxesCombined size={18} className="text-[var(--neon-teal)]" aria-hidden="true" />
           <h4 className="m-0 text-[var(--neon-teal)] text-base font-bold">
             {t('layout.liveDashboard')}
           </h4>
@@ -284,7 +282,7 @@ const LeftRail = () => {
             marginBottom: '16px',
           }}
         >
-          <span style={{ fontSize: '18px' }}>🔥</span>
+          <Flame size={18} className="text-[var(--neon-yellow)]" aria-hidden="true" />
           <h4
             style={{ margin: 0, color: 'var(--neon-yellow)', fontSize: '16px' }}
           >
@@ -305,6 +303,7 @@ const LeftRail = () => {
             }}
             onClick={() => navigate('/trends')}
             title={t('titles.exploreAllTrends')}
+            aria-label={t('titles.exploreAllTrends')}
             onMouseEnter={(e) => {
               e.currentTarget.style.background = 'rgba(0, 255, 157, 0.1)';
               e.currentTarget.style.transform = 'scale(1.1)';
@@ -314,7 +313,7 @@ const LeftRail = () => {
               e.currentTarget.style.transform = 'scale(1)';
             }}
           >
-            🔍
+            <Search size={16} aria-hidden="true" />
           </button>
           <div
             style={{
@@ -403,9 +402,10 @@ const LeftRail = () => {
             padding: 0,
           }}
           onClick={() => setShowTips(!showTips)}
+          aria-expanded={showTips}
           title={t('titles.clickToExpandTips')}
         >
-          <span style={{ fontSize: '18px' }}>💡</span>
+          <Lightbulb size={18} className="text-[var(--neon-purple)]" aria-hidden="true" />
           <h4
             style={{ margin: 0, color: 'var(--neon-purple)', fontSize: '16px' }}
           >
@@ -420,7 +420,7 @@ const LeftRail = () => {
               transform: showTips ? 'rotate(180deg)' : 'rotate(0deg)',
             }}
           >
-            ▼
+            <ChevronDown size={16} aria-hidden="true" />
           </span>
         </button>
 
@@ -457,9 +457,7 @@ const LeftRail = () => {
                 }}
                 title={`${t(tip.categoryKey)}: ${t(tip.textKey)}`}
               >
-                <strong style={{ color: tip.color, fontSize: '14px' }}>
-                  {tip.icon}
-                </strong>
+                <tip.Icon size={16} color={tip.color} aria-hidden="true" />
                 <div style={{ flex: 1 }}>
                   <span style={{ fontSize: '11px', fontWeight: '600' }}>
                     {t(tip.textKey)}

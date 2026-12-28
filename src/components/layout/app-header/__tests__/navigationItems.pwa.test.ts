@@ -64,6 +64,15 @@ describe('chat navigation', () => {
     expect(chat?.isExternal).toBeFalsy();
   });
 
+  it('keeps rankings inside Discover and stats independent of the Swap preference', () => {
+    [getMobileMoreNavigationItems, getNavigationItems].forEach((links) => {
+      expect(ids(links())).not.toContain('leaderboard');
+      expect(ids(links(true))).not.toContain('stats');
+      expect(ids(links(false, true))).toContain('stats');
+      expect(ids(links(false, true))).not.toContain('dex');
+    });
+  });
+
   it('keeps Chat out of the mobile "More" menu', () => {
     expect(ids(getMobileMoreNavigationItems())).not.toContain('chat');
   });

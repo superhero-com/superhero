@@ -2,20 +2,17 @@ import { useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { TokenDto } from '@/api/generated/models/TokenDto';
 import { TransactionsService } from '@/api/generated/services/TransactionsService';
-import { normalizeTransaction } from '@/utils/transactionNormalization';
+import { normalizeTransaction, type NormalizedTransaction, type TransactionRow } from '@/utils/transactionNormalization';
 import type { CustomPagination } from '../utils/types';
 
-import type { TransactionDto } from '../api/generated/models/TransactionDto';
 import WebSocketClient from '../libs/WebSocketClient';
 
 // Global state to maintain singleton pattern like Vue composable
 let initialized = false;
 let unsubscribeLatestTransactions: (() => void) | null = null;
 
-type TransactionDtoWithToken = TransactionDto & {
-  address: string;
-  token: TokenDto;
-};
+type TransactionDtoWithToken = NormalizedTransaction & { token: TokenDto };
+type IncludedTransaction = TransactionRow & { token: TokenDto };
 
 export function useLatestTransactions() {
   const queryClient = useQueryClient();
@@ -28,7 +25,8 @@ export function useLatestTransactions() {
 
       //   Use the token transaction channel like the carousel component
       unsubscribeLatestTransactions = WebSocketClient.subscribeForTransactions(
-        (payload: any) => {
+        (payload) => {
+          if (!payload?.token?.sale_address || !payload.data) return;
           const normalizedTransaction = normalizeTransaction({
             token: payload.token,
             ...payload.data,
@@ -59,9 +57,12 @@ export function useLatestTransactions() {
         limit: 50,
         page: 1,
         includes: 'token',
-      } as any).then((res) => setLatestTransactions(
-        (res.items as any[]).map(normalizeTransaction),
-      ));
+      }).then((page: { items?: IncludedTransaction[] }) => {
+        const rows: IncludedTransaction[] | undefined = Array.isArray(page) ? page : page?.items;
+        if (Array.isArray(rows)) setLatestTransactions(rows.map(normalizeTransaction));
+      }).catch(() => {
+        // A missed initial page must not interrupt live updates.
+      });
     }
 
     return () => {

@@ -11,7 +11,7 @@ const History = () => {
 describe('DeFi navigation', () => {
   it('preserves only the selected pair between Swap and Pool, using normal links', () => {
     render(<MemoryRouter initialEntries={['/defi/swap?from=AE&to=ct_pair&tab=history']}><DexLayout><History /></DexLayout></MemoryRouter>);
-    const pool = screen.getByRole('link', { name: 'Pool' });
+    const pool = screen.getByRole('link', { name: 'Liquidity' });
     expect(pool).toHaveAttribute('href', '/defi/pool?from=AE&to=ct_pair');
     expect(screen.getByRole('link', { name: 'Wrap' })).toHaveAttribute('href', '/defi/wrap');
     expect(screen.getByRole('link', { name: 'Tokens' })).toHaveAttribute('href', '/defi/explore/tokens');

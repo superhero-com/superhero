@@ -1,0 +1,147 @@
+/* Editorial covers, shared by the guide, discovery and market pages. */
+.story-page,.story-tools,.bell-inbox {
+  --sheet:#15121f;
+  --line:#393249;
+  --lemon:#e6ff38;
+  --ice:#77eeef;
+  --rose:#ff88ce;
+  --dim:#c1bad1;
+  --display:"SH Anton", Impact, sans-serif;
+  color:#fcfafc;
+  min-width:0;
+}
+.story-page {
+  width:min(100%,1140px);
+  padding:clamp(12px,2vw,28px);
+  margin:0 auto 50px;
+  container: story/inline-size;
+}
+.story-page :is(button,a),.bell-inbox button { cursor:pointer; touch-action:manipulation; }
+.story-page :is(button,a,input,summary,select):focus-visible,.bell-inbox button:focus-visible { outline:2px solid var(--ice); outline-offset:2px; }
+.story-page :is(button,a) svg { flex:none; }
+.story-page button:disabled { cursor:default; opacity:.52; }
+.strip-art { position:relative; overflow:hidden; display:block; aspect-ratio:3.1; isolation:isolate; background:#251434; }
+.strip-art::before {
+  content:"";
+  position:absolute;
+  inset:-2px;
+  background:url('/manifesto/discovery.webp') center top / cover no-repeat;
+  height:300%;
+}
+.strip-art--rank::before { top:-100%; }
+.strip-art--hold::before { top:-200%; }
+.story-cover,.about-cover,.power-story {
+  border:1px solid #594574;
+  border-radius:12px;
+  overflow:hidden;
+  background:radial-gradient(ellipse at 55% 35%,#351a537f,transparent 60%),url('/manifesto/stars.svg') repeat,#151027;
+  display:grid;
+  grid-template-columns:1fr 50%;
+  align-items:stretch;
+  margin-bottom:20px;
+}
+.story-cover>div:first-child,.about-cover>div { padding:clamp(18px,2.65cqw,34px); align-self:center; min-width:0; }
+.story-cover .strip-art,.about-cover img {
+  width:100%;
+  height:100%;
+  min-height:0;
+  aspect-ratio:auto;
+  clip-path:polygon(9% 0,100% 0,100% 100%,0 100%);
+  object-fit:cover;
+}
+.story-cover .strip-art { min-height:clamp(139px,16cqw,212px); }
+.story-page .story-label,.story-tools .story-label {
+  color:var(--ice); font:700 12px/1.4 Inter,system-ui,sans-serif;
+  letter-spacing:.1em; text-transform:uppercase; display:flex; align-items:center; gap:9px;
+}
+.story-label::before {
+  content:""; width:20px; height:11px; flex:none; transform:skewX(-20deg);
+  background:repeating-linear-gradient(90deg,currentColor 0 4px,transparent 4px 7px);
+}
+.story-page .story-cover h1,.story-page .about-cover h1,.story-about :is(h2,h3),.story-page h2.story-heading,.bell-inbox .bell-title {
+  font:400 var(--size,clamp(36px,5.25cqw,64px))/1.12 var(--display);
+  margin:9px 0;
+  letter-spacing:0;
+  transform:skewX(-5deg);
+  text-transform:uppercase;
+  color:var(--lemon);
+  overflow-wrap:anywhere;
+}
+.story-page:is(:lang(ar),:lang(zh),:lang(ru)) :is(header h1,h2,h3),.bell-inbox:is(:lang(ar),:lang(zh),:lang(ru)) .bell-title {
+  font:850 clamp(24px,3.4cqw,42px)/1.25 Inter,system-ui,sans-serif;
+  transform:none; letter-spacing:-.02em;
+}
+.story-page :is(.story-cover,.about-cover,.power-story) p {
+  color:#e3dfee; font-size:clamp(14px,1.55cqw,17px); line-height:1.55; max-width:53ch; margin:0;
+}
+.story-page .story-actions,.story-tabs,.story-nav,.power-choice { display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin:16px 0; }
+.story-page .story-actions { margin:20px 0 0; }
+.story-actions :is(a,button),.story-about :is(section a,button),.story-tabs button,.story-nav a,.question-list a,.story-button {
+  color:var(--ice); display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  font-size:14px; font-weight:650; min-height:42px; text-decoration:none;
+}
+.story-actions svg,.about-links svg { width:16px; height:16px; }
+.story-page .story-go,.story-tabs button,.story-nav a,.power-choice button,.story-button {
+  border:1px solid var(--line); background:var(--sheet); padding:8px 15px; border-radius:7px; color:#e4def2;
+}
+.story-page .story-go,.story-tabs button[aria-pressed="true"],.story-nav a[aria-current="page"],.power-choice button[aria-pressed="true"] {
+  color:#130c21; background:var(--lemon); clip-path:polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%);
+  border-color:transparent; border-radius:0; font-weight:750;
+}
+.story-nav { margin:0 0 16px; }
+.story-page :is(.story-nav a,.story-go,.story-tabs button,.power-choice button,.story-button):is(:hover,:focus-visible) { background:var(--ice); color:#0b0a12; }
+.story-page .about-cover h1 { --size:clamp(56px,8.5cqw,102px); color:white; line-height:1.04; margin:21px 0; }
+.about-cover h1 em { color:var(--lemon); font-style:normal; }
+.about-cover { grid-template-columns:53% 47%; min-height:410px; }
+.about-cover img { object-position:50% 45%; }
+.story-about :is(h2,h3),.story-page h2.story-heading { --size:clamp(29px,3.45cqw,42px); color:white; }
+.about-powers { margin:32px 0; }
+.power-choice button { flex:1 0 150px; }
+.power-choice button[aria-pressed="true"] { background:var(--ice); }
+.power-story { grid-template-columns:46% 1fr; }
+.power-story img { width:100%; height:100%; object-fit:cover; }
+.power-story>div { padding:20px 26px; align-self:center; }
+.power-story h3 { color:var(--rose); margin-top:0; }
+.about-links { display:grid; grid-template-columns:1fr 1fr; gap:24px; }
+.about-links>div { border-top:2px solid var(--rose); padding:10px 0; }
+.about-links>div+div { border-color:var(--ice); }
+.about-links a { margin-inline-end:20px; }
+.story-about section a:hover,.question-list a:hover { color:white; text-decoration:underline; }
+.story-lost { margin-block:7vh; }
+.story-crash { margin-block:0; padding-block:10vh; }
+.story-lost .story-cover h1 { --size:clamp(46px,6cqw,78px); }
+.story-input { background:var(--sheet); display:flex; gap:12px; align-items:center; min-height:56px; border:1px solid #514462; border-radius:9px; padding:0 15px; }
+.story-input:focus-within { border-color:var(--ice); }
+.story-input svg { width:20px; color:var(--ice); flex:none; }
+.story-input input { color:white; flex:1; min-width:0; font-size:16px; background:none; height:48px; padding:0; border:none; }
+.story-input input:focus-visible { outline:none; }
+.story-input input::-webkit-search-cancel-button { display:none; }
+.story-input button { min-width:32px; min-height:40px; display:grid; place-items:center; }
+.question-list { border-top:1px solid var(--line); margin-top:22px; }
+.question-list details { padding:0 12px; border-bottom:1px solid var(--line); scroll-margin-top:120px; }
+.question-list details[open] { background:var(--sheet); padding-bottom:13px; }
+.question-list summary { list-style:none; padding:19px 0; display:flex; gap:14px; justify-content:space-between; align-items:center; cursor:pointer; font-weight:650; font-size:clamp(15px,1.7cqw,18px); }
+.question-list summary::-webkit-details-marker { display:none; }
+.question-list summary svg { color:var(--ice); flex:none; }
+.question-list summary:hover,.question-list [open] summary { color:var(--lemon); }
+.question-list [open] summary svg { transform:rotate(45deg); }
+.question-list p { line-height:1.65; font-size:15px; max-width:80ch; margin:0 0 8px; color:#e1dbed; }
+@container story (max-width:740px) {
+  .story-page .story-cover,.about-cover,.power-story,.about-links { grid-template-columns:1fr; }
+  .story-cover .strip-art,.about-cover img { grid-row:1; clip-path:none; height:auto; min-height:0; aspect-ratio:3.06; border-bottom:2px solid var(--rose); }
+  .about-cover img { aspect-ratio:2; object-position:50% 49%; }
+  .story-page .about-cover h1 { margin:12px 0; --size:clamp(42px,11cqw,64px); }
+  .power-story img { height:auto; aspect-ratio:2.4; }
+  .power-story>div { padding:18px; }
+  .power-choice button { flex-basis:40%; padding:8px; }
+  .story-nav a,.story-tabs button,.power-choice button { padding:6px 10px; font-size:13px; }
+  .story-nav { gap:5px; }
+  .story-nav a { flex:1; min-width:0; padding:6px 3px; font-size:12px; text-align:center; line-height:1.2; overflow-wrap:anywhere; }
+  .story-nav svg { display:none; }
+  .question-list details { padding-inline:6px; }
+}
+
+.app-container:has(.story-page) .app-feedback-button { position:static; align-self:flex-end; margin:0 24px 24px; }
+.story-page select { appearance:auto; }
+.story-page .feed-rail-search .feed-rail-search__input:focus-visible { outline:none; }
+.story-page .find-filters { position:relative; }

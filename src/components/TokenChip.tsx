@@ -18,6 +18,7 @@ interface TokenChipProps {
     onClick?: () => void;
     showAddress?: boolean;
     showName?: boolean;
+    showWrappedSymbol?: boolean;
 }
 
 export const TokenChip = ({
@@ -30,6 +31,7 @@ export const TokenChip = ({
   onClick,
   showAddress = false,
   showName = true,
+  showWrappedSymbol = false,
 }: TokenChipProps) => {
   const { t } = useTranslation();
   const { activeNetwork } = useAeSdk();
@@ -74,7 +76,8 @@ export const TokenChip = ({
   if (isLoading) {
     tokenSymbol = '...';
   } else if (isAeToken) {
-    tokenSymbol = 'AE';
+    const wrapped = (tokenData.address || address) === CONFIG.DEX_WAE;
+    tokenSymbol = showWrappedSymbol && wrapped ? 'WAE' : 'AE';
   }
 
   return (

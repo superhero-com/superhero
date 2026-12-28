@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { Decimal } from '@/libs/decimal';
 import { newestArticlePost } from '@/features/articles/post-article';
+import { Bubble, People } from '@/components/layout/app-header/InkIcons';
 import ReplyToFeedItem from './ReplyToFeedItem';
 import PostSkeleton from './PostSkeleton';
 import AeButton from '../../../components/AeButton';
@@ -43,6 +44,7 @@ type TokenTopicFeedProps = {
    * results in zero posts but there are non-holder posts available, we'll
    * auto-switch to "all posts" and call this so the parent can update its UI.
    */
+  onShowAllPosts?: () => void;
   onAutoDisableHoldersOnly?: () => void;
 };
 
@@ -55,9 +57,11 @@ const TokenTopicFeed = ({
   tokenDecimals,
   tokenSymbol,
   holdersOnly = true,
+  onShowAllPosts,
   onAutoDisableHoldersOnly,
 }: TokenTopicFeedProps) => {
   const { t } = useTranslation('social');
+  const { t: common } = useTranslation('common');
   const navigate = useNavigate();
   const [autoSwitchedFromHolders, setAutoSwitchedFromHolders] = useState(false);
   // Render the feed incrementally. Each mounted post fires its own requests
@@ -348,7 +352,7 @@ const TokenTopicFeed = ({
       {holdersOnly && tokenSaleAddress && holdersComplete && topicPagesDone
         && allPosts.length > 0 && holderPosts.length === 0 && (
         <div className="mt-1.5 mb-1 mx-1 md:mx-0 rounded-2xl border border-emerald-400/25 bg-emerald-500/10 px-3 md:px-4 py-2.5 text-xs text-emerald-100 flex items-start gap-2">
-          <span className="text-[14px] pt-0.5" aria-hidden="true">🏅</span>
+          <People size={18} aria-hidden="true" />
           <div className="text-left">
             <div className="font-semibold text-emerald-100">
               {t('tokenTopicFeed.noHolderPostsYet')}
@@ -362,6 +366,11 @@ const TokenTopicFeed = ({
               {' '}
               {t('tokenTopicFeed.ifYouHoldCreatePostSuffix')}
             </div>
+            {onShowAllPosts && (
+              <button className="mt-2 underline font-semibold" type="button" onClick={onShowAllPosts}>
+                {common('community.showAll')}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -391,7 +400,7 @@ const TokenTopicFeed = ({
       {/* Empty state when there are no posts at all for this trend */}
       {showEmptyMessage && allPosts.length === 0 && displayPosts.length === 0 && (
         <div className="mt-1 rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-5 text-center">
-          <div className="text-2xl mb-1" aria-hidden="true">🗯️</div>
+          <Bubble className="mx-auto mb-2 text-[var(--ink-pink)]" aria-hidden="true" />
           <div className="font-semibold text-white/85 mb-1 text-sm md:text-[15px]">
             {t('tokenTopicFeed.noPostsFor', { tag: displayTag })}
           </div>
@@ -434,6 +443,7 @@ const TokenTopicFeed = ({
           <ReplyToFeedItem
             key={item.id}
             item={item}
+            homePreview
             commentCount={item.total_comments ?? 0}
             allowInlineRepliesToggle={false}
             tokenHolderLabel={tokenHolderLabel}

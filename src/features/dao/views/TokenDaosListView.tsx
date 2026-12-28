@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
-import { Encoded, toAe } from '@aeternity/aepp-sdk';
+import {
+  useLayoutEffect, useMemo, useRef, useState,
+} from 'react';
+import { Encoded } from '@aeternity/aepp-sdk';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import BigNumber from 'bignumber.js';
 import { VoteMetadata } from 'bctsl-sdk';
@@ -11,9 +13,7 @@ import {
 import { TokensService } from '@/api/generated';
 import { Button } from '@/components/ui/button';
 import { CONFIG } from '@/config';
-import { LivePriceFormatter } from '@/features/shared/components';
 import { useAccount, useAeSdk } from '@/hooks';
-import { Decimal } from '@/libs/decimal';
 import { pinSigner } from '@/utils/pinSigner';
 import TokenVoteCard, { voteDetailsPath } from '../components/TokenVoteCard';
 import VoteCreateForm from '../components/VoteCreateForm';
@@ -24,6 +24,10 @@ import { useSentVote } from '../hooks/useSentVote';
 import { canReplaceDao, ensureReplacement } from '../utils/replacementDao';
 import { saleDao } from '../utils/saleDao';
 import '../components/daoVoting.css';
+import { FundConversationLinks } from '../components/funds/FundConversationLinks';
+import { FundGuide } from '../components/funds/FundGuide';
+import { PracticeVote } from '../components/funds/PracticeVote';
+import { TreasuryHeader } from '../components/funds/TreasuryHeader';
 
 type Filter = 'all' | 'open' | 'closed';
 
@@ -35,11 +39,18 @@ const toBigInt = (value?: string | number | null) => {
 
 const TokenDaosListView = () => {
   const { t } = useTranslation('dao');
+  const { t: common } = useTranslation('common');
   const { saleAddress } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>('all');
+  const proposals = useRef<HTMLElement>(null);
+  const showProposals = (next: Filter) => {
+    setFilter(next);
+    proposals.current?.focus({ preventScroll: true });
+    proposals.current?.scrollIntoView?.({ block: 'start' });
+  };
   const creating = searchParams.get('create') === '1';
 
   const { data: token, isLoading, error } = useQuery({
@@ -69,11 +80,16 @@ const TokenDaosListView = () => {
     return true;
   }), [votes, filter]);
 
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [creating, saleAddress]);
+
   const setCreating = (value: boolean) => {
+    setFilter('all');
     const next = new URLSearchParams(searchParams);
     if (value) next.set('create', '1'); else next.delete('create');
+    next.delete('kind');
     setSearchParams(next);
-    window.scrollTo({ top: 0 });
   };
 
   // Kept here, not in the form, so leaving the form and coming back can't pay for it again.
@@ -87,7 +103,8 @@ const TokenDaosListView = () => {
   // Resolved at submit with the SDK of that moment, by the same lookup as the vote page.
   const onCreate = async (metadata: VoteMetadata) => {
     const sale = saleAddress as Encoded.ContractAddress;
-    const dao = await saleDao(pinSigner(sdk, activeAccount as string), sale);
+    if (!activeAccount) throw new Error('Wallet required');
+    const dao = await saleDao(pinSigner(sdk, activeAccount), sale);
     await ensureReplacement(dao, sale, metadata);
     await send(dao, metadata);
   };
@@ -107,10 +124,14 @@ const TokenDaosListView = () => {
     list = <div className="dao-v-empty dao-v-muted" role="status">{t('loading')}</div>;
   } else if (votesError) {
     list = <VotesRetry text={t('voting.list.loadError')} onRetry={() => refetch()} />;
-  } else if (votes.length === 0) {
+  } else if (votes.length === 0 && (filter === 'all' || missingNote)) {
     list = missingNote || (
-      <div className="dao-v-empty">
-        <p><strong>{t('voting.list.emptyTitle')}</strong></p>
+      <div className="fund-first">
+        <p>
+          {t('voting.list.emptyTitle')}
+          {' '}
+          {common('funds.first')}
+        </p>
       </div>
     );
   } else if (shown.length === 0) {
@@ -136,12 +157,13 @@ const TokenDaosListView = () => {
     && (earlier.isError || earlier.votes.length > 0 || earlier.missingCount > 0);
 
   return (
-    <div className="ui-page dao-page dao-v max-w-[min(1200px,100%)] mx-auto min-h-screen px-4">
+    <div className="ui-page dao-page dao-v fund-page max-w-[min(1200px,100%)] mx-auto min-h-screen px-4">
       <div className="dao-v-topline">
-        <Link to={`/trends/tokens/${encodeURIComponent(token?.name || '')}`}>
+        <Link to="/trends/daos">
           <ChevronLeft size={16} aria-hidden="true" />
-          {tokenLabel ? t('voting.page.backTo', { token: tokenLabel }) : t('backToTokenSale')}
+          {common('nav.dao')}
         </Link>
+        <FundConversationLinks tag={tokenName} />
         {CONFIG.EXPLORER_URL && (
           <a
             href={`${CONFIG.EXPLORER_URL}/contracts/${encodeURIComponent(token?.dao_address || saleAddress || '')}?type=call-transactions`}
@@ -161,43 +183,24 @@ const TokenDaosListView = () => {
 
       {token && (
         <>
-          <header className="dao-v-head">
-            <h1 className="ui-page-title break-words"><bdi>{tokenLabel}</bdi></h1>
-            <div className="dao-v-treasury">
-              <span>{t('treasury')}</span>
-              <strong>
-                {token.dao_balance ? (
-                  <LivePriceFormatter
-                    aePrice={Decimal.from(toAe(token.dao_balance))}
-                    watchKey={token.sale_address}
-                    hideFiatPrice
-                  />
-                ) : '—'}
-              </strong>
-            </div>
-          </header>
-
-          <dl className="dao-v-stats">
-            <div>
-              <dt>{t('voting.page.openVotes')}</dt>
-              <dd data-testid="dao-open-votes">{votesData ? openCount : '—'}</dd>
-            </div>
-            <div>
-              <dt>{t('voting.page.allVotes')}</dt>
-              <dd>{votesData ? votes.length + missingCount : '—'}</dd>
-            </div>
-            {token.holders_count != null && (
-              <div>
-                <dt>{t('voting.page.holders')}</dt>
-                <dd>{Number(token.holders_count).toLocaleString()}</dd>
-              </div>
-            )}
-          </dl>
+          <TreasuryHeader
+            token={token}
+            creating={creating}
+            onShowProposals={showProposals}
+            openCount={votesData && currentBlockHeight != null && !missingCount
+              ? openCount : undefined}
+            total={votesData ? votesData.votes.length + missingCount : undefined}
+          />
+          {!creating && <FundGuide tag={tokenLabel} />}
 
           <div className="dao-v-grid">
             <div className="min-w-0">
               {creating ? (
                 <VoteCreateForm
+                  key={`${saleAddress}:${searchParams.get('kind')}`}
+                  initialKind={searchParams.get('kind') === 'payout' ? 'payout' : 'event'}
+                  draftScope={`${CONFIG.NETWORK}:${saleAddress}`}
+                  wallet={activeAccount}
                   tokenLabel={tokenLabel}
                   tokenSymbol={tokenSymbol}
                   treasuryAettos={treasuryAettos}
@@ -213,7 +216,7 @@ const TokenDaosListView = () => {
                   }}
                 />
               ) : (
-                <section className="dao-v-card" aria-labelledby="dao-v-list-title">
+                <section ref={proposals} tabIndex={-1} className="dao-v-card fund-proposals" aria-labelledby="dao-v-list-title">
                   <div className="dao-v-list-head">
                     <div>
                       <h2 id="dao-v-list-title">{t('voting.list.title')}</h2>
@@ -223,7 +226,7 @@ const TokenDaosListView = () => {
                       {t('voting.list.create')}
                     </Button>
                   </div>
-                  {votes.length > 0 && (
+                  {votesData && !votesError && (
                     <div className="dao-v-filters" role="group" aria-label={t('voting.list.filterLabel')}>
                       {filters.map(({ id, count }) => (
                         <button
@@ -241,7 +244,16 @@ const TokenDaosListView = () => {
                   )}
                   {list}
                   {votes.length > 0 && missingNote}
+                  {votes.length > 0 && (
+                    <details className="fund-extra">
+                      <summary>{common('funds.practice')}</summary>
+                      <PracticeVote music={tokenName.toUpperCase() === 'MUSIC'} />
+                    </details>
+                  )}
                 </section>
+              )}
+              {!creating && votesData && !votesError && !missingCount && votes.length === 0 && (
+                <PracticeVote music={tokenName.toUpperCase() === 'MUSIC'} />
               )}
               {!creating && showEarlier && (
                 <section className="dao-v-card mt-4" aria-labelledby="dao-v-earlier-title">

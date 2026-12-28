@@ -48,6 +48,55 @@ const extension = (instance = node) => {
   return { sdk: sdk as AeSdkAepp, switchTo };
 };
 
+describe('quick intent binding', () => {
+  const makeAccount = (inline = true) => {
+    const account = Object.assign(AccountMemory.generate(), { supportsQuickApproval: inline });
+    const sign = vi.spyOn(account, 'signTransaction').mockResolvedValue('tx_signed');
+    const sdk = new AeSdk({ accounts: [account], nodes: [{ name: 'test', instance: node }] });
+    return { sdk, sign, address: account.address };
+  };
+
+  it('snapshots and consumes an intent only once per action, even with concurrent actions', async () => {
+    const { sdk, sign, address } = makeAccount();
+    const firstAction = { kind: 'post' as const, content: 'hello', media: ['image'] };
+    const secondAction = { kind: 'like' as const, postId: '42_v3' };
+    const post = pinSigner(sdk, address, () => true, firstAction).getContext().onAccount!;
+    const like = pinSigner(sdk, address, undefined, secondAction).getContext().onAccount!;
+    firstAction.media[0] = 'changed';
+    const options = { networkId: 'ae_mainnet' };
+    await Promise.all([
+      like.signTransaction('tx_like', options),
+      post.signTransaction('tx_post', options),
+      like.signTransaction('tx_later', options),
+    ]);
+    expect(sign.mock.calls).toEqual([
+      ['tx_like', { ...options, quickIntent: secondAction }],
+      ['tx_post', { ...options, quickIntent: { ...firstAction, media: ['image'] } }],
+      ['tx_later', options],
+    ]);
+    expect(options).toEqual({ networkId: 'ae_mainnet' });
+  });
+
+  it('never forwards an intent to a wallet that does not explicitly opt in', async () => {
+    const { sdk, sign, address } = makeAccount(false);
+    const signer = pinSigner(sdk, address, () => true, { kind: 'like', postId: '42_v3' });
+    await signer.getContext().onAccount!.signTransaction('tx_like', {});
+    expect(sign).toHaveBeenCalledWith('tx_like', {});
+  });
+
+  it('does not reuse an intent after a failed attempt', async () => {
+    const { sdk, sign, address } = makeAccount();
+    let active = true;
+    const signer = pinSigner(sdk, address, () => active, { kind: 'like', postId: '42_v3' });
+    const account = signer.getContext().onAccount!;
+    active = false;
+    await expect(account.signTransaction('tx_like', {})).rejects.toThrow(AccountChangedError);
+    active = true;
+    await account.signTransaction('tx_retry', {});
+    expect(sign.mock.calls).toEqual([['tx_retry', {}]]);
+  });
+});
+
 const CONTRACT = encode(new Uint8Array(32).fill(2), Encoding.ContractAddress);
 const ACI = [{
   contract: {

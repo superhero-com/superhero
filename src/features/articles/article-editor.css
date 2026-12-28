@@ -212,3 +212,44 @@
 .article-editor [role=tabpanel] > .article-editor__hint { margin-top: 8px; }
 .article-editor__head { scroll-margin-top: 80px; }
 :is(.article-editor__done, .article-editor__conflict) > .article-reader__actions { margin: 0; }
+
+.article-editor { color-scheme:dark; }
+.article-editor__head.is-new {
+  position:relative;
+  isolation:isolate;
+  min-height:108px;
+  padding:18px 22px;
+  background:#140f20;
+  border:1px solid #5b395e;
+  border-radius:12px;
+  overflow:hidden;
+}
+.article-editor__head.is-new::before {
+  content:'';
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  background:linear-gradient(90deg,#150e25 14%,#150e25eb 35%,transparent 74%),url('/manifesto/writer.webp') 80% 40% / cover;
+}
+.article-editor__head.is-new:dir(rtl)::before { transform:scaleX(-1); }
+.article-editor__head.is-new h1 {
+  font:400 clamp(30px,3.4vw,46px)/1.12 var(--ink-type);
+  color:var(--ink-yellow);
+  text-transform:uppercase;
+  transform:skewX(-5deg);
+  max-width:65%;
+  text-shadow:0 2px 8px #100b20;
+}
+.article-editor__head.is-new:dir(rtl) h1 { transform:none; }
+.article-editor__guest { display:flex; align-items:center; gap:12px; color:#e4ddf7; line-height:1.5; font-size:14px; }
+.article-editor__guest svg { color:var(--ink-cyan); flex:none; }
+.article-editor .article-editor__sheet { border-radius:12px; background:var(--ink-card); border-color:var(--ink-line); }
+.article-editor textarea:is(.article-editor__title-input, .article-editor__body-input)::placeholder { color:#a098b5; }
+.article-editor .article-editor__tab[aria-selected=true] { color:#100a19; background:var(--ink-cyan); }
+.article-editor :is(textarea.article-editor__title-input, textarea.article-editor__body-input) { border-color:#544863; background:#0d0b14; color:#f6f3fc; }
+.article-editor__bar-actions .sh-wallet.article-editor__connect { width:auto; min-width:0; }
+@media(max-width: 588px) {
+  .article-editor .article-editor__bar-actions:has(.sh-wallet) { grid-template-columns:minmax(0,1fr) minmax(0,1.45fr); }
+  .article-editor__bar-actions .sh-wallet.article-editor__connect { white-space:normal; padding-inline:8px; }
+  .article-editor__head.is-new { padding:12px 15px; min-height:90px; }
+}

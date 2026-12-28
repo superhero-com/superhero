@@ -74,7 +74,7 @@ vi.mock('@/api/backend', () => ({
 
 vi.mock('@/i18n', () => ({
   default: {
-    t: (...args: any[]) => mockI18nT(...args),
+    t: (key: string) => mockI18nT(key),
   },
 }));
 

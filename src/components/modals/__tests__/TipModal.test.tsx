@@ -174,7 +174,7 @@ describe('TipModal', () => {
     const view = render(<TipModal {...props} />);
     fireEvent.click(screen.getByRole('button', { name: '10 AE' }));
     expect(screen.queryByText('Insufficient balance')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Connect Wallet' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect wallet' }));
     await waitFor(() => expect(onConnect).toHaveBeenCalledOnce());
     mockActiveAccount = 'ak_sender';
     view.rerender(<TipModal {...props} />);

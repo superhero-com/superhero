@@ -10,43 +10,14 @@ import AppSelect, { Item as AppSelectItem } from '@/components/inputs/AppSelect'
 import Spinner from '@/components/Spinner';
 import { formatSignedPercent } from '@/utils/number';
 import { DexTokenDto } from '../../../api/generated';
-import { Token } from '../types/explore';
+import type { Token, TokenListState } from '../types/explore';
 
 import './DexMarketResults.scss';
 
 interface TokenListCardsProps {
   tokens: DexTokenDto[];
-  sort: {
-    key:
-    | 'pairs_count'
-    | 'name'
-    | 'symbol'
-    | 'created_at'
-    | 'price'
-    | 'tvl'
-    | '24hchange'
-    | '24hvolume'
-    | '7dchange'
-    | '7dvolume'
-    | '30dchange'
-    | '30dvolume';
-    asc: boolean;
-  };
-  onSortChange: (
-    key:
-      | 'pairs_count'
-      | 'name'
-      | 'symbol'
-      | 'created_at'
-      | 'price'
-      | 'tvl'
-      | '24hchange'
-      | '24hvolume'
-      | '7dchange'
-      | '7dvolume'
-      | '30dchange'
-      | '30dvolume'
-  ) => void;
+  sort: TokenListState['sort'];
+  onSortChange: TokenListState['toggleSort'];
   search: string;
   onSearchChange: (value: string) => void;
   loading: boolean;
@@ -87,23 +58,7 @@ export const TokenListCards = ({
     return performanceChartTimeframe;
   }, [performanceChartTimeframe, timeframe]);
 
-  const handleSort = (
-    key:
-      | 'pairs_count'
-      | 'name'
-      | 'symbol'
-      | 'created_at'
-      | 'price'
-      | 'tvl'
-      | '24hchange'
-      | '24hvolume'
-      | '7dchange'
-      | '7dvolume'
-      | '30dchange'
-      | '30dvolume',
-  ) => {
-    onSortChange(key);
-  };
+  const handleSort = onSortChange;
 
   const handleTokenClick = (token: Token) => {
     navigate(`/defi/explore/tokens/${token.address}`);
@@ -143,7 +98,7 @@ export const TokenListCards = ({
               <div className="relative inline-block">
                 <AppSelect
                   value={sort.key as string}
-                  onValueChange={(v) => handleSort(v as any)}
+                  onValueChange={(v) => handleSort(v as TokenListState['sort']['key'])}
                   triggerClassName="appearance-none py-[6px] pr-7 pl-3 rounded-lg bg-white/10 text-white border border-white/10 backdrop-blur-[10px] text-[13px] font-medium cursor-pointer transition-all duration-300 outline-none min-w-[100px] focus:border-green-500 focus:shadow-[0_0_0_2px_rgba(76,175,80,0.1)]"
                 >
                   <AppSelectItem value="pairs_count">{t('pools')}</AppSelectItem>

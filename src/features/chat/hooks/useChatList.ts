@@ -14,10 +14,12 @@
 import { useAtomValue } from 'jotai';
 import { useMemo } from 'react';
 
+import { formatAddress } from '@/utils/address';
 import { profilesAtom } from '../domains/profiles/profiles.state';
 import { formatContactName, formatMessagePreview } from '../utils/formatters';
 import { useChat } from './useChat';
 import { useConversations } from './useConversations';
+import { useCachedChatAccounts } from './useNostrAccounts';
 import { useGatedRooms, type GatedRoomSummary } from './useGatedRooms';
 
 export type ChatTab = 'all' | 'communities' | 'dms';
@@ -27,7 +29,9 @@ export interface ChatConversation {
   kind: 'dm';
   peerId: string;
   address: string;
+  wallet?: string;
   displayName: string;
+  alias?: string;
   chainName: string | null;
   bio: string | null;
   lastMessage?: string;
@@ -54,6 +58,7 @@ export interface UseChatListResult {
   rooms: GatedRoomSummary[];
   counts: { all: number; communities: number; dms: number };
   roomsLoading: boolean;
+  roomsFailed: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -61,9 +66,10 @@ export function useChatList({ activeTab, searchQuery }: UseChatListParams): UseC
   const { refreshData, pubkey: myPublicKey } = useChat();
   const { conversations } = useConversations();
   const {
-    rooms: gatedRooms, isLoading: roomsLoading, refresh: refreshGatedRooms,
+    error, rooms: gatedRooms, isLoading: roomsLoading, refresh: refreshGatedRooms,
   } = useGatedRooms();
   const profiles = useAtomValue(profilesAtom);
+  const linkedAccounts = useCachedChatAccounts(conversations.map((c) => c.contactPubkey));
 
   const dmConversationList = useMemo<ChatConversation[]>(() => conversations
     .filter((conv) => conv.type === 'dm')
@@ -71,14 +77,20 @@ export function useChatList({ activeTab, searchQuery }: UseChatListParams): UseC
     .map((conv) => {
       const contact = conv.contact!;
       const profile = profiles[contact.pubkey];
+      const linked = linkedAccounts[contact.pubkey];
+      const wallet = linked?.address;
+      const chainName = linked?.chain_name ?? null;
       const { lastMessage } = conv;
       const isRequest = !contact.nickname;
       return {
         kind: 'dm' as const,
         peerId: contact.pubkey,
         address: contact.npub || contact.pubkey,
-        displayName: formatContactName(contact, profile),
-        chainName: profile?.name || null,
+        wallet,
+        alias: profile?.name || contact.nickname,
+        displayName: chainName || (wallet && formatAddress(wallet, 6))
+          || formatContactName(contact, profile),
+        chainName,
         bio: isRequest ? 'New chat request' : (profile?.about || null),
         lastMessage: lastMessage ? formatMessagePreview(lastMessage.content, 50) : undefined,
         lastMessageTimestamp: lastMessage?.createdAt || lastMessage?.timestamp,
@@ -87,7 +99,7 @@ export function useChatList({ activeTab, searchQuery }: UseChatListParams): UseC
         deliveryStatus: lastMessage?.status?.type,
         isRequest,
       };
-    }), [conversations, myPublicKey, profiles]);
+    }), [conversations, myPublicKey, profiles, linkedAccounts]);
 
   const conversationList = useMemo(() => {
     const list = activeTab === 'communities' ? [] : dmConversationList;
@@ -98,15 +110,17 @@ export function useChatList({ activeTab, searchQuery }: UseChatListParams): UseC
 
   const conversationsFiltered = useMemo(() => {
     if (!searchQuery.trim()) return conversationList;
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
     return conversationList.filter((conv) => conv.displayName.toLowerCase().includes(query)
       || conv.address.toLowerCase().includes(query)
+      || conv.wallet?.toLowerCase().includes(query)
+      || conv.alias?.toLowerCase().includes(query)
       || (conv.lastMessage != null && conv.lastMessage.toLowerCase().includes(query)));
   }, [conversationList, searchQuery]);
 
   const roomsFiltered = useMemo(() => {
     if (!searchQuery.trim()) return gatedRooms;
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().replace(/^#/, '').toLowerCase();
     return gatedRooms.filter((room) => room.symbol.toLowerCase().includes(query)
       || room.sale_address.toLowerCase().includes(query));
   }, [gatedRooms, searchQuery]);
@@ -137,6 +151,7 @@ export function useChatList({ activeTab, searchQuery }: UseChatListParams): UseC
     rooms: roomsFiltered,
     counts,
     roomsLoading,
+    roomsFailed: !!error,
     refresh,
   };
 }

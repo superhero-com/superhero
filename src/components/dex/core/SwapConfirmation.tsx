@@ -7,7 +7,9 @@ import {
   addSlippage, fromAettos, subSlippage, toAettos,
 } from '../../../libs/dex';
 import Spinner from '../../Spinner';
-import { Decimal } from '@/libs/decimal';
+import { TriangleAlert, X } from 'lucide-react';
+import { exactAmount, unitRate, isConversion } from './swapAmounts';
+import { SwapCosts } from './SwapCosts';
 import { formatPriceImpact } from '@/libs/swapUtils';
 import { RouteInfo } from '../types/dex';
 import SwapRouteInfo from './SwapRouteInfo';
@@ -49,117 +51,112 @@ export default function SwapConfirmation({
 }: SwapConfirmationProps) {
   const { t } = useTranslation();
   const warningId = useId();
-  if (!tokenIn || !tokenOut) return null;
+  if (!show || !tokenIn || !tokenOut) return null;
+  const convert = isConversion(tokenIn.address, tokenOut.address);
+  const received = isExactIn ? routeInfo.routerAmountOut || amountOut : amountOut;
 
   const minReceivedText = (() => {
-    if (!isExactIn || !amountOut) return null;
-    const min = fromAettos(subSlippage(toAettos(amountOut, tokenOut.decimals), slippagePct), tokenOut.decimals);
-    return `${Decimal.from(min).prettify()} ${tokenOut.symbol}`;
+    if (convert || !isExactIn || !received) return null;
+    const min = fromAettos(subSlippage(toAettos(received, tokenOut.decimals), slippagePct), tokenOut.decimals);
+    return `${exactAmount(min)} ${tokenOut.symbol}`;
   })();
 
   const maxSoldText = (() => {
-    if (isExactIn || !amountIn) return null;
+    if (convert || isExactIn || !amountIn) return null;
     const max = fromAettos(addSlippage(toAettos(amountIn, tokenIn.decimals), slippagePct), tokenIn.decimals);
-    return `${Decimal.from(max).prettify()} ${tokenIn.symbol}`;
+    return `${exactAmount(max)} ${tokenIn.symbol}`;
   })();
 
-  const rate = Number(amountOut || 0) / Math.max(Number(amountIn || 0) || 1, 1);
-  const inverseRate = Number(amountIn || 0) / Math.max(Number(amountOut || 0) || 1, 1);
   // The quote's impact is negative for a trade that moves the price: judge it by its size.
-  const impact = priceImpactPct == null ? null : Math.abs(priceImpactPct);
+  const impact = convert || priceImpactPct == null ? null : Math.abs(priceImpactPct);
   const highImpact = impact != null && impact > 10;
 
   return (
     <Dialog.Root open={show} onOpenChange={onClose}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 bg-black/90 backdrop-blur-xl z-[1000]" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[rgba(20,20,28,0.98)] text-white border border-white/10 rounded-2xl p-4 w-[420px] max-w-[90vw] max-h-[85vh] overflow-y-auto backdrop-blur-[20px] shadow-[0_20px_60px_rgba(0,0,0,0.6)] z-[1000] outline-none">
+        <Dialog.Content className="exchange-confirm fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-[rgba(20,20,28,0.98)] text-white border border-white/10 rounded-2xl p-4 w-[420px] max-w-[90vw] max-h-[85vh] overflow-y-auto backdrop-blur-[20px] shadow-[0_20px_60px_rgba(0,0,0,0.6)] z-[1000] outline-none">
 
           {/* Header */}
           <div className="flex justify-between items-center mb-3">
             <Dialog.Title className="font-bold text-base m-0">
-              {t('dex.swapConfirmation.confirmSwap')}
+              {t(convert ? 'dex.lab.reviewConvert' : 'dex.swapConfirmation.confirmSwap')}
             </Dialog.Title>
             <Dialog.Close asChild>
-              <button className="p-1.5 rounded-lg bg-white/[0.05] border border-white/10 text-white cursor-pointer text-sm leading-none">
-                ✕
+              <button aria-label={t('common.buttons.close')} className="p-1.5 rounded-lg bg-white/[0.05] border border-white/10 text-white cursor-pointer text-sm leading-none">
+                <X size={17} aria-hidden />
               </button>
             </Dialog.Close>
           </div>
 
-          {/* Inline token swap row */}
-          <div className="bg-white/[0.05] border border-white/10 rounded-xl p-3 mb-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 shrink-0 rounded-full bg-[#1161FE] flex items-center justify-center text-xs font-bold">
-                {tokenIn.symbol.charAt(0)}
-              </div>
-              <div className="min-w-0">
-                <div className="font-bold text-sm truncate">{Decimal.from(amountIn).prettify()}</div>
-                <div className="text-xs text-white/50">{tokenIn.symbol}</div>
-              </div>
+          <Dialog.Description className="exchange-review-note">
+            {t(convert ? 'dex.wrapCard.exactConversion' : 'dex.lab.receipt')}
+          </Dialog.Description>
+          <div className="exchange-receipt">
+            <div>
+              <span>{t('dex.swapCard.pay')}</span>
+              <bdi><strong>{exactAmount(amountIn)}</strong> {tokenIn.symbol}</bdi>
             </div>
-            <div className="text-white/30 text-sm shrink-0">→</div>
-            <div className="flex items-center gap-2 min-w-0 justify-end">
-              <div className="min-w-0 text-right">
-                <div className="font-bold text-sm text-green-400 truncate">{Decimal.from(amountOut).prettify()}</div>
-                <div className="text-xs text-white/50">{tokenOut.symbol}</div>
-              </div>
-              <div className="w-7 h-7 shrink-0 rounded-full bg-[#1161FE] flex items-center justify-center text-xs font-bold">
-                {tokenOut.symbol.charAt(0)}
-              </div>
+            <div>
+              <span>{t('dex.swapCard.receive')} {!convert && <small>({t('dex.swapCard.estimated')})</small>}</span>
+              <bdi><strong>{exactAmount(received)}</strong> {tokenOut.symbol}</bdi>
             </div>
           </div>
-
-          {/* Details + Settings combined */}
-          <div className="bg-white/[0.05] border border-white/10 rounded-xl p-3 mb-3 space-y-1.5 text-[12px]">
-            <div className="flex justify-between text-white/60">
-              <span>{t('dex.swapConfirmation.rate')}</span>
-              <span className="text-white">1 {tokenIn.symbol} = {Decimal.from(rate).prettify()} {tokenOut.symbol}</span>
-            </div>
-            <div className="flex justify-between text-white/60">
-              <span>{t('dex.swapConfirmation.inverse')}</span>
-              <span className="text-white">1 {tokenOut.symbol} = {Decimal.from(inverseRate).prettify()} {tokenIn.symbol}</span>
-            </div>
-            {impact != null && (
+          {!convert && (
+            <div className="bg-white/[0.05] border border-white/10 rounded-xl p-3 mb-3 space-y-1.5 text-[12px]">
               <div className="flex justify-between text-white/60">
-                <span>{t('dex.priceImpact')}</span>
-                <span className={`font-semibold ${impact > 10 ? 'text-red-400' : impact > 5 ? 'text-[#ffb86b]' : 'text-green-400'}`}>
-                  {formatPriceImpact(impact)}
-                </span>
+                <span>{t('dex.swapConfirmation.rate')}</span>
+                <span className="text-white">1 {tokenIn.symbol} ≈ {unitRate(received, amountIn)} {tokenOut.symbol}</span>
               </div>
-            )}
-            {isExactIn && minReceivedText && (
               <div className="flex justify-between text-white/60">
-                <span>{t('dex.swapConfirmation.minReceived')}</span>
-                <span className="text-white">{minReceivedText}</span>
+                <span>{t('dex.swapConfirmation.inverse')}</span>
+                <span className="text-white">1 {tokenOut.symbol} ≈ {unitRate(amountIn, received)} {tokenIn.symbol}</span>
               </div>
-            )}
-            {!isExactIn && maxSoldText && (
+              {impact != null && (
+                <div className="flex justify-between text-white/60">
+                  <span>{t('dex.priceImpact')}</span>
+                  <span className={`font-semibold ${impact > 10 ? 'text-red-400' : impact > 5 ? 'text-[#ffb86b]' : 'text-green-400'}`}>
+                    {formatPriceImpact(impact)}
+                  </span>
+                </div>
+              )}
+              {isExactIn && minReceivedText && (
+                <div className="flex justify-between text-white/60">
+                  <span>{t('dex.swapConfirmation.minReceived')}</span>
+                  <span className="text-white">{minReceivedText}</span>
+                </div>
+              )}
+              {!isExactIn && maxSoldText && (
+                <div className="flex justify-between text-white/60">
+                  <span>{t('dex.swapConfirmation.maxSold')}</span>
+                  <span className="text-white">{maxSoldText}</span>
+                </div>
+              )}
               <div className="flex justify-between text-white/60">
-                <span>{t('dex.swapConfirmation.maxSold')}</span>
-                <span className="text-white">{maxSoldText}</span>
+                <span>{t('dex.lab.limit')}</span>
+                <span className="text-white">{slippagePct}%</span>
               </div>
-            )}
-            <div className="flex justify-between text-white/60">
-              <span>{t('dex.swapConfirmation.slippage')}</span>
-              <span className="text-white">{slippagePct}%</span>
+              <div className="flex justify-between text-white/60">
+                <span>{t('dex.swapConfirmation.deadline')}</span>
+                <span className="text-white">{t('dex.swapConfirmation.minutesShort', { count: deadlineMins })}</span>
+              </div>
+              <details className="exchange-path">
+                <summary>{t('dex.swapRouteInfo.route')}</summary>
+                <dl>
+                  <SwapRouteInfo
+                    routeInfo={routeInfo}
+                    tokens={tokens}
+                    tokenIn={tokenIn}
+                    tokenOut={tokenOut}
+                  />
+                </dl>
+              </details>
             </div>
-            <div className="flex justify-between text-white/60">
-              <span>{t('dex.swapConfirmation.deadline')}</span>
-              <span className="text-white">{t('dex.swapConfirmation.minutesShort', { count: deadlineMins })}</span>
-            </div>
-            <SwapRouteInfo
-              routeInfo={routeInfo}
-              tokens={tokens}
-              tokenIn={tokenIn}
-              tokenOut={tokenOut}
-            />
-          </div>
-
-          {/* High Price Impact Warning */}
+          )}
+          <SwapCosts tokenIn={tokenIn} tokenOut={tokenOut} amount={amountIn} route={routeInfo} tokens={tokens} />
           {highImpact && (
             <div id={warningId} className="text-red-400 text-[12px] bg-red-400/10 border border-red-400/20 rounded-xl p-3 mb-3 flex items-start gap-2">
-              <span className="shrink-0">⚠️</span>
+              <TriangleAlert size={18} aria-hidden className="shrink-0" />
               <span className="opacity-90">{t('dex.swapConfirmation.highPriceImpactWarning')}</span>
             </div>
           )}

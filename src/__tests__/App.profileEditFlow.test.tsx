@@ -8,6 +8,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import { chainNamesAtom } from '@/atoms/walletAtoms';
 import { activeAccountAtom } from '@/atoms/accountAtoms';
 import App from '../App';
 
@@ -83,13 +84,21 @@ beforeEach(() => {
 const editor = () => screen.findByRole('dialog', { name: 'Profile editor' });
 
 const signInFrom = async (navigation: string) => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: navigation === 'Mobile navigation' && query.includes('max-width'),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
   const store = createStore();
+  // The optional profile editor follows mandatory name setup for both test wallets.
+  store.set(chainNamesAtom, { [FIRST]: 'first.chain', [SECOND]: 'second.chain' });
   render(
     <Provider store={store}><MemoryRouter><App /></MemoryRouter></Provider>,
   );
   const switchTo = (address: string) => act(() => store.set(activeAccountAtom, address));
+  expect(screen.getAllByRole('navigation')).toHaveLength(1);
   fireEvent.click(within(screen.getByRole('navigation', { name: navigation }))
-    .getByRole('button', { name: 'SuperheroID' }));
+    .getByRole('button', { name: 'Profile' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Use test wallet' }));
   switchTo(FIRST);
   await editor();

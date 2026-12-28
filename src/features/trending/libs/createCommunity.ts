@@ -1,7 +1,7 @@
 import {
   AeSdkBase, Contract, ContractMethodsBase, Encoded,
 } from '@aeternity/aepp-sdk';
-// eslint-disable-next-line import/no-extraneous-dependencies -- bctsl workspace package
+
 import COMMUNITY_FACTORY_CONTRACT_ACI from 'bctsl-contracts/generated/CommunityFactory.aci.json';
 import {
   CreateCommunityOptions,
@@ -11,6 +11,7 @@ import {
   toTokenDecimals,
 } from 'bctsl-sdk';
 import BigNumber from 'bignumber.js';
+import { MINIMUM_TOKENS } from '@/utils/bondingCurve';
 import { initializeContractTyped } from '@/libs/initializeContractTyped';
 
 async function feePercentage(contract: Contract<ContractMethodsBase>): Promise<number> {
@@ -32,13 +33,6 @@ export async function createCommunity(
   denomination?: Denomination,
   communityFactoryAddress?: Encoded.ContractAddress,
 ): Promise<Encoded.TxHash> {
-  const contract = await initializeContractTyped<ContractMethodsBase>(aeSdk, {
-    address: communityFactoryAddress,
-    aci: COMMUNITY_FACTORY_CONTRACT_ACI,
-  });
-
-  const fee = await feePercentage(contract);
-
   const {
     token: { name },
     metaInfo,
@@ -51,15 +45,22 @@ export async function createCommunity(
     18n,
   );
 
-  const initialBuyPriceAetto = initialBuyTokenDecimals === '0'
-    ? '0'
-    : await estimateInitialBuyPriceAetto(
-      aeSdk,
-      initialBuyCount,
-      await contract.bonding_curve().then((res) => res.decodedResult),
-      denomination,
-      fee,
-    );
+  if (!/^\d+$/.test(initialBuyTokenDecimals) || BigInt(initialBuyTokenDecimals) < MINIMUM_TOKENS) {
+    throw new RangeError('A positive first purchase is required to launch a community.');
+  }
+
+  const contract = await initializeContractTyped<ContractMethodsBase>(aeSdk, {
+    address: communityFactoryAddress,
+    aci: COMMUNITY_FACTORY_CONTRACT_ACI,
+  });
+  const fee = await feePercentage(contract);
+  const initialBuyPriceAetto = await estimateInitialBuyPriceAetto(
+    aeSdk,
+    initialBuyCount,
+    await contract.bonding_curve().then((res) => res.decodedResult),
+    denomination,
+    fee,
+  );
 
   const bondingCurveDeployAndBuy = await contract.create_community(
     collectionName,

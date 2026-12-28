@@ -1,0 +1,32 @@
+button.sh-wallet.sh-wallet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #17171b;
+  border: 1px solid #414147;
+  box-shadow: none;
+  font: 600 14px/20px Inter, system-ui, sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: center;
+  color: #fff;
+  transition: background-color .18s, border-color .18s;
+  cursor: pointer;
+}
+button.sh-wallet.sh-wallet > svg { display: block; width: 16px; height: 16px; flex: none; }
+button.sh-wallet.sh-wallet > svg path { fill: #1161fe; stroke: none; }
+button.sh-wallet.sh-wallet:not(:disabled):hover { background: #23232a; border-color: #676771; }
+button.sh-wallet.sh-wallet:focus-visible { outline: 2px solid #72a3ff; outline-offset: 3px; }
+button.sh-wallet.sh-wallet:disabled { opacity: .7; cursor: wait; }
+button.sh-wallet.sh-wallet--small { padding-inline: 12px; font-size: 12px; gap: 6px; min-width: 0; }
+button.sh-wallet.sh-wallet--small span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+
+@media (max-width: 359px) {
+  button.sh-wallet.sh-wallet--small { font-size: 11px; padding-inline: 8px; gap: 4px; }
+  button.sh-wallet.sh-wallet--small:lang(ru) span { white-space: normal; line-height: 1.15; }
+}

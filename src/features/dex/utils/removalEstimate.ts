@@ -21,6 +21,8 @@ export function removalAmount(balance: string, percentage: number, custom?: stri
   };
 }
 
+export class RemovalChangedError extends Error {}
+
 type PoolReserves = { reserveA: bigint; reserveB: bigint; totalSupply: bigint | null };
 export function removalEstimate(
   raw: string | undefined,
@@ -36,10 +38,12 @@ export function removalEstimate(
     || pool.reserveA <= 0n || pool.reserveB <= 0n) return null;
   const values = [pool.reserveA, pool.reserveB].map((reserve, index) => {
     const expected = (amount * reserve) / pool.totalSupply!;
-    const minimum = subSlippage(expected, slippage);
+    const reduced = subSlippage(expected, slippage);
+    const minimumRaw = reduced > 0n ? reduced : 1n;
     return {
       amount: new BigNumber(expected.toString()).shiftedBy(-decimals[index]).toFixed(),
-      minimum: new BigNumber((minimum > 0n ? minimum : 1n).toString())
+      minimumRaw,
+      minimum: new BigNumber(minimumRaw.toString())
         .shiftedBy(-decimals[index]).toFixed(),
       positive: expected > 0n,
     };

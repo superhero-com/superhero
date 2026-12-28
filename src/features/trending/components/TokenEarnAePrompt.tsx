@@ -84,7 +84,7 @@ const TokenEarnAePrompt = ({ className }: { className?: string }) => {
       navigate(profileEditPath(activeAccount, 'x'));
       return;
     }
-    navigate('/trends/invite');
+    navigate('/trends/invite?tab=x');
   }, [activeAccount, navigate, stage]);
 
   if (dismissed) return null;

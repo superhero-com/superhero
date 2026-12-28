@@ -20,6 +20,7 @@ interface TokenOverviewProps {
   token?: Partial<TokenDto> | null;
   tokenName?: string;
   owned?: boolean;
+  compact?: boolean;
   loading?: boolean;
   pending?: boolean;
   error?: boolean;
@@ -76,9 +77,11 @@ const TokenDescription = ({ description }: { description: string }) => {
 };
 
 const TokenOverview = ({
-  token, tokenName, owned = false, loading = false, pending = false, error = false, onShare,
+  token, tokenName, compact = false, owned = false, loading = false,
+  pending = false, error = false, onShare,
 }: TokenOverviewProps) => {
   const { t, i18n } = useTranslation('trending');
+  const Heading = compact ? 'h2' : 'h1';
   const highlight = usePointerHighlight();
   const {
     currentCurrencyCode, currentCurrencyInfo, currentCurrencyRate, getFiat,
@@ -108,7 +111,7 @@ const TokenOverview = ({
       <section className="token-overview" aria-label={name} aria-busy={notice === 'loading'} {...highlight}>
         <header className="token-overview-heading">
           <div className="token-overview-identity">
-            <h1 dir="auto" title={`#${name}`}>{`#${name}`}</h1>
+            <Heading dir="auto" title={`#${name}`}>{`#${name}`}</Heading>
             <div className="token-overview-meta">
               <span>{t('overview.type')}</span>
               {collection && (
@@ -128,10 +131,12 @@ const TokenOverview = ({
               )}
             </div>
           </div>
+          {!compact && (
           <button className="token-overview-share" type="button" onClick={onShare} aria-label={t('overview.shareToken', { name })}>
             <Share2 aria-hidden="true" />
             <span>{t('overview.share')}</span>
           </button>
+          )}
         </header>
         {description && <TokenDescription key={`${name}:${description}`} description={description} />}
         <div className="token-overview-price">

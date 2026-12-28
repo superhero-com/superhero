@@ -1,16 +1,16 @@
 import { PostsService } from '@/api/generated/services/PostsService';
 import ReplyToFeedItem from '@/features/social/components/ReplyToFeedItem';
-import TokenCreatedActivityItem from '@/features/social/components/TokenCreatedActivityItem';
+import { compactTime, fullTimestamp } from '@/utils/time';
 import PostSkeleton from '@/features/social/components/PostSkeleton';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   useEffect, useMemo, useRef, useState, useCallback,
 } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { SuperheroApi } from '@/api/backend';
 import type { PostDto } from '@/api/generated';
-import { MessageSquare } from 'lucide-react';
+import { ArrowUpRight, MessageSquare, Rocket } from 'lucide-react';
+import { profileHistoryQuery } from './profileLaunchQuery';
 import AccountEmptyState from './AccountEmptyState';
 
 interface AccountFeedProps {
@@ -19,41 +19,9 @@ interface AccountFeedProps {
 }
 
 const AccountFeed = ({ address, tab }: AccountFeedProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const ACTIVITY_PAGE_SIZE = 50;
 
-  // Map Trendminer token -> Post-like activity item
-  const mapTokenCreatedToPost = useCallback((payload: any): PostDto => {
-    const saleAddress: string = payload?.sale_address || payload?.address || '';
-    const name: string = payload?.token_name || payload?.name || 'Unknown';
-    const createdAt: string = payload?.created_at || new Date().toISOString();
-    const encodedName = encodeURIComponent(name);
-    const id = `token-created:${encodedName}:${saleAddress}:${createdAt}_v3`;
-    return {
-      id,
-      tx_hash: payload?.tx_hash || '',
-      tx_args: [
-        { token_name: name },
-        { sale_address: saleAddress },
-        { kind: 'token-created' },
-      ],
-      sender_address: payload?.creator_address || address || '',
-      sender: {
-        address: payload?.creator_address || address || '',
-        public_name: '',
-        bio: '',
-        avatarurl: '',
-      },
-      contract_address: saleAddress || '',
-      type: 'TOKEN_CREATED',
-      content: '',
-      topics: ['token:created', `token_name:${name}`, `#${name}`].filter(Boolean) as string[],
-      media: [],
-      total_comments: 0,
-      created_at: createdAt,
-    } as PostDto;
-  }, [address]);
   // Infinite activities for this profile (smaller initial batch)
   const {
     data: createdActivitiesPages,
@@ -61,33 +29,11 @@ const AccountFeed = ({ address, tab }: AccountFeedProps) => {
     fetchNextPage: fetchNextActivities,
     hasNextPage: hasMoreActivities,
     isFetchingNextPage: fetchingMoreActivities,
-  } = useInfiniteQuery<PostDto[], Error>({
-    queryKey: ['profile-activities', address],
+  } = useInfiniteQuery({
+    ...profileHistoryQuery(address),
     enabled: !!address && tab === 'feed',
-    initialPageParam: 1,
-    queryFn: async ({ pageParam = 1 }) => {
-      const resp = await SuperheroApi.listTokens({
-        creatorAddress: address,
-        orderBy: 'created_at',
-        orderDirection: 'DESC',
-        limit: ACTIVITY_PAGE_SIZE,
-        page: pageParam as number,
-      }).catch(() => ({ items: [] }));
-      const items = (resp?.items || []).map(mapTokenCreatedToPost);
-      return items;
-    },
-    getNextPageParam: (lastPage, pages) => (
-      lastPage && lastPage.length === ACTIVITY_PAGE_SIZE ? pages.length + 1 : undefined
-    ),
-    refetchOnMount: false, // Use cached data when switching tabs
-    staleTime: 30_000, // Consider data fresh for 30 seconds
+    refetchOnMount: false,
   });
-  const createdActivities: PostDto[] = useMemo(
-    () => (createdActivitiesPages?.pages
-      ? (createdActivitiesPages.pages as PostDto[][]).flatMap((p) => p)
-      : []),
-    [createdActivitiesPages],
-  );
 
   // Infinite posts for this profile
   const {
@@ -124,20 +70,21 @@ const AccountFeed = ({ address, tab }: AccountFeedProps) => {
     throwOnError: (_error, query) => query.state.data === undefined,
   });
 
-  const list = useMemo(
-    () => data?.pages?.flatMap((p: any) => p?.items ?? []) ?? [],
-    [data],
-  );
-
-  // Combine posts with token-created events and sort by created_at DESC
+  // A run of launches belongs in one panel. Each link goes straight to its community.
   const combinedList = useMemo(() => {
-    const merged: PostDto[] = [...createdActivities, ...list];
-    return merged.sort((a: any, b: any) => {
-      const at = new Date(a?.created_at || 0).getTime();
-      const bt = new Date(b?.created_at || 0).getTime();
-      return bt - at;
+    const posts: PostDto[] = data?.pages.flatMap((page) => page.items ?? []) ?? [];
+    const launches = (createdActivitiesPages?.pages.flat() ?? []).flatMap((token) => {
+      const name = token.token_name || token.name;
+      if (!name) return [];
+      return [{
+        launch: name,
+        id: token.sale_address || token.address || name,
+        created_at: token.created_at,
+      }];
     });
-  }, [createdActivities, list]);
+    const rows = [...launches, ...posts];
+    return rows.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  }, [createdActivitiesPages, data]);
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const fetchingRef = useRef(false);
@@ -192,113 +139,58 @@ const AccountFeed = ({ address, tab }: AccountFeedProps) => {
     const nodes: React.ReactNode[] = [];
     let i = 0;
     while (i < combinedList.length) {
-      const item: any = combinedList[i];
-      const postId = item.id;
-      const isTokenCreated = String(postId).startsWith('token-created:');
-
-      if (!isTokenCreated) {
+      const item = combinedList[i];
+      if (!('launch' in item)) {
         nodes.push(
           <ReplyToFeedItem
-            key={postId}
+            key={item.id}
             item={item}
+            homePreview
             commentCount={item.total_comments ?? 0}
             allowInlineRepliesToggle={false}
-            onOpenPost={(slugOrId: string) => navigate(`/post/${slugOrId.replace(/_v3$/, '')}`)}
+            onOpenPost={(slugOrId) => navigate(`/post/${slugOrId.replace(/_v3$/, '')}`)}
           />,
         );
         i += 1;
       } else {
-        // Group consecutive token-created items
-        const startIndex = i;
-        const groupItems: PostDto[] = [];
-        while (
-          i < combinedList.length
-          && String(combinedList[i].id).startsWith('token-created:')
-        ) {
-          groupItems.push(combinedList[i] as PostDto);
+        const launches = [];
+        while (i < combinedList.length) {
+          const next = combinedList[i];
+          if (!('launch' in next)) break;
+          launches.push(next);
           i += 1;
         }
-
-        const groupId = String(groupItems[0]?.id || `group-${startIndex}`);
-        const collapsed = groupItems.length > 3 && !expandedGroups.has(groupId);
-        const visibleCount = collapsed ? 3 : groupItems.length;
-        const hasMultiple = visibleCount > 1;
-
-        for (let j = 0; j < visibleCount; j += 1) {
-          const gi = groupItems[j];
-          const isLastVisible = j === visibleCount - 1;
-          const isFirstVisible = j === 0;
-          const isMiddle = j > 0 && !isLastVisible;
-          const hideDivider = !isLastVisible; // only after last on mobile
-          const mobileTight = isMiddle; // py-0.5
-          const mobileNoTopPadding = false;
-          const mobileNoBottomPadding = false;
-          const mobileTightTop = hasMultiple && isLastVisible; // last pt-0.5
-          const mobileTightBottom = hasMultiple && isFirstVisible; // first pb-0.5
-          const footer = isLastVisible && groupItems.length > 3 ? (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); toggleGroup(groupId); }}
-              onMouseDown={(e) => e.stopPropagation()}
-              className="inline-flex items-center justify-center text-[13px] px-2 py-1 bg-transparent border-0 text-white/80 hover:text-white outline-none focus:outline-none shadow-none ring-0 focus:ring-0 appearance-none [text-shadow:none]"
-              style={{
-                WebkitTapHighlightColor: 'transparent',
-                filter: 'none',
-                WebkitAppearance: 'none',
-                background: 'transparent',
-                boxShadow: 'none',
-              }}
-              aria-expanded={!collapsed}
-            >
-              {collapsed ? t('social.showMore', { count: groupItems.length - 3 }) : t('social.showLess')}
-            </button>
-          ) : undefined;
-
-          nodes.push(
-            <TokenCreatedActivityItem
-              key={gi.id}
-              item={gi}
-              hideMobileDivider={hideDivider}
-              mobileTight={mobileTight}
-              mobileNoTopPadding={mobileNoTopPadding}
-              mobileNoBottomPadding={mobileNoBottomPadding}
-              mobileTightTop={mobileTightTop}
-              mobileTightBottom={mobileTightBottom}
-              footer={footer}
-            />,
-          );
-        }
-
-        // Desktop row for toggle
-        if (groupItems.length > 3) {
-          nodes.push(
-            <div key={`${groupId}-toggle-expanded`} className="hidden md:block w-full px-2 md:px-0">
-              <button
-                type="button"
-                onClick={() => toggleGroup(groupId)}
-                className="w-full md:w-auto mx-auto flex items-center justify-center text-[13px] md:text-xs px-3 py-2 md:px-0 md:py-0 bg-transparent border-0 text-white/80 hover:text-white transition-colors outline-none focus:outline-none shadow-none ring-0 focus:ring-0 appearance-none [text-shadow:none]"
-                style={{
-                  WebkitTapHighlightColor: 'transparent',
-                  filter: 'none',
-                  WebkitAppearance: 'none',
-                  background: 'transparent',
-                  boxShadow: 'none',
-                }}
-                aria-expanded={!collapsed}
-              >
-                {collapsed ? t('social.showMore', { count: groupItems.length - 3 }) : t('social.showLess')}
+        const expanded = expandedGroups.has(item.id);
+        nodes.push(
+          <section key={item.id} className="hero-launch-group">
+            <h3>
+              <Rocket size={17} aria-hidden />
+              {t('common.account.launchedHashtags')}
+            </h3>
+            {launches.slice(0, expanded ? undefined : 3).map((launch) => (
+              <Link key={launch.id} to={`/trends/tokens/${encodeURIComponent(launch.launch)}`}>
+                <bdi>{`#${launch.launch}`}</bdi>
+                <time dateTime={launch.created_at} title={fullTimestamp(launch.created_at)}>
+                  {compactTime(launch.created_at, i18n.resolvedLanguage)}
+                </time>
+                <ArrowUpRight size={16} aria-hidden />
+              </Link>
+            ))}
+            {launches.length > 3 && (
+              <button type="button" onClick={() => toggleGroup(item.id)} aria-expanded={expanded}>
+                {expanded ? t('social.showLess') : t('social.showMore', { count: launches.length - 3 })}
               </button>
-            </div>,
-          );
-        }
+            )}
+          </section>,
+        );
       }
     }
     return nodes;
-  }, [combinedList, expandedGroups, navigate, toggleGroup, t]);
+  }, [combinedList, expandedGroups, navigate, toggleGroup, t, i18n.resolvedLanguage]);
 
   return (
     <div className="w-full">
-      <div className="w-full flex flex-col gap-2 mb-8 md:mb-10">
+      <div className="sh-feed__stream w-full flex flex-col mb-8 md:mb-10">
         {initialLoading ? (
           // Show skeleton loaders while loading
           Array.from({ length: 3 }, (_, i) => <PostSkeleton key={`skeleton-${i}`} />)

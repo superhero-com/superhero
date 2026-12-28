@@ -23,12 +23,10 @@ import React, {
 import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 
 import { useAccount } from '@/hooks';
-import { NostrClient } from '../nostr/nostr-client';
-import { NostrEventHandler } from '../nostr/event-handler';
+import type {
+  NostrClient, NostrEventHandler, DirectMessageService, ContactService, ProfileService,
+} from './chat-services';
 import { incomingDMsFilter, ownEventsFilter } from '../nostr/dm-filters';
-import { DirectMessageService } from '../domains/direct-messages/dm.service';
-import { ContactService } from '../domains/contacts/contacts.service';
-import { ProfileService } from '../domains/profiles/profiles.service';
 import { dmMessagesAtom } from '../domains/direct-messages/dm.state';
 import { profilesAtom } from '../domains/profiles/profiles.state';
 import { contactsAtom } from '../domains/contacts/contacts.state';
@@ -174,7 +172,11 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     // Seal history at rest under the session-derived, non-extractable key.
     const { keys } = roomKeySession;
     if (!keys) throw lockedError();
-    const storageKey = await deriveMessageStorageKey(keys.privateKey);
+    const [storageKey, services] = await Promise.all([
+      deriveMessageStorageKey(keys.privateKey),
+      import('./chat-services'),
+    ]);
+    if (roomKeySession.keys !== keys) throw lockedError();
     const device = createIndexedDbKeyValueStore();
     await claimStoredChats(device, pubkey);
     if (roomKeySession.keys !== keys) throw lockedError();
@@ -186,11 +188,11 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
       return result;
     };
 
-    const client = new NostrClient(identity, relays);
+    const client = new services.NostrClient(identity, relays);
     clientRef.current = client;
-    dmServiceRef.current = new DirectMessageService(client, identity);
-    contactServiceRef.current = new ContactService();
-    const profileService = new ProfileService(client, identity);
+    dmServiceRef.current = new services.DirectMessageService(client, identity);
+    contactServiceRef.current = new services.ContactService();
+    const profileService = new services.ProfileService(client, identity);
     profileServiceRef.current = profileService;
 
     // Once per peer per session, even when the peer has no profile: contacts'
@@ -207,7 +209,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
         .catch(() => {});
     };
 
-    const eventHandler = new NostrEventHandler(identity, {
+    const eventHandler = new services.NostrEventHandler(identity, {
       onDirectMessage: async (event, decrypted, otherPubkey) => {
         try {
           const { message, isNew } = await whileOpen(

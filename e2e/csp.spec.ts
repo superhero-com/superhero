@@ -35,9 +35,10 @@ import { test, expect } from '@playwright/test';
 // live inside the dependency rather than in our source, so a source-level allowlist review
 // cannot see them; only a walk under the real header can.
 const ROUTES = [
-  '/', '/index.html',
-  '/trends', '/trends/tokens', '/trends/create',
-  '/wallet', '/invite', '/chat',
+  '/', '/?sortBy=latest', '/welcome?demo=music', '/index.html',
+  '/trends', '/trends/tokens', '/trends/create', '/leaderboard', '/stats',
+  '/trends/tokens?view=leaderboard&by=traders',
+  '/wallet', '/invite', '/chat', '/shorts', '/shorts/studio', '/shorts/studio/upload',
   '/defi/swap', '/defi/pool', '/defi/bridge', '/get-ae',
   '/voting', '/faq', '/terms',
 ];
@@ -71,6 +72,64 @@ function recordCspViolations(): void {
   });
 }
 
+test.describe('production asset delivery', () => {
+  test('serves identical JS and CSS for Brotli, gzip, identity and byte ranges', async ({ request }) => {
+    const html = await (await request.get('/home')).text();
+    await Promise.all(['js', 'css'].map(async (extension) => {
+      const url = html.match(new RegExp(`/assets/main-[\\w-]+\\.${extension}`))?.[0];
+      expect(url).toBeTruthy();
+      const get = (accept: string) => request.get(url!, { headers: { 'Accept-Encoding': accept } });
+      const original = await get('identity');
+      expect(original.status()).toBe(200);
+      expect(original.headers()['content-encoding']).toBeUndefined();
+      expect(original.headers().vary).toContain('Accept-Encoding');
+      const raw = await original.body();
+      await Promise.all(['br', 'gzip'].map(async (encoding) => {
+        const encoded = await get(encoding === 'br' ? 'gzip, br' : 'br;q=0, gzip');
+        const headers = encoded.headers();
+        expect(headers['content-encoding']).toBe(encoding);
+        expect(headers['content-type']).toBe(original.headers()['content-type']);
+        expect(headers['cache-control']).toContain('immutable');
+        expect(headers.vary).toContain('Accept-Encoding');
+        expect(Number(headers['content-length'])).toBeLessThan(raw.length);
+        expect((await encoded.body()).equals(raw)).toBe(true);
+      }));
+      const part = await request.get(url!, { headers: { 'Accept-Encoding': 'br', Range: 'bytes=0-15' } });
+      expect(part.status()).toBe(206);
+      expect((await part.body()).equals(raw.subarray(0, 16))).toBe(true);
+    }));
+  });
+
+  test('starts the Home cover and route once, without fetching Feed', async ({ page }) => {
+    const seen: string[] = [];
+    page.on('request', (request) => seen.push(new URL(request.url()).pathname));
+    await page.goto('/home');
+    await expect(page.locator('.manifesto__cover h1')).toBeVisible();
+    expect(seen.filter((path) => path === '/manifesto/cover.webp')).toHaveLength(1);
+    expect(seen.filter((path) => /\/assets\/Home-.*\.js$/.test(path))).toHaveLength(1);
+    expect(seen.filter((path) => /\/assets\/FeedList-/.test(path))).toHaveLength(0);
+  });
+
+  test('mobile Feed skips desktop panels and preserves a draft after opening the editor', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const seen: string[] = [];
+    page.on('request', (request) => seen.push(new URL(request.url()).pathname));
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Skip to feed' }).click();
+    const toggle = page.locator('button[aria-controls="feed-composer"]');
+    const input = page.locator('#feed-composer textarea');
+    await expect(toggle).toBeVisible();
+    await expect(input).toHaveCount(0);
+    expect(seen.filter((path) => /\/assets\/(RightRail|CreatePost|ProfileEditModal)-/.test(path))).toHaveLength(0);
+    await toggle.click();
+    await input.fill('Draft in progress');
+    await toggle.click();
+    await expect(input).toBeHidden();
+    await toggle.click();
+    await expect(input).toHaveValue('Draft in progress');
+  });
+});
+
 test.describe('enforcing CSP + Trusted Types', () => {
   ROUTES.forEach((route) => {
     test(`raises zero violations at ${route}`, async ({ page }) => {
@@ -83,6 +142,13 @@ test.describe('enforcing CSP + Trusted Types', () => {
         if (msg.text().includes('[trusted-types] dropped markup')) drops.push(msg.text());
       });
 
+      // Without a media service this build targets the loopback demo. Exercise the
+      // empty viewer in that case and the full playback path in configured builds.
+      if (route === '/shorts' && !process.env.VITE_SHORTS_SERVICE_URL) {
+        await page.route('**/api/shorts/feed?**', (feed) => feed.fulfill({
+          json: { items: [], next: null },
+        }));
+      }
       await page.goto(route, { waitUntil: 'load' });
       await page.locator('#root').waitFor({ state: 'visible' });
       // Let the SPA hydrate and run its client-side sink writes under the header.

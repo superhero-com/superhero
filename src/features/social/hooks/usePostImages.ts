@@ -22,7 +22,14 @@ export function usePostImages() {
     selected.current = [];
     setImages([]); setError(''); setProgress('');
   }, []);
-  useEffect(() => { reset(); return reset; }, [activeAccount, reset]);
+  // A visitor may attach local files before choosing a signing wallet.
+  // Keep those previews on first connection, but never carry them to another wallet.
+  const previous = useRef(activeAccount);
+  useEffect(() => {
+    if (previous.current && previous.current !== activeAccount) reset();
+    previous.current = activeAccount;
+  }, [activeAccount, reset]);
+  useEffect(() => reset, [reset]);
 
   const select = (files: File[], otherCount = 0) => {
     if (operation.current || !files.length) return;
@@ -46,6 +53,7 @@ export function usePostImages() {
   };
   const prepare = async (): Promise<string[]> => {
     if (!selected.current.length) return [];
+    if (!activeAccount || current.current !== activeAccount) throw new AccountChangedError();
     if (operation.current) throw new Error('Your images are already uploading.');
     const controller = new AbortController(); operation.current = controller;
     const address = activeAccount;

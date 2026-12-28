@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import type { PostDto } from '@/api/generated';
+import { formatAddress } from '@/utils/address';
 import { compactTime, fullTimestamp } from '@/utils/time';
 import { BlockchainInfoPopover } from './BlockchainInfoPopover';
 import InlineCopyButton from './InlineCopyButton';
@@ -16,8 +17,10 @@ const PostTime = ({ createdAt }: { createdAt: string }) => {
   );
 };
 
-const PostAuthorHeader = ({ item, displayName, compact }: {
-  item: PostDto; displayName: string; compact: boolean;
+const PostAuthorHeader = ({
+  item, displayName, compact, condensed = false,
+}: {
+  item: PostDto; displayName: string; compact: boolean; condensed?: boolean;
 }) => (
   <header className="feed-post__header">
     <AddressAvatarWithChainName
@@ -33,17 +36,27 @@ const PostAuthorHeader = ({ item, displayName, compact }: {
           className={displayName ? 'feed-post__name' : 'feed-post__name feed-post__name--address'}
           onClick={(event) => event.stopPropagation()}
         >
-          <bdi>{displayName || item.sender_address}</bdi>
+          <bdi title={item.sender_address}>
+            {displayName && displayName !== item.sender_address
+              ? displayName : formatAddress(item.sender_address, 6, condensed)}
+          </bdi>
         </Link>
+        {condensed && (
+          <span className="feed-post__address">
+            <InlineCopyButton value={item.sender_address} />
+          </span>
+        )}
         <span className="feed-post__time">
           <span aria-hidden="true">·</span>
           <PostTime createdAt={item.created_at} />
         </span>
       </div>
-      <div className="feed-post__address">
-        <span dir="ltr">{item.sender_address}</span>
-        <InlineCopyButton value={item.sender_address} />
-      </div>
+      {!condensed && (
+        <div className="feed-post__address">
+          <span dir="ltr">{item.sender_address}</span>
+          <InlineCopyButton value={item.sender_address} />
+        </div>
+      )}
     </div>
     {item.tx_hash && (
       <BlockchainInfoPopover
@@ -53,7 +66,7 @@ const PostAuthorHeader = ({ item, displayName, compact }: {
         contract={item.contract_address}
         postId={String(item.id)}
         className="feed-post__chain"
-        showLabel={!compact}
+        showLabel={condensed || !compact}
       />
     )}
   </header>

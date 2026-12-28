@@ -13,7 +13,6 @@
  * wallet" — the same constraint as the stage-2 link flow.
  */
 import { createIndexedDbVaultStore } from '@/features/wallet/vault-store';
-import { deriveNostrIdentity } from '@/features/wallet/nostr-key';
 import { requestUnlock } from '@/features/wallet/unlock-broker';
 import { indexForAddress } from '@/features/wallet/manifest-store';
 import {
@@ -111,7 +110,10 @@ export async function unlockRoomSession(address: string): Promise<string> {
     if (version !== unlockVersion) throw new Error('Chat unlock was cancelled.');
   };
   const promise = (async () => {
-    const record = await createIndexedDbVaultStore().load();
+    const [record, { deriveNostrIdentity }] = await Promise.all([
+      createIndexedDbVaultStore().load(),
+      import('@/features/wallet/nostr-key'),
+    ]);
     assertCurrent();
     if (!record) throw new Error('Chat needs the in-app wallet on this device.');
     // Every chat entry point shares this one verification and its derived key.

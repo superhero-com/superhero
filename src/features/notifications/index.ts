@@ -1,4 +1,6 @@
-export { default as NotificationBell } from './NotificationBell';
+import { lazy } from 'react';
+
+export const NotificationBell = lazy(() => import('./NotificationBell'));
 export { NotificationsProvider, useNotificationsContext } from './NotificationsContext';
 export { useNotifications } from './useNotifications';
 export {

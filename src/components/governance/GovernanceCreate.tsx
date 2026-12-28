@@ -274,7 +274,7 @@ export default function GovernanceCreate() {
                   <Plus size={16} aria-hidden="true" />
                   {t(submitting ? 'buttons.creating' : 'buttons.createPoll')}
                 </button>
-              ) : <ConnectWalletButton className="gov-button ui-primary" />}
+              ) : <ConnectWalletButton />}
             </div>
           </form>
         </section>

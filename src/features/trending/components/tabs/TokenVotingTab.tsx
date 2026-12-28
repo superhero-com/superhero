@@ -3,13 +3,18 @@ import { Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import type { TokenDto } from '@/api/generated/models/TokenDto';
+import { PracticeVote } from '@/features/dao/components/funds/PracticeVote';
+import VoteRulesCard from '@/features/dao/components/VoteRulesCard';
 import TokenVoteCard from '@/features/dao/components/TokenVoteCard';
 import VotesRetry from '@/features/dao/components/VotesRetry';
 import { useDaoVotes } from '@/features/dao/hooks/useDaoVotes';
 import '@/features/dao/components/daoVoting.css';
 
 /** Open votes of the token's DAO on the token page, with links to the full DAO page. */
-export const TokenVotingTab = ({ token }: { token: TokenDto }) => {
+export const TokenVotingTab = ({ token, onDiscuss }: {
+  token: TokenDto; onDiscuss?: () => void;
+}) => {
+  const { t: common } = useTranslation('common');
   const { t } = useTranslation('dao');
   const {
     votes, openCount, data, isLoading, isError, refetch, currentBlockHeight,
@@ -37,6 +42,14 @@ export const TokenVotingTab = ({ token }: { token: TokenDto }) => {
     body = missingNote || (
       <div className="dao-v-empty">
         <p><strong>{t('voting.list.emptyTitle')}</strong></p>
+        {onDiscuss && (
+          <>
+            <p>{common('community.question')}</p>
+            <button type="button" className="community-action" onClick={onDiscuss}>
+              {common('community.discuss')}
+            </button>
+          </>
+        )}
       </div>
     );
   } else {
@@ -63,7 +76,7 @@ export const TokenVotingTab = ({ token }: { token: TokenDto }) => {
         <div className="dao-v-tab-head">
           <div>
             <h2 id="token-voting-title">{t('voting.list.title')}</h2>
-            {data && <p className="dao-v-muted">{`${t('voting.page.openVotes')}: ${openCount}`}</p>}
+            {data && !missingCount && currentBlockHeight != null && <p className="dao-v-muted">{`${t('voting.page.openVotes')}: ${openCount}`}</p>}
           </div>
           <div className="dao-v-tab-actions">
             <Link to={`${daoPath}?create=1`} className="dao-v-chip">
@@ -71,11 +84,16 @@ export const TokenVotingTab = ({ token }: { token: TokenDto }) => {
               {t('voting.list.create')}
             </Link>
             <Link to={daoPath} className="dao-v-chip">
-              {t('voting.tab.openDao')}
+              {common('community.allVotes')}
             </Link>
           </div>
         </div>
         {body}
+        <details className="fund-extra">
+          <summary>{common('funds.learn')}</summary>
+          <PracticeVote music={token.name?.toUpperCase() === 'MUSIC'} />
+          <VoteRulesCard voteTimeout={data?.voteTimeout} />
+        </details>
         {votes.length > 0 && missingNote}
       </div>
     </section>

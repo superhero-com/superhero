@@ -45,6 +45,13 @@ const confirmTrade = (amountIn: number) => confirmSwap(
 );
 
 describe('swap confirmation', () => {
+  it('shows the per-unit rate for a fractional input and includes the pool fee', () => {
+    confirmTrade(0.5);
+    expect(screen.getByText(/1 IN ≈ 0.99950025 OUT/)).toBeInTheDocument();
+    expect(screen.getByText(/1 OUT ≈ 1.0005 IN/)).toBeInTheDocument();
+    expect(screen.getByText('0.0015 IN')).toBeInTheDocument();
+  });
+
   it('shows a high price impact in red and warns about it before the user confirms', () => {
     // Selling 250 into 1,000 gets 200 back: 1.25 a token, against 1 before the trade.
     confirmTrade(250);

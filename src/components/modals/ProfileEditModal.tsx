@@ -68,6 +68,7 @@ import { XLinkedAccountRow } from './XLinkedAccountRow';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import { Button } from '../ui/button';
+import './ProfileStudio.css';
 import { Input } from '../ui/input';
 import { useToast } from '../ToastProvider';
 
@@ -112,14 +113,6 @@ const XIcon = ({ className }: { className?: string }) => (
 const formatChainNameLabel = (name: string) => (
   name.endsWith('.chain') ? name : `${name}.chain`
 );
-
-const GLASS_CARD_STYLE = {
-  background: 'linear-gradient(135deg, rgba(16,19,26,0.96) 0%, rgba(8,10,16,0.94) 100%)',
-  border: '1px solid rgba(255,255,255,0.14)',
-  backdropFilter: 'blur(32px)',
-  WebkitBackdropFilter: 'blur(32px)',
-  boxShadow: '0 24px 64px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.10)',
-} as const;
 
 const FieldHeading = ({
   label,
@@ -1235,7 +1228,7 @@ const ProfileEditor = ({
           'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
         ].join(' ')}
       >
-        <div className="relative rounded-2xl overflow-hidden flex flex-col max-h-[90dvh]" style={GLASS_CARD_STYLE}>
+        <div className="profile-studio relative rounded-2xl overflow-hidden flex flex-col max-h-[90dvh]">
           <div
             className="absolute top-0 left-0 right-0 h-px"
             style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent)' }}
@@ -1564,11 +1557,7 @@ const ProfileEditor = ({
                 // Keep Save active when logged out so the click can trigger onboarding;
                 // only gate on edit permission once an account is actually connected.
                 disabled={!!activeAccount && !canEdit}
-                className="flex-1 rounded-xl font-semibold disabled:opacity-50"
-                style={{
-                  background: 'linear-gradient(135deg, var(--neon-teal) 0%, #00c97e 100%)',
-                  color: '#0a0a0a',
-                }}
+                className="profile-studio-save flex-1 font-semibold disabled:opacity-50"
               >
                 {t('buttons.save')}
               </Button>

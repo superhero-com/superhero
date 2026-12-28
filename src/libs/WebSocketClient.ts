@@ -12,6 +12,7 @@ import type {
 import { io, Socket } from 'socket.io-client';
 import { API_BASE_URL } from '@/config';
 import type { TokenDto } from '@/api/generated';
+import type { TransactionRow } from '@/utils/transactionNormalization';
 import { v4 as genUuid } from 'uuid';
 
 class WebSocketClient {
@@ -140,7 +141,7 @@ class WebSocketClient {
     );
   }
 
-  subscribeForTransactions(callback: (payload: ITransaction) => void) {
+  subscribeForTransactions(callback: (payload: { token: TokenDto; data: TransactionRow }) => void) {
     return this.subscribeForChannel(
       {
         payload: WEB_SOCKET_CHANNELS.TokenHistory,

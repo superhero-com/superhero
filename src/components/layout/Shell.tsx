@@ -1,4 +1,5 @@
 import React from 'react';
+import { useIsMobile } from '@/hooks/useIsMobile';
 import BackToTop from './BackToTop';
 import FooterSection from './FooterSection';
 
@@ -18,8 +19,9 @@ const Shell = ({
   // 3-column grid on large screens: left | center | right
   // On smaller screens show only center; right rail stays hidden.
   // Left can be rendered separately if desired.
-  const hasRight = Boolean(right);
-  const hasLeft = Boolean(left);
+  const narrow = useIsMobile(1024);
+  const hasRight = !narrow && Boolean(right);
+  const hasLeft = !narrow && Boolean(left);
   const hasMaxWidth = containerClassName && /(^|\s)max-w-/.test(containerClassName);
   let gridColumns = '';
   if (hasLeft && hasRight) {

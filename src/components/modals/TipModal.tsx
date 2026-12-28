@@ -1,3 +1,4 @@
+import { WalletButton } from '@/components/WalletButton';
 import React, { useMemo, useState, useId } from 'react';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import { useTranslation } from 'react-i18next';
@@ -103,8 +104,10 @@ const TipModal = ({
     const notification: TxPayload = { type: TxPayloadType.Tip, id: payload || 'profile', account: activeAccount! };
     notifySubmitted(notification);
     try {
-      const signer = pinSigner(sdk, activeAccount!, isActiveAccount);
       const memo = short ? shortTipPayload(short) : payload ?? 'TIP_PROFILE';
+      const signer = pinSigner(sdk, activeAccount!, isActiveAccount, {
+        kind: 'tip', recipient: toAddress, amount: value.toString(), payload: memo,
+      });
       if (short) {
         if (short.network !== CONFIG.NETWORK || activeNetwork.networkId !== short.network
           || (await signer.getNodeInfo()).nodeNetworkId !== short.network) throw new Error(t('common.shorts.tipNetwork'));
@@ -124,7 +127,7 @@ const TipModal = ({
       );
       const hash = res?.hash || res?.transactionHash || res?.tx?.hash || null;
       if (!hash) {
-        throw short ? new ShortsError('common:shorts.tipMissingHash') : new Error('The wallet did not return a tip transaction hash');
+        throw short ? new ShortsError('common:shorts.tipMissingHash') : new Error('The wallet did not provide a tip transaction hash');
       }
       const receipt = {
         txHash: hash,
@@ -321,9 +324,9 @@ const TipModal = ({
       {/* Actions */}
       <div className="flex items-center gap-2 mt-4">
         {!activeAccount && onConnect ? (
-          <AeButton onClick={handleConnect} disabled={connecting} loading={connecting}>
-            {t('common.buttons.connectWallet')}
-          </AeButton>
+          <WalletButton onClick={handleConnect} disabled={connecting}>
+            {t(connecting ? 'common.buttons.connecting' : 'common.buttons.connectWalletDex')}
+          </WalletButton>
         ) : (
           <AeButton onClick={handleSend} disabled={disabled} loading={sending}>
             {txHash ? t('common.modals.tip.sendAgain') : t('common.modals.tip.sendTip')}

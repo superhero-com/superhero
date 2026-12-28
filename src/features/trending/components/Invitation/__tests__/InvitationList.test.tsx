@@ -93,8 +93,8 @@ function openPage(page: ReactNode) {
   );
 }
 
-// The list renders a desktop and a mobile layout for every invite; CSS shows one of them.
-const revokeButtons = () => screen.queryAllByRole('button', { name: 'Revoke' });
+// Each invite has a single row at all viewport sizes.
+const revokeButtons = () => screen.queryAllByRole('button', { name: /^(Revoke|Отозвать)$/ });
 const revokingButtons = () => screen.queryAllByRole('button', { name: /Revoking\.\.\.$/ });
 
 describe('the invitations list', () => {
@@ -102,12 +102,12 @@ describe('the invitations list', () => {
     const [first] = await invitesSentEarlier(2, '1.5');
     const before = treasury.balanceOf(INVITER);
     openPage(<InvitationList />);
-    await waitFor(() => expect(revokeButtons()).toHaveLength(4));
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
 
     fireEvent.click(revokeButtons()[0]);
 
-    await waitFor(() => expect(screen.getAllByText('revoked')).toHaveLength(2));
-    expect(revokeButtons()).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText('Revoked')).toHaveLength(1));
+    expect(revokeButtons()).toHaveLength(1);
     expect(treasury.signed.slice(-1)).toEqual([{ entrypoint: 'revoke_invitation_code', caller: INVITER }]);
     expect(treasury.balanceOf(INVITER) - before).toBe(aettos('1.5'));
     await expect(treasury.model.getInvitationCode(first.address)).rejects.toThrow('Key does not exist');
@@ -117,21 +117,21 @@ describe('the invitations list', () => {
     await invitesSentEarlier(1, '1.5');
     const before = treasury.balanceOf(INVITER);
     openPage(<InvitationList />);
-    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    await waitFor(() => expect(revokeButtons()).toHaveLength(1));
     treasury.declineNextSignature();
 
     fireEvent.click(revokeButtons()[0]);
-    expect(revokingButtons()).toHaveLength(2);
+    expect(revokingButtons()).toHaveLength(1);
 
-    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    await waitFor(() => expect(revokeButtons()).toHaveLength(1));
     revokeButtons().forEach((button) => expect(button).toBeEnabled());
     expect(screen.getByRole('alert')).toHaveTextContent('Failed to revoke invitation. Operation rejected by user');
-    expect(screen.getAllByText('created')).toHaveLength(2);
+    expect(screen.getAllByText('Awaiting claim')).toHaveLength(1);
     expect(treasury.balanceOf(INVITER)).toBe(before);
     expect(treasury.signed.map(({ entrypoint }) => entrypoint)).toEqual(['register_invitation_code']);
 
     fireEvent.click(revokeButtons()[0]);
-    await waitFor(() => expect(screen.getAllByText('revoked')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText('Revoked')).toHaveLength(1));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -140,7 +140,7 @@ describe('the invitations list', () => {
     onTestFinished(() => { changeLanguage('en'); });
     await invitesSentEarlier(1);
     openPage(<InvitationList />);
-    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    await waitFor(() => expect(revokeButtons()).toHaveLength(1));
     treasury.declineNextSignature();
 
     fireEvent.click(revokeButtons()[0]);
@@ -156,19 +156,19 @@ describe('the invitations list', () => {
     onTestFinished(() => { changeLanguage('en'); });
     const [invite] = await invitesSentEarlier(1);
     openPage(<InvitationList />);
-    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    await waitFor(() => expect(revokeButtons()).toHaveLength(1));
     await treasury.model.redeemInvitationCode(invite.secretKey, FRIEND);
 
     fireEvent.click(revokeButtons()[0]);
 
     expect((await screen.findByRole('alert')).textContent).toBe(message);
-    expect(await screen.findAllByText('claimed')).toHaveLength(2);
+    expect(await screen.findAllByText(/^(Claimed|Получено)$/)).toHaveLength(1);
   });
 
   it('drops the error of a failed revoke when the account changes', async () => {
     await invitesSentEarlier(1);
     openPage(<InvitationList />);
-    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    await waitFor(() => expect(revokeButtons()).toHaveLength(1));
     treasury.declineNextSignature();
     fireEvent.click(revokeButtons()[0]);
     expect(await screen.findByRole('alert')).toBeInTheDocument();
@@ -184,8 +184,8 @@ describe('the invitations list', () => {
     await treasury.model.redeemInvitationCode(invite.secretKey, FRIEND);
     openPage(<InvitationList />);
 
-    expect(await screen.findAllByText('claimed')).toHaveLength(2);
-    expect(screen.getAllByTitle(FRIEND)).toHaveLength(2);
+    expect(await screen.findAllByText(/^(Claimed|Получено)$/)).toHaveLength(1);
+    expect(screen.getAllByTitle(FRIEND)).toHaveLength(1);
     expect(revokeButtons()).toEqual([]);
   });
 
@@ -216,27 +216,27 @@ describe('the invitations list', () => {
   it('keeps each invite locked while its own revoke waits in the wallet', async () => {
     await invitesSentEarlier(2);
     openPage(<InvitationList />);
-    await waitFor(() => expect(revokeButtons()).toHaveLength(4));
+    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
     const wallet = treasury.pauseWallet();
 
     fireEvent.click(revokeButtons()[0]);
-    await waitFor(() => expect(revokingButtons()).toHaveLength(2));
+    await waitFor(() => expect(revokingButtons()).toHaveLength(1));
     fireEvent.click(revokeButtons()[0]);
     await waitFor(() => expect(wallet.requests).toHaveLength(2));
 
     expect(revokeButtons()).toEqual([]);
-    expect(revokingButtons()).toHaveLength(4);
+    expect(revokingButtons()).toHaveLength(2);
     revokingButtons().forEach((button) => expect(button).toBeDisabled());
 
     wallet.resume();
-    await waitFor(() => expect(screen.getAllByText('revoked')).toHaveLength(4));
+    await waitFor(() => expect(screen.getAllByText('Revoked')).toHaveLength(2));
     expect(treasury.signed.filter(({ entrypoint }) => entrypoint === 'revoke_invitation_code')).toHaveLength(2);
   });
 
   it('asks for no signature when the wallet switches before the revoke reaches it', async () => {
     await invitesSentEarlier(1);
     openPage(<InvitationList />);
-    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    await waitFor(() => expect(revokeButtons()).toHaveLength(1));
     const askedBefore = [...signer.prompts];
     const network = invitationNetwork(treasury);
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -245,9 +245,9 @@ describe('the invitations list', () => {
     }));
 
     fireEvent.click(revokeButtons()[0]);
-    expect(revokingButtons()).toHaveLength(2);
+    expect(revokingButtons()).toHaveLength(1);
 
-    await waitFor(() => expect(revokeButtons()).toHaveLength(2));
+    await waitFor(() => expect(revokeButtons()).toHaveLength(1));
     expect(signer.prompts).toEqual(askedBefore);
     expect(screen.getByRole('alert')).toHaveTextContent(new AccountChangedError().message);
   });

@@ -1,4 +1,5 @@
 /* eslint-disable */
+import { isConversion } from '../core/swapAmounts';
 import {
   useCallback,
   useEffect,
@@ -53,12 +54,6 @@ interface QuoteResult {
 }
 
 // Helper functions
-function isAeToWae(tokenIn: DexTokenDto, tokenOut: DexTokenDto): boolean {
-  const isAetoWae = tokenIn.address === 'AE' && tokenOut.address === CONFIG.DEX_WAE;
-  const isWaeToAe = tokenIn.address === CONFIG.DEX_WAE && tokenOut.address === 'AE';
-  return isAetoWae || isWaeToAe;
-}
-
 function getTokenAddress(token: DexTokenDto): string {
   return token.is_ae ? CONFIG.DEX_WAE : token.address;
 }
@@ -227,7 +222,7 @@ export function useSwapQuote() {
     /** The reserves of a route found on chain, for its price impact. */
     chainRoute?: ReserveRoute;
   }> => {
-    if (isAeToWae(tokenIn, tokenOut)) {
+    if (isConversion(tokenIn.address, tokenOut.address)) {
       return { path: [CONFIG.DEX_WAE] };
     }
 
@@ -312,7 +307,7 @@ export function useSwapQuote() {
 
     try {
       // Handle AE to WAE conversion with 1:1 ratio
-      if (isAeToWae(params.tokenIn, params.tokenOut)) {
+      if (isConversion(params.tokenIn.address, params.tokenOut.address)) {
         const path = [
           params.tokenIn.address === 'AE' ? 'AE' : CONFIG.DEX_WAE,
           params.tokenOut.address === 'AE' ? 'AE' : CONFIG.DEX_WAE,
@@ -361,54 +356,16 @@ export function useSwapQuote() {
         }));
       }
 
-      // Always get router contract's actual expected output for swap execution
+      // The spot ratio above can bound liquidity, but it omits fees and price impact.
+      // Only show a tradable amount when the router actually quotes this path.
       const { router } = await initDexContracts(sdk);
-      let routerAmountOut: string | undefined;
-      let routerAmountIn: string | undefined;
-
-      if (params.isExactIn && amountOut !== undefined) {
-        try {
-          const amountInAettos = toAettos(params.amountIn, params.tokenIn.decimals);
-          const { decodedResult } = await router.get_amounts_out(amountInAettos, path);
-          const outAettos = decodedResult[decodedResult.length - 1];
-          routerAmountOut = fromAettos(outAettos, params.tokenOut.decimals);
-        } catch (e) {
-          // Ignore and fall back to ratio-based calculation.
-        }
-      } else if (!params.isExactIn && amountIn !== undefined) {
-        try {
-          const amountOutAettos = toAettos(params.amountOut, params.tokenOut.decimals);
-          const { decodedResult } = await router.get_amounts_in(amountOutAettos, path);
-          const inAettos = decodedResult[0];
-          routerAmountIn = fromAettos(inAettos, params.tokenIn.decimals);
-        } catch (e) {
-          // Ignore and fall back to ratio-based calculation.
-        }
-      }
-
-      // Use reserve-derived route math for spot ratio and liquidity checks,
-      // but prefer the router quote for the actual displayed swap amounts.
-      if (params.isExactIn && routerAmountOut !== undefined) {
-        amountOut = routerAmountOut;
-      } else if (!params.isExactIn && routerAmountIn !== undefined) {
-        amountIn = routerAmountIn;
-      }
-
-      // Fallback to router contract if no pairData available
-      if (amountOut === undefined && amountIn === undefined) {
-        if (params.isExactIn) {
-          const amountInAettos = toAettos(params.amountIn, params.tokenIn.decimals);
-          const { decodedResult } = await router.get_amounts_out(amountInAettos, path);
-          const outAettos = decodedResult[decodedResult.length - 1];
-          amountOut = fromAettos(outAettos, params.tokenOut.decimals);
-          routerAmountOut = amountOut;
-        } else {
-          const amountOutAettos = toAettos(params.amountOut, params.tokenOut.decimals);
-          const { decodedResult } = await router.get_amounts_in(amountOutAettos, path);
-          const inAettos = decodedResult[0];
-          amountIn = fromAettos(inAettos, params.tokenIn.decimals);
-          routerAmountIn = amountIn;
-        }
+      const { decodedResult } = params.isExactIn
+        ? await router.get_amounts_out(toAettos(params.amountIn, params.tokenIn.decimals), path)
+        : await router.get_amounts_in(toAettos(params.amountOut, params.tokenOut.decimals), path);
+      if (params.isExactIn) {
+        amountOut = fromAettos(decodedResult[decodedResult.length - 1], params.tokenOut.decimals);
+      } else {
+        amountIn = fromAettos(decodedResult[0], params.tokenIn.decimals);
       }
 
       // Compute price impact from the route's reserves, from the backend or the chain
@@ -433,8 +390,9 @@ export function useSwapQuote() {
             reserve1: pair.liquidityInfo.reserve1,
           })),
           liquidityStatus,
-          routerAmountOut: routerAmountOut || amountOut,
-          routerAmountIn: routerAmountIn || amountIn,
+          hopInputs: decodedResult.slice(0, -1).map(String),
+          routerAmountOut: amountOut,
+          routerAmountIn: amountIn,
         });
         onQuoteResult?.({
           amountOut, amountIn, path, priceImpact, maxOut,
@@ -446,7 +404,12 @@ export function useSwapQuote() {
       };
     } catch (e: any) {
       if (seq === quoteSeqRef.current) {
-        setError(errorToUserMessage(e, { action: 'quote' }));
+        setRouteInfo({ path: [] });
+        onQuoteResult?.({ amountIn: '', amountOut: '', path: [] });
+        // A missing or empty pool is different from a quote service failure.
+        if (!/INSUFFICIENT_LIQUIDITY|No route found/i.test(e?.message || '')) {
+          setError(errorToUserMessage(e, { action: 'quote' }));
+        }
       }
       return { path: [] };
     } finally {

@@ -38,31 +38,21 @@ describe('createCommunity', () => {
     mockInitializeContractTyped.mockResolvedValue(mockContract);
   });
 
-  it('skips price estimation when no initial buy is requested', async () => {
+  it.each([0, '0', '0.0000001', '-1'])('rejects %s before any contract calls', async (initialBuyCount) => {
     await expect(createCommunity(
       aeSdk,
       'words',
       {
         token: { name: 'NANCY' } as any,
         metaInfo: new Map([['website', 'https://example.com']]),
-        initialBuyCount: 0,
+        initialBuyCount,
       },
       undefined,
       'ct_factory' as any,
-    )).resolves.toBe('th_created');
-
+    )).rejects.toThrow(/positive first purchase/);
+    expect(mockInitializeContractTyped).not.toHaveBeenCalled();
     expect(mockEstimateInitialBuyPriceAetto).not.toHaveBeenCalled();
-    expect(mockContract.create_community).toHaveBeenCalledWith(
-      'words',
-      'NANCY',
-      '0',
-      false,
-      expect.any(Map),
-      {
-        amount: '0',
-        waitMined: false,
-      },
-    );
+    expect(mockContract.create_community).not.toHaveBeenCalled();
   });
 
   it('estimates the initial buy amount and forwards it to the factory contract', async () => {

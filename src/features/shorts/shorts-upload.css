@@ -41,12 +41,6 @@
 .shorts-app .su-mobile-preview-toggle { display: none; }
 .su-dropzone { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.5rem; min-height: 390px; border: 1px dashed #476184; border-radius: 1rem; text-align: center; background: radial-gradient(ellipse at 50% 20%, #19366366, transparent 65%), var(--su-sunken); transition: background .2s, border-color .2s; }
 .su-dropzone.dragging { background: var(--su-accent-soft); border-color: var(--su-accent-text); }
-.su-upload-art { position: relative; width: 10rem; height: 9rem; margin-bottom: .75rem; }
-.su-film-card { position: absolute; width: 5rem; height: 7rem; left: 2.5rem; top: .75rem; border: 1px solid #6894df; border-radius: .875rem; }
-.su-film-card-back { background: #152d50; transform: rotate(-18deg) translateX(-.75rem); border-color: #345686; }
-.su-film-card-front { display: grid; place-items: center; background: linear-gradient(150deg, #274b85, #122340); color: var(--su-accent-text); transform: rotate(10deg); box-shadow: 0 .5rem 1.5rem #0003; }
-.su-upload-mark { position: absolute; display: grid; place-items: center; right: 1.5rem; bottom: .375rem; width: 2.5rem; height: 2.5rem; border: 4px solid var(--su-sunken); border-radius: 50%; background: var(--blue); color: white; }
-.su-art-spark { position: absolute; right: .5rem; top: .375rem; color: var(--su-accent-text); }
 .shorts-app .su-dropzone h3 { font-size: 1.125rem; letter-spacing: -.025em; margin: 0 0 .5rem; }
 .shorts-app .su-dropzone p { margin: 0 0 1.25rem; font-size: .8125rem; line-height: 1.6; max-width: 100%; overflow-wrap: anywhere; }
 .shorts-app .su-dropzone button { min-height: 44px; padding: .625rem 1rem; font-size: .8125rem; }

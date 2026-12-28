@@ -37,23 +37,27 @@ const WORDS = {
 const mocks = vi.hoisted(() => ({
   factory: null as any,
   wallet: null as any,
-  listTokens: vi.fn(),
+  getToken: vi.fn(),
   createCommunity: vi.fn(),
 }));
 
 vi.mock('@/api/backend', () => ({
   SuperheroApi: {
-    listTokens: (...args: unknown[]) => mocks.listTokens(...args),
+    getToken: (...args: unknown[]) => mocks.getToken(...args),
     getCurrencyRates: async () => ({ usd: 0.003 }),
   },
 }));
 vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
-    activeAccount: 'ak_active', sdk: mocks.wallet.sdk, isActiveAccount: () => true,
+    activeAccount: 'ak_active', sdk: mocks.wallet.sdk, staticAeSdk: mocks.wallet.sdk, isActiveAccount: () => true,
   }),
 }));
 vi.mock('@/hooks/useCommunityFactory', () => ({ useCommunityFactory: () => mocks.factory }));
 vi.mock('../../components/BondingCurveGraph', () => ({ default: () => null }));
+vi.mock('../../libs/estimateLaunchFee', () => ({
+  launchMetadata: () => new Map(),
+  estimateLaunchFee: async () => 37500000000000000n,
+}));
 vi.mock('../../libs/createCommunity', () => ({
   createCommunity: (...args: unknown[]) => mocks.createCommunity(...args),
 }));
@@ -93,12 +97,12 @@ async function openForm() {
       </QueryClientProvider>
     </JotaiProvider>,
   );
-  fireEvent.change(await screen.findByLabelText('Trend token name'), { target: { value: 'BITCOIN' } });
+  fireEvent.change(await screen.findByLabelText('Hashtag'), { target: { value: 'BITCOIN' } });
   await letNameSettle();
 }
 
 const pick = (amount: string) => fireEvent.click(screen.getByRole('button', { name: amount }));
-const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Create Token' }));
+const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Launch community' }));
 
 /** The dialog's rows, as "label: value" pairs. */
 async function dialogRow(label: string) {
@@ -122,7 +126,7 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.spyOn(console, 'error').mockImplementation(() => {});
   mocks.wallet = createSigningSdk('ak_active');
-  mocks.listTokens.mockResolvedValue({ items: [] });
+  mocks.getToken.mockResolvedValue(null);
   mocks.createCommunity.mockImplementation(async () => { await confirmInDialog(); return 'th_hash'; });
   mocks.factory = {
     activeFactorySchema: { address: 'ct_factory', collections: { [WORDS.id]: WORDS } },
@@ -185,29 +189,29 @@ describe('confirming a new token', () => {
     expect(numberIn(await dialogRow('Estimated cost ~'))).toBeCloseTo(signedPurchase().cost, 1);
   });
 
-  it('mentions no purchase when there is none', async () => {
+  it('includes the first buy, estimated fee and total at confirmation', async () => {
     await openForm();
+    await screen.findByText('1.0375 AE');
     submit();
-
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('BITCOIN')).toBeInTheDocument();
-    expect(within(dialog).queryByText('Initial Buy')).not.toBeInTheDocument();
-    expect(signedPurchase()).toEqual({ tokens: 0, cost: 0 });
+    expect(await dialogRow('You spend')).toBe('1.00 AE');
+    expect(await dialogRow('Estimated network fee')).toBe('0.0375 AE');
+    expect(await dialogRow('Estimated total')).toBe('1.0375 AE');
+    expect(signedPurchase().cost).toBeCloseTo(1, 8);
   });
 
   it('keeps the name as it is while the wallet has it, and the form after a cancel', async () => {
     await openForm();
     pick('10 AE');
-    expect(screen.getByLabelText('Trend token name')).not.toHaveAttribute('readonly');
+    expect(screen.getByLabelText('Hashtag')).not.toHaveAttribute('readonly');
     submit();
     await screen.findByRole('dialog');
     expect(document.getElementById('trend-token-name')).toHaveAttribute('readonly');
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
 
     expect(await screen.findByText(/Transaction cancelled/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Trend token name')).toHaveValue('BITCOIN');
-    expect(screen.getByLabelText('Trend token name')).not.toHaveAttribute('readonly');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Create Token' })).toBeEnabled());
+    expect(screen.getByLabelText('Hashtag')).toHaveValue('BITCOIN');
+    expect(screen.getByLabelText('Hashtag')).not.toHaveAttribute('readonly');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Launch community' })).toBeEnabled());
   });
 
   it('does not call the next transaction a token after a cancel', async () => {
@@ -225,10 +229,10 @@ describe('confirming a new token', () => {
   it('points to the token when somebody registered the name first', async () => {
     mocks.createCommunity.mockRejectedValue(new Error('Invocation failed: "NAME_ALREADY_REGISTERED"'));
     await openForm();
-    mocks.listTokens.mockResolvedValue({ items: [{ name: 'BITCOIN', address: 'ct_theirs' }] });
     submit();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'BUY TOKEN' }));
+    const links = await screen.findAllByRole('link', { name: 'Open #BITCOIN' });
+    fireEvent.click(links[0]);
     expect(await screen.findByText('Token page BITCOIN')).toBeInTheDocument();
   });
 });

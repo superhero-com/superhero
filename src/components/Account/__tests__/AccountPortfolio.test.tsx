@@ -47,6 +47,7 @@ describe('profile portfolio overview', () => {
       ? Promise.resolve([current]) : new Promise(() => {})));
     renderPortfolio();
     expect(await screen.findByTestId('portfolio-total')).toHaveTextContent('150.00 AE');
+    expect(screen.getByText('Value vs. cost')).toBeVisible();
     expect(screen.getByText('-5.00 AE')).toBeVisible();
     expect(screen.getByText('All time')).toBeVisible();
     expect(screen.getByText('Loading portfolio data...')).toBeVisible();

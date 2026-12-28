@@ -1,119 +1,126 @@
-/* eslint-disable
-  react/function-component-definition,
-  max-len,
-  react-hooks/exhaustive-deps,
-  react/button-has-type
-*/
-import React, { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import AppSelect, { Item as AppSelectItem } from '@/components/inputs/AppSelect';
-import { SuperheroApi } from '../../api/backend';
+import { ArrowUpRight, Search } from 'lucide-react';
+import AddressAvatar from '@/components/AddressAvatar';
+import { SuperheroApi } from '@/api/backend';
+import { formatAddress } from '@/utils/address';
+import { useDebouncedTrimmedSearch } from '@/hooks/useDebouncedValue';
+import { DiscoveryNav, Story } from '@/features/discovery/Story';
+import '@/features/discovery/Ranks.css';
 
-export default function Accounts() {
-  const { t } = useTranslation('explore');
-  const [rows, setRows] = useState<any[]>([]);
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [hasMore, setHasMore] = useState(true);
-  const [orderBy, setOrderBy] = useState<'total_volume'|'total_tx_count'|'total_buy_tx_count'|'total_sell_tx_count'|'total_created_tokens'|'total_invitation_count'|'total_revoked_invitation_count'|'created_at'>('total_volume');
-  const [orderDirection, setOrderDirection] = useState<'ASC'|'DESC'>('DESC');
+const fields = {
+  total_volume: 'volume',
+  total_tx_count: 'trades',
+  total_created_tokens: 'created',
+  total_buy_tx_count: 'buys',
+  total_sell_tx_count: 'sells',
+  total_invitation_count: 'invited',
+  total_claimed_invitation_count: 'claimed',
+  total_revoked_invitation_count: 'revoked',
+  created_at: 'newest',
+};
+type Field = keyof typeof fields;
+type Person = { address:string; chain_name?:string; public_name?:string }
+& Partial<Record<Field, number|string>>;
+type Result = { items:Person[]; meta?:{ totalPages?:number } };
 
-  useEffect(() => {
-    let cancel = false;
-    async function load(reset = false) {
-      if (loading) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const resp = await SuperheroApi.listAccounts({
-          orderBy, orderDirection, limit: 20, page: reset ? 1 : page,
-        });
-        const items = resp?.items ?? resp ?? [];
-        if (!cancel) {
-          setRows((prev) => (reset ? items : [...prev, ...items]));
-          const currentPage = resp?.meta?.currentPage ?? (reset ? 1 : page);
-          const totalPages = resp?.meta?.totalPages ?? (items.length === 20 ? currentPage + 1 : currentPage);
-          setHasMore(currentPage < totalPages);
-          setPage(currentPage + 1);
-        }
-      } catch (e: any) {
-        if (!cancel) setError(e?.message || t('failedToLoadAccounts'));
-      } finally {
-        if (!cancel) setLoading(false);
-      }
-    }
-    setPage(1);
-    load(true);
-    return () => { cancel = true; };
-  }, [orderBy, orderDirection]);
+function amount(person: Person, key: Field) {
+  const raw = person[key];
+  if (raw == null) return '—';
+  if (key === 'created_at') return new Date(raw).toLocaleDateString();
+  return `${Number(raw).toLocaleString(undefined, { maximumFractionDigits: 2 })}${key === 'total_volume' ? ' AE' : ''}`;
+}
 
+const Accounts = () => {
+  const { t } = useTranslation('discovery');
+  const [input, setInput] = useState('');
+  const search = useDebouncedTrimmedSearch(input, 250);
+  const [orderBy, setField] = useState<Field>('total_volume');
+  const [ascending, setDirection] = useState(false);
+  const dates = orderBy === 'created_at';
+  const limit = 20;
+  const query = useInfiniteQuery({
+    queryKey: ['account-directory', orderBy, ascending, search],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => SuperheroApi.listAccounts({
+      search, orderBy, orderDirection: ascending ? 'ASC' : 'DESC', limit, page: pageParam,
+    }) as Promise<Result>,
+    getNextPageParam: ({ items, meta }, _, page) => {
+      const more = meta?.totalPages != null ? page < meta.totalPages : items.length === limit;
+      return more ? page + 1 : undefined;
+    },
+  });
+  const rows = query.data?.pages.flatMap((page) => page.items) || [];
+  const other: Field = orderBy === 'total_tx_count' ? 'total_created_tokens' : 'total_tx_count';
   return (
-    <div className="ui-page max-w-4xl mx-auto p-4">
-      <h2 className="ui-page-title mb-4">{t('topAccounts')}</h2>
-      <div className="flex flex-wrap gap-2 items-center my-4">
-        <AppSelect
-          value={orderBy as string}
-          onValueChange={(v) => setOrderBy(v as any)}
-          triggerClassName="px-3 py-2 rounded-lg bg-black/30 border border-white/20 text-white focus:outline-none"
-          contentClassName="bg-black border-white/20"
-        >
-          <AppSelectItem value="total_volume">{t('totalVolume')}</AppSelectItem>
-          <AppSelectItem value="total_tx_count">{t('totalTx')}</AppSelectItem>
-          <AppSelectItem value="total_buy_tx_count">{t('buyTx')}</AppSelectItem>
-          <AppSelectItem value="total_sell_tx_count">{t('sellTx')}</AppSelectItem>
-          <AppSelectItem value="total_created_tokens">{t('createdTokens')}</AppSelectItem>
-          <AppSelectItem value="total_invitation_count">{t('invitations')}</AppSelectItem>
-          <AppSelectItem value="total_revoked_invitation_count">{t('revokedInvites')}</AppSelectItem>
-          <AppSelectItem value="created_at">{t('newest')}</AppSelectItem>
-        </AppSelect>
-        <AppSelect
-          value={orderDirection as string}
-          onValueChange={(v) => setOrderDirection(v as any)}
-          triggerClassName="px-3 py-2 rounded-lg bg-black/30 border border-white/20 text-white focus:outline-none"
-          contentClassName="bg-black border-white/20"
-        >
-          <AppSelectItem value="DESC">{t('descending')}</AppSelectItem>
-          <AppSelectItem value="ASC">{t('ascending')}</AppSelectItem>
-        </AppSelect>
+    <div className="story-page rank-page">
+      <DiscoveryNav />
+      <Story section={t('people')} title={t('accounts')} intro={t('accountIntro')} art="rank" />
+      <div className="rank-options account-options">
+        <div className="story-input">
+          <Search aria-hidden />
+          <input type="search" value={input} placeholder={t('accountSearch')} aria-label={t('accountSearch')} onChange={(e) => setInput(e.target.value)} />
+        </div>
+        <label>
+          {t('sort')}
+          <select value={orderBy} onChange={(e) => setField(e.target.value as Field)}>
+            {Object.entries(fields).map(([key, label]) => (
+              <option key={key} value={key}>{t(label)}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t('order')}
+          <select value={ascending ? 'asc' : 'desc'} onChange={(e) => setDirection(e.target.value === 'asc')}>
+            <option value="desc">{t(dates ? 'newer' : 'higher')}</option>
+            <option value="asc">{t(dates ? 'older' : 'lower')}</option>
+          </select>
+        </label>
       </div>
-      {error && <div className="text-red-400 mb-4">{error}</div>}
-      <div className="grid gap-2">
-        {rows.map((r) => (
-          <div key={r.address} className="ui-panel flex flex-col lg:flex-row justify-between gap-4 p-4">
-            <div className="min-w-0 break-all text-white font-mono text-xs">
-              {r.address}
+      <div className="rank-list">
+        {rows.map((person) => (
+          <article className="rank-row" key={person.address}>
+            <div className="rank-core person-row">
+              <Link className="rank-who" to={`/users/${person.address}`}>
+                <AddressAvatar address={person.address} size={44} borderRadius="50%" />
+                <span>
+                  <strong>
+                    {person.chain_name
+                      || (person.public_name !== person.address && person.public_name)
+                      || formatAddress(person.address, 6)}
+                  </strong>
+                  <small>
+                    {t('profile')}
+                    <ArrowUpRight size={14} />
+                  </small>
+                </span>
+              </Link>
+              <div className="rank-figure">
+                <small>{t(fields[other])}</small>
+                <bdi>{amount(person, other)}</bdi>
+              </div>
+              <div className="rank-figure">
+                <small>{t(fields[orderBy])}</small>
+                <bdi>{amount(person, orderBy)}</bdi>
+              </div>
+              <Link to={`/trends/accounts/${person.address}`} className="rank-open">
+                {t('pick')}
+                <ArrowUpRight size={15} />
+              </Link>
             </div>
-            <div className="flex flex-wrap gap-4 text-xs text-white/70">
-              <div>
-                {t('volLabel')}
-                {Number(r.total_volume || 0).toLocaleString()}
-                {' '}
-                AE
-              </div>
-              <div>
-                {t('txLabel')}
-                {r.total_tx_count || 0}
-              </div>
-              <div>
-                {t('tokensLabel')}
-                {r.total_created_tokens || 0}
-              </div>
-            </div>
-          </div>
+          </article>
         ))}
       </div>
-      {hasMore && (
-        <div className="text-center mt-3">
-          <button
-            onClick={() => setPage((p) => p)}
-            disabled={loading}
-            className="ui-secondary px-4 py-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {t('loadMore')}
-          </button>
-        </div>
-      )}
+      <div className="rank-empty" role="status">
+        {query.isFetching && t('loading')}
+        {query.isSuccess && !rows.length && t('noAccounts')}
+        {query.isError && <button className="story-button" type="button" onClick={() => query.refetch()}>{t('retry')}</button>}
+        {query.hasNextPage && !query.isFetching && <button className="story-button" type="button" onClick={() => query.fetchNextPage()}>{t('more')}</button>}
+      </div>
     </div>
   );
-}
+};
+
+export default Accounts;

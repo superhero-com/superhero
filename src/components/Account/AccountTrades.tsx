@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { ArrowLeftRight } from 'lucide-react';
 import { TX_FUNCTIONS } from '@/utils/constants';
-import { formatLongDate, formatVolume } from '@/utils/common';
+import { formatVolume } from '@/utils/common';
+import { formatLongDate } from '@/utils/formatLongDate';
 import PriceDataFormatter from '@/features/shared/components/PriceDataFormatter';
 import { TransactionsService } from '@/api/generated/services/TransactionsService';
 import {
@@ -28,7 +29,7 @@ const AccountTrades = ({ address, tab }: AccountTradesProps) => {
   };
 
   return (
-    <div className="mt-4 space-y-4">
+    <div className="hero-trades mt-4 space-y-4">
       <DataTable
         renderFrame={(content) => (
           <>
@@ -110,7 +111,7 @@ const AccountTrades = ({ address, tab }: AccountTradesProps) => {
           return (
             <div
               key={transaction.id}
-              className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_1.5fr_1fr_2fr] gap-2 px-3 py-2 bg-white/[0.01]"
+              className="hero-trade grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_1.5fr_1fr_2fr] gap-2 px-3 py-2 bg-white/[0.01]"
             >
               <div className="flex items-center">
                 <div className="md:hidden text-xs text-white/60 mr-2 min-w-[60px]">

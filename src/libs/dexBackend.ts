@@ -1,4 +1,5 @@
 import BigNumber from 'bignumber.js';
+import type { DexService, DexTokenDto } from '@/api/generated';
 import { CONFIG } from '../config';
 
 /**
@@ -246,6 +247,15 @@ function adaptToken(t: ApiDexToken): Record<string, any> {
   };
 }
 
+export type DexTokenOrder = NonNullable<Parameters<typeof DexService.listAllDexTokens>[0]['orderBy']>;
+
+// The market table reads nested prices and time periods. Keep the flat adapter
+// below for consumers of the older DEX format.
+export function getMarketTokens(order: DexTokenOrder, ascending: boolean) {
+  const query = new URLSearchParams({ order_by: order, order_direction: ascending ? 'ASC' : 'DESC' });
+  return apiGetAllPages<DexTokenDto>(`dex/tokens?${query}`);
+}
+
 export async function getAllTokens(): Promise<any[] | null> {
   const items = await apiGetAllPages<ApiDexToken>('dex/tokens');
   if (!items) return null;
@@ -378,7 +388,7 @@ function txCategory(txType: string): 'swap' | 'add' | 'remove' | string {
   return txType;
 }
 
-function adaptTransaction(tx: ApiPairTransaction): Record<string, any> {
+function adaptTransaction(tx: ApiPairTransaction) {
   const category = txCategory(tx.tx_type);
   const token0 = tx.pair?.token0;
   const token1 = tx.pair?.token1;
@@ -419,9 +429,11 @@ function adaptTransaction(tx: ApiPairTransaction): Record<string, any> {
   };
 }
 
+export type DexHistoryItem = ReturnType<typeof adaptTransaction>;
+
 export async function getHistory(
-  params: Record<string, any>,
-): Promise<any[] | null> {
+  params: { limit?: number; since?: number; type?: string },
+): Promise<DexHistoryItem[] | null> {
   const limit = params.limit ?? 100;
   const query = new URLSearchParams();
   query.set('limit', String(limit));

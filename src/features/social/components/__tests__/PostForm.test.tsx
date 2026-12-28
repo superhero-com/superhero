@@ -133,6 +133,7 @@ describe('PostForm', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
     account.current = 'ak_author';
     wallet = createSigningSdk('ak_author');
     clearPendingTransactions();
@@ -187,6 +188,32 @@ describe('PostForm', () => {
       tx_hash: 'th_post',
       topics: ['#nancy'],
     });
+  });
+
+  it('keeps a guest post and local photos on connection without signing or uploading', () => {
+    account.current = '';
+    const composer = () => (
+      <QueryClientProvider client={queryClient}>
+        <TransactionNotificationProvider>
+          <PostForm />
+        </TransactionNotificationProvider>
+      </QueryClientProvider>
+    );
+    const view = render(composer());
+    const field = screen.getByRole('textbox');
+    fireEvent.change(field, { target: { value: 'Join us #MUSIC' } });
+    const files = [new File(['image'], 'gig.png', { type: 'image/png' })];
+    fireEvent.change(screen.getByLabelText('social.images.choose'), { target: { files } });
+    fireEvent.submit(field.closest('form')!);
+    expect(screen.queryByRole('button', { name: 'Post' })).toBeNull();
+    account.current = 'ak_author';
+    view.rerender(composer());
+    expect(screen.getByRole('textbox')).toHaveValue('Join us #MUSIC');
+    expect(screen.getAllByAltText('social.images.preview')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Post' })[0]).toBeEnabled();
+    expect(uploadProfileImage).not.toHaveBeenCalled();
+    expect(mockInitializeContractTyped).not.toHaveBeenCalled();
+    expect(wallet.prompts).toEqual([]);
   });
 
   it('publishes four images with an optional empty caption, then clears the previews when mined', async () => {

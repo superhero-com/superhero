@@ -42,7 +42,7 @@ describe('TopTradersCard', () => {
     expect(screen.queryByText('fourth.chain')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /first.chain/ })).toHaveAttribute('href', '/users/ak_first');
     expect(screen.getByRole('link', { name: /ak_third/ })).toHaveAttribute('href', '/users/ak_third');
-    expect(screen.getByRole('link', { name: 'View leaderboard' })).toHaveAttribute('href', '/trends/leaderboard');
+    expect(screen.getByRole('link', { name: 'View leaderboard' })).toHaveAttribute('href', '/trends/tokens?view=leaderboard&by=traders');
   });
 
   it('keeps leaderboard navigation available after a failure and retries to an empty state', async () => {

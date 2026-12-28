@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import moment from 'moment';
 import { SuperheroApi } from '@/api/backend';
 import { useCurrencies } from '@/hooks/useCurrencies';
 import { Decimal } from '@/libs/decimal';
@@ -62,14 +61,10 @@ export function usePortfolioValue({
         // Return the first (and only) snapshot, or null if empty
         if (snapshots.length === 0) return null;
 
-        // If multiple snapshots (shouldn't happen without date range, but handle gracefully)
-        // Sort by timestamp descending and get the latest
-        const latest = snapshots.length === 1
-          ? snapshots[0]
-          : [...snapshots]
-            .sort((a, b) => moment(b.timestamp).valueOf() - moment(a.timestamp).valueOf())[0];
-
-        return latest;
+        // Keep the most recent snapshot without sorting or copying the series.
+        return snapshots.reduce((latest, next) => (
+          new Date(next.timestamp) > new Date(latest.timestamp) ? next : latest
+        ));
       } catch (err) {
         // Enhanced error logging
         if (process.env.NODE_ENV === 'development') {

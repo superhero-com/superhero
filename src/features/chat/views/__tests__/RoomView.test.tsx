@@ -125,7 +125,7 @@ describe('who can post in a token room', () => {
     await openRoom();
 
     expect(screen.getByText('Checking access…')).toBeInTheDocument();
-    expect(screen.queryByText(/Hold ≥/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/You need the community token/)).not.toBeInTheDocument();
     expect(box()).not.toBeInTheDocument();
 
     answer({ items: [member()] });
@@ -137,9 +137,9 @@ describe('who can post in a token room', () => {
     membership = null;
     await openRoom();
 
-    expect(screen.getByText(/^Hold ≥/)).toBeInTheDocument();
+    expect(screen.getByText(/You need the community token/)).toBeInTheDocument();
     expect(box()).not.toBeInTheDocument();
-    click('Buy token');
+    fireEvent.click(screen.getByRole('link', { name: 'View token' }));
     expect(screen.getByText(`at /trends/tokens/${SALE}`)).toBeInTheDocument();
   });
 
@@ -147,7 +147,7 @@ describe('who can post in a token room', () => {
     membership = member({ member_pubkey: null, readable: false, relay_state: PENDING_ADD });
     const store = await openRoom();
 
-    click('Link your Nostr key');
+    click('Link key to join');
     expect(store.get(nostrLinkStatusAtom)).toBe('prompt');
 
     membership = member();
@@ -159,7 +159,7 @@ describe('who can post in a token room', () => {
   it('opens by itself once access is set up, asking the server to hurry only once', async () => {
     membership = joining();
     await openRoom();
-    expect(screen.getByText(/Setting up your access/)).toBeInTheDocument();
+    expect(screen.getByText(/Joining the room/)).toBeInTheDocument();
     await flush(30_000);
     expect(RoomsService.recheckRoomAccess).toHaveBeenCalledTimes(1);
     expect(RoomsService.recheckRoomAccess).toHaveBeenCalledWith({
@@ -199,7 +199,7 @@ describe('who can post in a token room', () => {
     relay.history.mockRejectedValue(new GatedRoomPublishError('auth-required: members only'));
     await openRoom();
 
-    expect(screen.getByText(/This is a private room/)).toBeInTheDocument();
+    expect(screen.getByText(/Only members can read and post/)).toBeInTheDocument();
     expect(box()).not.toBeInTheDocument();
   });
 });

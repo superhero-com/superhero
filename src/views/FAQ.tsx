@@ -1,214 +1,99 @@
-/* eslint-disable
-  react/function-component-definition,
-  no-use-before-define,
-  react/no-unescaped-entities,
-  react/button-has-type
-*/
-import React, { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link, useLocation } from 'react-router-dom';
+import {
+  ArrowRight, Plus, Search, X,
+} from 'lucide-react';
+import { Story } from '@/features/discovery/Story';
+import { useExperimentalDex } from '@/hooks/useExperimentalDex';
+import topics from '@/features/discovery/faqTopics.json';
 
-type QuestionDef = {
-  id: string;
-  categoryKey: string;
-  titleKey: string;
-  answerKey?: string;
-  listKeys?: string[];
-};
-
-const QUESTION_DEFS: QuestionDef[] = [
-  {
-    id: 'what-is-superhero', categoryKey: 'categoryOverview', titleKey: 'qWhatIsSuperheroTitle', answerKey: 'qWhatIsSuperheroAnswer',
-  },
-  {
-    id: 'quick-start', categoryKey: 'categoryGettingStarted', titleKey: 'qQuickStartTitle', listKeys: ['qQuickStartLi1', 'qQuickStartLi2', 'qQuickStartLi3', 'qQuickStartLi4'],
-  },
-  {
-    id: 'buy-sell', categoryKey: 'categoryTrading', titleKey: 'qBuySellTitle', answerKey: 'qBuySellAnswer',
-  },
-  {
-    id: 'fees', categoryKey: 'categoryTrading', titleKey: 'qFeesTitle', answerKey: 'qFeesAnswer',
-  },
-  {
-    id: 'holders-vs-tx', categoryKey: 'categoryTrading', titleKey: 'qHoldersVsTxTitle', answerKey: 'qHoldersVsTxAnswer',
-  },
-  {
-    id: 'dao', categoryKey: 'categoryDaoGovernance', titleKey: 'qDaoTitle', answerKey: 'qDaoAnswer',
-  },
-  {
-    id: 'governance', categoryKey: 'categoryDaoGovernance', titleKey: 'qGovernanceTitle', answerKey: 'qGovernanceAnswer',
-  },
-  {
-    id: 'social', categoryKey: 'categorySocialFeed', titleKey: 'qSocialTitle', answerKey: 'qSocialAnswer',
-  },
-  {
-    id: 'accounts', categoryKey: 'categoryAccountsRankings', titleKey: 'qAccountsTitle', answerKey: 'qAccountsAnswer',
-  },
-  {
-    id: 'rewards-program', categoryKey: 'categoryRewardsProgram', titleKey: 'qRewardsProgramTitle', answerKey: 'qRewardsProgramAnswer',
-  },
-  {
-    id: 'rewards-milestones', categoryKey: 'categoryRewardsProgram', titleKey: 'qRewardsMilestonesTitle', listKeys: ['qRewardsMilestonesLi1', 'qRewardsMilestonesLi2', 'qRewardsMilestonesLi3'],
-  },
-  {
-    id: 'rewards-claim', categoryKey: 'categoryRewardsProgram', titleKey: 'qRewardsClaimTitle', answerKey: 'qRewardsClaimAnswer',
-  },
-  {
-    id: 'rewards-eligibility', categoryKey: 'categoryRewardsProgram', titleKey: 'qRewardsEligibilityTitle', answerKey: 'qRewardsEligibilityAnswer',
-  },
-  {
-    id: 'invites', categoryKey: 'categoryInvitesRewards', titleKey: 'qInvitesTitle', answerKey: 'qInvitesAnswer',
-  },
-  {
-    id: 'analytics', categoryKey: 'categoryPricingAnalytics', titleKey: 'qAnalyticsTitle', answerKey: 'qAnalyticsAnswer',
-  },
-  {
-    id: 'wallet', categoryKey: 'categoryWalletSecurity', titleKey: 'qWalletTitle', answerKey: 'qWalletAnswer',
-  },
-  {
-    id: 'risks', categoryKey: 'categoryWalletSecurity', titleKey: 'qRisksTitle', answerKey: 'qRisksAnswer',
-  },
-  {
-    id: 'help', categoryKey: 'categorySupport', titleKey: 'qHelpTitle', answerKey: 'qHelpAnswer',
-  },
-  {
-    id: 'sponsored-name-claim', categoryKey: 'categoryNameClaims', titleKey: 'qSponsoredNameClaimTitle', answerKey: 'qSponsoredNameClaimAnswer',
-  },
-  {
-    id: 'claim-more-names', categoryKey: 'categoryNameClaims', titleKey: 'qClaimMoreNamesTitle', answerKey: 'qClaimMoreNamesAnswer',
-  },
-  {
-    id: 'glossary', categoryKey: 'categoryGlossary', titleKey: 'qGlossaryTitle', listKeys: ['qGlossaryLi1', 'qGlossaryLi2', 'qGlossaryLi3', 'qGlossaryLi4'],
-  },
-];
-
-const CATEGORY_ORDER = ['categoryOverview', 'categoryGettingStarted', 'categoryTrading', 'categoryDaoGovernance', 'categorySocialFeed', 'categoryAccountsRankings', 'categoryRewardsProgram', 'categoryInvitesRewards', 'categoryPricingAnalytics', 'categoryNameClaims', 'categoryWalletSecurity', 'categorySupport', 'categoryGlossary'];
-
-export default function FAQ() {
-  const { t } = useTranslation('faq');
-  const questions = useMemo(() => QUESTION_DEFS.map((q) => {
-    const title = t(q.titleKey);
-    const answer: React.ReactNode = q.listKeys
-      ? (
-        <ul style={{ margin: 0, paddingLeft: 18, lineHeight: 1.8 }}>
-          {q.listKeys.map((key) => (
-            <li key={key}>{t(key)}</li>
-          ))}
-        </ul>
-      )
-      : t(q.answerKey!);
-    return {
-      id: q.id, title, answer, categoryKey: q.categoryKey,
-    };
-  }), [t]);
-  const categories = useMemo(
-    () => CATEGORY_ORDER.filter((key) => questions.some((q) => q.categoryKey === key)),
-    [questions],
-  );
-
+const FAQ = () => {
+  const { t } = useTranslation('discovery');
+  const { t: faq } = useTranslation('faq');
+  const [enabled] = useExperimentalDex();
+  const [filter, setFilter] = useState('all');
+  const [text, setText] = useState('');
+  const { hash } = useLocation();
+  const query = text.trim().toLocaleLowerCase();
+  const rows = Object.entries(topics).flatMap(([group, items]) => items
+    .filter(({ key }) => key !== 'Pool' || enabled)
+    .map(({
+      key, id, path, count, label,
+    }) => ({
+      label,
+      id,
+      group,
+      path,
+      title: faq(`q${key}Title`),
+      body: count ? Array.from({ length: count }, (_, i) => faq(`q${key}Li${i + 1}`)) : [faq(`q${key}Answer`)],
+    })));
+  const matches = rows.filter(({ group, title, body }) => (filter === 'all' || group === filter)
+    && [title, ...body].join(' ').toLocaleLowerCase().includes(query));
+  useEffect(() => {
+    if (!hash) return;
+    const current = document.getElementById(hash.slice(1));
+    if (current instanceof HTMLDetailsElement) {
+      current.open = true;
+      current.scrollIntoView?.({ block: 'center' });
+    }
+  }, [hash]);
   return (
-    <div className="ui-page help-page max-w-[1000px] mx-auto p-4 md:p-6 text-white">
-      <div className="ui-hero mb-5">
-        <div className="text-sm opacity-90">{t('welcome')}</div>
-        <div className="ui-page-title mt-2">{t('heroTitle')}</div>
-        <div className="text-[15px] opacity-90 mt-2">{t('heroDescription')}</div>
-        <div className="flex gap-2.5 mt-3.5 flex-wrap">
-          <Badge label={t('badgeCreate')} />
-          <Badge label={t('badgeTrade')} />
-          <Badge label={t('badgeVote')} />
-          <Badge label={t('badgeEarn')} />
-        </div>
+    <div className="story-page question-page">
+      <Story title={t('answers')} section={`Superhero · ${t('faq')}`} intro={t('helpIntro')} />
+      <div className="story-input">
+        <Search aria-hidden />
+        <input type="search" aria-label={t('searchHelp')} placeholder={t('searchHelp')} value={text} onChange={(e) => { setText(e.target.value); setFilter('all'); }} />
+        {text && <button type="button" aria-label={t('reset')} onClick={() => setText('')}><X /></button>}
       </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr]">
-        <Card>
-          <div className="font-extrabold mb-2">{t('onThisPage')}</div>
-          <div className="grid gap-1.5">
-            {categories.map((catKey) => (
-              <a key={catKey} href={`#${catKey}`} className="no-underline text-white text-sm opacity-90 hover:opacity-100 transition-opacity">
-                {t(catKey)}
-              </a>
+      <div className="story-tabs">
+        {['all', ...Object.keys(topics)].map((key) => (
+          <button type="button" key={key} aria-pressed={key === filter} onClick={() => setFilter(key)}>{t(key)}</button>
+        ))}
+      </div>
+      <section className="question-list" aria-label={t('faq')}>
+        {!matches.length && <p role="status">{t('noAnswer')}</p>}
+        {matches.map(({
+          id, title, path, body, label,
+        }) => (
+          <details key={id} id={id}>
+            <summary>
+              {title}
+              <Plus size={19} aria-hidden />
+            </summary>
+            {body.map((line, index) => (
+              <p key={line}>
+                {body.length > 1 && (
+                <strong>
+                  {index + 1}
+                  .
+                  {' '}
+                </strong>
+                )}
+                {line}
+              </p>
             ))}
-          </div>
-          <div className="mt-4 text-xs opacity-75">{t('tip')}</div>
-        </Card>
-
-        <div className="grid gap-4">
-          <Card>
-            <div className="font-extrabold mb-2">{t('gettingStartedCardTitle')}</div>
-            <div className="text-[15px] opacity-90">
-              {t('gettingStartedIntro')}
-            </div>
-            <ul className="mt-2 pl-4.5 leading-relaxed">
-              <li>{t('gettingStartedLi1')}</li>
-              <li>{t('gettingStartedLi2')}</li>
-              <li>{t('gettingStartedLi3')}</li>
-              <li>{t('gettingStartedLi4')}</li>
-            </ul>
-          </Card>
-          <Card>
-            <div className="font-extrabold mb-2">{t('featuresTitle')}</div>
-            <ul className="m-0 pl-4.5 leading-relaxed">
-              <li>{t('featuresLi1')}</li>
-              <li>{t('featuresLi2')}</li>
-              <li>{t('featuresLi3')}</li>
-              <li>{t('featuresLi4')}</li>
-              <li>{t('featuresLi5')}</li>
-              <li>{t('featuresLi6')}</li>
-              <li>{t('featuresLi7')}</li>
-              <li>{t('featuresLi8')}</li>
-            </ul>
-          </Card>
-
-          {categories.map((catKey) => (
-            <Card key={catKey} id={catKey}>
-              <div className="font-extrabold mb-2">{t(catKey)}</div>
-              <div className="grid gap-2.5">
-                {questions.filter((q) => q.categoryKey === catKey).map((q) => (
-                  <QAItem key={q.id} title={q.title} answer={q.answer} expandLabel={t('expand')} collapseLabel={t('collapse')} />
-                ))}
-              </div>
-            </Card>
-          ))}
-        </div>
+            {path && (
+            <Link to={path}>
+              {t(label)}
+              <ArrowRight size={16} aria-hidden />
+            </Link>
+            )}
+          </details>
+        ))}
+      </section>
+      <div className="story-actions">
+        <Link to="/landing">
+          {t('about')}
+          <ArrowRight />
+        </Link>
+        <Link to="/home">
+          {t('read')}
+          <ArrowRight />
+        </Link>
       </div>
     </div>
   );
-}
-
-const Badge = ({ label }: { label: string }) => (
-  <span className="px-2.5 py-1.5 rounded-full bg-white/12 border border-white/20 text-xs">
-    {label}
-  </span>
-);
-
-const Card = ({ id, children }: { id?: string; children: React.ReactNode }) => (
-  <section
-    id={id}
-    className="ui-panel p-4"
-  >
-    {children}
-  </section>
-);
-
-const QAItem = ({
-  title, answer, expandLabel, collapseLabel,
-}: { title: string; answer: React.ReactNode; expandLabel: string; collapseLabel: string }) => {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="ui-panel">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="w-full text-left bg-transparent border-0 p-3 cursor-pointer font-medium text-white hover:bg-white/10 transition-colors"
-      >
-        {title}
-        <span className="float-right opacity-60">{open ? collapseLabel : expandLabel}</span>
-      </button>
-      {open && (
-        <div className="px-3 pb-3 border-t border-white/10 text-[15px] opacity-90">
-          {answer}
-        </div>
-      )}
-    </div>
-  );
 };
+
+export default FAQ;

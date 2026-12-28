@@ -10,6 +10,8 @@ let roomConfigured = true;
 const accounts = new Map<string, string>();
 const members = new Set<string>();
 
+const nameOf = (address: string) => `wallet-${address.slice(-8).toLowerCase()}.chain`;
+
 async function prepare(page: Page) {
   page.setDefaultTimeout(20_000);
   await forceStandalone(page);
@@ -44,6 +46,11 @@ async function prepare(page: Page) {
       links: { nostr: 'linked-test-account' },
     },
   }));
+  // Every wallet has a name, so the required name step does not cover the chat.
+  await page.route('**/api/accounts/chain-names**', (route) => {
+    const addresses = new URL(route.request().url()).searchParams.get('addresses')!.split(',');
+    return route.fulfill({ json: Object.fromEntries(addresses.map((it) => [it, nameOf(it)])) });
+  });
   // Never send a blockchain transaction from this test.
   await page.route('**/v3/transactions', (route) => (
     route.request().method() === 'POST' ? route.abort() : route.continue()
@@ -83,9 +90,10 @@ async function onboard(page: Page, register = false) {
   await page.getByRole('button', { name: 'Finish setup' }).click();
   const address = (await page.locator('p.font-mono.text-emerald-400').innerText()).trim();
   await page.getByRole('button', { name: 'Open wallet' }).click();
-  await page.evaluate((active) => {
+  await page.evaluate(([active, name]) => {
     localStorage.setItem('account:activeAccount', JSON.stringify(active));
-  }, address);
+    localStorage.setItem('wallet:chainNames', JSON.stringify({ [active]: name }));
+  }, [address, nameOf(address)]);
   // Registration must wait for the lazy wallet confirmation host, including on
   // a cold/slow reload. Hold that module until the disabled state is verified.
   let releasePrompt = () => {};
@@ -148,8 +156,8 @@ async function captureDesign(page: Page, name: string) {
     await expect(page.getByRole('link', { name: 'Relay settings', exact: true })).toBeInViewport();
     await expect.poll(() => page.evaluate(() => {
       const tools = document.querySelector('.chat-sidebar-footer')!.getBoundingClientRect();
-      const nav = document.querySelector('.mobile-app-footer');
-      const bottom = nav ? nav.getBoundingClientRect().top : window.innerHeight;
+      const nav = document.querySelector('.mobile-app-footer')!;
+      const bottom = getComputedStyle(nav).display === 'none' ? window.innerHeight : nav.getBoundingClientRect().top;
       return Math.round(tools.bottom - bottom);
     })).toBeLessThanOrEqual(0);
   }
@@ -200,9 +208,8 @@ async function checkResponsiveMessenger(page: Page, scene: string) {
       const shell = document.querySelector('.chat-shell')!.getBoundingClientRect();
       const input = document.querySelector('.chat-composer textarea')!.getBoundingClientRect();
       const sendButton = document.querySelector('.chat-composer button')!.getBoundingClientRect();
-      // The tab bar is only on the page below the desktop width.
-      const footer = document.querySelector('.mobile-app-footer');
-      const bottom = footer ? footer.getBoundingClientRect().top : window.innerHeight;
+      const footer = document.querySelector('.mobile-app-footer')!;
+      const bottom = getComputedStyle(footer).display === 'none' ? window.innerHeight : footer.getBoundingClientRect().top;
       return document.documentElement.scrollWidth <= window.innerWidth
         && composer.left >= 0 && composer.right <= window.innerWidth
         && composer.top >= 0 && composer.bottom <= bottom + 1

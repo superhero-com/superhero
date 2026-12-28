@@ -159,7 +159,7 @@ test.describe('chat is PWA-only', () => {
     await page.goto('/');
 
     // Anchor on a sibling item so this cannot pass because the footer is missing.
-    await expect(page.getByRole('link', { name: /^home$/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /^feed$/i })).toBeVisible();
     await expect(page.getByRole('link', { name: /^chat$/i })).toHaveCount(0);
   });
 });

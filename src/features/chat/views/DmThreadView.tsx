@@ -26,8 +26,10 @@ import { withProfile } from '../domains/profiles/profiles.storage';
 import { getDMConversationId, hexToNpub } from '../utils/converters';
 import { formatContactName, shortenNpub } from '../utils/formatters';
 import { useChat } from '../hooks/useChat';
+import { useChatSetup } from '../hooks/useChatSetup';
 import { useMessages } from '../hooks/useMessages';
 import { useRoomSession } from '../hooks/useRoomSession';
+import { ChatSetupCard } from '../components/ChatSetupCard';
 import { DmThreadHeader } from '../components/DmThreadHeader';
 import { DmMessageBubble } from '../components/DmMessageBubble';
 
@@ -43,6 +45,7 @@ const DmThreadView = () => {
   const [profiles] = useAtom(profilesAtom);
   const setProfiles = useSetAtom(profilesAtom);
   const session = useRoomSession();
+  const setup = useChatSetup();
 
   const contact = contacts[pubkey];
   const profile = profiles[pubkey];
@@ -102,11 +105,12 @@ const DmThreadView = () => {
     if (!activeAccount) {
       return (
         <div className="chat-access">
-          <p>Connect your in-app wallet to send a message. No token needed.</p>
+          <p>Connect your wallet to send a message. No token needed.</p>
           <ConnectWalletButton />
         </div>
       );
     }
+    if (!session.isUnlocked && setup.state !== 'ready') return <ChatSetupCard setup={setup} />;
     if (!session.isUnlocked) {
       return (
         <div className="chat-access">

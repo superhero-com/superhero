@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   fetchNostrLink: vi.fn<(address: string) => Promise<string | null>>(),
 }));
 
+vi.mock('@/features/wallet/manifest-store', () => ({ indexForAddress: () => 0 }));
 vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({ activeAccount: 'ak_me', signAddressLink: mocks.signAddressLink }),
 }));

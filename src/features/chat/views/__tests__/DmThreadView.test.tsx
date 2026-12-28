@@ -27,6 +27,8 @@ const relay = vi.hoisted(() => ({ publish: vi.fn<() => Promise<string>>() }));
 const session = vi.hoisted(() => ({
   isUnlocked: true, isUnlocking: false, canUnlock: true, error: null, unlock: vi.fn(),
 }));
+// The account is a wallet on this device.
+vi.mock('@/features/wallet/manifest-store', () => ({ indexForAddress: () => 0 }));
 vi.mock('@/hooks', () => ({ useAccount: () => ({ activeAccount: 'ak_me' }) }));
 vi.mock('../../hooks/useRoomSession', () => ({ useRoomSession: () => session }));
 

@@ -11,6 +11,7 @@
  * and — once eligible — on the local room session being unlocked to sign.
  */
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Info, Loader2,
@@ -24,14 +25,17 @@ import { Button } from '@/components/ui/button';
 import { useRequestNostrLinkPrompt } from '@/features/nostr-link';
 import { useChatCommunity } from '../components/RoomDirectory';
 import { MessageComposer } from '../components/MessageComposer';
+import { useChatSetup } from '../hooks/useChatSetup';
 import { useGatedRoomSummary } from '../hooks/useGatedRooms';
 import { useGatedRoom } from '../hooks/useGatedRoom';
 import { useEnablePosting } from '../hooks/useEnablePosting';
 import { useRoomSession } from '../hooks/useRoomSession';
+import { ChatSetupCard } from '../components/ChatSetupCard';
 import { MessageBubble } from '../components/MessageBubble';
 import { PostingBannerCard } from '../components/PostingBannerCard';
 
 const RoomView = ({ communityAddress }: { communityAddress?: string }) => {
+  const { t } = useTranslation('common');
   const params = useParams();
   const saleAddress = communityAddress || params.saleAddress || '';
   const Title = communityAddress ? 'h2' : 'h1';
@@ -76,6 +80,7 @@ const RoomView = ({ communityAddress }: { communityAddress?: string }) => {
   });
 
   const session = useRoomSession();
+  const setup = useChatSetup();
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -109,7 +114,7 @@ const RoomView = ({ communityAddress }: { communityAddress?: string }) => {
     if (!activeAccount) {
       return (
         <div className="chat-access">
-          <p>Connect your in-app wallet to check if you hold enough tokens to join.</p>
+          <p>Connect your wallet to check if you hold enough tokens to join.</p>
           <ConnectWalletButton />
         </div>
       );
@@ -128,6 +133,18 @@ const RoomView = ({ communityAddress }: { communityAddress?: string }) => {
           <p>{symbol ? banner.text : 'You need the community token to post here.'}</p>
           <Link to={communityUrl} className="chat-action">View token</Link>
           <button type="button" disabled={isFetching} onClick={refresh}>{isFetching ? 'Checking…' : 'Check again'}</button>
+        </div>
+      );
+    }
+    // Everyone who may post needs a chat key first; the panel is the one place that asks for it.
+    if ((banner?.action === 'link' || !banner) && !session.isUnlocked && setup.state !== 'ready') {
+      return <ChatSetupCard setup={setup} />;
+    }
+    if (banner?.action === 'link' && setup.external) {
+      return (
+        <div className="chat-access">
+          <p>{t('chatKey.joining')}</p>
+          <button type="button" disabled={isFetching} onClick={refresh}>{t('chatKey.retry')}</button>
         </div>
       );
     }
@@ -235,10 +252,10 @@ const RoomView = ({ communityAddress }: { communityAddress?: string }) => {
             <details>
               <summary>How to join when chat is back</summary>
               <p>
-                Connect your in-app wallet with
+                Connect your wallet with
                 {' '}
                 {symbol ? `#${symbol}` : 'the community token'}
-                . Meet the room’s minimum balance, then link your chat key and unlock chat.
+                . Meet the room’s minimum balance, then set up and unlock chat.
               </p>
             </details>
           </div>

@@ -11,8 +11,12 @@ import { useAtomCallback } from 'jotai/utils';
 
 import { useAccount } from '@/hooks';
 import { fetchNostrLink } from '@/features/nostr-link/link-flow';
-import { nostrLinkStatusAtom } from '@/features/nostr-link/state';
+import { nostrLinkAtom, nostrLinkStatusAtom } from '@/features/nostr-link/state';
+import { indexForAddress } from '@/features/wallet/manifest-store';
 import { isUnlockPromptMounted, subscribeUnlockPrompt } from '@/features/wallet/unlock-broker';
+import {
+  ChatUnlockCancelled, isChatPasswordPromptMounted, subscribeChatPasswordPrompt,
+} from '../identity/chat-key-prompt';
 import type { NostrIdentityProvider } from '../identity/nostr-identity';
 import {
   lockRoomSession,
@@ -33,11 +37,11 @@ export interface UseRoomSessionResult {
   isUnlocked: boolean;
   /** True while an unlock is mid-flight (user verification / derivation). */
   isUnlocking: boolean;
-  /** The shared wallet confirmation host has finished mounting. */
+  /** The dialog that asks this account to unlock has finished mounting. */
   canUnlock: boolean;
   /** Last unlock error, or `null`. */
   error: Error | null;
-  /** Unlock the session for the active account (inline wallet only). */
+  /** Unlock the session for the active account. */
   unlock: () => Promise<void>;
   /** Explicitly lock the session. */
   lock: () => void;
@@ -47,7 +51,12 @@ export function useRoomSession(): UseRoomSessionResult {
   const { activeAccount } = useAccount();
   const accountRef = useRef(activeAccount);
   accountRef.current = activeAccount;
-  const canUnlock = useSyncExternalStore(subscribeUnlockPrompt, isUnlockPromptMounted, () => false);
+  const external = !!activeAccount && indexForAddress(activeAccount) === null;
+  const canUnlock = useSyncExternalStore(
+    external ? subscribeChatPasswordPrompt : subscribeUnlockPrompt,
+    external ? isChatPasswordPromptMounted : isUnlockPromptMounted,
+    () => false,
+  );
   const isUnlocked = useSyncExternalStore(
     subscribeRoomSession,
     () => isRoomSessionUnlocked(activeAccount),
@@ -69,9 +78,11 @@ export function useRoomSession(): UseRoomSessionResult {
         || status === 'linked' || status === 'linking' || status === 'prompt') return;
       const linked = await fetchNostrLink(address);
       if (accountRef.current !== address) return;
+      set(nostrLinkAtom, { address, npub: linked });
       set(nostrLinkStatusAtom, (previous) => {
         if (previous === 'linked' || previous === 'linking') return previous;
-        return linked ? 'linked' : 'prompt';
+        if (linked) return 'linked';
+        return indexForAddress(address) === null ? 'setup' : 'prompt';
       });
     }, []),
   );
@@ -86,6 +97,7 @@ export function useRoomSession(): UseRoomSessionResult {
     try {
       await unlockRoomSession(activeAccount);
     } catch (e) {
+      if (e instanceof ChatUnlockCancelled) return;
       setError(e instanceof Error ? e : new Error('Failed to unlock chat.'));
       return;
     } finally {

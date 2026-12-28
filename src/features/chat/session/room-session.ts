@@ -15,6 +15,7 @@ import {
   NostrKeySession, bindNostrSessionTeardown, DEFAULT_NOSTR_IDLE_TIMEOUT_MS,
 } from '../identity/nostr-session';
 import { createRevocableNostrIdentity } from '../identity/revocable-identity';
+import type { UserKeys } from '../core/types';
 
 /** Subscribers notified whenever the session locks or unlocks. */
 const changeListeners = new Set<() => void>();
@@ -84,6 +85,19 @@ export function ensureRoomSessionTeardown(): void {
   teardownBound = true;
 }
 
+function openSession(address: string, keys: UserKeys): void {
+  sessionAddress = address;
+  roomKeySession.unlock(keys);
+  ensureRoomSessionTeardown();
+  notifyChange();
+}
+
+/** Open chat with a key the user has just entered a password for, without asking again. */
+export function startRoomSession(address: string, keys: UserKeys): void {
+  lockRoomSession();
+  openSession(address, keys);
+}
+
 /**
  * Unlock the room session for `address`. Verifies the user, resolves the account's
  * nostr key, and caches it in the session. Throws `ChatKeyMissingError` when this
@@ -111,10 +125,7 @@ export async function unlockRoomSession(address: string): Promise<string> {
       assertCurrent,
     });
     assertCurrent();
-    sessionAddress = address;
-    roomKeySession.unlock(keys);
-    ensureRoomSessionTeardown();
-    notifyChange();
+    openSession(address, keys);
     return keys.publicKey;
   })();
   pendingUnlock = { address, promise };

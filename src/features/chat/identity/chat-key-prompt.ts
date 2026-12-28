@@ -12,6 +12,9 @@ export interface ChatPasswordRequest {
   cancel: () => void;
 }
 
+/** The user closed the password dialog; there is nothing to report. */
+export class ChatUnlockCancelled extends Error {}
+
 type Host = (request: ChatPasswordRequest) => void;
 
 let host: Host | null = null;
@@ -44,7 +47,7 @@ export function requestChatPassword(key: StoredChatKey): Promise<UserKeys> {
     }
     nextId += 1;
     host({
-      id: nextId, key, resolve, cancel: () => reject(new Error('Chat unlock was cancelled.')),
+      id: nextId, key, resolve, cancel: () => reject(new ChatUnlockCancelled('Chat unlock was cancelled.')),
     });
   });
 }

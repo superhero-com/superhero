@@ -28,6 +28,8 @@ const state = vi.hoisted(() => ({
   recheck: vi.fn(),
 }));
 
+// The account is a wallet on this device.
+vi.mock('@/features/wallet/manifest-store', () => ({ indexForAddress: () => 0 }));
 vi.mock('@/hooks', () => ({ useAccount: () => ({ activeAccount: state.account }) }));
 vi.mock('@/api/generated', () => ({
   TokensService: { listAll: state.tokens, findByAddress: state.find },

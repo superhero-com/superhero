@@ -1,0 +1,59 @@
+/**
+ * The rules for giving a wallet its chat key, without any UI. The contract keeps one chat key per
+ * wallet and one wallet per chat key, so both are checked before the wallet is asked to sign.
+ */
+import { AccountsService } from '@/api/generated';
+import { createDerivedNostrIdentity } from '@/features/chat/identity/derived-identity';
+import type { UserKeys } from '@/features/chat/core/types';
+import { hexToNpub } from '@/features/chat/utils/converters';
+import type { SignAddressLinkFn } from '@/utils/signLinkMessage';
+import { fetchNostrLink, linkNostrIdentity } from './link-flow';
+
+export type ChatSetupProblem = 'check-failed' | 'different-key' | 'other-wallet';
+
+export class ChatSetupError extends Error {
+  constructor(readonly problem: ChatSetupProblem, readonly npub?: string) {
+    super(`Chat setup stopped: ${problem}`);
+  }
+}
+
+/** The API may hold a linked key as hex. */
+export const toNpub = (value: string): string => (
+  /^[0-9a-f]{64}$/i.test(value) ? hexToNpub(value.toLowerCase()) : value
+);
+
+/**
+ * Whether this key is already linked to the wallet. Throws when it cannot be: the wallet has
+ * another key, the key has another wallet, or either is unknown.
+ */
+export async function checkChatKey(address: string, keys: UserKeys): Promise<boolean> {
+  let linked: string | null;
+  try {
+    linked = await fetchNostrLink(address);
+  } catch {
+    throw new ChatSetupError('check-failed');
+  }
+  if (linked) {
+    const npub = toNpub(linked);
+    if (npub !== keys.npub) throw new ChatSetupError('different-key', npub);
+    return true;
+  }
+  let owners: Awaited<ReturnType<typeof AccountsService.resolveByNostr>>;
+  try {
+    owners = await AccountsService.resolveByNostr({ pubkeys: keys.publicKey });
+  } catch {
+    throw new ChatSetupError('check-failed');
+  }
+  if (owners.some((owner) => owner.nostr_pubkey.toLowerCase() === keys.publicKey
+    && owner.address !== address)) throw new ChatSetupError('other-wallet');
+  return false;
+}
+
+/** Asks the wallet to sign, and links the key to it. */
+export const linkChatKey = (
+  address: string,
+  keys: UserKeys,
+  signAddressLink: SignAddressLinkFn,
+) => linkNostrIdentity({
+  address, npub: keys.npub, identity: createDerivedNostrIdentity(keys), signAddressLink,
+});

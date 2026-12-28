@@ -22,12 +22,12 @@ export const RoomGuide = () => (
         </li>
         <li>
           <strong>Check your access</strong>
-          Connect your in-app wallet on this device. To join, it needs to hold
-          enough #MUSIC to meet the room’s minimum.
+          Connect your wallet. To join, it needs to hold enough #MUSIC to meet the
+          room’s minimum.
         </li>
         <li>
           <strong>Say hello</strong>
-          Link your chat key if prompted, then unlock chat. Ask what everyone’s listening to.
+          Set up chat if asked, then unlock it. Ask what everyone’s listening to.
         </li>
       </ol>
       <p>Prefer a direct message? You don’t need a community token.</p>

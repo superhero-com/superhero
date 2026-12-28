@@ -14,7 +14,9 @@ import { RoomStatusChip } from './RoomStatusChip';
 import { EditProfileDialog } from './EditProfileDialog';
 import { WebChatSafetyNotice } from './WebChatSafetyNotice';
 import { useChatList, type ChatTab } from '../hooks/useChatList';
+import { useChatSetup } from '../hooks/useChatSetup';
 import { useRoomSession } from '../hooks/useRoomSession';
+import { ChatSetupCard } from './ChatSetupCard';
 
 const TABS: { key: ChatTab; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -27,6 +29,7 @@ export const ChatSidebar = ({ isInbox, onStartChat }: {
 }) => {
   const { activeAccount } = useAccount();
   const session = useRoomSession();
+  const setup = useChatSetup();
   const [activeTab, setActiveTab] = useState<ChatTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [editOpen, setEditOpen] = useState(false);
@@ -100,10 +103,11 @@ export const ChatSidebar = ({ isInbox, onStartChat }: {
       </div>
 
       <div className="chat-sidebar-scroll">
-        {!session.isUnlocked && isInbox && (
+        {!session.isUnlocked && isInbox && <ChatSetupCard setup={setup} />}
+        {!session.isUnlocked && isInbox && setup.state === 'ready' && (
           <div className="chat-unlock-card">
             <Lock className="h-4 w-4 text-primary" aria-hidden />
-            <p>Unlock chat with your in-app wallet to read direct messages.</p>
+            <p>Unlock chat to read direct messages.</p>
             {session.error && <p className="text-error">{session.error.message}</p>}
             <Button className="chat-action" size="sm" onClick={() => { session.unlock(); }} disabled={session.isUnlocking || !session.canUnlock}>
               {session.isUnlocking ? 'Unlocking…' : 'Unlock chat'}

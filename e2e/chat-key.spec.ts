@@ -268,12 +268,14 @@ test('switches between a wallet on this device and the extension, and chat follo
   };
   const row = (address: string) => dialog(page).getByRole('button', { name: new RegExp(address.slice(0, 6)) });
   await button(page, 'Account menu').click();
-  await expect(page.getByRole('menu')).toContainText('created here');
+  await expect(page.getByRole('menu')).toContainText(/npub1\w+…\w{4}/);
   await shot(page, 'account-menu', [SIZES[1]]);
   await page.getByRole('menuitem', { name: 'Accounts' }).click();
   await expect(row(extension.address)).toHaveAttribute('aria-current', 'true');
-  await expect(row(extension.address)).toContainText('Extension');
-  await expect(row(DEVICE)).toContainText('from your passkey');
+  await expect(row(extension.address)).toContainText('Browser extension');
+  await expect(row(DEVICE)).toContainText('From your passkey');
+  // Importing comes after the accounts that are already here.
+  await expect(dialog(page).locator('ul + button')).toHaveText('Import a chat account');
   await shot(page, 'switcher');
 
   await row(DEVICE).click();
@@ -316,7 +318,7 @@ test('the side menu names the chat account and opens the switcher', async ({ bro
 
   links.links.set(extension.address, nip19.npubEncode(getPublicKey(generateSecretKey())));
   await openMenu();
-  await expect(menu).toContainText('key not on this device');
+  await expect(menu).toContainText('Import needed');
   await shot(page, 'menu-key-elsewhere', [SIZES[0]]);
 
   const secret = generateSecretKey();
@@ -332,22 +334,42 @@ test('the side menu names the chat account and opens the switcher', async ({ bro
   });
   await save('created');
   await openMenu();
-  await expect(menu).toContainText('created here');
+  await expect(menu).toContainText(`${npub.slice(0, 9)}…${npub.slice(-4)}`);
+  await expect(menu).not.toContainText(/Import/);
   await shot(page, 'menu-created', [SIZES[0]]);
   await save('imported');
   await openMenu();
-  await expect(menu).toContainText('imported');
+  await expect(menu).toContainText('Imported');
   await shot(page, 'menu-imported', [SIZES[0]]);
 
   await menu.getByRole('button', { name: /Accounts/ }).click();
   await expect(menu).toBeHidden();
   await expect(page.getByRole('dialog', { name: 'Accounts' })).toBeVisible();
+
+  // From this list, a file is added to the wallet it belongs to, whichever account is active.
+  const accounts = page.getByRole('dialog', { name: 'Accounts' });
+  const other = generateSecretKey();
+  const otherNpub = nip19.npubEncode(getPublicKey(other));
+  links.links.set(DEVICE, otherNpub);
+  await expect(accounts.getByRole('listitem')).toHaveCount(1);
+  await button(page, 'Import a chat account').click();
+  await expect(dialog(page).getByRole('heading')).toHaveCSS('color', 'rgb(255, 251, 255)');
+  await shot(page, 'accounts-import', [SIZES[0]]);
+  await dialog(page).getByLabel('Or paste your key').fill(nip49.encrypt(other, PASSWORD, 16));
+  await dialog(page).getByLabel('Recovery file password').fill(PASSWORD);
+  await dialog(page).getByRole('button', { name: 'Import' }).click();
+  await expect(accounts.getByRole('listitem')).toHaveCount(2);
+  await expect(accounts.getByRole('listitem').last()).toContainText('External wallet');
+  await expect(accounts.getByRole('listitem').last()).toContainText(`${otherNpub.slice(-4)} · Imported`);
+  expect(extension.signed).toEqual([]);
+  await expect(accounts.getByRole('heading')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await shot(page, 'accounts-imported', [SIZES[0]]);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Accounts' })).toBeHidden();
+  await expect(accounts).toBeHidden();
   await page.context().close();
 });
 
-test('the side menu says how the wallet on this device got its chat key', async ({ browser }) => {
+test('the side menu says how a wallet kept in the browser got its chat key', async ({ browser }) => {
   const links = new ChatLinks();
   const page = await openBrowser(browser, new TestExtension(), links, { viewport: SIZES[0] });
   const npub = nip19.npubEncode(getPublicKey(generateSecretKey()));
@@ -361,17 +383,17 @@ test('the side menu says how the wallet on this device got its chat key', async 
     }));
     localStorage.setItem('chat_derived_npubs', JSON.stringify({ [address]: derived }));
   }, [DEVICE, npub]);
-  const expectSource = async (text: string, name: string) => {
+  const expectNote = async (text: string, name: string) => {
     await page.goto('/faq');
     await button(page, 'Open Menu').click();
     await expect(page.getByRole('dialog', { name: 'Menu' })).toContainText(text);
     await shot(page, name, [SIZES[0]]);
   };
-  await expectSource('from this wallet', 'menu-this-wallet');
+  await expectNote(npub.slice(-4), 'menu-this-wallet');
   await saveVault(page, 'passkey');
-  await expectSource('from your passkey', 'menu-passkey');
+  await expectNote('From your passkey', 'menu-passkey');
   await saveVault(page, 'phrase');
-  await expectSource('from your recovery phrase', 'menu-phrase');
+  await expectNote('From your recovery phrase', 'menu-phrase');
   await page.context().close();
 });
 

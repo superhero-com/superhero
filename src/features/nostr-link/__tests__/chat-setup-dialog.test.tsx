@@ -12,7 +12,8 @@ import { listChatKeys, type StoredChatKey } from '@/features/chat/identity/chat-
 import { generateKeys } from '@/features/chat/nostr/crypto';
 import { isRoomSessionUnlocked, lockRoomSession } from '@/features/chat/session/room-session';
 import ChatSetupDialog, { type ChatSetupDialogProps } from '../ChatSetupDialog';
-import { nostrLinkAtom } from '../state';
+import { saveManifest } from '@/features/wallet/manifest-store';
+import { nostrLinkAtom, nostrLinksAtom } from '../state';
 
 const ADDRESS = 'ak_ext';
 const PASSWORD = 'correct horse battery staple extra';
@@ -70,6 +71,7 @@ const importEncrypted = () => {
 beforeEach(async () => {
   installIndexedDb();
   lockRoomSession();
+  localStorage.clear();
   mocks.fetchLink.mockResolvedValue(null);
   mocks.owners.mockResolvedValue([]);
   mocks.link.mockResolvedValue({ txHash: 'th_x' });
@@ -185,6 +187,52 @@ describe('importing a chat account', () => {
     setup();
     type('Or paste your key', keys.npub);
     expect(screen.getByRole('alert')).toHaveTextContent('no chat key');
+  });
+});
+
+describe('importing from the accounts list', () => {
+  const owner = (address: string) => mocks.owners.mockResolvedValue([
+    { nostr_pubkey: keys.publicKey, address, chain_name: null },
+  ]);
+  const keepInBrowser = (address: string) => saveManifest({
+    accounts: [{ index: 0, address, label: 'Account 1' }], activeAddress: address,
+  });
+
+  it('adds the key to the wallet it is linked to, without a signature', async () => {
+    keepInBrowser(ADDRESS);
+    owner('ak_other');
+    mocks.fetchLink.mockImplementation(async (of) => (of === 'ak_other' ? keys.npub : null));
+    const store = setup({ anyWallet: true });
+    importEncrypted();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.link).not.toHaveBeenCalled();
+    expect(await listChatKeys()).toEqual([expect.objectContaining({ address: 'ak_other', origin: 'imported' })]);
+    expect(store.get(nostrLinksAtom)).toEqual({ ak_other: keys.npub });
+    // The active account's chat stays as it was.
+    expect(isRoomSessionUnlocked(ADDRESS)).toBe(false);
+    expect(store.get(nostrLinkAtom)).toBeNull();
+  });
+
+  it('links a key without a wallet to the active one', async () => {
+    setup({ anyWallet: true });
+    importEncrypted();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.link).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ address: ADDRESS }));
+    expect(await listChatKeys()).toEqual([expect.objectContaining({ address: ADDRESS })]);
+  });
+
+  it.each([
+    ['it belongs to a wallet in this browser', () => { keepInBrowser('ak_mine'); owner('ak_mine'); }, /already in your list/],
+    ['nothing is linked and the active wallet makes its own key', () => keepInBrowser(ADDRESS), /No wallet is linked/],
+    ['nothing is linked and the active wallet has another key', () => mocks.fetchLink.mockResolvedValue(generateKeys().npub), /No wallet is linked/],
+    ['the owner check fails', () => mocks.owners.mockRejectedValue(new Error('offline')), /couldn’t check/],
+  ])('keeps nothing when %s', async (_, arrange, message) => {
+    arrange();
+    setup({ anyWallet: true });
+    importEncrypted();
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(await listChatKeys()).toEqual([]);
+    expect(mocks.link).not.toHaveBeenCalled();
   });
 });
 

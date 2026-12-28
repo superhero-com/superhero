@@ -434,7 +434,7 @@
   color: #fffbff;
   max-height: 85dvh;
   overflow-y: auto;
-  h2 { font: 400 32px/1.2 "SH Anton", Impact, sans-serif; text-transform: uppercase; transform: skewX(-5deg); }
+  h2 { color: inherit; font: 400 32px/1.2 "SH Anton", Impact, sans-serif; text-transform: uppercase; transform: skewX(-5deg); }
   .chat-search { position: sticky; top: 0; z-index: 1; }
   .chat-picker { max-height: 48dvh; overflow-y: auto; scrollbar-width: thin; }
   .chat-search input { box-shadow: none; background: transparent; border-radius: 0; transform: none; }

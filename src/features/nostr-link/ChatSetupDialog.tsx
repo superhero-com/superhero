@@ -24,9 +24,21 @@ import {
 import { generateKeys } from '@/features/chat/nostr/crypto';
 import { startRoomSession } from '@/features/chat/session/room-session';
 import { useAeSdk } from '@/hooks/useAeSdk';
-import { ChatSetupError, checkChatKey, linkChatKey } from './chat-setup';
+import {
+  ChatSetupError, checkChatKey, linkChatKey, walletForKey, type ChatSetupProblem,
+} from './chat-setup';
 import { NewPasswordFields } from './NewPasswordFields';
-import { nostrLinkAtom, nostrLinkStatusAtom, type ChatSetupStep } from './state';
+import {
+  nostrLinkAtom, nostrLinksAtom, nostrLinkStatusAtom, type ChatSetupStep,
+} from './state';
+import '@/features/chat/chat-layout.scss';
+
+const PROBLEMS: Record<Exclude<ChatSetupProblem, 'different-key'>, string> = {
+  'check-failed': 'chatKey.checkFailed',
+  'other-wallet': 'chatKey.otherWallet',
+  'already-here': 'chatKey.alreadyHere',
+  'no-wallet': 'chatKey.noWallet',
+};
 
 /** The key being set up. It lives in this dialog only, until chat opens with it. */
 interface PendingKey {
@@ -43,24 +55,28 @@ const rejectedInWallet = (error: unknown): boolean => {
 };
 
 export interface ChatSetupDialogProps {
+  /** The active wallet. */
   address: string;
   step: ChatSetupStep;
   /** The key saved here that still has to be linked. */
   stored: StoredChatKey | null;
   /** The chat account this wallet is linked to, if any. */
   linkedNpub: string | null;
+  /** Import for whichever wallet the key belongs to, not only the active one. */
+  anyWallet?: boolean;
   onStep: (step: ChatSetupStep) => void;
   onClose: () => void;
 }
 
 const ChatSetupDialog = ({
-  address, step, stored, linkedNpub, onStep, onClose,
+  address, step, stored, linkedNpub, anyWallet = false, onStep, onClose,
 }: ChatSetupDialogProps) => {
   const { t } = useTranslation('common');
   const id = useId();
   const { signAddressLink, isActiveAccount } = useAeSdk();
   const queryClient = useQueryClient();
   const setLink = useSetAtom(nostrLinkAtom);
+  const setLinks = useSetAtom(nostrLinksAtom);
   const setStatus = useSetAtom(nostrLinkStatusAtom);
 
   const [busy, setBusy] = useState<'key' | 'wallet' | null>(null);
@@ -85,7 +101,7 @@ const ChatSetupDialog = ({
     }
     if (error instanceof ChatSetupError) {
       if (error.problem === 'different-key') return t('chatKey.differentKey', { npub: shortNpub(error.npub!) });
-      return t(error.problem === 'other-wallet' ? 'chatKey.otherWallet' : 'chatKey.checkFailed');
+      return t(PROBLEMS[error.problem]);
     }
     if (error instanceof ApiError) return t('chatKey.linkFailed');
     return t(rejectedInWallet(error) ? 'chatKey.notSigned' : 'chatKey.failed');
@@ -116,8 +132,8 @@ const ChatSetupDialog = ({
     onClose();
   };
 
-  const save = (key: PendingKey) => saveChatKey({
-    address,
+  const save = (key: PendingKey, wallet = address) => saveChatKey({
+    address: wallet,
     ncryptsec: key.ncryptsec,
     npub: key.keys.npub,
     origin: key.origin,
@@ -203,9 +219,10 @@ const ChatSetupDialog = ({
   const importKey = (event: FormEvent) => {
     event.preventDefault();
     if (!found || (found.type === 'plain' ? !passwordOk : !password)) return;
-    run('wallet', async () => {
+    run('key', async () => {
       const keys = found.type === 'plain' ? found.keys : await decryptChatKey(found.ncryptsec, password);
-      const linked = await checkChatKey(address, keys);
+      const wallet = anyWallet ? await walletForKey(address, keys) : address;
+      const linked = await checkChatKey(wallet, keys);
       const key: PendingKey = {
         keys,
         ncryptsec: found.type === 'plain' ? await encryptChatKey(keys, password) : found.ncryptsec,
@@ -213,9 +230,16 @@ const ChatSetupDialog = ({
       };
       if (!open.current) return;
       // Kept only once it is this wallet's key, so a refused import leaves nothing behind.
-      if (!linked) await linkChatKey(address, keys, signAddressLink);
-      await save(key);
-      finish(key);
+      if (!linked) {
+        setBusy('wallet');
+        await linkChatKey(wallet, keys, signAddressLink);
+      }
+      await save(key, wallet);
+      if (wallet === address) finish(key);
+      else {
+        setLinks((links) => ({ ...links, [wallet]: keys.npub }));
+        if (open.current) onClose();
+      }
     });
   };
 
@@ -326,7 +350,7 @@ const ChatSetupDialog = ({
           ? <NewPasswordFields value={password} onChange={setPassword} onValid={setPasswordOk} />
           : passwordField}
         {failed}
-        {busy && !linkedNpub ? waiting : (
+        {busy === 'wallet' ? waiting : (
           <button
             type="submit"
             className="chat-setup-main"
@@ -366,7 +390,8 @@ const ChatSetupDialog = ({
   return (
     <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent
-        className="chat-dialog chat-setup-dialog max-w-md"
+        overlayClassName="z-[1199]"
+        className="chat-dialog chat-setup-dialog z-[1200] max-w-md"
         // A stray tap must not throw away a new key; Close and Esc still work.
         onInteractOutside={(event) => event.preventDefault()}
       >

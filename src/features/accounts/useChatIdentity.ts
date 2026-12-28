@@ -12,8 +12,19 @@ import { chatIdentity, type ChatIdentity, type SeedSource } from './chat-identit
 
 async function loadSeedSource(): Promise<SeedSource> {
   const record = await createIndexedDbVaultStore().load().catch(() => null);
-  if (!record) return 'device';
+  if (!record) return 'unknown';
   return isPasskeyDerived(record) ? 'passkey' : 'phrase';
+}
+
+/** How this wallet's seed was made; undefined while reading, and for wallets kept elsewhere. */
+export function useSeedSource(address: string): SeedSource | undefined {
+  return useQuery({
+    queryKey: ['wallet-seed-source', address],
+    queryFn: loadSeedSource,
+    enabled: indexForAddress(address) !== null,
+    // Only this browser is read, so it must work offline.
+    networkMode: 'always',
+  }).data;
 }
 
 export function useChatIdentity(address: string): ChatIdentity {
@@ -28,13 +39,7 @@ export function useChatIdentity(address: string): ChatIdentity {
     staleTime: 60_000,
     retry: 1,
   });
-  const { data: seed } = useQuery({
-    queryKey: ['wallet-seed-source', address],
-    queryFn: loadSeedSource,
-    enabled: onDevice,
-    // Only this browser is read, so it must work offline.
-    networkMode: 'always',
-  });
+  const seed = useSeedSource(address);
   const linked = seen === undefined ? data : seen;
 
   return chatIdentity({

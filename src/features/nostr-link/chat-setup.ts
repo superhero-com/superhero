@@ -7,9 +7,11 @@ import { createDerivedNostrIdentity } from '@/features/chat/identity/derived-ide
 import type { UserKeys } from '@/features/chat/core/types';
 import { hexToNpub } from '@/features/chat/utils/converters';
 import type { SignAddressLinkFn } from '@/utils/signLinkMessage';
+import { indexForAddress } from '@/features/wallet/manifest-store';
 import { fetchNostrLink, linkNostrIdentity } from './link-flow';
 
-export type ChatSetupProblem = 'check-failed' | 'different-key' | 'other-wallet';
+export type ChatSetupProblem =
+  | 'check-failed' | 'different-key' | 'other-wallet' | 'already-here' | 'no-wallet';
 
 export class ChatSetupError extends Error {
   constructor(readonly problem: ChatSetupProblem, readonly npub?: string) {
@@ -21,6 +23,36 @@ export class ChatSetupError extends Error {
 export const toNpub = (value: string): string => (
   /^[0-9a-f]{64}$/i.test(value) ? hexToNpub(value.toLowerCase()) : value
 );
+
+/** The wallet this key is linked to, or null. */
+async function ownerOf(keys: UserKeys): Promise<string | null> {
+  const owners = await AccountsService.resolveByNostr({ pubkeys: keys.publicKey });
+  const owner = owners.find(({ nostr_pubkey: key }) => key.toLowerCase() === keys.publicKey);
+  return owner?.address ?? null;
+}
+
+/**
+ * Which wallet an imported key goes with: the one it is linked to, else the active one when that
+ * can still take a chat account. A wallet kept in this browser derives its key and never takes one.
+ */
+export async function walletForKey(active: string | undefined, keys: UserKeys): Promise<string> {
+  let owner: string | null;
+  let linked: string | null = null;
+  try {
+    owner = await ownerOf(keys);
+    if (!owner && active) linked = await fetchNostrLink(active);
+  } catch {
+    throw new ChatSetupError('check-failed');
+  }
+  if (owner) {
+    if (indexForAddress(owner) !== null) throw new ChatSetupError('already-here');
+    return owner;
+  }
+  if (!active || indexForAddress(active) !== null || (linked && toNpub(linked) !== keys.npub)) {
+    throw new ChatSetupError('no-wallet');
+  }
+  return active;
+}
 
 /**
  * Whether this key is already linked to the wallet. Throws when it cannot be: the wallet has
@@ -38,14 +70,13 @@ export async function checkChatKey(address: string, keys: UserKeys): Promise<boo
     if (npub !== keys.npub) throw new ChatSetupError('different-key', npub);
     return true;
   }
-  let owners: Awaited<ReturnType<typeof AccountsService.resolveByNostr>>;
+  let owner: string | null;
   try {
-    owners = await AccountsService.resolveByNostr({ pubkeys: keys.publicKey });
+    owner = await ownerOf(keys);
   } catch {
     throw new ChatSetupError('check-failed');
   }
-  if (owners.some((owner) => owner.nostr_pubkey.toLowerCase() === keys.publicKey
-    && owner.address !== address)) throw new ChatSetupError('other-wallet');
+  if (owner && owner !== address) throw new ChatSetupError('other-wallet');
   return false;
 }
 

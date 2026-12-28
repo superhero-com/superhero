@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { shortNpub } from '@/features/chat/identity/recovery-file';
 import { useChatIdentity } from './useChatIdentity';
 
-/** An account's chat key in one line: which one, and where it comes from. */
+/** An account's chat key in one line: which one, and what is worth knowing about it. */
 const ChatIdentityLine = ({ address }: { address: string }) => {
   const { t } = useTranslation('common');
   const identity = useChatIdentity(address);
@@ -14,8 +14,7 @@ const ChatIdentityLine = ({ address }: { address: string }) => {
       {identity.state === 'known' ? (
         <span>
           <bdi>{shortNpub(identity.npub)}</bdi>
-          {' · '}
-          {t(`accounts.source.${identity.source}`)}
+          {identity.note && ` · ${t(`accounts.note.${identity.note}`)}`}
         </span>
       ) : <span>{t(`accounts.${identity.state}`)}</span>}
     </span>

@@ -13,21 +13,21 @@ const device = {
   ...outside, onDevice: true, linked: 'npub1derived', stored: undefined, derived: 'npub1derived', seed: 'passkey' as const,
 };
 
-describe('where a chat key comes from', () => {
+describe('the note next to a chat key', () => {
   it.each([
-    ['created here', outside, 'created'],
+    ['created in chat', outside, undefined],
     ['imported', { ...outside, stored: { ...stored, origin: 'imported' as const } }, 'imported'],
-    ['saved, before the link is checked', { ...outside, linked: undefined }, 'created'],
-    ['saved but not linked', { ...outside, linked: null }, 'notLinked'],
-    ['linked to a key that is not here', { ...outside, stored: null }, 'elsewhere'],
-    ['linked to another key than the saved one', { ...outside, linked: 'npub1other' }, 'elsewhere'],
+    ['saved, before the link is checked', { ...outside, linked: undefined }, undefined],
+    ['saved but not linked', { ...outside, linked: null }, 'unfinished'],
+    ['linked to a key that is not here', { ...outside, stored: null }, 'importNeeded'],
+    ['linked to another key than the saved one', { ...outside, linked: 'npub1other' }, 'importNeeded'],
     ['a passkey wallet', device, 'passkey'],
     ['a recovery phrase wallet', { ...device, seed: 'phrase' as const }, 'phrase'],
-    ['a wallet of unknown make', { ...device, seed: 'device' as const }, 'device'],
-    ['a wallet not unlocked here yet', { ...device, derived: null }, 'linked'],
-    ['a wallet linked to a key it does not derive', { ...device, linked: 'npub1other' }, 'elsewhere'],
-  ])('%s', (_, input, source) => {
-    expect(chatIdentity(input)).toMatchObject({ state: 'known', source });
+    ['a wallet of unknown make', { ...device, seed: 'unknown' as const }, undefined],
+    ['a wallet not unlocked here yet', { ...device, derived: null }, undefined],
+    ['a wallet linked to a key it does not derive', { ...device, linked: 'npub1other' }, 'otherKey'],
+  ])('%s', (_, input, note) => {
+    expect(chatIdentity(input)).toEqual({ state: 'known', npub: input.linked ?? 'npub1here', note });
   });
 
   it.each([

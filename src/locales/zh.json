@@ -2144,14 +2144,14 @@
       "create": "创建聊天账户",
       "import": "导入聊天账户",
       "importTitle": "导入你的聊天账户",
-      "hasAccount": "此钱包已有聊天账户。导入其密钥即可在这里聊天。",
+      "hasAccount": "此钱包已有聊天账户。导入后即可收发消息。",
       "importKey": "导入",
       "fromApp": "在手机应用的设置中保存。",
       "checking": "正在检查聊天账户…",
       "checkFailed": "无法检查你的聊天账户，请重试。",
       "retry": "重试",
       "finish": "完成聊天设置",
-      "notLinked": "聊天密钥已保存在这里。将它关联到钱包，别人才能给你发消息。",
+      "notLinked": "聊天密钥已保存在此浏览器中。将它关联到钱包，别人才能给你发消息。",
       "linkWallet": "关联到我的钱包",
       "useAnother": "导入其他密钥",
       "createHint": "此密码用于解锁聊天和打开恢复文件。我们无法重置它。",
@@ -2184,6 +2184,8 @@
       "damaged": "此聊天密钥已损坏。请使用恢复文件的其他副本。",
       "differentKey": "这是另一个聊天账户。此钱包使用 {{npub}}。",
       "otherWallet": "此聊天账户已关联到另一个钱包。请连接那个钱包，或使用其他聊天账户。",
+      "alreadyHere": "此聊天账户已在你的列表中。",
+      "noWallet": "没有钱包关联到此聊天账户。请切换到尚未设置聊天的外部钱包，然后导入。",
       "linkFailed": "关联未保存，请重试。",
       "notSigned": "你没有在钱包中确认。准备好后请重试。",
       "failed": "出了点问题，请重试。",
@@ -2204,19 +2206,18 @@
       "none": "未设置聊天",
       "confirm": "请在钱包中确认…",
       "kind": {
-        "device": "在此设备上",
-        "extension": "扩展程序",
+        "passkey": "通行密钥",
+        "phrase": "恢复短语",
+        "extension": "浏览器扩展程序",
         "external": "外部钱包"
       },
-      "source": {
+      "note": {
         "passkey": "来自你的通行密钥",
         "phrase": "来自你的恢复短语",
-        "device": "来自此钱包",
-        "created": "在此创建",
         "imported": "已导入",
-        "elsewhere": "密钥不在此设备上",
-        "linked": "已关联",
-        "notLinked": "尚未关联"
+        "importNeeded": "需要导入",
+        "otherKey": "无法用此钱包打开",
+        "unfinished": "设置未完成"
       },
       "problem": {
         "other-account": "请在钱包中选择 {{address}}，然后重试。",

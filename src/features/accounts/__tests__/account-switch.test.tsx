@@ -98,7 +98,7 @@ describe('switching between a wallet on this device and an extension', () => {
     const store = show();
     await active(EXTENSION, 'yes');
     expect(row(EXTENSION)).toHaveAttribute('aria-current', 'true');
-    expect(row(EXTENSION)).toHaveTextContent('Extension');
+    expect(row(EXTENSION)).toHaveTextContent('Browser extension');
 
     fireEvent.click(row(DEVICE));
     await active(DEVICE, 'no');

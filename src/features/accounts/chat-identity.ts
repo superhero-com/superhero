@@ -1,21 +1,22 @@
 /** What the account menu says about an account's chat key. Never needs the key to be unlocked. */
 import type { StoredChatKey } from '@/features/chat/identity/chat-key-store';
 
-export type ChatKeySource =
-  | 'passkey' | 'phrase' | 'device'
-  | 'created' | 'imported'
-  /** Linked, but this device has no key for it. */
-  | 'elsewhere'
-  /** Linked, and a wallet on this device has not shown yet which key it derives. */
-  | 'linked'
-  | 'notLinked';
+/** Shown next to the key only when it tells the user something. */
+export type ChatKeyNote =
+  | 'passkey' | 'phrase' | 'imported'
+  /** Linked, but its key has to be imported in this browser first. */
+  | 'importNeeded'
+  /** Linked to a key that this wallet does not derive. */
+  | 'otherKey'
+  /** The key is saved, but the wallet has not signed the link. */
+  | 'unfinished';
 
 export type ChatIdentity =
   | { state: 'checking' | 'failed' | 'none' }
-  | { state: 'known'; npub: string; source: ChatKeySource };
+  | { state: 'known'; npub: string; note?: ChatKeyNote };
 
-/** How the seed of the wallet on this device was made; `device` when that is unknown. */
-export type SeedSource = 'passkey' | 'phrase' | 'device';
+/** How the seed of a wallet in this browser was made. */
+export type SeedSource = 'passkey' | 'phrase' | 'unknown';
 
 export function chatIdentity({
   onDevice, linked, failed, stored, derived, seed,
@@ -30,20 +31,22 @@ export function chatIdentity({
   derived: string | null;
   seed: SeedSource | undefined;
 }): ChatIdentity {
+  const saved = stored?.origin === 'imported' ? 'imported' : undefined;
   if (linked === undefined) {
-    if (!onDevice && stored) return { state: 'known', npub: stored.npub, source: stored.origin };
+    if (!onDevice && stored) return { state: 'known', npub: stored.npub, note: saved };
     return { state: failed ? 'failed' : 'checking' };
   }
   if (linked === null) {
     return !onDevice && stored
-      ? { state: 'known', npub: stored.npub, source: 'notLinked' } : { state: 'none' };
+      ? { state: 'known', npub: stored.npub, note: 'unfinished' } : { state: 'none' };
   }
-  const known = (source: ChatKeySource): ChatIdentity => ({ state: 'known', npub: linked, source });
+  const known = (note?: ChatKeyNote): ChatIdentity => ({ state: 'known', npub: linked, note });
   if (!onDevice) {
     if (stored === undefined) return { state: 'checking' };
-    return known(stored?.npub === linked ? stored.origin : 'elsewhere');
+    return known(stored?.npub === linked ? saved : 'importNeeded');
   }
-  if (!derived) return known('linked');
-  if (derived !== linked) return known('elsewhere');
-  return seed ? known(seed) : { state: 'checking' };
+  if (!derived) return known();
+  if (derived !== linked) return known('otherKey');
+  if (!seed) return { state: 'checking' };
+  return known(seed === 'unknown' ? undefined : seed);
 }

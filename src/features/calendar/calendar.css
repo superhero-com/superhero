@@ -48,8 +48,8 @@
 .cal-day-add:is(:hover,:focus-visible) svg { opacity:1; }
 .cal-day-add:hover { background:#77eeef0f; }
 .story-page .cal-day-add:focus-visible { outline-offset:-2px; }
-.cal-day ul { position:relative; list-style:none; margin:4px 0 0; padding:0; display:grid; gap:5px; pointer-events:none; }
-.cal-day ul>li { min-width:0; pointer-events:auto; }
+.cal-day ul { position:relative; list-style:none; margin:4px 0 0; padding:0; display:grid; gap:5px; }
+.cal-day ul>li { min-width:0; }
 
 .cal-item { display:grid; gap:3px; width:100%; min-height:44px; padding:7px 8px; text-align:start; color:#fff; background:#2a2140; border:1px solid #594574; border-inline-start:4px solid #77eeef; border-radius:5px; font-size:13px; }
 .cal-item:hover { border-color:#77eeef; }

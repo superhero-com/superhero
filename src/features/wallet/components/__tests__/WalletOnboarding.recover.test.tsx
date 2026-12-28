@@ -28,7 +28,8 @@ vi.mock('@/utils/displayMode', () => ({
   isMobileDevice: () => true,
 }));
 
-vi.mock('../../webauthn', () => ({
+vi.mock('../../webauthn', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../webauthn')>(),
   isPlatformAuthenticatorAvailable: () => Promise.resolve(true),
   RP_ID: 'superhero.com',
 }));
@@ -118,6 +119,18 @@ describe('WalletOnboarding — passkey recovery', () => {
     expect(await screen.findByText('ak_recovered123')).toBeInTheDocument();
     expect(mocks.commitRecoveredWallet).not.toHaveBeenCalled();
     expect(mocks.saveManifest).not.toHaveBeenCalled();
+  });
+
+  it('explains a refused restore and suggests where the passkey may still work', async () => {
+    mocks.deriveRecoveredWallet.mockRejectedValue(
+      new DOMException('See: https://www.w3.org/TR/webauthn-2/', 'NotAllowedError'),
+    );
+    await startRecovery();
+
+    expect(await screen.findByText(/passkey check didn’t finish.*another device or browser, try it there\.$/))
+      .toBeInTheDocument();
+    expect(screen.queryByText(/w3\.org/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /restore a wallet you created with a passkey/i })).toBeEnabled();
   });
 
   it('warns on a pristine account but keeps the confirm enabled', async () => {

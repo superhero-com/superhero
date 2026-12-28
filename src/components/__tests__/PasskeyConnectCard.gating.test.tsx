@@ -119,6 +119,27 @@ describe('PasskeyConnectCard — offered everywhere the wallet can actually sign
     expect(mocks.trigger).not.toHaveBeenCalled();
   });
 
+  it('opens the device wallet after a refused prompt instead of asking again', async () => {
+    mocks.deviceWallet = 'passkey';
+    mocks.state = 'cancelled';
+    await mount();
+
+    fireEvent.click(screen.getByRole('button', { name: /tap to unlock another way/i }));
+
+    expect(mocks.openDeviceWallet).toHaveBeenCalled();
+    expect(mocks.trigger).not.toHaveBeenCalled();
+  });
+
+  it('asks again after a refused prompt when there is no wallet to open', async () => {
+    mocks.state = 'cancelled';
+    await mount();
+
+    fireEvent.click(screen.getByRole('button', { name: /tap to try again/i }));
+
+    expect(mocks.trigger).toHaveBeenCalled();
+    expect(mocks.openDeviceWallet).not.toHaveBeenCalled();
+  });
+
   it('leaves the error alone when there is no wallet to fall back to', async () => {
     mocks.deviceWallet = 'none';
     mocks.state = 'error';

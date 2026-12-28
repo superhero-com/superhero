@@ -3,69 +3,106 @@
 // The recovery property end-to-end: the same passkey must rebuild the same
 // wallet from an empty device, and a different PRF output must yield a visibly
 // different one — nothing else in the suite would catch a
-// silently-different-wallet-on-second-device regression. Real crypto throughout;
-// only the WebAuthn ceremonies are faked, with a deterministic per-credential
-// PRF (HMAC-SHA256(credential secret, salt)) so re-evaluation behaves like a
-// real authenticator.
+// silently-different-wallet-on-second-device regression. Real crypto and real
+// ceremony code throughout; only `navigator.credentials` is faked, with a
+// deterministic per-credential PRF (HMAC-SHA256(credential secret, salt)) so
+// re-evaluation behaves like a real authenticator.
+import { hmac } from '@noble/hashes/hmac.js';
+import { sha256 } from '@noble/hashes/sha2.js';
 import {
-  beforeEach, describe, expect, it, vi,
+  afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
+import {
+  addPasskeyFactor, commitRecoveredWallet, createWalletFromPasskey, deriveRecoveredWallet,
+  importWalletWithDek, passkeyUnlockProvider,
+} from '../wallet-lifecycle';
+import { createInMemoryVaultStore, type VaultStore } from '../vault-store';
+import { unlockVault, type VaultRecord } from '../vault-record';
+import { deriveAccount } from '../derivation';
+import { PRF_UNSUPPORTED } from '../webauthn';
 
-const authenticator = vi.hoisted(() => ({
+const authenticator = {
   credentials: new Map<string, Uint8Array>(),
+  // Credential id by user ID: a second passkey for the same one replaces the first.
+  byUserId: new Map<string, string>(),
   nextId: 0,
   // Which credential a discoverable get() "picks" (the OS picker, in miniature).
   pick: '',
   truncate: false,
-}));
+  refuseGet: false,
+};
 
-vi.mock('../webauthn', async () => {
-  const { hmac } = await import('@noble/hashes/hmac.js');
-  const { sha256 } = await import('@noble/hashes/sha2.js');
-  const prf = (id: string, salt: Uint8Array) => (
-    hmac(sha256, authenticator.credentials.get(id)!, salt)
-  );
-  const toId = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+type PrfOptions = { extensions: { prf: { eval: { first: Uint8Array } } } };
+
+const credential = (id: string, { extensions }: PrfOptions, atCreate: { enabled?: boolean }) => {
+  const output = hmac(sha256, authenticator.credentials.get(id)!, extensions.prf.eval.first);
+  const first = output.slice(0, authenticator.truncate ? 16 : 32).buffer;
   return {
-    enrollPrfCredential: async ({ prfSalt }: { prfSalt: Uint8Array }) => {
-      authenticator.nextId += 1;
-      const id = `cred-${authenticator.nextId}`;
-      authenticator.credentials.set(id, crypto.getRandomValues(new Uint8Array(32)));
-      authenticator.pick = id;
-      return { credentialId: new TextEncoder().encode(id), prfOutput: prf(id, prfSalt), rpId: 'superhero.com' };
-    },
-    discoverPrf: async ({ prfSalt }: { prfSalt: Uint8Array }) => ({
-      credentialId: new TextEncoder().encode(authenticator.pick),
-      prfOutput: authenticator.truncate
-        ? prf(authenticator.pick, prfSalt).slice(0, 16)
-        : prf(authenticator.pick, prfSalt),
-      rpId: 'superhero.com',
-    }),
-    evaluatePrf: async (
-      { credentialId, prfSalt }: { credentialId: Uint8Array; prfSalt: Uint8Array },
-    ) => prf(toId(credentialId), prfSalt),
+    rawId: new TextEncoder().encode(id).buffer,
+    getClientExtensionResults: () => ({ prf: { ...atCreate, results: { first } } }),
   };
-});
+};
 
-const {
-  commitRecoveredWallet, createWalletFromPasskey, deriveRecoveredWallet, passkeyUnlockProvider,
-} = await import('../wallet-lifecycle');
-const { createInMemoryVaultStore } = await import('../vault-store');
-const { unlockVault } = await import('../vault-record');
-const { deriveAccount } = await import('../derivation');
+const credentials = {
+  create: async ({ publicKey }: { publicKey: PrfOptions & { user: { id: Uint8Array } } }) => {
+    authenticator.nextId += 1;
+    const id = `cred-${authenticator.nextId}`;
+    const userId = publicKey.user.id.join();
+    authenticator.credentials.delete(authenticator.byUserId.get(userId) ?? '');
+    authenticator.byUserId.set(userId, id);
+    authenticator.credentials.set(id, crypto.getRandomValues(new Uint8Array(32)));
+    authenticator.pick = id;
+    return credential(id, publicKey, { enabled: true });
+  },
+  get: async ({ publicKey }: {
+    publicKey: PrfOptions & { allowCredentials?: { id: Uint8Array }[] };
+  }) => {
+    const [pinned] = publicKey.allowCredentials ?? [];
+    const id = pinned ? new TextDecoder().decode(pinned.id) : authenticator.pick;
+    if (authenticator.refuseGet || !authenticator.credentials.has(id)) {
+      throw new DOMException('The operation was not allowed.', 'NotAllowedError');
+    }
+    return credential(id, publicKey, {});
+  },
+};
+
+const unlock = async (record: VaultRecord) => {
+  const { factorId, kek } = await passkeyUnlockProvider()(record);
+  return (await unlockVault(record, factorId, kek)).mnemonic;
+};
 
 describe('passkey recovery', () => {
   beforeEach(() => {
     authenticator.credentials.clear();
+    authenticator.byUserId.clear();
     authenticator.nextId = 0;
     authenticator.pick = '';
     authenticator.truncate = false;
+    authenticator.refuseGet = false;
+    vi.stubGlobal('navigator', { credentials });
   });
 
-  it('the same passkey rebuilds the identical wallet on an empty device', async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('saves nothing when the new passkey is refused on the second prompt', async () => {
+    // create() returns a usable output here, which must not be enough: a passkey
+    // that can't be read back would leave a saved wallet nobody can open.
+    authenticator.refuseGet = true;
+    const store = createInMemoryVaultStore();
+
+    await expect(createWalletFromPasskey(store, { userName: 'w', now: 1 }))
+      .rejects.toMatchObject({ name: 'NotAllowedError' });
+    expect(authenticator.credentials.size).toBe(1);
+    expect(await store.load()).toBeNull();
+  });
+
+  it('a new wallet unlocks, and its passkey rebuilds it on an empty device', async () => {
     const deviceA = createInMemoryVaultStore();
     const created = await createWalletFromPasskey(deviceA, { userName: 'w', now: 1 });
     const original = deriveAccount(created.mnemonic, 0).address;
+    expect(await unlock((await deviceA.load())!)).toBe(created.mnemonic);
 
     // Device B: nothing but the (synced) passkey.
     const deviceB = createInMemoryVaultStore();
@@ -79,9 +116,35 @@ describe('passkey recovery', () => {
     expect(await deviceB.load()).toEqual(record);
 
     // The rebuilt record unlocks through the normal pinned ceremony.
-    const { factorId, kek } = await passkeyUnlockProvider()(record);
-    const { mnemonic } = await unlockVault(record, factorId, kek);
-    expect(mnemonic).toBe(created.mnemonic);
+    expect(await unlock(record)).toBe(created.mnemonic);
+  });
+
+  const saves: Record<string, (store: VaultStore) => Promise<VaultRecord>> = {
+    'a create': async (store) => (
+      (await createWalletFromPasskey(store, { userName: 'w', now: 1 })).record
+    ),
+    'a device unlock setup': async (store) => {
+      const phrase = `${'abandon '.repeat(11)}about`;
+      const { record, dek } = await importWalletWithDek(store, { mnemonic: phrase, passphrase: 'pw', now: 1 });
+      return addPasskeyFactor(store, record, dek, { userName: 'w', label: 'This device', now: 1 });
+    },
+    'a restore': async (store) => (
+      (await commitRecoveredWallet(store, await deriveRecoveredWallet(store), 1)).record
+    ),
+  };
+
+  it.each(Object.keys(saves))('%s takes over the passkey of a refused attempt, and no later attempt replaces it', async (name) => {
+    authenticator.refuseGet = true;
+    const refused = createWalletFromPasskey(createInMemoryVaultStore(), { userName: 'w', now: 1 });
+    await expect(refused).rejects.toMatchObject({ name: 'NotAllowedError' });
+    authenticator.refuseGet = false;
+
+    const record = await saves[name](createInMemoryVaultStore());
+    expect(authenticator.credentials.size).toBe(1);
+
+    await createWalletFromPasskey(createInMemoryVaultStore(), { userName: 'w', now: 2 });
+    expect(authenticator.credentials.size).toBe(2);
+    await expect(unlock(record)).resolves.toBeTruthy();
   });
 
   it('a different credential derives a different wallet (the wrong-pick / PRF-rekey case)', async () => {
@@ -128,7 +191,7 @@ describe('passkey recovery', () => {
     authenticator.truncate = true;
 
     const store = createInMemoryVaultStore();
-    await expect(deriveRecoveredWallet(store)).rejects.toThrow(/too short/i);
+    await expect(deriveRecoveredWallet(store)).rejects.toThrow(PRF_UNSUPPORTED);
     expect(await store.load()).toBeNull();
   });
 });

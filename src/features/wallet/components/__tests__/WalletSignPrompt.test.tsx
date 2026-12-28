@@ -272,6 +272,22 @@ describe('WalletSignPrompt — per-signature unlock + WYSIWYS confirm', () => {
     expect(passkeyProvider).toHaveBeenCalled();
   });
 
+  it('explains a refused passkey in plain words and leaves the unlock retryable', async () => {
+    passkeyProvider.mockRejectedValueOnce(new DOMException(
+      'The operation either timed out or was not allowed. See: https://www.w3.org/TR/webauthn-2/',
+      'NotAllowedError',
+    ));
+    render(<WalletSignPrompt />);
+    const pending = request(recordWith('webauthn-prf'), { kind: 'chat-session', idleMinutes: 30 });
+
+    fireEvent.click(await screen.findByRole('button', { name: /unlock with this device/i }));
+    expect(await screen.findByText(/passkey check didn’t finish/i)).toBeInTheDocument();
+    expect(screen.queryByText(/w3\.org/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /unlock with this device/i }));
+    await expect(pending).resolves.toEqual({ factorId: 'f1', kek: KEK });
+  });
+
   it('does not offer the device unlock when no passkey factor is enrolled', async () => {
     render(<WalletSignPrompt />);
     const pending = request(recordWith('passphrase'), SPEND_CONTEXT);

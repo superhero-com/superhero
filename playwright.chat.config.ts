@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: 'chat-delivery.spec.ts',
+  testMatch: ['chat-delivery.spec.ts', 'chat-key.spec.ts'],
   workers: 1,
   timeout: 180_000,
   reporter: 'list',

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Inbox, LoaderCircle, RotateCcw, TriangleAlert,
 } from 'lucide-react';
+import { MarketIntro } from '../MarketIntro';
 import { DexService, DexTokenDto } from '../../../api/generated';
 import { TokenListCards } from '../../../components/explore/components/TokenListCards';
 import { TokenListTable } from '../../../components/explore/components/TokenListTable';
@@ -70,15 +71,9 @@ const DexExploreTokens = () => {
   else if (data) resultMessage = t('dex.tokenExplorer.count', { count: data.meta.totalItems });
 
   return (
-    <div className="dex-token-explorer">
+    <div className="exchange dex-token-explorer">
       <section aria-labelledby="dex-token-title">
-        <header className="dex-token-explorer__heading">
-          <div>
-            <h1 id="dex-token-title">{t('dex.exploreTokens.title')}</h1>
-            <p>{t('dex.tokenExplorer.description')}</p>
-          </div>
-          <span className="dex-token-explorer__network">æternity</span>
-        </header>
+        <MarketIntro page="tokens" titleId="dex-token-title" />
         <DexTokenExplorerToolbar
           search={search}
           sort={sort}

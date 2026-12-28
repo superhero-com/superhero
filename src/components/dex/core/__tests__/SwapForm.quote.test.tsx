@@ -33,6 +33,7 @@ const dex = vi.hoisted(() => ({
   pools: new Map<string, Pool>(),
   routes: [] as string[][],
   routerCalls: 0,
+  offline: false,
 }));
 
 function pool(address: string, tokenA: string, tokenB: string, reserveA: number, reserveB: number) {
@@ -94,6 +95,7 @@ vi.mock('../../../../libs/dex', async (importOriginal) => ({
     router: {
       get_amounts_out: async (amountIn: bigint, path: string[]) => {
         dex.routerCalls += 1;
+        if (dex.offline) throw new Error('Router unavailable');
         return { decodedResult: routerAmountsOut(amountIn, path) };
       },
     },
@@ -140,7 +142,7 @@ async function pay(amount: string) {
 }
 
 async function confirmSwap() {
-  fireEvent.click(await screen.findByRole('button', { name: /Review swap/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Review (swap|conversion)/ }));
   const dialog = await screen.findByRole('dialog');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm in Wallet' }));
   return dialog;
@@ -150,6 +152,7 @@ beforeEach(() => {
   dex.pools.clear();
   dex.routes = [];
   dex.routerCalls = 0;
+  dex.offline = false;
   executeSwap.mockReset();
   executeSwap.mockResolvedValue('th_swap');
   serveSwapRoutes();
@@ -178,6 +181,17 @@ describe('a swap quoted from the backend’s routes', () => {
     }));
   });
 
+  it('never offers a spot-price estimate as a quote when the router fails', async () => {
+    pool('ct_pair', WAE, out.address, 1000, 2000);
+    dex.routes = [['ct_pair']];
+    dex.offline = true;
+    renderSwap(out);
+    await pay('10');
+    expect(await screen.findByRole('button', { name: 'Quote unavailable' })).toBeDisabled();
+    expect(screen.getByLabelText(/You receive/)).toHaveValue('');
+    expect(executeSwap).not.toHaveBeenCalled();
+  });
+
   it('routes around an empty pool', async () => {
     pool('ct_empty', WAE, out.address, 0, 0);
     pool('ct_wae_mid', WAE, mid.address, 1000, 1000);
@@ -189,7 +203,13 @@ describe('a swap quoted from the backend’s routes', () => {
     await pay('10');
 
     await waitFor(() => expect(screen.getByLabelText(/You receive/)).toHaveAttribute('title', routerQuote(10, path)));
-    await confirmSwap();
+    expect(screen.getByText('2 pools × 0.3%')).toBeInTheDocument();
+    expect(screen.getByText('0.03 AE')).toBeInTheDocument();
+    const nextIn = routerQuote(10, [WAE, mid.address]);
+    const midFee = new BigNumber(nextIn).times('0.003').toFormat();
+    expect(screen.getByText(`${midFee} MID`)).toBeInTheDocument();
+    const dialog = await confirmSwap();
+    expect(within(dialog).getByText('0.03 AE')).toBeInTheDocument();
     expect(executeSwap).toHaveBeenCalledWith(expect.objectContaining({ path }));
   });
 
@@ -226,7 +246,10 @@ describe('wrapping AE', () => {
     await pay('3.5');
 
     await waitFor(() => expect(screen.getByLabelText(/You receive/)).toHaveAttribute('title', '3.5'));
-    await confirmSwap();
+    expect(screen.queryByText(/slippage/i)).toBeNull();
+    expect(screen.getByText(/None · exact 1:1/)).toBeInTheDocument();
+    const dialog = await confirmSwap();
+    expect(within(dialog).queryByText(/slippage|price impact|deadline/i)).toBeNull();
     expect(executeSwap).toHaveBeenCalledWith(expect.objectContaining({
       amountIn: '3.5', amountOut: '3.5', tokenIn: ae, tokenOut: wae,
     }));

@@ -1,6 +1,7 @@
 import { DexPairService } from '@/api/generated';
 import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
+import { ReadingGuide } from '../MarketIntro';
 import { PoolCandlestickChart } from '../components/charts/PoolCandlestickChart';
 import {
   PoolHeader,
@@ -34,7 +35,7 @@ const PoolDetail = () => {
   });
 
   return (
-    <div className="mx-auto md:px-5 md:py-0 flex flex-col gap-6 md:gap-8 min-h-screen">
+    <div className="market-detail market-detail--pool">
       <PoolHeader
         address={address}
         pairData={pairData}
@@ -44,6 +45,7 @@ const PoolDetail = () => {
       />
       {pairData && !failed && (
       <>
+        <ReadingGuide pair />
         <PoolStatsOverview
           key={address}
           pairData={chainPair?.pair ?? pairData}

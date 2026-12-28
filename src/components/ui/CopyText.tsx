@@ -1,3 +1,4 @@
+import { Check, Copy } from 'lucide-react';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/utils';
@@ -50,13 +51,13 @@ const CopyText = ({ value, className = '', bordered = false }: CopyTextProps) =>
       >
         {copied ? (
           <span className="flex items-center gap-1">
-            ✓
+            <Check size={15} aria-hidden />
             {' '}
             {t('buttons.copied')}
           </span>
         ) : (
           <span className="flex items-center gap-1">
-            📋
+            <Copy size={15} aria-hidden />
             {' '}
             {t('buttons.copy')}
           </span>

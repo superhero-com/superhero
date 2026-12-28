@@ -33,6 +33,9 @@ import {
   scanningForAccountsAtom,
   reconnectWalletAtom,
   walletNotFoundAtom,
+  externalAccountsAtom,
+  type ExternalAccount,
+  type ExternalSwitch,
 } from '../atoms/walletAtoms';
 import { liquidityPositionsAtom } from '../features/dex/atoms/positionsAtoms';
 import i18n from '../i18n';
@@ -47,6 +50,19 @@ const RECONNECT_WALLET_DETECTION_TIMEOUT_MS = 15_000;
 
 /** The user may have to unlock the wallet before its connect prompt. */
 const RECONNECT_PROMPT_LIMIT_MS = 60_000;
+
+/** Set while the wallet app is asked for another account: its answer may replace the active one. */
+const ADD_REQUEST = 'wallet:addRequest';
+const ADD_REQUEST_LIMIT_MS = 10 * 60_000;
+function takeAddRequest(): boolean {
+  try {
+    const age = Date.now() - Number(localStorage.getItem(ADD_REQUEST) ?? 0);
+    localStorage.removeItem(ADD_REQUEST);
+    return age >= 0 && age < ADD_REQUEST_LIMIT_MS;
+  } catch {
+    return false;
+  }
+}
 
 type Reconnection = { result: Promise<string | null> };
 /** The reconnect in progress. Everyone waits for the same one, so the wallet prompts once. */
@@ -119,6 +135,7 @@ export function useWalletConnect() {
   const connectingWalletRef = useRef(connectingWallet);
   const connectWalletRef = useRef<(() => Promise<string | null>) | null>(null);
   const reconnectWalletRef = useRef<(() => Promise<string | null>) | null>(null);
+  const switchToExternalRef = useRef<((address?: string) => Promise<ExternalSwitch>) | null>(null);
 
   // Use only the current build network (mainnet or testnet; VITE_NETWORK)
   const availableNetworks = [CURRENT_NETWORK];
@@ -129,7 +146,7 @@ export function useWalletConnect() {
       const query = Object.fromEntries(new URLSearchParams(location.search).entries());
       const hasAddressQuery = Boolean(query.address);
 
-      if (query.address && !activeAccount) {
+      if (query.address && (!activeAccount || takeAddRequest())) {
         const address = query.address as string;
         const addressValidation = validateHash(address);
 
@@ -138,14 +155,25 @@ export function useWalletConnect() {
           return;
         }
 
+        if (activeAccount) {
+          setWalletConnected(false);
+          setWalletInfo(undefined);
+          setAccounts([]);
+        }
         await addStaticAccount(address);
       }
       // Always consume this query param so future disconnects don't
       // auto-restore a static account from stale URL state.
-      if (hasAddressQuery) navigate({ search: '' });
+      if (hasAddressQuery) {
+        const keepReceiveTab = location.pathname === '/get-ae' && location.hash === '#receive-ae';
+        navigate(keepReceiveTab ? { search: '', hash: location.hash } : { search: '' });
+      }
     }
     checkAddressWalletConnection();
-  }, [activeAccount, addStaticAccount, location.search, navigate]);
+  }, [
+    activeAccount, addStaticAccount, location.search, location.pathname, location.hash, navigate,
+    setAccounts, setWalletConnected, setWalletInfo,
+  ]);
 
   // Drop per-account caches for addresses no longer in this session (balance, tokens,
   // DEX activity / LP) so localStorage does not grow without bound across past accounts.
@@ -241,12 +269,26 @@ export function useWalletConnect() {
     });
   }
 
+  /** Asks the wallet app for an account to use next to the ones that are already here. */
+  async function deepLinkAddAccount() {
+    try {
+      localStorage.setItem(ADD_REQUEST, String(Date.now()));
+    } catch {
+      // The account then has to be added after logging out.
+    }
+    await deepLinkWalletConnect();
+  }
+
   async function deepLinkWalletConnect() {
+    const { origin, pathname, hash } = window.location;
+    // The address is read from the query. A fragment before it swallows the callback.
+    // Never include unrelated query data or private invitation fragments in wallet URLs.
+    const base = origin + pathname;
+    const section = pathname === '/get-ae' && hash === '#receive-ae' ? hash : '';
     openDeepLink({
       type: 'address',
-      'x-success': `${window.location.href.split('?')[0]
-      }?address={address}&networkId={networkId}`,
-      'x-cancel': window.location.href.split('?')[0],
+      'x-success': `${base}?address={address}&networkId={networkId}${section}`,
+      'x-cancel': base + section,
     });
   }
 
@@ -366,6 +408,52 @@ export function useWalletConnect() {
     }
   }
 
+  /**
+   * Moves the app to an account of the user's extension. Only once the extension answered with that
+   * very account: until then, and when it fails, the app stays on the account it was on. Without an
+   * address, any account but the active one will do.
+   */
+  async function switchToExternal(wanted?: string): Promise<ExternalSwitch> {
+    await store.get(reconnectionAtom)?.result;
+    const account = store.get(activeAccountAtom);
+    const used = store.get(externalAccountsAtom) as ExternalAccount[];
+    let info = store.get(walletInfoAtom)
+      ?? used.find(({ walletInfo: { type } = {} }) => type === 'extension')?.walletInfo;
+    let promptLimit: ReturnType<typeof setTimeout> | undefined;
+    setConnectingWallet(true);
+    try {
+      if (!aeSdk.rpcClient) {
+        wallet.current ??= await scanForWallets();
+        if (!wallet.current) return 'not-found';
+        info = await aeSdk.connectToWallet(wallet.current.getConnection());
+      }
+      await Promise.race([
+        // As in subscribeAddress, the runtime expects the string values.
+        aeSdk.subscribeAddress('subscribe' as any, 'connected'),
+        new Promise((_resolve, reject) => {
+          promptLimit = setTimeout(() => reject(new Error('No answer')), RECONNECT_PROMPT_LIMIT_MS);
+        }),
+      ]);
+      // The user moved to another account, or signed out, while the wallet's prompt was open.
+      if (store.get(activeAccountAtom) !== account) return 'failed';
+      const [address] = aeSdk.addresses();
+      if (!address) return 'failed';
+      if (wanted ? address !== wanted : address === account) return 'other-account';
+      store.set(walletNotFoundAtom, false);
+      setWalletInfo(info);
+      setWalletConnected(true);
+      setAccounts([address]);
+      setActiveAccount(address);
+      return 'switched';
+    } catch {
+      return 'failed';
+    } finally {
+      clearTimeout(promptLimit);
+      setConnectingWallet(false);
+    }
+  }
+  switchToExternalRef.current = switchToExternal;
+
   useEffect(() => {
     activeAccountRef.current = activeAccount;
   }, [activeAccount]);
@@ -390,6 +478,7 @@ export function useWalletConnect() {
       localStorage.removeItem('wallet:balance');
       localStorage.removeItem('dex:recentActivities');
       localStorage.removeItem('liquidityPositions');
+      localStorage.removeItem('wallet:externalAccounts');
     } catch {
       // ignore storage errors
     }
@@ -415,6 +504,7 @@ export function useWalletConnect() {
     store.set(reconnectionAtom, undefined);
     setConnectingWallet(false);
     setWalletInfo(undefined);
+    store.set(externalAccountsAtom, []);
 
     setWalletConnected(false);
     setActiveAccount(undefined);
@@ -489,7 +579,10 @@ export function useWalletConnect() {
   const attemptReconnection = useCallback(async () => {
     // Ahead of the early returns: a later signature reconnects through the atom, even on a page
     // where nothing does so now.
-    store.set(reconnectWalletAtom, { reconnect: () => reconnectWalletRef.current() });
+    store.set(reconnectWalletAtom, {
+      reconnect: () => reconnectWalletRef.current(),
+      switchTo: (address) => switchToExternalRef.current(address),
+    });
 
     // Prevent multiple reconnection attempts
     if (reconnectionAttemptedRef.current) {
@@ -546,6 +639,7 @@ export function useWalletConnect() {
     connectWallet,
     connectWalletForAction,
     deepLinkWalletConnect,
+    deepLinkAddAccount,
     disconnectWallet,
     scanForWallets,
     connectingWallet,

@@ -17,7 +17,7 @@ describe('normalizeLinkSignature', () => {
 
   it('rejects unsupported signature shapes', () => {
     expect(() => normalizeLinkSignature({ unexpected: true })).toThrow(
-      'Wallet did not return a valid signature',
+      'Your wallet didn’t provide a valid signature.',
     );
   });
 });

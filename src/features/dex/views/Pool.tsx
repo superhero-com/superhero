@@ -1,6 +1,10 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import PageSpaceHero from '../../../components/hero-banner/PageSpaceHero';
+import {
+  ArrowRight, ChevronDown, ChartPie, Layers, Wallet,
+} from 'lucide-react';
+import { MarketIntro } from '../MarketIntro';
+import { PoolGuide } from '../PoolGuide';
 import RecentActivity from '../../../components/dex/supporting/RecentActivity';
 import { useAccount } from '../../../hooks';
 import { AddLiquidityForm, RemoveLiquidityForm } from '../components';
@@ -27,64 +31,62 @@ const PoolContent = () => {
   };
 
   return (
-    <div className="mx-auto md:py-0 flex flex-col gap-6 md:gap-8 min-h-screen">
-      <PageSpaceHero
-        className="ui-hero px-5 py-5 md:px-8 md:py-7 text-left"
-        supernovaColor="rgba(0,229,255,.45)"
-      >
-        <h1 className="m-0 text-2xl md:text-3xl font-extrabold leading-tight text-white">
-          {t('pool.bannerTitle')}
-        </h1>
-        <p className="mt-2 mb-0 max-w-2xl text-sm md:text-base leading-relaxed text-white/75">
-          {t('pool.bannerSubtitle')}
-        </p>
-        <Link
-          to="/defi/explore/pools"
-          className="mt-4 inline-flex items-center rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-white no-underline hover:bg-white/15"
-        >
-          {t('pool.bannerCta')}
-        </Link>
-      </PageSpaceHero>
-      {/* Top Row - Forms and Positions */}
-      <div className="grid grid-cols-1 min-[1360px]:grid-cols-[480px_minmax(560px,1fr)] gap-6 md:gap-8 items-start">
-        {/* Mobile: Forms First, Desktop: Forms First (left column) */}
-        <div className="min-[1360px]:order-1 order-1">
-          {/* Liquidity Forms */}
-          <div id="liquidity-forms-section" className="min-[1360px]:sticky min-[1360px]:top-5 flex flex-col gap-6">
+    <div className="exchange liquidity-page">
+      <MarketIntro page="manage" />
+      <div className="exchange-grid">
+        <div className="pool-workbench">
+          <nav className="pool-shortcuts" aria-label={t('poolsGuide.manage')}>
+            <a href="#my-liquidity">
+              <Layers size={16} aria-hidden />
+              {t('poolsGuide.mine')}
+            </a>
+            <Link to="/defi/portfolio">
+              <ChartPie size={16} aria-hidden />
+              {t('discovery:portfolio')}
+            </Link>
+            <Link to="/defi/pool/add-tokens">
+              <Wallet size={16} aria-hidden />
+              {t('poolsGuide.wallet')}
+            </Link>
+            <a href="#pool-practice">
+              {t('poolsGuide.practice')}
+              <ArrowRight size={16} aria-hidden />
+            </a>
+          </nav>
+          <div id="liquidity-forms-section">
             {currentAction === 'remove' ? (
-              <RemoveLiquidityForm />
-            ) : (
-              <AddLiquidityForm />
-            )}
+              <RemoveLiquidityForm key={selectedPosition?.pair.address} />
+            ) : <AddLiquidityForm />}
+          </div>
+          <div id="my-liquidity" tabIndex={-1}>
+            <LiquidityPositionsPanel
+              key={activeAccount || 'disconnected'}
+              connected={!!activeAccount}
+              positions={positions}
+              loading={loading}
+              error={error}
+              selectedPair={selectedPosition?.pair.address}
+              onRefresh={() => { refreshPositions(); }}
+              onAdd={(position) => {
+                if (position) selectPositionForAdd(position); else clearSelection();
+                handleFormSelect();
+              }}
+              onRemove={(position) => {
+                selectPositionForRemove(position);
+                handleFormSelect();
+              }}
+            />
           </div>
         </div>
-
-        {/* Mobile: Positions Second, Desktop: Positions Second (right column) */}
-        <div className="min-[1360px]:order-2 order-2">
-          <LiquidityPositionsPanel
-            key={activeAccount || 'disconnected'}
-            connected={!!activeAccount}
-            positions={positions}
-            loading={loading}
-            error={error}
-            selectedPair={selectedPosition?.pair.address}
-            onRefresh={() => { refreshPositions(); }}
-            onAdd={(position) => {
-              if (position) selectPositionForAdd(position); else clearSelection();
-              handleFormSelect();
-            }}
-            onRemove={(position) => {
-              selectPositionForRemove(position);
-              handleFormSelect();
-            }}
-          />
-          {/* Recent Activity under Your Liquidity Positions */}
-          <div className="mt-6">
-            <RecentActivity />
-          </div>
-        </div>
+        <PoolGuide />
       </div>
-
+      <details className="exchange-history">
+        <summary>
+          {t('lab.history')}
+          <ChevronDown size={18} aria-hidden />
+        </summary>
+        <RecentActivity />
+      </details>
     </div>
   );
 };

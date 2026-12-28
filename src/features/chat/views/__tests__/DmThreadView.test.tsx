@@ -2,7 +2,9 @@ import {
   act, fireEvent, render, screen, waitFor, within,
 } from '@testing-library/react';
 import { Provider, createStore } from 'jotai';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import {
+  MemoryRouter, Outlet, Route, Routes,
+} from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
@@ -25,6 +27,9 @@ const relay = vi.hoisted(() => ({ publish: vi.fn<() => Promise<string>>() }));
 const session = vi.hoisted(() => ({
   isUnlocked: true, isUnlocking: false, canUnlock: true, error: null, unlock: vi.fn(),
 }));
+// The account is a wallet on this device.
+vi.mock('@/features/wallet/manifest-store', () => ({ indexForAddress: () => 0 }));
+vi.mock('@/hooks', () => ({ useAccount: () => ({ activeAccount: 'ak_me' }) }));
 vi.mock('../../hooks/useRoomSession', () => ({ useRoomSession: () => session }));
 
 const service = new DirectMessageService(
@@ -50,7 +55,11 @@ function openThread(chat: Partial<ChatContextValue> = {}, store = createStore())
         } as ChatContextValue}
       >
         <MemoryRouter initialEntries={[`/chat/dm/${PEER}`]}>
-          <Routes><Route path="/chat/dm/:address" element={<DmThreadView />} /></Routes>
+          <Routes>
+            <Route element={<Outlet context={{}} />}>
+              <Route path="/chat/dm/:address" element={<DmThreadView />} />
+            </Route>
+          </Routes>
         </MemoryRouter>
       </ChatContext.Provider>
     </Provider>,
@@ -76,7 +85,7 @@ beforeEach(() => {
 describe('a direct message thread', () => {
   it('shows a sent message once, empties the box, and has it after a reload', async () => {
     const { unmount } = openThread();
-    expect(screen.getByText(/Start a conversation/)).toBeInTheDocument();
+    expect(screen.getByText('Send a direct message to this superhero.')).toBeInTheDocument();
 
     write('  Hello!  ');
     fireEvent.click(sendButton());
@@ -208,7 +217,7 @@ describe('a direct message thread', () => {
     session.isUnlocked = false;
     openThread();
 
-    expect(screen.getByText('Chat is locked.')).toBeInTheDocument();
+    expect(screen.getByText('Unlock chat to read and send messages.')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Unlock chat' }));
     expect(session.unlock).toHaveBeenCalled();

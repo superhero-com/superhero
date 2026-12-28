@@ -5,9 +5,8 @@ import type { PostingBanner } from '../hooks/useEnablePosting';
 
 interface PostingBannerCardProps {
   banner: PostingBanner;
-  onLink: () => void;
-  onBuy: (tokenAddress?: string) => void;
-  onCheckAgain: () => void;
+  onLink?: () => void;
+  onCheckAgain?: () => void;
 }
 
 /**
@@ -18,21 +17,13 @@ interface PostingBannerCardProps {
 export const PostingBannerCard = ({
   banner,
   onLink,
-  onBuy,
   onCheckAgain,
 }: PostingBannerCardProps) => {
   const {
-    icon: Icon, tone, text, action, gate, tokenAddress,
+    icon: Icon, tone, text, action, gate,
   } = banner;
   return (
-    <div
-      className={cn(
-        'flex flex-col gap-3 rounded-xl border p-4',
-        tone === 'gate'
-          ? 'border-primary/40 bg-primary/5'
-          : 'border-border bg-card',
-      )}
-    >
+    <div className="chat-access">
       <div className="flex items-start gap-3">
         {tone === 'info' ? (
           <Spinner className="mt-0.5 h-5 w-5 shrink-0" />
@@ -49,13 +40,8 @@ export const PostingBannerCard = ({
       </div>
       <div className="flex flex-wrap gap-2">
         {action === 'link' && (
-          <Button size="sm" onClick={onLink}>
-            Link your Nostr key
-          </Button>
-        )}
-        {action === 'buy' && (
-          <Button size="sm" onClick={() => onBuy(tokenAddress)}>
-            Buy token
+          <Button className="chat-action" size="sm" onClick={onLink}>
+            Link key to join
           </Button>
         )}
         {gate === 'provisioning' && (

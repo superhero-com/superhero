@@ -9,19 +9,18 @@ import { forceBrowserTab, forceStandalone } from './helpers/display-mode';
  * and "connect the wallet app": self-custody, created in-page, with its BIP39
  * seed DERIVED from a platform passkey's PRF output rather than transcribed by
  * the user. The modal that offers it is the same on the website and in the
- * installed PWA: Passkey, Superhero Wallet, AI agent. The only thing that
+ * installed PWA: Create, Existing wallet, AI agent. The only thing that
  * differs is what the wallet card does, and the difference is not cosmetic:
  *
- *  1. Passkey — BOTH surfaces, and the tap on the card runs the ceremony.
+ *  1. Create — BOTH surfaces. A note on the backup, then the passkey ceremony.
  *  2. Wallet card in the installed app — IMPORT (seed phrase / private key),
- *     straight onto the field. The connect handoff is a redirect, and a
+ *     one note, then the field. The connect handoff is a redirect, and a
  *     redirect out of an installed PWA does not come back cleanly.
  *  3. Wallet card in a browser tab — CONNECT the extension or wallet app,
  *     which signs; this page never sees a secret. No import on the web.
- *  4. Chat — PWA ONLY. It derives a Nostr identity from the wallet seed and
- *     keeps key material in client storage; a browser tab has no durable store
- *     for it (Safari's 7-day ITP eviction, "clear browsing data"), and losing
- *     that key silently loses the ability to decrypt your own history.
+ *  4. Chat — BOTH surfaces. Its key is derived from the wallet on unlock and
+ *     held in memory only, so a browser tab stores nothing the app does not.
+ *     Without a wallet the page still lists the public rooms.
  *
  * Every one of these fails INVISIBLY when it regresses — an option that should
  * not be there works right up until the user needs the key back, and an option
@@ -29,7 +28,7 @@ import { forceBrowserTab, forceStandalone } from './helpers/display-mode';
  * directions, on the real surfaces rather than in a unit test of the predicate.
  *
  * These tests need a virtual authenticator (headless Chromium has none, so the
- * Passkey card would render disabled) and a dev server whose VITE_WEBAUTHN_RP_ID
+ * Create card would offer a phrase instead) and a dev server whose VITE_WEBAUTHN_RP_ID
  * matches its origin — see playwright.config.ts.
  */
 
@@ -53,10 +52,12 @@ const importOption = (page: Page) => page.getByRole('button', { name: /import an
 
 /** The three cards, in the one modal both surfaces share. */
 const modal = (page: Page) => page.getByRole('dialog');
-const passkeyCard = (page: Page) => modal(page).getByRole('button', { name: /^passkey/i });
+const createCard = (page: Page) => modal(page).getByRole('button', { name: /^create a wallet/i });
 const walletCard = (page: Page) => modal(page).getByTestId('wallet-option');
-const agentCard = (page: Page) => modal(page).getByRole('button', { name: /onboard your ai agent/i });
+const agentCard = (page: Page) => modal(page).getByRole('button', { name: /set up an ai agent/i });
 
+/** The step before the import flow, in the installed app only. */
+const importAction = (page: Page) => modal(page).getByRole('button', { name: 'Continue to import' });
 /** The import flow's first screen — the phrase field, no choice screen before it. */
 const importScreen = (page: Page) => page.getByRole('heading', { name: /import your wallet/i })
   .filter({ visible: true });
@@ -66,7 +67,7 @@ test.describe('one sign-in modal, three cards, on both surfaces', () => {
     { name: 'a browser tab', force: forceBrowserTab },
     { name: 'the installed app', force: forceStandalone },
   ] as const).forEach((surface) => {
-    test(`${surface.name}: Connect opens the modal with Passkey, Wallet and Agent`, async ({ page }) => {
+    test(`${surface.name}: Connect opens the modal with Create, Existing wallet and Agent`, async ({ page }) => {
       // The PWA used to skip this modal and open the onboarding overlay's own
       // choice screen instead — a second, different set of options in front of
       // the same three. Same modal, same cards, same order, everywhere now.
@@ -74,17 +75,17 @@ test.describe('one sign-in modal, three cards, on both surfaces', () => {
       const auth = await addVirtualAuthenticator(page);
       await clickConnect(page);
 
-      await expect(passkeyCard(page)).toBeVisible();
+      await expect(createCard(page)).toBeVisible();
       await expect(walletCard(page)).toBeVisible();
       await expect(agentCard(page)).toBeVisible();
       // No onboarding overlay behind or in front of it.
       await expect(chooseScreen(page)).toHaveCount(0);
 
-      // Enabled, not merely present: the passkey card renders disabled with "Not
-      // available on this device/browser" wherever no platform authenticator
-      // exists, and a regression that hid the wallet again would look like that.
-      await expect(passkeyCard(page)).toBeEnabled();
-      await expect(passkeyCard(page)).not.toContainText(/not available/i);
+      // Offering the passkey, not merely present: where no platform authenticator
+      // exists the card falls back to a recovery phrase, and a regression in the
+      // probe would look like that.
+      await expect(createCard(page)).toBeEnabled();
+      await expect(createCard(page)).toContainText(/use a passkey/i);
 
       await auth.dispose();
     });
@@ -92,7 +93,7 @@ test.describe('one sign-in modal, three cards, on both surfaces', () => {
 });
 
 test.describe('the wallet card is the one thing that differs', () => {
-  test('a browser tab: it expands, under its own header, into Connect', async ({ page }) => {
+  test('a browser tab: it opens the steps to Connect', async ({ page }) => {
     await forceBrowserTab(page);
     const auth = await addVirtualAuthenticator(page);
     await clickConnect(page);
@@ -100,31 +101,31 @@ test.describe('the wallet card is the one thing that differs', () => {
     await expect(walletCard(page)).toContainText(/connect/i);
     await walletCard(page).click();
 
-    const connect = modal(page).getByRole('button', { name: /connect wallet/i });
-    await expect(connect).toBeVisible();
-    // Under the wallet card, above the agent card — not appended after the list.
-    const walletY = (await walletCard(page).boundingBox())!.y;
-    const connectY = (await connect.boundingBox())!.y;
-    const agentY = (await agentCard(page).boundingBox())!.y;
-    expect(connectY).toBeGreaterThan(walletY);
-    expect(connectY).toBeLessThan(agentY);
+    await expect(modal(page).getByRole('heading', { name: 'Connect Superhero Wallet' })).toBeVisible();
+    await expect(modal(page).getByRole('button', { name: /connect wallet/i })).toBeVisible();
     // And no way to paste a secret on the web.
+    await expect(importAction(page)).toHaveCount(0);
     await expect(importScreen(page)).toHaveCount(0);
     await expect(importOption(page)).toHaveCount(0);
+
+    await modal(page).getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(walletCard(page)).toBeVisible();
 
     await auth.dispose();
   });
 
-  test('the installed app: it opens the import flow straight onto the phrase field', async ({ page }) => {
+  test('the installed app: it opens the import flow onto the phrase field', async ({ page }) => {
     // The connect handoff is a redirect that does not come back cleanly from an
-    // installed app, so here the card imports instead — and goes directly to
+    // installed app, so here the card imports instead — one explanation, then
     // the field, with no choice screen in between.
     await forceStandalone(page);
     const auth = await addVirtualAuthenticator(page);
     await clickConnect(page);
 
-    await expect(walletCard(page)).toContainText(/import/i);
+    await expect(walletCard(page)).toContainText(/restore your wallet here/i);
     await walletCard(page).click();
+    await expect(modal(page).getByRole('button', { name: /connect wallet/i })).toHaveCount(0);
+    await importAction(page).click();
 
     await expect(importScreen(page)).toBeVisible();
     await expect(chooseScreen(page)).toHaveCount(0);
@@ -132,31 +133,38 @@ test.describe('the wallet card is the one thing that differs', () => {
 
     // Back returns to the modal, not to a choice screen the user never saw.
     await page.getByRole('button', { name: /go back/i }).click();
-    await expect(walletCard(page)).toBeVisible();
     await expect(importScreen(page)).toHaveCount(0);
+    await expect(chooseScreen(page)).toHaveCount(0);
+    await modal(page).getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(walletCard(page)).toBeVisible();
 
     await auth.dispose();
   });
 });
 
-test.describe('chat is PWA-only', () => {
+test.describe('chat is on both surfaces', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('the installed app shows Chat in the footer', async ({ page }) => {
-    await forceStandalone(page);
-    await page.goto('/');
+  [
+    { surface: 'the installed app', force: forceStandalone },
+    { surface: 'a mobile browser tab', force: forceBrowserTab },
+  ].forEach(({ surface, force }) => {
+    test(`${surface} opens Chat from the tab bar and from the menu`, async ({ page }) => {
+      await force(page);
+      await page.goto('/');
 
-    await expect(page.getByRole('link', { name: /^chat$/i })).toBeVisible();
-  });
+      const tabs = page.getByRole('navigation', { name: 'Mobile navigation' });
+      await expect(tabs.getByRole('link')).toHaveText(['Feed', 'Discover', 'Shorts', 'Chat']);
+      await tabs.getByRole('link', { name: 'Chat' }).click();
+      await expect(page).toHaveURL(/\/chat$/);
+      await expect(page.getByRole('region', { name: 'Community rooms' })).toBeVisible();
 
-  test('a mobile browser tab does not', async ({ page }) => {
-    // The unsafe direction: a tab has no durable store for the Nostr key.
-    await forceBrowserTab(page);
-    await page.goto('/');
-
-    // Anchor on a sibling item so this cannot pass because the footer is missing.
-    await expect(page.getByRole('link', { name: /^home$/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^chat$/i })).toHaveCount(0);
+      // Not from '/', which moves a first visit on to the welcome page and closes the menu.
+      await page.goto('/faq');
+      await page.getByRole('button', { name: 'Open menu' }).click();
+      await page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: 'Chat' }).click();
+      await expect(page).toHaveURL(/\/chat$/);
+    });
   });
 });
 
@@ -181,7 +189,7 @@ test.describe('the passkey wallet can actually be created', () => {
     { name: 'the installed app', force: forceStandalone },
     { name: 'a browser tab', force: forceBrowserTab },
   ] as const).forEach((surface) => {
-    test(`${surface.name}: tapping Passkey runs the ceremony and produces a signable wallet`, async ({ page }) => {
+    test(`${surface.name}: creating with a passkey runs the ceremony and produces a signable wallet`, async ({ page }) => {
       test.setTimeout(120_000);
 
       await surface.force(page);
@@ -190,9 +198,10 @@ test.describe('the passkey wallet can actually be created', () => {
       await clickConnect(page);
       await expect(await inlineManifest(page)).toBeNull();
 
-      // The tap on the card IS the choice: no second screen asking passkey vs
-      // phrase vs import, no second tap. Straight into the ceremony.
-      await passkeyCard(page).click();
+      // The card explains the backup first; its button goes straight into the
+      // ceremony, with no second screen asking passkey vs phrase vs import.
+      await createCard(page).click();
+      await modal(page).getByRole('button', { name: 'Create with passkey' }).click();
       // Argon2id runs between the ceremony and the next screen. The choice
       // screen must not have appeared along the way.
       await expect(chooseScreen(page)).toHaveCount(0);

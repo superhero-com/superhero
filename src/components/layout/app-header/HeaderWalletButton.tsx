@@ -1,11 +1,12 @@
 import { AccountSettingsItem } from '@/features/profile-images/AccountSettingsDialog';
+import { MenuAccounts } from '@/features/accounts/MenuAccounts';
 import { useViewerAccess } from '@/features/profile-images/useViewerAccess';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/ae-dropdown-menu';
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAccount } from '../../../hooks';
@@ -20,6 +21,7 @@ const HeaderWalletButton = () => {
   const { signOut } = useViewerAccess();
   const { decimalBalance } = useAccount();
   const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
   const handleLogout = async () => {
     signOut?.();
     await disconnectWallet();
@@ -31,24 +33,7 @@ const HeaderWalletButton = () => {
     }
   };
 
-  // If not connected, show the connect button. ConnectWalletButton owns the
-  // standalone gate: in an installed PWA it opens the inline onboarding flow,
-  // otherwise it opens the external connect modal.
-  if (!activeAccount) {
-    return (
-      <ConnectWalletButton
-        variant="dex"
-        label={t('buttons.connectWalletDex')}
-        className={[
-          'min-h-11 w-full gap-2 rounded-xl text-sm sm:rounded-full',
-          'sm:border-solid sm:border-white/[0.16] sm:bg-white/[0.035]',
-          'sm:shadow-none hover:sm:shadow-none sm:hover:bg-white/[0.07]',
-          'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5d88ff]',
-          'focus-visible:ring-0 focus-visible:ring-offset-0',
-        ].join(' ')}
-      />
-    );
-  }
+  if (!activeAccount) return <ConnectWalletButton block />;
 
   // If connected, show user info with clickable avatar and separate menu button
   return (
@@ -72,7 +57,7 @@ const HeaderWalletButton = () => {
         />
       </button>
 
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
@@ -85,7 +70,7 @@ const HeaderWalletButton = () => {
         </DropdownMenuTrigger>
 
         <DropdownMenuContent
-          className="min-w-[320px] max-w-[360px] p-4 z-[1101]"
+          className="account-menu min-w-[320px] max-w-[360px] p-4 z-[1101]"
           align="center"
           side="top"
           sideOffset={8}
@@ -98,6 +83,7 @@ const HeaderWalletButton = () => {
             showAddressAndChainName
             contentClassName="px-3 pb-2"
           />
+          <MenuAccounts menu onDone={() => setMenuOpen(false)} />
 
           <DropdownMenuSeparator className="my-3" />
 

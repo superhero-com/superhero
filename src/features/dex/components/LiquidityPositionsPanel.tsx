@@ -79,7 +79,7 @@ const LiquidityPositionsPanel = ({
           <span className="positions-state-icon">{state === 'disconnected' ? <Wallet aria-hidden="true" /> : <Layers aria-hidden="true" />}</span>
           <h3>{t(`positionsCard.${state}Title`)}</h3>
           <p>{t(`positionsCard.${state}Hint`)}</p>
-          {state === 'disconnected' && <ConnectWalletButton label={t('swapCard.connectWallet')} variant="swap" />}
+          {state === 'disconnected' && <ConnectWalletButton label={t('swapCard.connectWallet')} />}
           {state === 'error' && <button type="button" onClick={onRefresh}>{t('poolAdd.retry')}</button>}
           {state === 'empty' && (
           <button type="button" onClick={() => onAdd()}>

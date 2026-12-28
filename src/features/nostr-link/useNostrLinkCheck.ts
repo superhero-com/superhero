@@ -1,14 +1,13 @@
-import {
-  useCallback, useEffect, useRef, useState,
-} from 'react';
-import { useAtom } from 'jotai';
+import { useCallback, useEffect, useRef } from 'react';
+import { useAtom, useSetAtom } from 'jotai';
 
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useTransactionNotification } from '@/features/transaction-notification';
+import { indexForAddress } from '@/features/wallet/manifest-store';
 import { fetchNostrLink, linkNostrIdentity } from './link-flow';
 import { wasDismissedRecently, markDismissed, clearDismissal } from './storage';
-import { deriveInlineLinkIdentity, type DeriveLinkIdentity } from './identity-source';
-import { nostrLinkStatusAtom } from './state';
+import { deriveLinkIdentity, type DeriveLinkIdentity } from './identity-source';
+import { nostrLinkAtom, nostrLinkAttemptAtom, nostrLinkStatusAtom } from './state';
 
 export type NostrLinkStatus =
   | 'idle'
@@ -16,6 +15,8 @@ export type NostrLinkStatus =
   | 'check-error'
   | 'linked'
   | 'prompt'
+  /** Not linked, and the wallet is elsewhere: the chat screens show the setup panel. */
+  | 'setup'
   | 'linking'
   | 'done'
   | 'error';
@@ -24,15 +25,15 @@ export type NostrLinkStatus =
  * Drives the shared `nostrLinkStatusAtom`: on the first ready account it checks
  * whether the account already has a nostr link and, if not (and not dismissed
  * in the last 24h), raises the prompt. `linkNostr` runs the claim/sign/submit
- * round-trip. The nostr identity comes from `deriveIdentity` (defaults to the
- * inline-wallet vault); injectable so a later stage's chat session can supply
- * its own without reinventing this flow.
+ * round-trip. A wallet without a seed here has no key to link yet, so its chat
+ * screens ask instead of the prompt.
  */
 export function useNostrLinkCheck(
-  deriveIdentity: DeriveLinkIdentity = deriveInlineLinkIdentity,
+  deriveIdentity: DeriveLinkIdentity = deriveLinkIdentity,
 ) {
   const [status, setStatus] = useAtom(nostrLinkStatusAtom);
-  const [checkAttempt, setCheckAttempt] = useState(0);
+  const [checkAttempt, setCheckAttempt] = useAtom(nostrLinkAttemptAtom);
+  const setLink = useSetAtom(nostrLinkAtom);
   const generation = useRef(0);
 
   const { activeAccount, signAddressLink } = useAeSdk();
@@ -50,9 +51,11 @@ export function useNostrLinkCheck(
       try {
         const linked = await fetchNostrLink(activeAccount);
         if (generation.current !== current) return;
+        setLink({ address: activeAccount, npub: linked });
         setStatus((previous) => {
           if (previous === 'linked' || previous === 'linking') return previous;
           if (linked) return 'linked';
+          if (indexForAddress(activeAccount) === null) return 'setup';
           return wasDismissedRecently(activeAccount) ? 'done' : 'prompt';
         });
       } catch {
@@ -62,9 +65,9 @@ export function useNostrLinkCheck(
       }
     })();
     return () => { generation.current += 1; };
-  }, [activeAccount, checkAttempt, setStatus]);
+  }, [activeAccount, checkAttempt, setLink, setStatus]);
 
-  const retry = useCallback(() => setCheckAttempt((attempt) => attempt + 1), []);
+  const retry = useCallback(() => setCheckAttempt((attempt) => attempt + 1), [setCheckAttempt]);
   useEffect(() => {
     if (status !== 'check-error') return undefined;
     window.addEventListener('online', retry);
@@ -86,6 +89,7 @@ export function useNostrLinkCheck(
       });
       if (generation.current !== current) return;
       clearDismissal(activeAccount);
+      setLink({ address: activeAccount, npub });
       // `linked`, not `done`: `done` means "unlinked, but resolved for now", and
       // every re-prompt path (`useRequestNostrLinkPrompt`, the unlock check in
       // `useRoomSession`) reopens the dialog on it — so a just-linked account
@@ -96,7 +100,7 @@ export function useNostrLinkCheck(
       notifyError(err instanceof Error ? err.message : 'Failed to link Nostr identity.');
       setStatus('error');
     }
-  }, [activeAccount, status, signAddressLink, deriveIdentity, notifyError, setStatus]);
+  }, [activeAccount, status, signAddressLink, deriveIdentity, notifyError, setLink, setStatus]);
 
   const dismiss = useCallback(() => {
     if (activeAccount) markDismissed(activeAccount);

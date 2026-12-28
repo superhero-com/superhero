@@ -99,6 +99,24 @@ const linksIn = (dialog: HTMLElement) => within(dialog).getAllByRole('textbox')
   .map((field) => (field as HTMLInputElement).value);
 
 describe('funding invite links', () => {
+  it('keeps the last aetto in the preview and in the funded invitation', async () => {
+    openCard();
+    fill('1.000000000000000001', 1);
+    expect(screen.getByText('1.001000000000000001 AE')).toBeInTheDocument();
+    const dialog = await generate('1.000000000000000001', 1);
+    expect(linksIn(dialog)).toHaveLength(1);
+    expect(treasury.balanceOf(INVITER)).toBe(aettos('8.999') - 1n);
+  });
+
+  it('does not send fractional batches or amounts that would round to zero', () => {
+    openCard();
+    fill('1', 1.5);
+    expect(generateButton()).toBeDisabled();
+    fill('0.0000000000000000001', 1);
+    expect(generateButton()).toBeDisabled();
+    expect(treasury.signed).toEqual([]);
+  });
+
   it('funds one link per invite, each worth the amount entered', async () => {
     openCard();
 
@@ -252,13 +270,15 @@ describe('funding invite links', () => {
     });
   });
 
-  it('asks a visitor to connect a wallet instead', () => {
+  it('previews the cost before connection and requires a wallet to generate', () => {
     store.set(activeAccountAtom, undefined);
     openCard();
 
-    expect(amountField()).toBeDisabled();
-    expect(invitesField()).toBeDisabled();
+    fill('1.5', 4);
+    expect(screen.getByText('6.004 AE')).toBeInTheDocument();
+    fireEvent.submit(amountField().closest('form')!);
+    expect(treasury.signed).toEqual([]);
     expect(screen.queryByRole('button', { name: /generate invite links/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /connect wallet to generate/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /connect wallet/i })).toBeInTheDocument();
   });
 });

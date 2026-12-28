@@ -9,6 +9,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Lock } from 'lucide-react';
 
 import Spinner from '@/components/Spinner';
+import { useChatCommunity } from '../components/RoomDirectory';
 import { useGroupInfo } from '../hooks/useGroupInfo';
 import { useGatedRoomSummary } from '../hooks/useGatedRooms';
 import { MemberRow } from '../components/MemberRow';
@@ -41,12 +42,14 @@ const Section = ({
 
 const RoomInfoView = () => {
   const { saleAddress = '' } = useParams();
+  const { data: token } = useChatCommunity(saleAddress);
   const { room } = useGatedRoomSummary(saleAddress);
   const {
-    name, about, isPrivate, members, invited, adminCount, isLoading,
+    name, about, isPrivate, members, invited, adminCount, isLoading, error, refresh,
   } = useGroupInfo(saleAddress);
 
-  const heading = room ? `#${room.symbol}` : name;
+  const symbol = room?.symbol || token?.symbol || token?.name;
+  const heading = symbol ? `#${symbol}` : name;
 
   return (
     <div className="ui-page chat-page chat-detail-page">
@@ -68,19 +71,35 @@ const RoomInfoView = () => {
 
       {about && <p className="mb-4 text-sm text-muted-foreground">{about}</p>}
 
-      <p className="mb-4 text-xs text-muted-foreground">
-        {members.length}
-        {' '}
-        member
-        {members.length === 1 ? '' : 's'}
-        {adminCount > 0 && ` · ${adminCount} admin${adminCount === 1 ? '' : 's'}`}
-        {invited.length > 0 && ` · ${invited.length} invited`}
-      </p>
+      <div className="chat-info-cover">
+        <img src={symbol === 'MUSIC' ? '/manifesto/chat.webp' : '/manifesto/signal.webp'} alt="" />
+        <div>
+          <h2>Room members</h2>
+          <p>Choose the message icon to start a private chat.</p>
+          <Link className="chat-community-link" to={`/trends/tokens/${encodeURIComponent(saleAddress)}`}>View community ↗</Link>
+        </div>
+      </div>
+      {error && (
+        <div className="chat-access" role="alert">
+          <p>Couldn’t load members.</p>
+          <button type="button" onClick={refresh}>Try again</button>
+        </div>
+      )}
+      {!error && !isLoading && (
+        <p className="my-4 text-xs text-muted-foreground">
+          {members.length}
+          {' '}
+          member
+          {members.length === 1 ? '' : 's'}
+          {adminCount > 0 && ` · ${adminCount} admin${adminCount === 1 ? '' : 's'}`}
+          {invited.length > 0 && ` · ${invited.length} invited`}
+        </p>
+      )}
 
       {isLoading && members.length === 0 && (
         <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground">
           <Spinner className="h-4 w-4" />
-          Loading roster…
+          Loading members…
         </div>
       )}
 

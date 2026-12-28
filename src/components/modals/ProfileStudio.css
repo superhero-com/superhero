@@ -1,0 +1,22 @@
+.profile-studio {
+  background: url('/manifesto/stars.svg') top right no-repeat, linear-gradient(150deg,#26183f,#151120 33%);
+  border: 1px solid #564270;
+  box-shadow: 0 24px 64px #050310aa;
+  --neon-teal: #70efed;
+}
+.profile-studio h2 {
+  font: 400 28px/1.15 'SH Anton', Impact, sans-serif;
+  transform: skewX(-5deg);
+  text-transform: uppercase;
+  color: #e6ff38;
+  letter-spacing: .01em;
+}
+.profile-studio :is(input,textarea) { background: #0e0a18; border-color: #483a5d; border-radius: 7px; }
+.profile-studio button.profile-studio-save {
+  background: #e6ff38;
+  color: #110d1d;
+  font-weight: 800;
+  border-radius: 0;
+  clip-path: polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);
+}
+.profile-studio button.profile-studio-save:is(:hover,:focus-visible) { background: white; }

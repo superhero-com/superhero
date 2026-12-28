@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import { linkify } from '../../../utils/linkify';
-import { useWallet } from '../../../hooks';
+import { useFeedDisplayName } from '../hooks/useFeedDisplayName';
 import { useHashtagAllowedChars } from '../../../hooks/useCommunityFactory';
 import type { PostDto } from '../../../api/generated';
 import { compactTime, fullTimestamp } from '../../../utils/time';
@@ -47,9 +47,8 @@ const TokenCreatedActivityItem = memo(({
 }: TokenCreatedActivityItemProps) => {
   const { t } = useTranslation('social');
   const navigate = useNavigate();
-  const { chainNames, profileDisplayNames } = useWallet();
   const creator = item.sender_address;
-  const displayName = (profileDisplayNames?.[creator] ?? chainNames?.[creator] ?? '').trim();
+  const displayName = useFeedDisplayName(creator);
   const creatorLabel = displayName || formatAddress(creator, 6, true);
   const tokenName = useTokenName(item);
   const tokenLink = tokenName ? `/trends/tokens/${tokenName}` : undefined;

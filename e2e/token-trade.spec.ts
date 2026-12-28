@@ -75,8 +75,13 @@ test.afterEach(async () => {
   expect(await contract.supply(), `someone traded #${TOKEN_NAME} during the test; rerun it`).toBe(supply);
 });
 
+/** The community page opens on its posts; the trade card is behind the Trade tab. */
+const openTradeTab = (page: Page) => page.getByRole('navigation', { name: `#${TOKEN_NAME} community` })
+  .getByRole('button', { name: 'Trade', exact: true }).click();
+
 async function openTradeCard(page: Page) {
   await page.goto(`/trends/tokens/${TOKEN_NAME}`);
+  await openTradeTab(page);
   const card = page.getByRole('region', { name: `Trade #${TOKEN_NAME}` });
   await expect(card).toBeVisible({ timeout: 30_000 });
   return {
@@ -104,15 +109,18 @@ test.describe(`trade quotes for #${TOKEN_NAME} match its sale contract`, () => {
       await tokenResponse;
       await route.fallback();
     });
+    const loading = page.getByRole('status').filter({ hasText: 'Loading market data' });
     try {
       await page.goto(`/trends/tokens/${TOKEN_NAME}`);
-      await expect(page.getByRole('region', { name: TOKEN_NAME, exact: true })).toHaveAttribute('aria-busy', 'true');
+      await expect(page.getByRole('heading', { name: `#${TOKEN_NAME}`, exact: true })).toBeVisible();
+      await openTradeTab(page);
+      await expect(loading).toBeVisible();
       await expect(page.getByText('Something went wrong.', { exact: true })).toBeHidden();
     } finally {
       releaseToken();
     }
     await expect(page.getByRole('region', { name: `Trade #${TOKEN_NAME}` })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('region', { name: TOKEN_NAME, exact: true })).toHaveAttribute('aria-busy', 'false');
+    await expect(loading).toBeHidden();
   });
 
   const precisePrefills = {

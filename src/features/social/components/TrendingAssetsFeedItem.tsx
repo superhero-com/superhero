@@ -1,11 +1,12 @@
 import { TokensService, type TokenDto } from '@/api/generated';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import TrendingRail from './TrendingRail';
 import TrendingAssetsPanel from './TrendingAssetsPanel';
 
 const ITEM_LIMIT = 4;
 
-const TrendingAssetsFeedItem = ({ page }: { page: number }) => {
+const TrendingAssetsFeedItem = ({ page, rail = false }: { page: number; rail?: boolean }) => {
   const orderBy = useMemo(() => {
     if (page <= 1) {
       return 'trending_score';
@@ -47,6 +48,7 @@ const TrendingAssetsFeedItem = ({ page }: { page: number }) => {
     return null;
   }
 
+  if (rail) return <TrendingRail items={topTokens} loading={isLoading} />;
   return <TrendingAssetsPanel items={topTokens} loading={isLoading} byMarketCap={page > 1} />;
 };
 

@@ -343,8 +343,6 @@ const CollectInvitationLinkCard = ({
                       ) : (
                         <ConnectWalletButton
                           label={t('common.buttons.connectWalletDex')}
-                          variant="default"
-                          className="text-sm"
                         />
                       )}
 

@@ -263,10 +263,8 @@ export const ShortsUpload = ({ s }: { s: ReturnType<typeof useShorts> }) => {
                     onChange={(event) => { const control = event.currentTarget; choose(Array.from(control.files || [])); control.value = ''; }}
                   />
                   <div className="su-upload-art" aria-hidden="true">
-                    <span className="su-film-card su-film-card-back" />
-                    <span className="su-film-card su-film-card-front"><Clapperboard size={44} strokeWidth={1.25} /></span>
+                    <img src="/manifesto/camera.webp" alt="" />
                     <span className="su-upload-mark"><FileIcon size={22} className={FileIcon === LoaderCircle ? 'su-publish-spinner' : undefined} /></span>
-                    <Sparkles className="su-art-spark" size={23} strokeWidth={1.5} />
                   </div>
                   <h3>{fileHeading}</h3>
                   <p>{file ? file.name : t('upload.choosePrompt')}</p>

@@ -1,8 +1,6 @@
 import { Decimal } from '@/libs/decimal';
-import moment, { Moment } from 'moment';
 import { Encoded, Encoding, isAddressValid } from '@aeternity/aepp-sdk';
 import { FormattedFractionalPrice } from './types';
-import { DATE_LONG } from './constants';
 
 export async function fetchJson<T = any>(
   url: string,
@@ -51,13 +49,6 @@ export function formatFractionalPrice(input: Decimal): FormattedFractionalPrice 
     number: value,
     value,
   };
-}
-
-export function formatLongDate(value: string | Moment) {
-  const date = moment(value);
-  return date.isBefore(moment().subtract(1, 'days'))
-    ? date.format(DATE_LONG)
-    : date.fromNow();
 }
 
 export function ensureAddress<T extends Encoding>(

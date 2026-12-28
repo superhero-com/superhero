@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   fetchNostrLink: vi.fn(),
 }));
 
+vi.mock('@/features/wallet/manifest-store', () => ({ indexForAddress: () => 0 }));
 vi.mock('@/hooks', () => ({
   useAccount: () => ({ activeAccount: mocks.activeAccount }),
 }));

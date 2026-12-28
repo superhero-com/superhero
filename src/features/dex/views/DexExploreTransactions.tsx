@@ -6,6 +6,7 @@ import {
   RotateCcw, TriangleAlert, Wallet, Waves, X,
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
+import { MarketIntro } from '../MarketIntro';
 import { DexService, PairTransactionDto } from '../../../api/generated';
 import type { DataTableResponse } from '../../shared/components/DataTable';
 import { TransactionCard } from '../components/TransactionCard';
@@ -72,15 +73,9 @@ const DexExploreTransactions = () => {
   else if (data) resultMessage = t('dex.transactionExplorer.count', { count: data.meta.totalItems });
 
   return (
-    <div className="dex-token-explorer dex-tx-explorer">
+    <div className="exchange dex-token-explorer dex-tx-explorer">
       <section aria-labelledby="dex-tx-title">
-        <header className="dex-token-explorer__heading">
-          <div>
-            <h1 id="dex-tx-title">{t('dex.transactionExplorer.title')}</h1>
-            <p>{t('dex.transactionExplorer.description')}</p>
-          </div>
-          <span className="dex-token-explorer__network">æternity</span>
-        </header>
+        <MarketIntro page="tx" titleId="dex-tx-title" />
         <DexTransactionExplorerToolbar
           type={type}
           ascending={ascending}

@@ -44,7 +44,7 @@ describe('TokenVotingTab', () => {
   it('links to the DAO page and to creating a vote', () => {
     renderTab();
     expect(screen.getByRole('heading', { name: 'Proposals' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open the DAO' })).toHaveAttribute('href', `/trends/dao/${SALE}`);
+    expect(screen.getByRole('link', { name: 'All proposals' })).toHaveAttribute('href', `/trends/dao/${SALE}`);
     expect(screen.getByRole('link', { name: 'Create proposal' })).toHaveAttribute('href', `/trends/dao/${SALE}?create=1`);
     expect(screen.getByText('No proposals yet.')).toBeInTheDocument();
   });

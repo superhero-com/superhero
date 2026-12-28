@@ -85,14 +85,22 @@ export default function ExploreRefactored() {
             </p>
           </div>
 
-          <TokenTable
-            tokens={tokenList.tokens}
-            sort={tokenList.sort}
-            onSortChange={tokenList.toggleSort}
-            search={tokenList.search}
-            onSearchChange={tokenList.setSearch}
-            loading={tokenList.loading}
-          />
+          {tokenList.error && (
+            <div role="alert">
+              <p>{t('dex:tokenExplorer.unavailable')}</p>
+              <button type="button" onClick={tokenList.refresh}>{t('dex:tokenExplorer.retry')}</button>
+            </div>
+          )}
+          {!tokenList.error && (
+            <TokenTable
+              tokens={tokenList.tokens}
+              sort={tokenList.sort}
+              onSortChange={tokenList.toggleSort}
+              search={tokenList.search}
+              onSearchChange={tokenList.setSearch}
+              loading={tokenList.loading}
+            />
+          )}
         </div>
       )}
 

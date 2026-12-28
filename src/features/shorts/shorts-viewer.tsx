@@ -1,3 +1,5 @@
+import { Chart, Reel } from '@/components/layout/app-header/InkIcons';
+import { WalletButton } from '@/components/WalletButton';
 /* eslint-disable jsx-a11y/no-noninteractive-tabindex --
   The scrollable feed needs keyboard focus. */
 import {
@@ -6,7 +8,7 @@ import {
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  Captions, ArrowDown, ArrowLeft, ArrowUp, ChevronDown, Clapperboard,
+  Captions, ArrowDown, ArrowLeft, ArrowUp, ChevronDown,
   Flag, Info, Maximize2, Pause, Play, Plus, Share2, SlidersHorizontal,
   Volume2, VolumeX, X, EyeOff, Eye, RefreshCw,
 } from 'lucide-react';
@@ -68,10 +70,10 @@ const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.flo
 
 const ShortPlayer = ({
   short, active, current, warm, quality, onQuality, muted, onMute, onLike, onComments,
-  barsHidden, onBarsHiddenChange,
+  barsHidden, onPlaybackChange,
   onDetails, onShare, busy, onPlayback, measurementSession, pricing, tipping, onConnect,
 }: {
-  barsHidden: boolean; onBarsHiddenChange: (hidden: boolean) => void;
+  barsHidden: boolean; onPlaybackChange: (playing: boolean) => void;
   quality: ShortsQuality; onQuality: (mode: ShortsQuality) => void;
   short: Short; active: boolean; current: boolean; warm: boolean; muted: boolean; busy: boolean;
   onComments?: () => void;
@@ -189,9 +191,12 @@ const ShortPlayer = ({
     } else {
       manuallyPaused.current = true;
       element.pause(); setPaused(true);
-      onBarsHiddenChange(false);
+      onPlaybackChange(false);
     }
-  }, [hasFailed, covered, onBarsHiddenChange]);
+  }, [hasFailed, covered, onPlaybackChange]);
+  useEffect(() => {
+    if (current && (hasFailed || covered)) onPlaybackChange(false);
+  }, [current, hasFailed, covered, onPlaybackChange]);
   useEffect(() => {
     if (!active || covered) return undefined;
     const keydown = (event: KeyboardEvent) => {
@@ -227,7 +232,7 @@ const ShortPlayer = ({
   };
   return (
     <div className={`sv-composition ${covered ? 'sv-composition--covered' : ''}`}>
-      <div className="sv-frame">
+      <div className={`sv-frame${hasFailed && !covered ? ' sv-unavailable' : ''}`}>
         {covered ? (
           <ShortsContentWarning
             warning={warning!}
@@ -264,7 +269,7 @@ const ShortPlayer = ({
                 progress.current.resetPosition(event.currentTarget.currentTime);
                 setHasFrame(true); setWaiting(false); setFailed(false);
                 if (active && !event.currentTarget.paused && !manuallyPaused.current) {
-                  onBarsHiddenChange(true);
+                  onPlaybackChange(true);
                 }
               }}
               onError={() => { if (warm) { setFailed(true); setWaiting(false); } }}
@@ -416,8 +421,9 @@ export const ShortsViewer = ({
   const networkLabel = freeLikeNetworkLabel(pricing);
   const scroller = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState('');
-  // A slide change, buffering or a dialog can pause media without a user pause.
+  const [playing, setPlaying] = useState(false);
   const [barsHidden, setBarsHidden] = useState(false);
+  const viewer = useRef<HTMLDivElement>(null);
   const [muted, setMuted] = useState(true);
   const [localQuality, setLocalQuality] = useState<ShortsQuality>('auto');
   const quality = personal?.preferences.quality || localQuality;
@@ -436,6 +442,7 @@ export const ShortsViewer = ({
   const requestedId = new URLSearchParams(window.location.search).get('short');
   const scope = JSON.stringify([
     requestedId, topic, prefs?.mode, prefs?.language, prefs?.topics, pagination?.restartVersion,
+    prefs?.includeUntagged, prefs?.mode === 'for-you' && prefs.weights,
   ]);
   const order = useRef<{ scope: string; ids: string[] } | undefined>(undefined);
   const previousIds = order.current?.scope === scope ? order.current.ids : undefined;
@@ -463,6 +470,52 @@ export const ShortsViewer = ({
   if (prefs?.mode === 'following') why = t('details.whyFollowing');
   if (prefs?.mode === 'recent') why = t('details.whyRecent');
   if (shared) why = t('details.whyShared');
+  const currentId = feed[index]?.id;
+  useLayoutEffect(() => {
+    setPlaying(false);
+    setBarsHidden(false);
+  }, [currentId]);
+
+  // Count idle time from actual playback. Keep controls reachable while reading,
+  // hovering, navigating with Tab or seeking. Loop and buffer events don't reset it.
+  const canFade = playing && visible && !suspended && !filters && !details && !reporting;
+  useEffect(() => {
+    const root = viewer.current;
+    setBarsHidden(false);
+    if (!root || !canFade) return undefined;
+    let timer: number;
+    const bars = '.sv-toolbar, .sv-timeline';
+    const reveal = () => {
+      window.clearTimeout(timer);
+      setBarsHidden(false);
+      timer = window.setTimeout(() => {
+        if (root.contains(document.activeElement) && document.activeElement?.closest(bars)) return;
+        if (window.matchMedia?.('(hover: hover)').matches
+          && root.querySelector('.sv-toolbar:hover, .sv-timeline:hover')) return;
+        setBarsHidden(true);
+      }, 6000);
+    };
+    const leave = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest(bars)) reveal();
+    };
+    const keyboard = (e: KeyboardEvent) => { if (e.key === 'Tab') reveal(); };
+    reveal();
+    root.addEventListener('pointermove', reveal, { passive: true });
+    root.addEventListener('pointerdown', reveal, { passive: true });
+    root.addEventListener('pointerout', leave);
+    root.addEventListener('focusin', reveal);
+    root.addEventListener('focusout', leave);
+    document.addEventListener('keydown', keyboard);
+    return () => {
+      window.clearTimeout(timer);
+      root.removeEventListener('pointermove', reveal);
+      root.removeEventListener('pointerdown', reveal);
+      root.removeEventListener('pointerout', leave);
+      root.removeEventListener('focusin', reveal);
+      root.removeEventListener('focusout', leave);
+      document.removeEventListener('keydown', keyboard);
+    };
+  }, [canFade, currentId]);
   const windowStart = Math.max(0, index - 2);
   const windowEnd = Math.min(feed.length, index + 3);
   const nextWarm = feed.findIndex((short, i) => i > index && i < windowEnd
@@ -528,11 +581,11 @@ export const ShortsViewer = ({
   };
   const feedLoading = !feed.length && !ready && !pagination?.error && !loadError;
   return (
-    <div className="sv-viewer">
+    <div className="sv-viewer" ref={viewer}>
       <header className="sv-toolbar" inert={barsHidden && feed.length > 0 && !unavailable}>
         <div className="sv-toolbar-title">
           <Link to="/" aria-label={t('viewer.backToSuperhero')} className="sv-back"><ArrowLeft size={21} /></Link>
-          <Clapperboard size={23} />
+          <Reel size={23} aria-hidden="true" />
           <h1>{t('viewer.title')}</h1>
           {networkLabel && <span className="sv-testnet">{networkLabel}</span>}
         </div>
@@ -546,7 +599,16 @@ export const ShortsViewer = ({
         )}
         <div className="sv-toolbar-actions">
           {pagination && <button type="button" aria-label={t('viewer.refresh')} title={t('viewer.refresh')} onClick={() => pagination.restart()} disabled={pagination.loading}><RefreshCw size={18} /></button>}
-          <button type="button" className="sv-studio-link" onClick={onStudio}>{t('viewer.creatorStudio')}</button>
+          <button
+            type="button"
+            className="sv-studio-link"
+            onClick={onStudio}
+            aria-label={t('viewer.creatorStudio')}
+            title={t('viewer.creatorStudio')}
+          >
+            <Chart size={19} aria-hidden />
+            <span>{t('viewer.creatorStudio')}</span>
+          </button>
           <button type="button" className="sv-upload" onClick={onUpload} aria-label={t('viewer.upload')}>
             <Plus size={19} />
             <span>{t('viewer.create')}</span>
@@ -554,6 +616,10 @@ export const ShortsViewer = ({
         </div>
       </header>
       <div className="sv-stage">
+        <div className="sv-poster sh-ink">
+          <img src="/manifesto/camera.webp" alt="" />
+          <p className="ink-title">{t('common:comic.shortTip')}</p>
+        </div>
         {/* A scrollable region must be focusable for keyboard navigation. */}
         <div
           className="sv-scroll"
@@ -583,7 +649,7 @@ export const ShortsViewer = ({
                   short={short}
                   current={i === index}
                   barsHidden={barsHidden}
-                  onBarsHiddenChange={setBarsHidden}
+                  onPlaybackChange={setPlaying}
                   active={
                     i === index && !suspended && !details && !filters && !reporting && visible
                   }
@@ -606,11 +672,11 @@ export const ShortsViewer = ({
           {!unavailable && windowEnd < feed.length && <div aria-hidden="true" style={{ height: `${(feed.length - windowEnd) * 100}%` }} />}
           {feedLoading ? <ShortsPlayerSkeleton /> : (!feed.length || unavailable) && (
             <div className="sv-empty">
-              <Clapperboard size={38} />
+              <Reel size={38} />
               <h2>{emptyTitle}</h2>
               <p>{emptyMessage}</p>
               {loadError && <button type="button" onClick={onRetry}>{t('common.tryAgain')}</button>}
-              {ready && prefs?.mode === 'following' && social?.status === 'disconnected' && <button type="button" onClick={onConnect}>{t('common.connectWallet')}</button>}
+              {ready && prefs?.mode === 'following' && social?.status === 'disconnected' && <WalletButton onClick={onConnect}>{t('common.connectWallet')}</WalletButton>}
               {ready && prefs?.mode === 'following' && social?.status === 'error' && <button type="button" onClick={social.retry}>{t('common.tryAgain')}</button>}
               {ready && <button type="button" onClick={() => setFilters(true)}>{t('viewer.adjustFeed')}</button>}
               {unavailable && <Link to="/shorts">{t('common.backToShorts')}</Link>}
@@ -687,8 +753,12 @@ export const ShortsViewer = ({
               <div className="sv-topic-grid">{topics.filter((value) => value !== 'All').map((value) => <button type="button" key={value} aria-pressed={prefs.topics.includes(value)} className={prefs.topics.includes(value) ? 'selected' : ''} onClick={() => personal.toggle('topics', value)}>{topicLabel(value)}</button>)}</div>
               <label htmlFor="viewer-language">
                 {t('common.language')}
-                <select id="viewer-language" value={prefs.language} onChange={(e) => personal.update({ language: e.target.value })}>{LANGUAGES.map((value) => <option key={value} value={value}>{t(`languages.${value}`)}</option>)}</select>
+                <select id="viewer-language" value={prefs.language} onChange={(e) => personal.update({ language: e.target.value })}>
+                  {prefs.language === 'ru' && <option value="ru">{t('languages.ru')}</option>}
+                  {LANGUAGES.map((value) => <option key={value} value={value}>{t(`languages.${value}`)}</option>)}
+                </select>
               </label>
+              {prefs.includeUntagged && <small>{t('discover.sharedLanguage')}</small>}
               <p>{t('discover.note')}</p>
               <button
                 type="button"

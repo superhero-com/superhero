@@ -132,7 +132,7 @@ const shows = (amount: string) => screen.queryAllByText(
   (_, element) => element!.textContent === amount,
 ).length > 0;
 const requestsTo = (path: string) => server.requests.filter(({ pathname }) => pathname === path);
-const portfolios = () => screen.getAllByRole('region', { name: 'Portfolio' })
+const portfolios = () => screen.queryAllByRole('region', { name: 'Portfolio' })
   .map(({ textContent }) => textContent);
 
 beforeEach(() => {
@@ -159,7 +159,7 @@ describe('the page of a profile', () => {
   it('has one portfolio card, for the profile on screen', async () => {
     open(`/users/${ALICE}`);
     fireEvent.click(await screen.findByRole('button', { name: /^Activity/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Holdings/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Portfolio$/ }));
     await waitFor(() => expect(tokenLink('ALICECOIN')).not.toBeNull());
     expect(portfolios()).toEqual([ALICE]);
 
@@ -177,7 +177,7 @@ describe('the page of a profile', () => {
 
     answer(resolvesTo(BOB));
     await waitFor(() => expect(tokenLink('BOBCOIN')).not.toBeNull());
-    expect(await screen.findByRole('button', { name: /^Posts\s*0$/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Posts$/ })).toBeInTheDocument();
     expect(tokenLink('ALICECOIN')).toBeNull();
     expect(server.requests.map(String).filter((url) => url.includes('someone.chain')))
       .toEqual([expect.stringContaining('/v3/names/someone.chain')]);
@@ -197,8 +197,9 @@ describe('the page of a profile', () => {
     await waitFor(() => expect(
       server.requests.filter(({ pathname }) => pathname.includes('/v3/names/')),
     ).toHaveLength(2));
-    expect(portfolios()).toEqual([CAROL]);
     expect(tokenLink('CAROLCOIN')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Portfolio' }));
+    expect(portfolios()).toEqual([CAROL]);
   });
 
   it('can look a name up again after that failed', async () => {
@@ -224,7 +225,7 @@ describe('the page of a profile', () => {
     fireEvent.click(screen.getByRole('link', { name: `Bob's ${tab}` }));
     expect(await screen.findByText("Couldn't load this tab")).toBeInTheDocument();
     expect(screen.queryByText(none)).not.toBeInTheDocument();
-    expect(portfolios()).toEqual([BOB]);
+    expect(portfolios()).toEqual(param === 'owned' ? [BOB] : []);
 
     server.status = 200;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -322,7 +323,7 @@ describe('holdings of a profile', () => {
 
   it('opens from its tab', async () => {
     open(`/users/${ALICE}`);
-    fireEvent.click(await screen.findByRole('button', { name: /holdings|owned/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Portfolio$/ }));
 
     await waitFor(() => expect(tokenLink('ALICECOIN')).not.toBeNull());
     expect(screen.queryByText('No token holdings')).not.toBeInTheDocument();

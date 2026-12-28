@@ -1,0 +1,59 @@
+.practice-nav, .practice-exit, .practice-nav nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+.practice-nav nav { gap: 6px; }
+.practice-note { color: var(--acid); margin: clamp(20px,3cqi,34px) 0 0; letter-spacing: .06em; }
+.practice-tag {
+  position: absolute;
+  inset-inline-start: 18px;
+  top: 18px;
+  padding: 6px 10px;
+  --ink-size: 28px;
+  background: var(--acid);
+}
+.start .practice-tag { color: #100c20; }
+.practice .start-label { color: var(--sky); margin-bottom: 18px; }
+.practice .start-label span { margin-inline-start: auto; color: #cfc7de; }
+.practice .start-copy small { display: block; margin-top: 15px; line-height: 1.5; font-size: 14px; color: #c5bad8; }
+.practice-ledger {
+  color: #fff;
+  background: #110a21f2;
+  border-inline-start: 4px solid var(--acid);
+  position: absolute;
+  inset-inline: 6%;
+  bottom: 6%;
+  padding: clamp(12px,1.6cqi,24px);
+  font-size: 14px;
+}
+.practice-ledger span { display: block; color: #ede5ff; font-weight: 600; margin-bottom: 4px; }
+.practice-ledger strong { display: inline-block; font-size: clamp(17px,2.3cqi,32px); line-height: 1.25; }
+.practice-ledger bdi { display: inline-block; margin-inline-start: 10px; color: var(--acid); font-weight: 750; }
+.practice-ledger p { margin-top: 4px; }
+.practice-ledger img { display: block; width: 100%; margin-bottom: 12px; }
+.practice-tally { margin-top: 8px; font-size: 13px; font-weight: 650; }
+.practice-tally > div { background: var(--pink); margin-block: 0 6px; height: 6px; }
+.practice-tally > div::before { content: ""; display: block; height: 100%; background: var(--sky); width: 40%; }
+.practice-tally > div[data-approved=true]::before { width: 60%; }
+.practice-rules { font-size: 14px; margin-top: 10px; }
+.practice-rules summary { cursor: pointer; color: var(--sky); font-weight: 700; }
+.practice-rules p { margin-top: 6px; font-size: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .practice-tally > div::before, .practice-ledger bdi { animation: app-route-enter .45s ease-out; }
+}
+@container start (max-width:760px) {
+  .practice-nav nav a { min-height: 40px; font-size: 13px; padding: 8px 10px; }
+  .practice-note { margin-top: 14px; }
+  .practice .start-picture { min-height: clamp(205px,45cqi,300px); }
+  .practice-tag { inset-inline-start: 10px; top: 10px; --ink-size: 20px; }
+  .practice-ledger { bottom: 10px; inset-inline: 10px; }
+  .practice-ledger img { width: 38%; float: inline-end; margin: 0 0 0 6px; }
+  .coin-basics { grid-template-columns: 1fr; }
+  .practice .start-label { margin-bottom: 10px; }
+  .practice .start-copy h1 { margin-bottom: 10px; --ink-size: 30px; }
+  .practice .start-copy small { margin-top: 10px; font-size: 13px; }
+  .practice-options { margin: 12px 0; }
+}

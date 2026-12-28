@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useContentSettings, type PopularWeights } from '@/hooks/useContentSettings';
 import type { Short } from './types';
 import { isShortsQuality, type ShortsQuality } from './shorts-quality';
 
@@ -8,29 +9,61 @@ export interface Preferences {
   mode: FeedMode; topics: string[]; language: string;
   blocked: string[]; hidden: string[];
 }
+// Revision stamps let a choice made in Discover override a shared setting
+// until the next save in Settings. Other changes (e.g. quality) leave it alone.
+type LocalPreferences = Preferences & { languageRevision?: number; modeRevision?: number };
+type DiscoveryPreferences = Preferences & {
+  includeUntagged?: boolean;
+  weights?: Pick<PopularWeights, 'contentQuality' | 'reads'>;
+};
 export const defaultPreferences: Preferences = {
   quality: 'auto', mode: 'for-you', topics: [], language: 'all', blocked: [], hidden: [],
 };
 const key = 'superhero.shorts.preferences.v1';
-export function rankShorts(feed: Short[], prefs: Preferences, topic = 'All', followed: readonly string[] = [], now = Date.now()): Short[] {
+const languageOf = (short: Short) => short.language || 'und';
+const viewCount = (short: Short) => (Number.isFinite(short.views) ? Math.max(0, short.views) : 0);
+const watchQuality = ({ engagement }: Short) => (engagement && Number.isFinite(engagement.score)
+  ? Math.max(0, Math.min(1, engagement.score)) : 0.5);
+
+export function rankShorts(
+  feed: Short[],
+  prefs: DiscoveryPreferences,
+  topic = 'All',
+  followed: readonly string[] = [],
+  now = Date.now(),
+): Short[] {
   const eligible = feed.filter((s) => s.status === 'active' && !prefs.blocked.includes(s.creator)
-    && !prefs.hidden.includes(s.id) && (prefs.language === 'all' || s.language === prefs.language)
+    && !prefs.hidden.includes(s.id) && (prefs.language === 'all' || languageOf(s) === prefs.language
+      || (prefs.includeUntagged && languageOf(s) === 'und'))
     && (prefs.mode !== 'following' || followed.includes(s.creator)));
+  const newest = (a: Short, b: Short) => (b.createdAt || 0) - (a.createdAt || 0);
+  if (prefs.mode === 'recent') return eligible.sort(newest);
+
+  // Default ranking is unchanged. View preference can nudge a clip by at most
+  // half the freshness bonus. Payments and wallet balances never enter ranking.
+  const { contentQuality = 'med', reads = 'med' } = prefs.weights || {};
+  const qualityFactor = { low: 0.5, med: 1, high: 1.25 }[contentQuality];
+  const viewFactor = { low: -0.25, med: 0, high: 0.25 }[reads];
+  const peak = viewFactor
+    ? Math.log1p(eligible.reduce((max, s) => Math.max(max, viewCount(s)), 0)) : 0;
   const score = (s: Short) => (prefs.mode === 'for-you'
     ? (prefs.topics.includes(s.topic) ? 4 : 0) + (followed.includes(s.creator) ? 2 : 0)
-      + (Number.isFinite(s.engagement?.score) ? Math.max(0, Math.min(1, s.engagement!.score)) : 0.5)
+      + qualityFactor * watchQuality(s)
+      + (peak ? viewFactor * (Math.log1p(viewCount(s)) / peak) : 0)
       + 0.5 / (1 + Math.max(0, now - (s.createdAt || 0)) / (3 * 86400000)) : 0)
     + (topic !== 'All' && s.topic === topic ? 8 : 0);
-  const sorted = [...eligible].sort((a, b) => (
-    score(b) - score(a) || (b.createdAt || 0) - (a.createdAt || 0) || a.id.localeCompare(b.id)
+  const preferred = (s: Short) => (
+    prefs.includeUntagged && languageOf(s) === prefs.language ? 1 : 0
+  );
+  const sorted = eligible.sort((a, b) => (
+    preferred(b) - preferred(a) || score(b) - score(a) || newest(a, b) || a.id.localeCompare(b.id)
   ));
-  // Never use payments or wallet balances as ranking inputs.
   const diverse: Short[] = [];
   while (sorted.length) {
     const next = sorted.findIndex((s) => s.creator !== diverse[diverse.length - 1]?.creator);
     diverse.push(sorted.splice(Math.max(0, next), 1)[0]);
   }
-  return prefs.mode === 'recent' ? eligible.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)) : diverse;
+  return diverse;
 }
 /** Keep the watched prefix and next swipe stable. The ranked list owns
  * eligibility and metadata, including removals and fresh engagement counts. */
@@ -57,7 +90,10 @@ export function positionShorts(
 }
 
 export function useShortsPreferences() {
-  const [preferences, set] = useState<Preferences>(() => {
+  const {
+    language, order, weights, revision,
+  } = useContentSettings();
+  const [local, set] = useState<LocalPreferences>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(key) || '{}');
       return {
@@ -66,11 +102,24 @@ export function useShortsPreferences() {
         ...Object.fromEntries(['topics', 'blocked', 'hidden'].map((field) => [field, Array.isArray(saved[field]) ? saved[field].filter((s: unknown) => typeof s === 'string').slice(0, 1000) : []])),
         mode: ['for-you', 'following', 'recent'].includes(saved.mode) ? saved.mode : 'for-you',
         language: typeof saved.language === 'string' ? saved.language : 'all',
+        languageRevision: typeof saved.languageRevision === 'number' ? saved.languageRevision : undefined,
+        modeRevision: typeof saved.modeRevision === 'number' ? saved.modeRevision : undefined,
       };
     } catch { return defaultPreferences; }
   });
+  const inheritLanguage = language !== undefined && local.languageRevision !== revision;
+  const sharedMode = order === 'latest' ? 'recent' : 'for-you';
+  const preferences: DiscoveryPreferences = {
+    ...local,
+    mode: order && local.modeRevision !== revision ? sharedMode : local.mode,
+    language: inheritLanguage ? language : local.language,
+    includeUntagged: inheritLanguage && language !== 'all',
+    weights: { contentQuality: weights.contentQuality, reads: weights.reads },
+  };
   const update = (patch: Partial<Preferences>) => set((previous) => {
     const next = { ...previous, ...patch };
+    if (patch.mode !== undefined) next.modeRevision = revision;
+    if (patch.language !== undefined) next.languageRevision = revision;
     try {
       // Retain legacy bookmark data without exposing it as a feed or control.
       const legacy = JSON.parse(localStorage.getItem(key) || '{}');

@@ -1,5 +1,7 @@
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import {
+  render, screen, act, fireEvent,
+} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {
   beforeEach, describe, expect, it, vi,
@@ -150,6 +152,10 @@ describe('WalletOnboarding create options', () => {
       // require the actual words, since that is what sets mnemonicBackedUpAt.
       await reachConfirm();
 
+      expect(await screen.findByRole('button', { name: 'Continue' })).toBeDisabled();
+      screen.getAllByRole('textbox').forEach((field) => {
+        fireEvent.change(field, { target: { value: 'invalid-word' } });
+      });
       expect(await screen.findByRole('button', { name: /don’t match yet/i })).toBeDisabled();
     });
   });

@@ -1,99 +1,60 @@
-/* eslint-disable */
 import { useTranslation } from 'react-i18next';
-import { cn } from '@/lib/utils';
-import { DexTokenDto } from '../../../api/generated';
-import { CONFIG } from '../../../config';
-import { RouteInfo } from '../types/dex';
-import { AeCard, AeCardContent } from '../../ui/ae-card';
-import { Badge } from '../../ui/badge';
+import { CONFIG } from '@/config';
+import type { DexTokenDto } from '@/api/generated';
+import { Decimal } from '@/libs/decimal';
+import { fromAettos } from '@/libs/dex';
+import type { RouteInfo } from '../types/dex';
 
-interface SwapRouteInfoProps {
+interface Props {
   routeInfo: RouteInfo;
   tokens: DexTokenDto[];
   tokenIn: DexTokenDto;
   tokenOut: DexTokenDto;
-  className?: string;
 }
 
-export default function SwapRouteInfo({
-  routeInfo, tokens, tokenIn, tokenOut, className,
-}: SwapRouteInfoProps) {
+const SwapRouteInfo = ({
+  routeInfo, tokens, tokenIn, tokenOut,
+}: Props) => {
   const { t } = useTranslation('dex');
-  function routeLabel(addr: string): string {
-    if (addr === CONFIG.DEX_WAE) return 'WAE';
-    if (tokenIn?.address === addr) return tokenIn.symbol;
-    if (tokenOut?.address === addr) return tokenOut.symbol;
-    const found = tokens.find((t) => t.address === addr);
-    return found ? found.symbol : `${addr.slice(0, 6)}…${addr.slice(-4)}`;
-  }
-
-  function formatAmountHuman(amountStr: string): string {
-    if (!amountStr) return '0';
-    const [i, f] = amountStr.split('.');
-    return f ? `${i}.${f.slice(0, 6)}` : i;
-  }
-
-  function buildRouteDisplay(): string {
-    const routeLabels = routeInfo.path.map((p) => routeLabel(p));
-    let routeDisplay = routeLabels.map((label, i) => (i > 0 ? ' → ' : '') + label).join('');
-
-    // If route starts with WAE, prepend AE
-    if (routeLabels.length > 0 && routeLabels[0] === 'WAE') {
-      routeDisplay = `AE → ${routeDisplay}`;
-    }
-
-    // If route ends with WAE, append AE
-    if (routeLabels.length > 0 && routeLabels[routeLabels.length - 1] === 'WAE') {
-      routeDisplay += ' → AE';
-    }
-
-    return routeDisplay;
-  }
-
-  if (!routeInfo.path.length) {
-    return null;
-  }
-
+  const routeLabel = (address: string) => {
+    if (address === 'AE') return 'AE';
+    if (address === CONFIG.DEX_WAE) return 'WAE';
+    return [tokenIn, tokenOut, ...tokens].find((token) => token.address === address)?.symbol
+      || `${address.slice(0, 6)}…${address.slice(-4)}`;
+  };
+  const labels = routeInfo.path.map(routeLabel);
+  if (tokenIn.is_ae && labels[0] !== 'AE') labels.unshift('AE');
+  if (tokenOut.is_ae && labels[labels.length - 1] !== 'AE') labels.push('AE');
+  const reserveAmount = (amount: string, address: string) => {
+    const decimals = [tokenIn, tokenOut, ...tokens]
+      .find((token) => token.address === address)?.decimals;
+    if (decimals === undefined && address !== CONFIG.DEX_WAE) return '—';
+    return Decimal.from(fromAettos(amount, decimals ?? 18)).prettify(4);
+  };
   return (
-    <AeCard variant="glass" className={cn('mt-3', className)}>
-      <AeCardContent className="p-3">
-        <div className="text-xs text-muted-foreground space-y-3">
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-foreground">{t('swapRouteInfo.route')}</span>
-            <Badge variant="secondary" className="font-mono text-xs bg-muted/30 px-2 py-1">
-              {buildRouteDisplay()}
-            </Badge>
-          </div>
-
-          {routeInfo.reserves && routeInfo.reserves.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-xs font-semibold text-muted-foreground">{t('swapRouteInfo.poolReserves')}</div>
-              {routeInfo.reserves.map((pair: any, idx: number) => {
-                const t0 = String(pair.token0);
-                const t1 = String(pair.token1);
-                const r0 = pair?.liquidityInfo?.reserve0 ?? pair?.reserve0;
-                const r1 = pair?.liquidityInfo?.reserve1 ?? pair?.reserve1;
-                const hr0 = r0 != null ? formatAmountHuman(r0) : null;
-                const hr1 = r1 != null ? formatAmountHuman(r1) : null;
-
-                return (
-                  <div key={idx} className="flex justify-between items-center text-xs bg-muted/20 p-2 rounded-lg">
-                    <Badge variant="outline" className="text-xs font-mono">
-                      {routeLabel(t0)}
-                      {' '}
-                      /
-                      {routeLabel(t1)}
-                    </Badge>
-                    <span className="text-muted-foreground font-mono">
-                      {hr0 && hr1 ? `${hr0} / ${hr1}` : t('swapRouteInfo.notAvailable')}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+    <>
+      <div>
+        <dt>{t('swapRouteInfo.route')}</dt>
+        <dd><bdi>{labels.join(' → ')}</bdi></dd>
+      </div>
+      {routeInfo.reserves?.map((reserve) => (
+        <div key={`${reserve.token0}-${reserve.token1}`}>
+          <dt>{t('swapCard.reserves')}</dt>
+          <dd>
+            <bdi>{`${reserveAmount(reserve.reserve0, reserve.token0)} ${routeLabel(reserve.token0)}`}</bdi>
+            <br />
+            <bdi>{`${reserveAmount(reserve.reserve1, reserve.token1)} ${routeLabel(reserve.token1)}`}</bdi>
+          </dd>
         </div>
-      </AeCardContent>
-    </AeCard>
+      ))}
+      {routeInfo.path.filter((address) => address !== 'AE').map((address) => (
+        <div key={address}>
+          <dt>{routeLabel(address)}</dt>
+          <dd className="exchange-route-contract"><bdi>{address}</bdi></dd>
+        </div>
+      ))}
+    </>
   );
-}
+};
+
+export default SwapRouteInfo;

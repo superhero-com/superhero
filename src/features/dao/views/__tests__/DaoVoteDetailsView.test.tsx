@@ -174,7 +174,7 @@ describe('DaoVoteDetailsView ballot', () => {
     renderView();
     expect(await screen.findByRole('radio', { name: /Yes, do it/ })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: /No, keep things as they are/ })).toBeInTheDocument();
-    expect(screen.getByText(/Voting locks your #Test Token tokens until the vote ends/))
+    expect(screen.getByText(/Voting locks all your #Test Token tokens until the vote ends/))
       .toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect wallet to vote' })).toBeInTheDocument();
   });
@@ -183,7 +183,7 @@ describe('DaoVoteDetailsView ballot', () => {
     renderView();
     expect(await screen.findByRole('progressbar', { name: '60% yes, 55% needed' })).toHaveAttribute('aria-valuenow', '60');
     expect(screen.getByRole('progressbar', { name: '4% of all tokens voted, 10% needed' })).toBeInTheDocument();
-    expect(screen.getByText('Not passing yet: more holders need to vote.')).toBeInTheDocument();
+    expect(screen.getByText('Not passing yet: more token holders need to vote.')).toBeInTheDocument();
   });
 
   it('shows a share just under a pass mark below it, not as the mark', async () => {

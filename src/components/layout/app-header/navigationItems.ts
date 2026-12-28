@@ -1,9 +1,6 @@
 import { SHORTS_ENABLED } from '@/shorts-enabled';
 import { TRENDING_ENABLED } from '@/config';
-import {
-  Clapperboard, Home, Search, ArrowLeftRight, Gift, LucideIcon, User, Users, Vote, Landmark,
-  MessageCircle, Newspaper,
-} from 'lucide-react';
+import * as Ink from './InkIcons';
 
 export interface NavigationItem {
   id: string;
@@ -11,39 +8,49 @@ export interface NavigationItem {
   path?: string;
   /** Other route prefixes that belong to this item's section. */
   matchPaths?: string[];
-  icon: LucideIcon;
+  icon: typeof Ink.Feed;
   isExternal?: boolean;
+  secondary?: boolean;
 }
 
 const SHORTS_ITEMS: NavigationItem[] = SHORTS_ENABLED
   ? [{
-    id: 'shorts', labelKey: 'nav.shorts', path: '/shorts', icon: Clapperboard,
+    id: 'shorts', labelKey: 'nav.shorts', path: '/shorts', icon: Ink.Reel,
   }] : [];
 
-// Desktop sidebar only, next to Shorts.
 const ARTICLES_ITEMS: NavigationItem[] = [{
-  id: 'articles', labelKey: 'nav.articles', path: '/articles', icon: Newspaper,
+  id: 'articles', labelKey: 'nav.articles', path: '/articles', icon: Ink.Paper,
 }];
 
-const HOME_ITEM: NavigationItem = {
+const MANIFESTO_ITEM: NavigationItem = {
+  id: 'manifesto',
+  labelKey: 'nav.manifesto',
+  path: '/home',
+  matchPaths: ['/welcome'],
+  icon: Ink.House,
+};
+
+const FEED_ITEM: NavigationItem = {
   id: 'home',
   labelKey: 'nav.home',
   path: '/',
-  icon: Home,
+  matchPaths: ['/post'],
+  icon: Ink.Feed,
 };
 
 const EXPLORE_ITEM: NavigationItem = {
   id: 'explore',
   labelKey: 'nav.explore',
   path: '/trends/tokens',
-  icon: Search,
+  matchPaths: ['/leaderboard', '/trends/leaderboard'],
+  icon: Ink.Tag,
 };
 
 const DEFI_ITEM: NavigationItem = {
   id: 'dex',
   labelKey: 'nav.defi',
   path: '/defi',
-  icon: ArrowLeftRight,
+  icon: Ink.Swap,
 };
 
 const DAO_ITEM: NavigationItem = {
@@ -51,89 +58,104 @@ const DAO_ITEM: NavigationItem = {
   labelKey: 'nav.dao',
   path: '/trends/daos',
   matchPaths: ['/trends/dao'],
-  icon: Users,
+  icon: Ink.People,
 };
 
 const GOVERNANCE_ITEM: NavigationItem = {
   id: 'governance',
   labelKey: 'nav.governance',
   path: '/voting',
-  icon: Vote,
+  icon: Ink.Vote,
 };
 
 const REFER_EARN_ITEM: NavigationItem = {
   id: 'refer-earn',
   labelKey: 'nav.earnRewards',
   path: '/trends/invite',
-  icon: Gift,
+  icon: Ink.Prize,
 };
 
 const CHAT_ITEM: NavigationItem = {
   id: 'chat',
   labelKey: 'nav.chat',
   path: '/chat',
-  icon: MessageCircle,
+  icon: Ink.Bubble,
 };
 
 const GET_AE_ITEM: NavigationItem = {
   id: 'get-ae',
   labelKey: 'nav.getAe',
   path: '/get-ae',
-  icon: Landmark,
+  icon: Ink.Coin,
 };
 
-export const getNavigationItems = (): NavigationItem[] => [
-  HOME_ITEM,
+const CREATE_TOKEN_ITEM: NavigationItem = {
+  id: 'create-token',
+  labelKey: 'nav.createToken',
+  path: '/trends/create',
+  icon: Ink.Add,
+};
+
+const secondaryItems = (experimental = false, stats = false): NavigationItem[] => [
+  {
+    id: 'search', path: '/search', labelKey: 'nav.search', icon: Ink.Search, matchPaths: ['/trends/accounts'],
+  },
+  ...(stats ? [{
+    id: 'stats', path: '/stats', labelKey: 'nav.stats', icon: Ink.Chart,
+  }] : []),
+  ...(TRENDING_ENABLED ? [CREATE_TOKEN_ITEM] : []),
+  GET_AE_ITEM,
+  ...(TRENDING_ENABLED ? [DAO_ITEM, GOVERNANCE_ITEM, REFER_EARN_ITEM] : []),
+  {
+    id: 'guide', labelKey: 'welcome.tour', path: '/welcome', icon: Ink.Star,
+  },
+  {
+    id: 'faq', labelKey: 'welcome.help', path: '/faq', icon: Ink.Help,
+  },
+  ...(experimental ? [DEFI_ITEM] : []),
+];
+
+export const getNavigationItems = (experimental = false, stats = false): NavigationItem[] => [
+  MANIFESTO_ITEM,
+  FEED_ITEM,
+  ...(TRENDING_ENABLED ? [EXPLORE_ITEM] : []),
   ...SHORTS_ITEMS,
   ...ARTICLES_ITEMS,
-  TRENDING_ENABLED && EXPLORE_ITEM,
-  DEFI_ITEM,
-  TRENDING_ENABLED && DAO_ITEM,
-  TRENDING_ENABLED && GOVERNANCE_ITEM,
   CHAT_ITEM,
-  TRENDING_ENABLED && REFER_EARN_ITEM,
-].filter(Boolean) as NavigationItem[];
+  ...secondaryItems(experimental, stats).map((item) => ({ ...item, secondary: true })),
+];
 
-export const getAppNavigationItems = (activeAccount?: string | null): NavigationItem[] => [
-  ...getNavigationItems(),
+export const getAppNavigationItems = (
+  activeAccount?: string | null,
+  experimental = false,
+  stats = false,
+): NavigationItem[] => [
+  ...getNavigationItems(experimental, stats),
   {
     id: 'account',
     labelKey: 'nav.superheroId',
     path: activeAccount ? `/users/${activeAccount}` : undefined,
-    icon: User,
+    icon: Ink.Head,
   },
 ];
 
 /**
- * Items rendered directly in the mobile footer bar. DeFi, DAO and Governance are moved
- * into the "More" dropdown to keep the bar compact on small screens.
- *
- * In PWA standalone mode, the Chat item is always shown.
- * In browser mode, Chat may be omitted to prioritize other actions.
+ * The mobile tab bar, the same in a browser tab and in the installed app.
+ * Every other page is in the side menu, which lists `getNavigationItems`.
  */
 export const getMobileFooterNavigationItems = (
   activeAccount?: string | null,
-  pwaMode?: boolean,
 ): NavigationItem[] => [
-  HOME_ITEM,
+  FEED_ITEM,
   ...(TRENDING_ENABLED ? [EXPLORE_ITEM] : []),
   ...SHORTS_ITEMS,
-  ...(pwaMode ? [CHAT_ITEM] : []),
+  CHAT_ITEM,
   {
     id: 'account',
     labelKey: 'nav.superheroId',
     path: activeAccount ? `/users/${activeAccount}` : undefined,
-    icon: User,
+    icon: Ink.Head,
   },
-];
-
-/**
- * Items shown inside the mobile "More" dropdown.
- */
-export const getMobileMoreNavigationItems = (): NavigationItem[] => [
-  DEFI_ITEM,
-  ...(TRENDING_ENABLED ? [DAO_ITEM, GOVERNANCE_ITEM] : []),
-  GET_AE_ITEM,
 ];
 
 const isUnderPath = (pathname: string, path: string) => (path === '/'

@@ -56,6 +56,31 @@ describe('ArticlePreviewSmall', () => {
     expect(container.querySelectorAll('a')).toHaveLength(1);
   });
 
+  it('replaces a broken cover without losing the reader link', () => {
+    const { container } = renderCard();
+    fireEvent.error(container.querySelector('img')!);
+    expect(container.querySelector('.article-card__cover--empty')).toBeInTheDocument();
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/articles/free-to-read');
+  });
+
+  it('avoids repeating a headline and byline on the writer’s own post', () => {
+    const article = { ...sampleArticle, excerpt: sampleArticle.title };
+    const { rerender } = render(
+      <MemoryRouter>
+        <ArticlePreviewSmall article={article} postAuthor={article.authorAddress} />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByText(article.title)).toHaveLength(1);
+    expect(screen.queryByText('writer.chain')).toBeNull();
+    expect(screen.getByRole('link')).toHaveAccessibleName(/by writer.chain/);
+    rerender(
+      <MemoryRouter>
+        <ArticlePreviewSmall article={article} postAuthor="another-writer" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('writer.chain')).toBeInTheDocument();
+  });
+
   it('says when the article was edited, also in the link name', () => {
     renderCard({ ...sampleArticle, edited: true, updatedAt: '2026-12-08T10:00:00.000Z' });
     expect(screen.getByText('Edited Dec 8, 2026')).toHaveAttribute('datetime', '2026-12-08T10:00:00.000Z');

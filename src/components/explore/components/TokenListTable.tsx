@@ -9,43 +9,14 @@ import { useNavigate } from 'react-router-dom';
 import AppSelect, { Item as AppSelectItem } from '@/components/inputs/AppSelect';
 import Spinner from '@/components/Spinner';
 import { DexTokenDto } from '../../../api/generated';
-import { Token } from '../types/explore';
+import type { Token, TokenListState } from '../types/explore';
 
 import './DexMarketResults.scss';
 
 interface TokenListTableProps {
   tokens: DexTokenDto[];
-  sort: {
-    key:
-      | 'pairs_count'
-      | 'name'
-      | 'symbol'
-      | 'created_at'
-      | 'price'
-      | 'tvl'
-      | '24hchange'
-      | '24hvolume'
-      | '7dchange'
-      | '7dvolume'
-      | '30dchange'
-      | '30dvolume';
-    asc: boolean;
-  };
-  onSortChange: (
-    key:
-      | 'pairs_count'
-      | 'name'
-      | 'symbol'
-      | 'created_at'
-      | 'price'
-      | 'tvl'
-      | '24hchange'
-      | '24hvolume'
-      | '7dchange'
-      | '7dvolume'
-      | '30dchange'
-      | '30dvolume'
-  ) => void;
+  sort: TokenListState['sort'];
+  onSortChange: TokenListState['toggleSort'];
   search: string;
   onSearchChange: (value: string) => void;
   loading: boolean;
@@ -76,9 +47,7 @@ export const TokenListTable = ({
     return performanceChartTimeframe;
   }, [performanceChartTimeframe, timeframe]);
 
-  const handleSort = (key: 'pairs_count' | 'name' | 'symbol' | 'created_at' | 'price' | 'tvl' | '24hchange' | '24hvolume' | '7dchange' | '7dvolume' | '30dchange' | '30dvolume') => {
-    onSortChange(key);
-  };
+  const handleSort = onSortChange;
 
   const handleTokenClick = (token: Token) => {
     navigate(`/defi/explore/tokens/${token.address}`);
@@ -196,7 +165,7 @@ export const TokenListTable = ({
               <div>
                 <AppSelect
                   value={sort.key as string}
-                  onValueChange={(v) => handleSort(v as any)}
+                  onValueChange={(v) => handleSort(v as TokenListState['sort']['key'])}
                   triggerClassName="py-1.5 pl-3 pr-7 rounded-lg bg-[var(--glass-bg)] text-[var(--standard-font-color)] border border-[var(--glass-border)] backdrop-blur-[10px] text-[13px] font-medium cursor-pointer transition-all duration-300 outline-none min-w-[100px]"
                 >
                   <AppSelectItem value="pairs_count">{t('explore.pools')}</AppSelectItem>

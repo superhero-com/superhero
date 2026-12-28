@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft, ArrowRight, ChevronDown, Info, Layers, Settings2, ShieldCheck, X,
 } from 'lucide-react';
+import { PoolNotice } from '../PoolGuide';
 import { CONFIG } from '../../../config';
 import aeMark from '../../../svg/aeternity-mark.svg';
 import Spinner from '../../../components/Spinner';
@@ -14,7 +15,7 @@ import { useAccount, useDex } from '../../../hooks';
 import { usePool } from '../context/PoolProvider';
 import { useAddLiquidity } from '../hooks/useAddLiquidity';
 import { useRemovalPreview } from '../hooks/useRemovalPreview';
-import { removalAmount, removalEstimate } from '../utils/removalEstimate';
+import { removalAmount, removalEstimate, RemovalChangedError } from '../utils/removalEstimate';
 import { formatLiquidityValue } from '../utils/liquidityEstimate';
 import type { LiquidityPosition } from '../types/pool';
 import '../../../components/dex/core/SwapForm.css';
@@ -59,7 +60,7 @@ const RemovalCard = ({ position, account }: RemovalCardProps) => {
     setMode(next);
   };
   const handleRemove = async () => {
-    if (!ready || !position || submitting.current) return;
+    if (!ready || !position || !estimate || submitting.current) return;
     submitting.current = true;
     setSettings(false);
     setLoading(true);
@@ -70,6 +71,7 @@ const RemovalCard = ({ position, account }: RemovalCardProps) => {
         tokenASymbol: outputs[0].symbol,
         tokenBSymbol: outputs[1].symbol,
         liquidity: amount.amount!,
+        reviewedMinimums: [estimate[0].minimumRaw, estimate[1].minimumRaw],
         liquidityPct: amount.percentage,
         slippagePct,
         deadlineMins,
@@ -81,8 +83,13 @@ const RemovalCard = ({ position, account }: RemovalCardProps) => {
         await onPositionUpdated();
         if (mounted.current) clearSelection();
       }
-    } catch {
-      // The shared transaction banner reports wallet and execution failures.
+    } catch (error) {
+      // A changed position needs a fresh selection. Wallet rejections can be retried.
+      if (error instanceof RemovalChangedError && mounted.current) {
+        setReview(false);
+        clearSelection();
+        await Promise.allSettled([onPositionUpdated(), quote.refetch()]);
+      }
     } finally {
       submitting.current = false;
       if (mounted.current) setLoading(false);
@@ -218,7 +225,7 @@ const RemovalCard = ({ position, account }: RemovalCardProps) => {
           </div>
           {account && amount.full && <p className="remove-full-note">{t('poolRemove.fullHint')}</p>}
           <div className="remove-details-row">
-            <button type="button" aria-expanded={details} aria-controls={detailsId} onClick={() => setDetails(!details)}>
+            <button type="button" aria-expanded={review || details} aria-controls={detailsId} disabled={review} onClick={() => setDetails(!details)}>
               {t('poolRemove.details')}
               <ChevronDown className={details ? 'rotated' : ''} aria-hidden="true" />
             </button>
@@ -232,13 +239,13 @@ const RemovalCard = ({ position, account }: RemovalCardProps) => {
               <Settings2 aria-hidden="true" />
             </button>
           </div>
-          {details && (
+          {(details || review) && (
           <dl className="remove-details" id={detailsId}>
             {outputs.map((token, index) => (
               <div key={token.address}>
                 <dt>{t('poolRemove.minimum', { symbol: token.symbol })}</dt>
                 <dd>
-                  <bdi title={estimate?.[index].minimum}>{account ? formatLiquidityValue(estimate?.[index].minimum, 8) : '—'}</bdi>
+                  <bdi title={estimate?.[index].minimum}>{account ? estimate?.[index].minimum || '—' : '—'}</bdi>
                   {' '}
                   {token.symbol}
                 </dd>
@@ -255,13 +262,14 @@ const RemovalCard = ({ position, account }: RemovalCardProps) => {
             <div className="remove-details-hint">{t('poolRemove.estimateHint')}</div>
           </dl>
           )}
+          <PoolNotice withdraw />
           {account ? (
             <button type="button" className="swap-primary" disabled={!ready} onClick={() => { if (review) handleRemove(); else { setReview(true); setSettings(false); } }}>
               {loading && <span aria-hidden="true"><Spinner className="w-4 h-4" /></span>}
               {action}
               {ready && <ArrowRight aria-hidden="true" />}
             </button>
-          ) : <ConnectWalletButton label={t('swapCard.connectWallet')} variant="swap" block />}
+          ) : <ConnectWalletButton label={t('swapCard.connectWallet')} block />}
           <p className="swap-bottom-note">{t(review ? 'poolRemove.confirmHint' : 'poolRemove.reviewNote')}</p>
         </>
       )}

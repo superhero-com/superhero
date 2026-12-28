@@ -41,7 +41,7 @@ export type PostingGate =
   | 'not-eligible';
 
 /** The CTA a banner offers, matched to the gate cause. */
-export type PostingBannerAction = 'link' | 'token' | 'buy' | 'none';
+export type PostingBannerAction = 'link' | 'token' | 'none';
 
 /** A ready-to-render descriptor for the inline access banner. */
 export interface PostingBanner {
@@ -69,6 +69,7 @@ interface UseEnablePostingArgs {
   access: 'loading' | 'ok' | 'not-member' | 'auth-required';
   canPost: boolean;
   symbolLabel?: string;
+  decimals?: string;
   roomsLoading?: boolean;
 }
 
@@ -86,6 +87,7 @@ export function useEnablePosting({
   access,
   canPost,
   symbolLabel = 'Community',
+  decimals,
   roomsLoading = false,
 }: UseEnablePostingArgs): UseEnablePostingResult {
   const { activeAccount } = useAccount();
@@ -211,15 +213,15 @@ export function useEnablePosting({
       };
     }
     if (!gate) return null;
-    const formattedThreshold = formatThresholdDigits(room?.min_token_threshold);
-    const amount = formattedThreshold ? `${formattedThreshold} ` : '1 ';
+    const formattedThreshold = formatThresholdDigits(room?.min_token_threshold, decimals);
+    const amount = formattedThreshold && formattedThreshold !== '0' ? `at least ${formattedThreshold} ` : '';
     switch (gate) {
       case 'link-required':
         return {
           gate,
           icon: KeyRound,
           tone: 'gate',
-          text: 'Link your Nostr key to post in this room.',
+          text: 'You qualify. Link your Nostr key to your wallet to join this room.',
           action: 'link',
         };
       case 'provisioning':
@@ -227,7 +229,7 @@ export function useEnablePosting({
           gate,
           icon: Hash,
           tone: 'info',
-          text: 'Setting up your access… (this can take a moment)',
+          text: 'Joining the room… This can take a moment.',
           action: 'none',
         };
       case 'holder-required':
@@ -235,8 +237,8 @@ export function useEnablePosting({
           gate,
           icon: Lock,
           tone: 'lock',
-          text: 'This is a private room — you must be a holding member to view or post.',
-          action: 'none',
+          text: 'Only members can read and post in this room.',
+          action: 'token',
         };
       case 'not-eligible':
       default:
@@ -244,12 +246,12 @@ export function useEnablePosting({
           gate,
           icon: Hash,
           tone: 'gate',
-          text: `Hold ≥ ${amount}#${symbolLabel} to post in this room.`,
-          action: 'buy',
+          text: `Hold ${amount}#${symbolLabel} to post here.`,
+          action: 'token',
           tokenAddress: room?.token_address,
         };
     }
-  }, [gate, room, symbolLabel, roomsLoading]);
+  }, [gate, room, symbolLabel, decimals, roomsLoading]);
 
   return {
     gate,

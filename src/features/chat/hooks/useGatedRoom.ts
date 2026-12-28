@@ -121,7 +121,9 @@ export function useGatedRoom(
 ) {
   const { isPrivate = false, readable = false, includeSystem = false } = options;
   const { identity, pubkey, isUnlocked } = useRoomSession();
-  const { relayUrl, error: configError, refetch: refetchConfig } = useRoomsConfig();
+  const {
+    relayUrl, error: configError, refetch: refetchConfig, isFetching: checkingRelay,
+  } = useRoomsConfig();
   const [messages, setMessages] = useState<GatedMessage[]>([]);
   const [metadata, setMetadata] = useState<GroupMetadata | null>(null);
   const [access, setAccess] = useState<GatedRoomAccess>('loading');
@@ -339,6 +341,8 @@ export function useGatedRoom(
     messages,
     sendMessage,
     isReady,
+    unavailable: !relayUrl && !!configError,
+    checkingRelay,
     error: configError ?? connectionError,
     retry,
     access,

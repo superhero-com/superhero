@@ -1,127 +1,92 @@
-/* eslint-disable
-  react/function-component-definition,
-  react/button-has-type,
-  no-empty
-*/
-import { useState } from 'react';
+import {
+  ArrowDown, ArrowUpRight, Gift, Megaphone, Ticket, Users,
+} from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
-  CollectRewardsCard,
-  InvitationList,
-  InviteAndEarnCard,
-  RewardsProgram,
-} from '../../features/trending/components/Invitation';
-import Shell from '../../components/layout/Shell';
-import PageSpaceHero from '../../components/hero-banner/PageSpaceHero';
-import { useAeSdk } from '../../hooks';
+  CollectRewardsCard, InvitationList, InviteAndEarnCard, RewardsProgram,
+} from '@/features/trending/components/Invitation';
+import InviteGuide from '@/features/trending/components/Invitation/InviteGuide';
+import { useAeSdk } from '@/hooks/useAeSdk';
+import '@/features/manifesto/ink.css';
+import '@/features/trending/components/Invitation/Rewards.css';
 
-export default function Invite() {
+const Invite = () => {
   const { t } = useTranslation('trending');
   const { activeAccount } = useAeSdk();
-  const [showInfo, setShowInfo] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('invite_info_dismissed') !== '1';
-    } catch {
-      return true;
-    }
-  });
+  const [params] = useSearchParams();
+  const posting = params.get('tab') === 'x';
 
   return (
-    <Shell>
-      <div className="ui-page rewards-page mx-auto px-4 py-2">
-        {/* Hero */}
-        <PageSpaceHero
-          className="ui-hero mb-6"
-          supernovaColor="rgba(0,229,255,.5)"
-        >
-          <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold m-0 leading-tight">
-            <span className="text-[#a8caff]">
-              {t('inviteView.heroBrand')}
-              {' '}
-            </span>
-            <span className="text-white">{t('inviteView.heroRewards')}</span>
-          </h1>
-        </PageSpaceHero>
-        {/* ========== NEW: Superhero Rewards Program ========== */}
-        <RewardsProgram />
-
-        <div className="ui-panel relative overflow-hidden p-5 md:p-6 mb-5">
-          <h3 className="mb-5 m-1 text-lg md:text-xl font-bold text-white">
-            {t('inviteView.referAndEarn')}
-          </h3>
-          {/* Info Card (existing, dismissible) */}
-          {showInfo && (
-          <div className="ui-panel relative overflow-hidden p-5 md:p-6 mb-5">
-            <button
-              onClick={() => {
-                try {
-                  localStorage.setItem('invite_info_dismissed', '1');
-                } catch { }
-                setShowInfo(false);
-              }}
-              className="absolute top-3 right-3 sm:top-4 sm:right-4 bg-white/5 border border-white/10 text-white/40 cursor-pointer w-8 h-8 rounded-lg transition-all duration-200 flex items-center justify-center hover:bg-white/10 hover:text-white/70 z-20 text-sm"
-              aria-label={t('inviteView.dismiss')}
-            >
-              ✕
-            </button>
-
-            <div className="relative z-10 pr-10">
-              <div className="flex items-center gap-3 mb-5">
-                <div className="w-10 h-10 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center flex-shrink-0">
-                  <svg className="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="M12 16v-4" />
-                    <path d="M12 8h.01" />
-                  </svg>
-                </div>
-                <h3 className="m-0 text-lg md:text-xl font-bold text-white">
-                  {t('inviteView.howItWorks')}
-                </h3>
-              </div>
-              <div className="grid gap-3">
-                {[
-                  t('inviteView.step1'),
-                  t('inviteView.step2'),
-                  t('inviteView.step3'),
-                  t('inviteView.step4'),
-                ].map((text, i) => (
-                  <div key={text} className="flex items-start gap-3 p-2 rounded-lg">
-                    <div className="w-7 h-7 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center font-semibold text-white/50 flex-shrink-0 text-xs">
-                      {i + 1}
-                    </div>
-                    <div className="text-white/80 leading-relaxed text-sm flex-1 min-w-0 pt-0.5">
-                      {text}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-          )}
-          {/* Main Action Cards */}
-
-          <div className="space-y-8">
-            <InviteAndEarnCard />
-            <CollectRewardsCard />
-          </div>
-        </div>
-        {/* User Invitations */}
-        {activeAccount && (
-          <div className="mb-12">
-            <h3 className="text-lg md:text-xl font-bold m-0 mb-6 text-white">
-              {t('inviteView.yourInvitations')}
-            </h3>
-            <InvitationList />
-          </div>
-        )}
-
-        {/* ========== Disclaimer ========== */}
-        <div className="border-t border-white/10 mt-10 pt-6 pb-8">
-          <p className="text-xs text-white/50 leading-relaxed m-0">
-            {t('inviteView.disclaimer')}
+    <main className="sh-rewards">
+      <header className="reward-cover sh-ink">
+        <div className="ink-space" />
+        <img src={posting ? '/manifesto/signal.webp' : '/manifesto/rewards.webp'} alt="" fetchPriority="high" />
+        <div>
+          <p className="reward-kicker">
+            <Gift size={17} />
+            {t('inviteView.heroRewards')}
           </p>
+          <h1 className="ink-title">{t(posting ? 'inviteGuide.xTitle' : 'inviteGuide.title')}</h1>
+          <p>{t(posting ? 'inviteGuide.xLead' : 'inviteGuide.lead')}</p>
         </div>
-      </div>
-    </Shell>
+      </header>
+      <nav className="reward-switch" aria-label={t('inviteView.heroRewards')}>
+        <Link to="/trends/invite" aria-current={!posting ? 'page' : undefined}>
+          <Users size={18} />
+          {t('inviteGuide.invites')}
+        </Link>
+        <Link to="?tab=x" aria-current={posting ? 'page' : undefined}>
+          <Megaphone size={18} />
+          {t('rewardsProgram.milestone1.postOnX')}
+        </Link>
+        {!posting && activeAccount && (
+          <button type="button" className="reward-link" onClick={() => document.getElementById('invite-guide')?.focus()}>
+            {t('inviteView.howItWorks')}
+            <ArrowDown size={15} />
+          </button>
+        )}
+      </nav>
+      {posting ? <RewardsProgram key={activeAccount} /> : (
+        <>
+          {!activeAccount && <InviteGuide />}
+          <div className={activeAccount ? 'reward-grid' : 'reward-preview'}>
+            <InviteAndEarnCard />
+            {activeAccount && <CollectRewardsCard key={activeAccount} />}
+          </div>
+          {activeAccount && (
+            <>
+              <InvitationList />
+              <InviteGuide />
+            </>
+          )}
+          <section className="reward-help">
+            <details>
+              <summary>{t('inviteGuide.privateQ')}</summary>
+              <p>{t('inviteGuide.privateA')}</p>
+            </details>
+            <details>
+              <summary>{t('inviteGuide.ratesQ')}</summary>
+              <p>{t('inviteGuide.ratesA')}</p>
+              <Link to="/trends/tokens/MUSIC" className="reward-link">
+                <Ticket size={16} />
+                #MUSIC
+                <ArrowUpRight size={15} />
+              </Link>
+            </details>
+            <details>
+              <summary>{t('inviteGuide.expiryQ')}</summary>
+              <p>{t('inviteGuide.expiryA')}</p>
+            </details>
+          </section>
+        </>
+      )}
+      <details className="reward-terms">
+        <summary>{t('inviteGuide.terms')}</summary>
+        <p>{t('inviteView.disclaimer')}</p>
+      </details>
+    </main>
   );
-}
+};
+
+export default Invite;

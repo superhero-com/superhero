@@ -24,39 +24,22 @@
 }
 
 .rail-badge {
-  position: relative;
   display: grid;
   place-items: center;
   flex: none;
-  width: 32px;
-  height: 34px;
-  border-radius: 11px;
-  color: light-dark(#7f4018, #fff0c9);
-  transform: rotate(-7deg);
-  background: radial-gradient(ellipse at 17% 4%, #ffffff65, transparent 60%), linear-gradient(145deg, #edb24c, #9e5b24);
-  box-shadow: inset 0 1px #ffffff60, inset 0 -2px #00000022, 1px 2px 0 light-dark(#bd8b53, #6e4529);
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  transform: skewX(-6deg);
+  color: #181421;
+  background: #ffdb52;
 }
-
-.rail-badge::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
-  inset: 3px;
-  border: 1px solid #ffffff27;
-  border-radius: 8px;
-}
-
-.rail-badge svg { width: 18px; height: 18px; stroke-width: 1.8; transform: rotate(7deg); }
-.rail-badge img { width: 24px; height: 14px; transform: rotate(7deg); }
-.rail-badge--ae {
-  background: radial-gradient(ellipse at 17% 4%, light-dark(#ffffffa0, #86afff4d), transparent 70%), linear-gradient(145deg, light-dark(#e5eeff, #263a59), light-dark(#d7e4f7, #141e2f));
-  box-shadow: inset 0 1px light-dark(#ffffff, #b8d2ff33), inset 0 -2px #00000022, 1px 2px 0 light-dark(#adc4e4, #12213a);
-}
+.rail-badge svg { width: 19px; height: 19px; stroke-width: 2; }
+.rail-badge--ae { background: #ffdeed; }
+.rail-badge--ae img { transform: skewX(6deg); width: 24px; height: auto; }
 
 .ae-price-card { padding: 14px 16px; }
 .ae-price-card__top { display: flex; align-items: center; gap: 11px; }
-.ae-price-card .rail-badge--ae { width: 38px; height: 40px; border-radius: 12px; }
-.ae-price-card .rail-badge img { width: 28px; height: 16px; }
 .ae-price-card__copy { flex: 1; min-width: 0; }
 .ae-price-card__label { font-size: 12px; line-height: 14px; font-weight: 500; color: var(--rail-muted); margin-bottom: 2px; }
 .ae-price-card__value {
@@ -98,9 +81,9 @@
   color: light-dark(#214e91, #e0ebff);
   text-align: start;
   text-decoration: none;
-  background: linear-gradient(110deg, light-dark(#e5eefb, #1c3152), light-dark(#f1f5fc, #172338));
+  background: light-dark(#eaf1fd, #192945);
   box-shadow: none;
-  transition: border-color 180ms, box-shadow 180ms, transform 180ms;
+  transition: border-color 180ms, background-color 180ms;
 }
 .get-ae-button__copy { display: grid; gap: 1px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .get-ae-button__copy strong { font-size: 15px; line-height: 20px; font-weight: 700; }
@@ -143,7 +126,7 @@
   min-width: 18px;
   height: 18px;
   padding: 0 3px;
-  border: 2px solid light-dark(#f8fbff, #192231);
+  border: 2px solid var(--rail-base);
   border-radius: 6px;
   color: light-dark(#456184, #c1d3eb);
   background: light-dark(#e1eaf7, #2e405b);
@@ -152,7 +135,7 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.top-traders-card__list li:first-child .rail-trader__rank { color: #392711; background: linear-gradient(145deg, #efd196, #c99544); }
+.top-traders-card__list li:first-child .rail-trader__rank { color: #392711; background: #f5c56c; }
 .rail-trader__identity { display: grid; flex: 1; min-width: 0; gap: 2px; }
 .rail-trader__name { font-size: 13px; line-height: 18px; font-weight: 650; overflow-wrap: anywhere; }
 .rail-trader__address { color: var(--rail-muted); font: 11px/14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
@@ -204,13 +187,9 @@
     box-shadow: inset 0 1px light-dark(#ffffff, #ffffff20), 0 12px 26px -22px light-dark(#244b8220, #00000050);
   }
   .get-ae-button:hover {
-    color: #ffffff;
-    border-color: #79a5ff80;
-    background: radial-gradient(circle 200px at var(--card-pointer-x, 15%) var(--card-pointer-y, 0%), #ffffff24, transparent), linear-gradient(110deg, #2466df, #1161fe 56%, #1254d2);
-    box-shadow: inset 0 1px #ffffff65, inset 0 -2px #00000012, 0 9px 23px -18px #1161fe;
-    transform: translateY(-1px);
+    border-color: light-dark(#90b5ed, #5275ac);
+    background: light-dark(#e1edfe, #20365c);
   }
-  .get-ae-button:hover .get-ae-button__copy > span { color: #ffffff; }
   .rail-trader:hover {
     color: var(--rail-text);
     background-color: light-dark(#f5f7fa, #ffffff04);
@@ -221,5 +200,5 @@
 @media (prefers-reduced-motion: reduce) {
   .rail-card:where(.rail-search-card, .ae-price-card, .top-traders-card),
   .get-ae-button, .rail-trader, .rail-card__cta, .rail-card__cta svg { transition: none; }
-  .get-ae-button:hover, .rail-trader:hover, .rail-card__cta:hover svg { transform: none; }
+  .rail-card__cta:hover svg { transform: none; }
 }

@@ -22,7 +22,7 @@ const DEFAULT_REFRESH_MS = 6 * 60 * 60 * 1000; // 6h
 
 // Mirrors the curated core routes in scripts/generate-sitemap.cjs (the cold-start fallback file).
 const STATIC_PATHS = [
-  '/', '/faq', '/landing', '/whitepaper', '/trends/tokens',
+  '/', '/home', '/faq', '/landing', '/whitepaper', '/trends/tokens',
   '/defi/swap', '/terms', '/privacy', '/branding',
 ];
 

@@ -47,7 +47,7 @@ const RewardsOnboarding = ({ variant = 'feed', className }: RewardsOnboardingPro
       return;
     }
     // Step 2: post & earn — handled on the rewards page.
-    navigate('/trends/invite');
+    navigate('/trends/invite?tab=x');
   }, [activeAccount, isXLinked, navigate]);
 
   // Only nudge connected users who still have onboarding to finish. Avoid a

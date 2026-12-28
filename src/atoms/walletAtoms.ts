@@ -16,7 +16,11 @@ export const addressAtom = atomWithStorage<string | null>('wallet:address', null
 // Preserve aettos exactly. Older persisted sessions stored rounded numbers.
 export const balanceAtom = atomWithStorage<Record<string, string | number>>('wallet:balance', {}, safeLocalJSONStorage);
 export const selectedCurrencyAtom = atomWithStorage<CurrencyCode>('wallet:currency', 'usd', safeLocalJSONStorage);
-export const tokenBalancesAtom = atomWithStorage<TokenBalance[]>('wallet:tokenBalances', [], safeLocalJSONStorage);
+export const tokenBalancesAtom = atomWithStorage<TokenBalance[]>(
+  'wallet:tokenBalances',
+  [],
+  createJSONStorage<TokenBalance[]>(getSafeLocalStringStorage),
+);
 export const tokenPricesAtom = atomWithStorage<Record<string, string>>('wallet:tokenPrices', {}, safeLocalJSONStorage);
 export const cookiesConsentAtom = atomWithStorage<Record<string, boolean>>('wallet:cookiesConsent', {}, safeLocalJSONStorage);
 /** An account's balance of one AEX-9 token. */
@@ -61,9 +65,18 @@ export const walletConnectedAtom = atom<boolean>(false);
 export const connectingWalletAtom = atom<boolean>(false);
 export const scanningForAccountsAtom = atom<boolean>(false);
 
-type WalletReconnect = { reconnect: () => Promise<unknown> };
+/** `other-account`: the wallet answered, but has another account selected. */
+export type ExternalSwitch = 'switched' | 'other-account' | 'not-found' | 'failed';
+type WalletReconnect = {
+  reconnect: () => Promise<unknown>;
+  /** Without an address: to whichever other account the wallet has selected. */
+  switchTo: (address?: string) => Promise<ExternalSwitch>;
+};
 /** Takes a saved session back through the app shell's connection, which outlives any screen. */
-export const reconnectWalletAtom = atom<WalletReconnect>({ reconnect: async () => null });
+export const reconnectWalletAtom = atom<WalletReconnect>({
+  reconnect: async () => null,
+  switchTo: async (): Promise<ExternalSwitch> => 'failed',
+});
 
 /** The last reconnect found no wallet on this page: the extension is off or was removed. */
 export const walletNotFoundAtom = atom<boolean>(false);
@@ -84,3 +97,7 @@ export const hasBalanceAtom = atom((get) => {
 // getOnInit: hydrate synchronously so the reconnection flow can tell a previously
 // connected wallet session apart from a fresh visit on the very first render.
 export const walletInfoAtom = atomWithStorage<WalletInfo | undefined>('wallet:walletInfo', undefined, safeLocalJSONStorage, { getOnInit: true });
+
+export type ExternalAccount = { address: string; walletInfo?: WalletInfo };
+/** The accounts of outside wallets used in this browser. Forgotten on log out. */
+export const externalAccountsAtom = atomWithStorage<ExternalAccount[]>('wallet:externalAccounts', [], safeLocalJSONStorage, { getOnInit: true });

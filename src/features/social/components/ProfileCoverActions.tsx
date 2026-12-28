@@ -21,6 +21,7 @@ const coverControl = 'inline-flex h-9 w-9 shrink-0 items-center justify-center r
 const ProfileCoverActions = ({ address }: ProfileCoverActionsProps) => {
   const { t } = useTranslation('common');
   const [copied, setCopied] = useState(false);
+  const [shared, setShared] = useState(false);
 
   const aescanUrl = `${(CONFIG.EXPLORER_URL || 'https://aescan.io').replace(/\/$/, '')}/accounts/${address}`;
 
@@ -30,11 +31,14 @@ const ProfileCoverActions = ({ address }: ProfileCoverActionsProps) => {
       try {
         await navigator.share({ url });
         return;
-      } catch {
-        // fall through to clipboard on cancel/failure
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') return;
       }
     }
-    await copyToClipboard(url);
+    if (await copyToClipboard(url)) {
+      setShared(true);
+      setTimeout(() => setShared(false), 2000);
+    }
   };
 
   const copyAddress = async () => {
@@ -59,8 +63,9 @@ const ProfileCoverActions = ({ address }: ProfileCoverActionsProps) => {
         data-testid="profile-share-button"
         className={coverControl}
       >
-        <Share2 className="h-4 w-4" />
+        {shared ? <Check size={17} /> : <Share2 size={17} />}
       </button>
+      {shared && <span className="hero-share-status" role="status">{t('account.profileCopied')}</span>}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
@@ -72,7 +77,7 @@ const ProfileCoverActions = ({ address }: ProfileCoverActionsProps) => {
             <Ellipsis className="h-4 w-4" />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-[184px]">
+        <DropdownMenuContent align="end" className="min-w-[184px] bg-[#1d162e] border-[#48395e]">
           <DropdownMenuItem onSelect={() => { share(); }} data-testid="profile-overflow-share">
             <Share2 className="h-4 w-4" />
             {t('buttons.shareProfile')}

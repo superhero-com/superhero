@@ -5,7 +5,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CONFIG } from '@/config';
 import { type AddressLinkIntent, buildAddressLinkMessage, invalidLinkRequest } from '@/utils/addressLinkMessage';
 import { TxPayloadType, useTransactionNotification } from '@/features/transaction-notification';
-import { uploadProfileImage } from './direct-upload';
 import {
   ImageRole, ImageWrite, ImageWriteStatus, imageRequest, profileImageReference,
 } from './api';
@@ -87,6 +86,8 @@ export const ProfileImageProvider = ({ children }: { children: ReactNode }) => {
       let cid: string | null = null;
       if (file) {
         setMessage('Uploading your image…');
+        const { uploadProfileImage } = await import('./direct-upload');
+        assertCurrent();
         cid = await uploadProfileImage(
           file,
           role,

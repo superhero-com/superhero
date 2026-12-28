@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
@@ -32,9 +32,15 @@ vi.mock('@/hooks/useProfileEditDeepLink', () => ({ useProfileEditDeepLink: () =>
 vi.mock('@/features/social/components/ProfileHeaderCard', () => ({
   default: ({ address }: { address: string }) => <div data-testid="profile-header">{address}</div>,
 }));
-vi.mock('@/components/Account/AccountPortfolio', () => ({ default: () => null }));
-vi.mock('@/components/Account/AccountFeed', () => ({ default: () => null }));
-vi.mock('@/components/Account/AccountOwnedTokens', () => ({ default: () => null }));
+vi.mock('@/components/Account/AccountPortfolio', () => ({
+  default: () => <div data-testid="portfolio" />,
+}));
+vi.mock('@/components/Account/AccountFeed', () => ({
+  default: () => <div data-testid="profile-posts" />,
+}));
+vi.mock('@/components/Account/AccountOwnedTokens', () => ({
+  default: () => <div data-testid="profile-holdings" />,
+}));
 vi.mock('@/components/Account/AccountCreatedToken', () => ({ default: () => null }));
 vi.mock('@/components/Account/AccountTrades', () => ({ default: () => null }));
 vi.mock('@/components/modals/ProfileEditModal', () => ({ default: () => null }));
@@ -74,6 +80,27 @@ describe('UserProfile', () => {
   beforeEach(() => {
     mockUseAddressByChainName.mockReset();
     mockUseAddressByChainName.mockReturnValue({ address: null, isLoading: false, notFound: false });
+  });
+
+  it('starts on Posts and switches to the portfolio without losing the profile', () => {
+    renderAt(ADDRESS);
+    expect(screen.getByTestId('profile-posts')).toBeInTheDocument();
+    expect(screen.queryByTestId('portfolio')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Portfolio' }));
+    expect(screen.queryByTestId('profile-posts')).toBeNull();
+    expect(screen.getByTestId('portfolio')).toBeInTheDocument();
+    expect(screen.getByTestId('profile-holdings')).toBeInTheDocument();
+    expect(screen.getByTestId('profile-header')).toHaveTextContent(ADDRESS);
+    fireEvent.click(screen.getByRole('button', { name: 'Posts' }));
+    expect(screen.getByTestId('profile-posts')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['owned', 'Portfolio'], ['portfolio', 'Portfolio'],
+    ['created', 'Launches'], ['transactions', 'Activity'], ['unknown', 'Posts'],
+  ])('opens ?tab=%s on %s', (tab, name) => {
+    renderAt(`${ADDRESS}?tab=${tab}`);
+    expect(screen.getByRole('button', { name, pressed: true })).toBeInTheDocument();
   });
 
   it('shows the not-found page for a param that is not an account address', () => {

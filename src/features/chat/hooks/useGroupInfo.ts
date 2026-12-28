@@ -169,6 +169,7 @@ export function useGroupInfo(saleAddress: string) {
     invitedCount: invited.length,
     adminCount,
     isLoading: membersQuery.isLoading,
+    error: membersQuery.error,
     refresh,
   };
 }

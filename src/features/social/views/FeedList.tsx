@@ -1,26 +1,31 @@
 import React, {
-  useMemo, useState, useCallback, useEffect, useRef,
+  useMemo, useState, useCallback, useEffect, useRef, useLayoutEffect,
 } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { MyCommunities } from '@/features/welcome/MyCommunities';
+import { interestsAtom } from '@/features/welcome/visit';
+import {
+  Link, useLocation, useNavigate, useNavigationType,
+} from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useAtomValue } from 'jotai';
+import { useOnceRequested } from '@/hooks/useOnceRequested';
+import { useContentSettings } from '@/hooks/useContentSettings';
 import { activeAccountAtom } from '../../../atoms/accountAtoms';
 import type { PostDto } from '../../../api/generated';
 import { SuperheroApi } from '../../../api/backend';
 import { usePostLanguageFilter } from '../../../hooks/usePostLanguageFilter';
-import PostLanguageFilterControl from '../components/PostLanguageFilterControl';
 import PostLanguageEmptyState from '../components/PostLanguageEmptyState';
 import PostLanguageErrorState from '../components/PostLanguageErrorState';
 import WebSocketClient from '../../../libs/WebSocketClient';
 import AeButton from '../../../components/AeButton';
 import Spinner from '../../../components/Spinner';
-import HeroBannerCarousel from '../../../components/hero-banner/HeroBannerCarousel';
+import FeedIntro from '../components/FeedIntro';
+import '../components/FeedEdition.css';
 import Shell from '../../../components/layout/Shell';
-import RightRail from '../../../components/layout/RightRail';
-import MobileNetworkStats from '../../../components/layout/MobileNetworkStats';
-import CreatePost, { CreatePostRef } from '../components/CreatePost';
-import SortControls, { type PopularWeights } from '../components/SortControls';
+import RightRail from '../../../components/layout/DeferredRightRail';
+import { useIsMobile } from '../../../hooks/useIsMobile';
+import SortControls from '../components/SortControls';
 import EmptyState from '../components/EmptyState';
 import NewPostsPill from '../components/NewPostsPill';
 import { useNewPostsWatcher } from '../hooks/useNewPostsWatcher';
@@ -36,6 +41,8 @@ import { CONFIG } from '../../../config';
 import { useLatestTransactions } from '../../../hooks/useLatestTransactions';
 import type { TokenDto } from '../../../api/generated/models/TokenDto';
 import { useFollowingFeed } from '../hooks/useFollowingFeed';
+
+const CreatePost = React.lazy(() => import('../components/CreatePost'));
 
 // Custom hook
 function useUrlQuery() {
@@ -71,7 +78,6 @@ const FeedList = ({
   const urlQuery = useUrlQuery();
   const queryClient = useQueryClient();
   const ACTIVITY_PAGE_SIZE = 50;
-  const createPostRef = useRef<CreatePostRef>(null);
   // Use ref to track current sortBy to avoid stale closure in callbacks
   // Initialize with default value since sortBy isn't defined yet
   const sortByRef = useRef<string>('hot');
@@ -79,6 +85,13 @@ const FeedList = ({
 
   // Only render homepage SEO meta when actually on the homepage
   const isHomepage = location.pathname === '/';
+  // A fresh link into Feed should show the tour or composer, even from the
+  // bottom of Home. Leave history navigation and in-feed tab changes alone.
+  const navigation = useNavigationType();
+  const [freshVisit] = useState(isHomepage && navigation === 'PUSH');
+  useLayoutEffect(() => {
+    if (freshVisit) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [freshVisit]);
 
   // Comment counts are now provided directly by the API in post.total_comments
 
@@ -86,25 +99,46 @@ const FeedList = ({
   const popularFeedEnabled = CONFIG.POPULAR_FEED_ENABLED ?? true;
 
   // URL parameters
-  const urlSortBy = urlQuery.get('sortBy');
+  const { order, weights: popularWeights } = useContentSettings();
+  const interests = useAtomValue(interestsAtom);
+  // Explicit feed links always win. A new visit starts with the reader's topics.
+  const defaultOrder = interests.length ? 'interests' : order;
+  const requested = urlQuery.get('sortBy');
+  const urlSortBy = requested === 'interests' && !interests.length ? order : requested || defaultOrder;
   const activeAccount = useAtomValue(activeAccountAtom);
   // "following" needs a connected wallet; without one it falls back to the default feed.
   const followingAvailable = !!activeAccount;
   let sortBy: string;
-  if (urlSortBy === 'following' && followingAvailable) sortBy = 'following';
+  if (urlSortBy === 'interests' && interests.length) sortBy = 'interests';
+  else if (urlSortBy === 'following' && followingAvailable) sortBy = 'following';
   // Force "latest" if popular feed is disabled, otherwise use URL param or default to "hot"
   else if (!popularFeedEnabled) sortBy = 'latest';
-  else if (!urlSortBy || urlSortBy === 'hot' || urlSortBy === 'following') sortBy = 'hot';
+  else if (!urlSortBy || ['popular', 'hot', 'following'].includes(urlSortBy)) sortBy = 'hot';
   // Any other value, like the old app's ?sortBy=highest, has always shown the newest-first feed.
   else sortBy = 'latest';
-  const isFollowingFeed = sortBy === 'following';
+  const byInterest = sortBy === 'interests';
+  const isFilteredFeed = byInterest || sortBy === 'following';
   const filterBy = urlQuery.get('filterBy') || 'all';
-  const shouldAutoFocusPost = urlQuery.get('post') === 'new';
+  const openFromLink = urlQuery.get('post') === 'new';
+  const [editorOpen, setEditorOpen] = useState(openFromLink);
+  const mountComposer = useOnceRequested(editorOpen);
+  const showInlineTrends = useIsMobile(1024) || !isHomepage;
+
+  useEffect(() => {
+    if (openFromLink) setEditorOpen(true);
+  }, [openFromLink, location.key]);
+
+  const toggleEditor = () => {
+    if (editorOpen && openFromLink) {
+      urlQuery.delete('post');
+      navigate({ search: urlQuery.toString() }, { replace: true });
+    }
+    setEditorOpen(!editorOpen);
+  };
 
   // Content-language filter shared with Explore. `languageParam` is undefined
   // for "all". Otherwise requests and caches follow the selected UI language.
   const {
-    filter: languageFilter,
     setFilter: setLanguageFilter,
     languageParam,
   } = usePostLanguageFilter();
@@ -114,7 +148,6 @@ const FeedList = ({
     sortByRef.current = sortBy;
   }, [sortBy]);
 
-  const [popularWeights, setPopularWeights] = useState<PopularWeights>({});
   const trendingInsertSeed = useRef<number>(Math.floor(Math.random() * 0x100000000));
   // Re-generated on every mount (i.e. every page refresh) so the popular
   // feed's ranking order is shuffled on each visit instead of being static.
@@ -240,8 +273,8 @@ const FeedList = ({
           tx_type: tx?.tx_type || 'buy',
           account: tx?.account || tx?.address || '',
           volume: tx?.volume || '0',
-          priceUsd: (tx as any)?.buy_price?.usd ?? (tx as any)?.price_data?.usd ?? (tx as any)?.price ?? '',
-          token: (tx as any)?.token || null,
+          priceUsd: tx?.buy_price?.usd ?? tx?.price_data?.usd ?? tx?.price ?? '',
+          token: tx?.token || null,
         };
       })
       .filter((item) => {
@@ -417,7 +450,7 @@ const FeedList = ({
         language: languageParam,
       }) as PostApiResponse;
       const items = (response as any)?.items;
-      if (Array.isArray(items) && items.length > 1) {
+      if (Array.isArray(items) && items.length > 1 && !Object.keys(popularWeights).length) {
         return {
           ...response,
           items: seededShuffle(items, popularShuffleSeed.current + (pageParam as number)),
@@ -651,7 +684,8 @@ const FeedList = ({
     hasEnoughPopularPosts,
   ]);
 
-  // Following: posts from accounts the connected wallet follows.
+  const selectedTopics = byInterest ? interests : undefined;
+  // Both filtered feeds share pagination and rendering, with separate query keys.
   const {
     items: followingList,
     followsNobody,
@@ -661,7 +695,7 @@ const FeedList = ({
     isFetchingNextPage: fetchingMoreFollowing,
     fetchNextPage: fetchNextFollowing,
     refetch: refetchFollowing,
-  } = useFollowingFeed(activeAccount, languageParam, isFollowingFeed);
+  } = useFollowingFeed(activeAccount, languageParam, isFilteredFeed, selectedTopics);
 
   // Track if we have data from both queries (cached or fresh)
   // This ensures posts and activities appear together, not incrementally
@@ -700,7 +734,7 @@ const FeedList = ({
 
   // Combine posts with token-created events and sort by created_at DESC
   const combinedList = useMemo<FeedItem[]>(() => {
-    if (sortBy === 'following') return followingList;
+    if (sortBy === 'following' || sortBy === 'interests') return followingList;
     if (sortBy === 'hot') {
       // For hot: popular posts first, then latest posts (filtered to exclude popular ones)
       const combined = [...popularList, ...latestListForHot];
@@ -832,7 +866,7 @@ const FeedList = ({
     [sortBy, popularList, latestListForHot, list],
   );
   const { count: newPostsCount, acknowledge: acknowledgeNewPosts } = useNewPostsWatcher({
-    enabled: sortBy === 'hot' ? !!popularData?.pages.length : !!latestData?.pages.length,
+    enabled: !isFilteredFeed && (sortBy === 'hot' ? !!popularData?.pages.length : !!latestData?.pages.length),
     language: languageParam,
     knownPosts: feedPostsShown as any[],
   });
@@ -849,11 +883,6 @@ const FeedList = ({
   }, [
     acknowledgeNewPosts, sortBy, handleSortChange, refetchLatest, refetchActivities, languageParam,
   ]);
-
-  const handlePopularWeightsChange = useCallback((weights: PopularWeights) => {
-    setPopularWeights(weights);
-    queryClient.removeQueries({ queryKey: ['popular-posts'], exact: false });
-  }, [queryClient]);
 
   const handleItemClick = useCallback(
     (idOrSlug: string) => {
@@ -894,7 +923,7 @@ const FeedList = ({
     ? latestLoading
     : (!bothQueriesReady && (latestLoading || activitiesLoading));
   let initialLoading = sortBy === 'hot' ? hotInitialLoading : latestInitialLoading;
-  if (isFollowingFeed) initialLoading = followingLoading;
+  if (isFilteredFeed) initialLoading = followingLoading;
 
   // Hot's latest-post backfill only runs once popular is exhausted, so its
   // failure is a feed error only while nothing is on screen. With popular items
@@ -909,7 +938,7 @@ const FeedList = ({
   let fetchingMoreFeedItems = sortBy === 'hot'
     ? fetchingMorePopular || fetchingMoreLatestForHot
     : fetchingMoreLatest || fetchingMoreActivities;
-  if (isFollowingFeed) {
+  if (isFilteredFeed) {
     feedError = followingError;
     hasMoreFeedItems = hasMoreFollowing;
     fetchingMoreFeedItems = fetchingMoreFollowing;
@@ -920,7 +949,7 @@ const FeedList = ({
   const renderEmptyState = () => {
     if (feedError) {
       const onRetry = () => {
-        if (isFollowingFeed) refetchFollowing();
+        if (isFilteredFeed) refetchFollowing();
         else if (sortBy !== 'hot') refetchLatest();
         else if (popularError) refetchPopular();
         else refetchLatestForHot();
@@ -943,7 +972,15 @@ const FeedList = ({
     }
     // A language filter also hides followed accounts' posts in other languages,
     // so "they haven't posted" is only true without one.
-    if (isFollowingFeed && (followsNobody || !languageParam)) {
+    if (byInterest && !languageParam) {
+      return (
+        <div className="sh-topics-empty">
+          <p>{t('common:welcome.quiet')}</p>
+          <button type="button" onClick={() => handleSortChange('latest')}>{t('common:welcome.allPosts')}</button>
+        </div>
+      );
+    }
+    if (isFilteredFeed && (followsNobody || !languageParam)) {
       return (
         <EmptyState
           type="empty"
@@ -979,12 +1016,13 @@ const FeedList = ({
       <ReplyToFeedItem
         key={post.id}
         item={post}
+        homePreview={isHomepage}
         commentCount={post.total_comments ?? 0}
         allowInlineRepliesToggle={false}
         onOpenPost={handleItemClick}
       />
     ),
-    [handleItemClick],
+    [handleItemClick, isHomepage],
   );
 
   const renderFeedItems = useMemo(() => {
@@ -997,9 +1035,11 @@ const FeedList = ({
 
     const maybeInsertTrending = () => {
       if (renderedCount === nextInsertAt) {
-        nodes.push(
-          <TrendingAssetsFeedItem key={`trending-assets-${renderedCount}`} page={trendingPage} />,
-        );
+        if (trendingPage > 1 || showInlineTrends) {
+          nodes.push(
+            <TrendingAssetsFeedItem key={`trending-assets-${renderedCount}`} page={trendingPage} />,
+          );
+        }
         const step = 7 + Math.floor(rng() * 9);
         nextInsertAt += step;
         trendingPage += 1;
@@ -1126,7 +1166,10 @@ const FeedList = ({
       }
     }
     return nodes;
-  }, [filteredAndSortedList, isTradeItem, expandedGroups, renderPostItem, toggleGroup, t]);
+  }, [
+    filteredAndSortedList, isTradeItem, expandedGroups, renderPostItem,
+    toggleGroup, t, showInlineTrends,
+  ]);
 
   const renderHotFeedItems = useMemo(() => {
     const nodes: React.ReactNode[] = [];
@@ -1137,9 +1180,11 @@ const FeedList = ({
 
     const maybeInsertTrending = () => {
       if (renderedCount === nextInsertAt) {
-        nodes.push(
-          <TrendingAssetsFeedItem key={`trending-assets-hot-${renderedCount}`} page={trendingPage} />,
-        );
+        if (trendingPage > 1 || showInlineTrends) {
+          nodes.push(
+            <TrendingAssetsFeedItem key={`trending-assets-hot-${renderedCount}`} page={trendingPage} />,
+          );
+        }
         const step = 7 + Math.floor(rng() * 9);
         nextInsertAt += step;
         trendingPage += 1;
@@ -1157,7 +1202,7 @@ const FeedList = ({
     }
 
     return nodes;
-  }, [filteredAndSortedList, renderPostItem]);
+  }, [filteredAndSortedList, renderPostItem, showInlineTrends]);
 
   // Preload PostDetail chunk to avoid first-click lazy load delay
   useEffect(() => {
@@ -1223,7 +1268,7 @@ const FeedList = ({
       setShowLoadMore(true);
       fetchingRef.current = true;
       const tasks: Promise<any>[] = [];
-      if (isFollowingFeed) {
+      if (isFilteredFeed) {
         if (hasMoreFollowing && !fetchingMoreFollowing) tasks.push(fetchNextFollowing());
       } else if (sortBy === 'hot') {
         const lastPage = popularData?.pages?.[popularData.pages.length - 1];
@@ -1270,7 +1315,7 @@ const FeedList = ({
     hasMoreFeedItems,
     sortBy,
     languageParam,
-    isFollowingFeed,
+    isFilteredFeed,
     hasMoreFollowing,
     fetchingMoreFollowing,
     fetchNextFollowing,
@@ -1297,7 +1342,7 @@ const FeedList = ({
   ]);
 
   const content = (
-    <div className="w-full ">
+    <div className="sh-feed w-full">
       {isHomepage && (
         <Head
           title={t('feedPageTitle')}
@@ -1306,88 +1351,67 @@ const FeedList = ({
         />
       )}
 
-      {!standalone && (
-        <div className="mb-3 md:mb-4">
-          <HeroBannerCarousel
-            onStartPosting={() => createPostRef.current?.focus()}
-          />
-        </div>
+      {isHomepage && !interests.length && !openFromLink && !editorOpen && (
+        <FeedIntro connected={!!activeAccount} onCompose={() => setEditorOpen(true)} />
       )}
-      {/* The right rail (AE price, block height) is hidden below lg */}
-      {isHomepage && <MobileNetworkStats className="mb-3" />}
-      {/* Single CreatePost instance for consistent focus/scroll across viewports */}
-      <div>
-        <CreatePost
-          ref={createPostRef}
-          compactMobile={isHomepage}
-          onSuccess={() => {
-            // Use ref to get current sortBy value instead of closure value
-            // This ensures we refetch the correct feed even if onPostCreated changed sortBy first
-            const currentSortBy = sortByRef.current;
-            if (currentSortBy === 'hot') {
-              refetchPopular();
-            } else if (currentSortBy !== 'following') {
-              refetchLatest();
-            }
-          }}
-          onPostCreated={(postId = null) => {
-            if (postId) {
-              navigate(`/post/${postId}`);
-            } else if (sortBy === 'hot') {
-              handleSortChange('latest');
-              // Update ref immediately so onSuccess callback sees the new value
-              sortByRef.current = 'latest';
-            }
-          }}
-          autoFocus={shouldAutoFocusPost}
-        />
-        {/* Sort controls rendered once; styles adapt per breakpoint */}
-        <div className="md:hidden">
-          <SortControls
-            sortBy={sortBy}
-            onSortChange={handleSortChange}
-            className="sticky top-0 z-10 w-full"
-            popularFeedEnabled={popularFeedEnabled}
-            showFollowing={followingAvailable}
-            popularWeights={popularWeights}
-            onPopularWeightsChange={handlePopularWeightsChange}
-            filters={(
-              <PostLanguageFilterControl
-                variant="buttons"
-                value={languageFilter}
-                onChange={setLanguageFilter}
-              />
-            )}
-          />
-        </div>
-        <div className="hidden md:block">
-          <SortControls
-            sortBy={sortBy}
-            onSortChange={handleSortChange}
-            popularFeedEnabled={popularFeedEnabled}
-            showFollowing={followingAvailable}
-            popularWeights={popularWeights}
-            onPopularWeightsChange={handlePopularWeightsChange}
-            filters={(
-              <PostLanguageFilterControl
-                variant="buttons"
-                value={languageFilter}
-                onChange={setLanguageFilter}
-              />
-            )}
-          />
-        </div>
+      {isHomepage && interests.length > 0 && !editorOpen && (
+        <MyCommunities active={byInterest} onFilter={() => handleSortChange('interests')} />
+      )}
+      {isHomepage && !interests.length && !editorOpen && (
+        <Link className="sh-topic-start" to="/welcome?topics=1">
+          <span>{t('common:personal.pick')}</span>
+          <span aria-hidden="true">＋</span>
+        </Link>
+      )}
+      <SortControls
+        sortBy={sortBy}
+        onSortChange={handleSortChange}
+        popularFeedEnabled={popularFeedEnabled}
+        showFollowing={followingAvailable}
+        onToggleEditor={toggleEditor}
+        editorOpen={editorOpen}
+      />
 
+      {/* Keep the editor mounted so collapsing a draft preserves its text and attachments. */}
+      <div id="feed-composer" hidden={!editorOpen} className="mt-3">
+        {mountComposer && (
+          <React.Suspense fallback={<div className="h-40 animate-pulse bg-white/5 rounded-xl" />}>
+            <CreatePost
+              compactMobile={isHomepage}
+              onSuccess={() => {
+                // onPostCreated may have changed the sort before this callback runs.
+                const currentSortBy = sortByRef.current;
+                if (currentSortBy === 'hot') {
+                  refetchPopular();
+                } else if (currentSortBy === 'interests') {
+                  refetchFollowing();
+                } else if (currentSortBy !== 'following') {
+                  refetchLatest();
+                }
+              }}
+              onPostCreated={(postId = null) => {
+                if (postId) {
+                  navigate(`/post/${postId}`);
+                } else if (sortBy === 'hot') {
+                  handleSortChange('latest');
+                  // Update ref immediately so onSuccess callback sees the new value
+                  sortByRef.current = 'latest';
+                }
+              }}
+              autoFocus={editorOpen}
+            />
+          </React.Suspense>
+        )}
       </div>
 
       <NewPostsPill count={newPostsCount} onClick={handleShowNewPosts} />
-      <div className="w-full flex flex-col gap-0 md:mx-0">
+      <div className="sh-feed__stream w-full flex flex-col">
         {renderEmptyState()}
         {/* Non-hot: existing renderer - show feed if we have data, even while refetching */}
         {sortBy === 'latest' && (latestData?.pages.length > 0 || activityList.length > 0) && renderFeedItems}
 
         {/* Following: plain newest-first posts from followed accounts */}
-        {isFollowingFeed && filteredAndSortedList.map((item) => renderPostItem(item as PostDto))}
+        {isFilteredFeed && filteredAndSortedList.map((item) => renderPostItem(item as PostDto))}
 
         {/* Hot: render popular posts (which seamlessly includes
         recent posts after popular posts are exhausted) */}
@@ -1415,7 +1439,7 @@ const FeedList = ({
               <AeButton
                 loading={fetchingMoreFeedItems}
                 onClick={async () => {
-                  if (isFollowingFeed) {
+                  if (isFilteredFeed) {
                     if (hasMoreFollowing && !fetchingMoreFollowing) await fetchNextFollowing();
                     return;
                   }

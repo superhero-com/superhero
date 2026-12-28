@@ -8,6 +8,7 @@ import React, {
 import { useTranslation } from 'react-i18next';
 import TIPPING_V3_ACI from 'tipping-contract/generated/Tipping_v3.aci.json';
 import { TxPayloadType, useTransactionNotification } from '@/features/transaction-notification';
+import { useTabDraft } from '@/hooks/useTabDraft';
 import { track } from '@/lib/journey';
 import { MAX_POST_IMAGES, POST_IMAGE_ACCEPT } from '../utils/postImages';
 import { usePostImages } from '../hooks/usePostImages';
@@ -153,7 +154,18 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
     },
   }));
 
-  const [text, setText] = useState('');
+  const postDraft = useTabDraft(
+    isPost ? `post:${CONFIG.NETWORK}:${requiredHashtag || 'feed'}` : undefined,
+    activeAccount,
+    { text: '', mentions: [] as AppliedMention[] },
+    (value) => typeof value.text === 'string' && value.text.length <= characterLimit
+      && Array.isArray(value.mentions) && value.mentions.every((item) => (
+      !!item && typeof item.display === 'string' && typeof item.serialized === 'string'
+        && (item.trigger === 'account' || item.trigger === 'token')
+    )) && serializeMentions(value.text, value.mentions).length <= characterLimit,
+  );
+  const { text, mentions } = postDraft.value;
+  const setText = (value: string) => postDraft.update((draft) => ({ ...draft, text: value }));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const postImages = usePostImages();
   const imageInput = useRef<HTMLInputElement>(null);
@@ -166,7 +178,6 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
   const [mentionDismissed, setMentionDismissed] = useState(false);
   // Display→storage split for tagged mentions: the textarea holds the short display
   // run, and these carry the `[account:{address}]` form each serialises to on submit.
-  const [mentions, setMentions] = useState<AppliedMention[]>([]);
   const inputWrapRef = useRef<HTMLDivElement>(null);
 
   const detectedLink = useLinkDetection(text);
@@ -374,8 +385,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
       ? clampMentionInput(text, nextText, nextMentions, characterLimit)
       : nextText;
     if (clamped !== nextText) return;
-    setText(nextText);
-    setMentions(nextMentions);
+    postDraft.update({ text: nextText, mentions: nextMentions });
     setMentionDismissed(true);
     requestAnimationFrame(() => {
       const el = textareaRef.current;
@@ -410,7 +420,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
     // Do not auto-append the required hashtag; the Post button is disabled until present
     const trimmed = text.trim();
     if ((!trimmed && !postImages.images.length) || submitting.current) return;
-    if (!activeAccount || (!isPost && !postId)) return;
+    if (!activeAccount || requiredMissing || (!isPost && !postId)) return;
     // Expand display runs to their `[account:{address}]` storage form for the wire.
     const serialized = serializeMentions(text, mentions).trim();
 
@@ -538,13 +548,14 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
       }
 
       // Reset after success
-      setText(initialText || '');
+      postDraft.discard();
+      postDraft.update({ text: initialText || '', mentions: [] });
       postImages.reset();
-      setMentions([]);
       setDismissedLinkUrl(null);
 
       // Call onPostCreated callback if this is a new post (for tab switching, etc.)
       if (isPost) {
+        queryClient.invalidateQueries({ queryKey: ['interest-feed'] });
         onPostCreated?.(newPostId ?? postId);
       }
 
@@ -588,7 +599,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
       type="button"
       aria-label={ts('images.add')}
       title={ts('images.add')}
-      disabled={isSubmitting || mediaFull || !activeAccount}
+      disabled={isSubmitting || mediaFull}
       onClick={() => imageInput.current?.click()}
       className={{
         desktop: 'post-composer__tool inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/70 hover:text-primary-400 disabled:opacity-40',
@@ -679,7 +690,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
             })()}
           </AeButton>
         ) : (
-          <ConnectWalletButton block className="post-composer__primary post-composer__connect w-full rounded-xl md:rounded-full" />
+          <ConnectWalletButton block className="post-composer__connect sh-wallet--small" />
         )}
       </div>
     </div>
@@ -693,7 +704,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
           <strong>{ts('postDetail.join')}</strong>
           <p>{tf('pleaseConnectWalletToReply')}</p>
         </div>
-        <ConnectWalletButton className="post-composer__primary" />
+        <ConnectWalletButton />
       </div>
     );
   }
@@ -707,7 +718,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
             <p className="text-sm">{tf('pleaseConnectWalletToReply')}</p>
           </div>
           <div className="mt-3 flex justify-center">
-            <ConnectWalletButton block className="w-full md:w-auto" />
+            <ConnectWalletButton className="w-full md:w-auto" />
           </div>
         </div>
       </div>
@@ -720,6 +731,15 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
     >
       <div className={usesComposerSurface ? 'rail-card post-composer__surface' : 'bg-transparent border-none p-0 rounded-xl transition-all duration-300 relative shadow-none md:bg-gradient-to-br md:from-white/8 md:to-white/3 md:border md:border-white/10 md:outline md:outline-1 md:outline-white/10 md:rounded-2xl md:p-4 md:backdrop-blur-xl'}>
         <form onSubmit={handleSubmit} className="relative">
+          {isPost && !activeAccount && hasContent && (
+            <p className="draft-note">
+              {postDraft.saved && t('common.personal.tabSaved')}
+              {' '}
+              {postImages.images.length > 0 && t('common.personal.localPhotos')}
+              {' '}
+              {t('common.personal.postHint')}
+            </p>
+          )}
           <fieldset disabled={isSubmitting} className="contents">
             {showMediaFeatures && (
             <input
@@ -1034,7 +1054,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
                         })()}
                       </AeButton>
                     ) : (
-                      <ConnectWalletButton className="post-composer__primary rounded-full" />
+                      <ConnectWalletButton />
                     )}
                   </div>
                 </div>

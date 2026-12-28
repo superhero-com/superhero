@@ -10,6 +10,10 @@ import {
   Link, MemoryRouter, Route, Routes,
 } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { getDefaultStore } from 'jotai';
+import {
+  currencyRatesAtom, currencyRatesLastErrorAtAtom, currencyRatesUpdatedAtAtom,
+} from '@/atoms/currencyAtoms';
 import { CONFIG } from '@/config';
 import { DAO_INCOMPATIBLE, VOTE_EXPIRED, VOTE_REPLACED } from '@/features/dao/utils/daoErrors';
 import {
@@ -156,6 +160,7 @@ function renderAt(path: string) {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   mockAccount = undefined;
   created.length = 0;
   createdVia.length = 0;
@@ -179,7 +184,7 @@ describe('TokenDaosListView', () => {
     expect(screen.getByTestId('dao-open-votes')).toHaveTextContent('1');
     const items = within(screen.getByRole('region', { name: 'Proposals' })).getAllByRole('listitem');
     expect(items).toHaveLength(2);
-    expect(within(items[0]).getByText('Send 1,500 AE from the treasury to')).toBeInTheDocument();
+    expect(within(items[0]).getByText('Send 1,500 AE from the community fund to')).toBeInTheDocument();
     expect(within(items[0]).getByText('Open')).toBeInTheDocument();
     expect(within(items[0]).getByRole('progressbar', { name: '40% of all tokens voted, 10% needed' })).toBeInTheDocument();
     expect(within(items[1]).getByText('Not passed')).toBeInTheDocument();
@@ -202,6 +207,39 @@ describe('TokenDaosListView', () => {
     expect(within(item).queryByText(/Event: Superhero/)).toBeNull();
   });
 
+  it('links to holders and focuses the filtered proposals from the fund header', async () => {
+    renderAt(`/trends/dao/${SALE}`);
+    expect(await screen.findByRole('link', { name: /316 Token holders/i }))
+      .toHaveAttribute('href', '/trends/tokens/WORD-CRAFT?tab=holders');
+    const list = screen.getByRole('region', { name: 'Proposals' });
+    fireEvent.click(screen.getByRole('button', { name: /Active proposals/ }));
+    expect(list).toHaveFocus();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /Total proposals/ }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('only displays the USD equivalent when a current rate is available', async () => {
+    renderAt(`/trends/dao/${SALE}`);
+    await screen.findByRole('heading', { level: 1 });
+    const store = getDefaultStore();
+    const original = store.get(currencyRatesAtom);
+    try {
+      act(() => { store.set(currencyRatesAtom, { usd: 0.003 }); });
+      expect(screen.queryByText(/USD/)).toBeNull();
+      act(() => { store.set(currencyRatesUpdatedAtAtom, Date.now()); });
+      expect(screen.getByText('≈ $27.92 USD')).toBeVisible();
+      act(() => { store.set(currencyRatesLastErrorAtAtom, Date.now()); });
+      expect(screen.queryByText(/USD/)).toBeNull();
+    } finally {
+      act(() => {
+        store.set(currencyRatesAtom, original);
+        store.set(currencyRatesUpdatedAtAtom, 0);
+        store.set(currencyRatesLastErrorAtAtom, 0);
+      });
+    }
+  });
+
   it('filters open and closed votes', async () => {
     renderAt(`/trends/dao/${SALE}`);
     fireEvent.click(await screen.findByRole('button', { name: /^Closed/ }));
@@ -214,6 +252,21 @@ describe('TokenDaosListView', () => {
     renderAt(`/trends/dao/${SALE}`);
     fireEvent.click(await screen.findByRole('button', { name: 'Create proposal' }));
     expect(await screen.findByRole('heading', { name: 'Create proposal' })).toBeInTheDocument();
+  });
+
+  it('keeps practice choices local and teaches both outcomes', async () => {
+    mockVotes = [];
+    renderAt(`/trends/dao/${SALE}`);
+    const demo = within(await screen.findByRole('region', { name: /Practice vote/ }));
+    expect(demo.getByText(/No vote is recorded/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /Active proposals/ }));
+    expect(screen.getByText('No open votes right now.')).toBeVisible();
+    fireEvent.click(demo.getByRole('button', { name: 'Try yes' }));
+    expect(demo.getByText(/This would pass/)).toBeInTheDocument();
+    fireEvent.click(demo.getByRole('button', { name: 'Try no' }));
+    expect(demo.getByText(/This would fall short/)).toBeInTheDocument();
+    fireEvent.click(demo.getByRole('button', { name: 'Reset practice vote' }));
+    expect(demo.queryByText(/This would/)).toBeNull();
   });
 
   it('keeps the votes it has and offers to load the rest', async () => {
@@ -262,45 +315,80 @@ describe('TokenDaosListView', () => {
 describe('Create proposal', () => {
   const fillPayout = async (amount = '150') => {
     renderAt(`/trends/dao/${SALE}?create=1`);
-    fireEvent.click(await screen.findByRole('radio', { name: /^Send AE from the treasury/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: /^Fund a project/ }));
     fireEvent.change(await screen.findByLabelText('How much AE?'), { target: { value: amount } });
     fireEvent.change(screen.getByLabelText('Who receives the AE?'), { target: { value: AK } });
-    fireEvent.change(screen.getByLabelText('Why should holders say yes?'), { target: { value: 'Fund the meetup' } });
+    fireEvent.change(screen.getByLabelText('Why should token holders say yes?'), { target: { value: 'Fund the meetup' } });
     fireEvent.click(screen.getByRole('button', { name: /Review proposal/ }));
   };
+
+  it('opens the project form from a community without filling payment details', async () => {
+    renderAt(`/trends/dao/${SALE}?create=1&kind=payout`);
+    expect(await screen.findByRole('radio', { name: /^Fund a project/ })).toBeChecked();
+    expect(screen.getByLabelText('How much AE?')).toHaveDisplayValue('');
+    expect(screen.getByLabelText('Who receives the AE?')).toHaveDisplayValue('');
+  });
 
   it('uses plain labels per type, not contract names', async () => {
     renderAt(`/trends/dao/${SALE}?create=1`);
     expect(await screen.findByRole('radio', { name: /^Fund an event/ })).toBeChecked();
-    expect(screen.getByRole('radio', { name: /^Send AE from the treasury/ })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: /^Fund a project/ })).not.toBeChecked();
+    expect(screen.queryByRole('radio', { name: /Add a moderator/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Other proposal types' }));
     expect(screen.getByRole('radio', { name: /Add a moderator/ })).toBeInTheDocument();
     expect(screen.queryByText('VotePayoutAmount')).toBeNull();
   });
 
-  it('keeps validation and shows errors next to the fields', async () => {
+  it('keeps validation and shows errors next to the fields when connected', async () => {
+    mockAccount = AK;
     renderAt(`/trends/dao/${SALE}?create=1`);
     fireEvent.click(await screen.findByRole('button', { name: /Review proposal/ }));
+    expect(screen.getByLabelText('Event name')).toHaveFocus();
     expect(screen.getByText('Enter the event name.')).toBeInTheDocument();
     expect(screen.getByText('Enter the city.')).toBeInTheDocument();
     expect(screen.getByText('Pick the event date.')).toBeInTheDocument();
     expect(screen.getByText('Enter an amount.')).toBeInTheDocument();
     expect(screen.getByText('Enter an account address.')).toBeInTheDocument();
-    expect(screen.getByText('Tell holders why.')).toBeInTheDocument();
+    expect(screen.getByText('Tell token holders why.')).toBeInTheDocument();
     expect(screen.getByLabelText('How much AE?')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it.each([
-    ['0.0001', 'Send 0.0001 AE from the treasury'],
-    ['1.2345', 'Send 1.2345 AE from the treasury'],
+    ['0.0001', 'Send 0.0001 AE from the community fund'],
+    ['1.000000000000000001', 'Send 1.000000000000000001 AE from the community fund'],
+    ['1.2345', 'Send 1.2345 AE from the community fund'],
   ])('reviews %s AE as the exact amount that is sent', async (amount, text) => {
     await fillPayout(amount);
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
+  it('previews a project without an address and requires one before signing', async () => {
+    const path = `/trends/dao/${SALE}?create=1&kind=payout`;
+    const view = renderAt(path);
+    fireEvent.change(await screen.findByLabelText('How much AE?'), { target: { value: '150' } });
+    fireEvent.change(screen.getByLabelText('Why should token holders say yes?'), {
+      target: { value: 'Hire the band' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Review proposal/ }));
+    expect(await screen.findByText('Add a recipient after connecting')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Connect wallet to create' })).toBeInTheDocument();
+    view.unmount();
+    mockAccount = AK;
+    renderAt(path);
+    expect(await screen.findByLabelText('How much AE?')).toHaveValue('150');
+    expect(screen.getByLabelText('Why should token holders say yes?')).toHaveValue('Hire the band');
+    fireEvent.click(screen.getByRole('button', { name: /Review proposal/ }));
+    expect(await screen.findByText('Enter an account address.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use my wallet address' }));
+    expect(screen.getByLabelText('Who receives the AE?')).toHaveValue(AK);
+    expect(created).toHaveLength(0);
+  });
+
   it('asks for a wallet on review when none is connected', async () => {
     await fillPayout();
     expect(await screen.findByRole('heading', { name: 'Review and create' })).toBeInTheDocument();
-    expect(screen.getByText('Send 150 AE from the treasury')).toBeInTheDocument();
+    expect(screen.getByText('Send 150 AE from the community fund')).toBeInTheDocument();
     expect(screen.getByText('Creating this vote costs 555 AE')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Connect wallet to create' })).toBeInTheDocument();
   });
@@ -464,9 +552,10 @@ describe('Create proposal', () => {
     fireEvent.change(screen.getByLabelText('Event date'), { target: { value: '2099-03-14' } });
     fireEvent.change(screen.getByLabelText('How much AE?'), { target: { value: '150' } });
     fireEvent.change(screen.getByLabelText('Who receives the AE?'), { target: { value: AK } });
-    fireEvent.change(screen.getByLabelText('Why should holders say yes?'), { target: { value: 'Venue and snacks' } });
+    fireEvent.change(screen.getByLabelText('Why should token holders say yes?'), { target: { value: 'Venue and snacks' } });
     fireEvent.click(screen.getByRole('button', { name: /Review proposal/ }));
-    expect(await screen.findByText('Send 150 AE from the treasury to fund the event')).toBeInTheDocument();
+    const action = 'Send 150 AE from the community fund for the event';
+    expect(await screen.findByText(action)).toBeInTheDocument();
     expect(screen.getByText(/Superhero Meetup · Sofia · /)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Create proposal · 555 AE' }));
@@ -480,9 +569,10 @@ describe('Create proposal', () => {
 
   const fillChangeDao = async () => {
     renderAt(`/trends/dao/${SALE}?create=1`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Other proposal types' }));
     fireEvent.click(await screen.findByRole('radio', { name: /^Move to a new DAO/ }));
     fireEvent.change(screen.getByLabelText('Address of the new DAO'), { target: { value: DAO } });
-    fireEvent.change(screen.getByLabelText('Why should holders say yes?'), { target: { value: 'Better rules' } });
+    fireEvent.change(screen.getByLabelText('Why should token holders say yes?'), { target: { value: 'Better rules' } });
     fireEvent.click(screen.getByRole('button', { name: 'Review proposal' }));
   };
 

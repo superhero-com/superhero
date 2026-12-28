@@ -20,9 +20,9 @@ import {
 import '@/hooks/usePostLanguageFilter';
 
 type LanguageSwitcherProps = {
-  // `bar` is the roomy sidebar form (flag + name); `compact` is the tight
-  // mobile-header form (flag only; native names remain in the dropdown).
-  variant?: 'bar' | 'compact';
+  // `bar` is the boxed sidebar form; `row` is flat, for the end of a menu row
+  // that already has its own icon and label.
+  variant?: 'bar' | 'row';
   side?: 'top' | 'bottom';
   align?: 'start' | 'center' | 'end';
   className?: string;
@@ -37,7 +37,7 @@ const LanguageSwitcher = ({
   className = '',
 }: LanguageSwitcherProps) => {
   const { t, i18n } = useTranslation('common');
-  const compact = variant === 'compact';
+  const row = variant === 'row';
   const [picked, setPicked] = useState<LanguageCode | null>(null);
   const [failed, setFailed] = useState(false);
   const [mountedAtStartup] = useState(isStarting);
@@ -72,7 +72,7 @@ const LanguageSwitcher = ({
   }, [failed]);
 
   return (
-    <div className={`relative ${compact ? 'shrink-0' : ''}`}>
+    <div className={`relative ${row ? 'shrink-0' : ''}`}>
       <Select
         dir={i18n.dir()}
         value={current}
@@ -80,18 +80,14 @@ const LanguageSwitcher = ({
       >
         <SelectTrigger
           aria-label={`${t('aria.language')}: ${active?.label}`}
-          // The compact form is flat: no chip, no border. The box around a lone
-          // flag read as heavier than the icon buttons next to it in the mobile
-          // bar. The 44px hit area is kept — only the visible box is dropped, so
-          // it looks slimmer without becoming harder to tap.
-          className={`${compact
-            ? 'h-11 w-auto shrink-0 justify-center gap-1 px-1 border-0 bg-transparent hover:bg-white/[0.06]'
+          className={`${row
+            ? 'h-11 w-auto shrink-0 px-1 border-0 bg-transparent shadow-none text-sm hover:bg-white/[0.06] [&>svg]:hidden'
             : 'h-auto min-h-[44px] w-full justify-between gap-2 px-3 py-2 text-sm bg-white/[0.02] border border-white/[0.06] hover:bg-white/[0.05]'} rounded-lg text-[var(--light-font-color)] [&>span]:!inline-flex ${className}`}
         >
           <span className="inline-flex items-center gap-2">
-            {!compact && <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />}
+            {!row && <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />}
             <span className="text-base leading-none" aria-hidden="true">{active?.flag}</span>
-            {!compact && <span lang={current} dir="auto">{active?.label}</span>}
+            <span lang={current} dir="auto">{active?.label}</span>
           </span>
         </SelectTrigger>
         <SelectContent

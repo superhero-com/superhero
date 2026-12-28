@@ -17,7 +17,8 @@ type TokenTradeTabProps = {
 };
 
 const ChangePill = ({ token }: { token?: TokenDto | null }) => {
-  const pct = toOptionalFiniteNumber(token?.performance?.past_24h?.current_change_percent) ?? 0;
+  const pct = toOptionalFiniteNumber(token?.performance?.past_24h?.current_change_percent);
+  if (pct === null) return null;
   const isPositive = pct > 0;
   const isNegative = pct < 0;
   return (
@@ -77,10 +78,14 @@ export const TokenTradeTab = ({
   }
 
   return (
-    <div className="pb-24">
+    <div className="community-mobile-trade">
+      <div className="community-orders">
+        <button type="button" onClick={onBuy}>{t('tradeTab.buy')}</button>
+        <button type="button" onClick={onSell}>{t('tradeTab.sell')}</button>
+      </div>
       {/* Price header */}
       <div className="pt-2">
-        <div className="flex items-start justify-between gap-4">
+        <div className="community-metrics">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <div className="text-xs text-white/60">{t('tradeTab.price')}</div>
@@ -99,7 +104,7 @@ export const TokenTradeTab = ({
           </div>
 
           {/* Stats */}
-          <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-right">
+          <div className="community-highs">
             <div>
               <div className="text-[10px] text-white/60">{t('tradeTab.high24h')}</div>
               {token?.performance?.past_24h?.high ? (
@@ -157,7 +162,7 @@ export const TokenTradeTab = ({
       </div>
 
       {/* Chart */}
-      <div className="mt-12">
+      <div className="mt-4">
         {(() => {
           if (isLoading && !token?.sale_address) {
             return <TokenCandlestickChartSkeleton boilerplate={isTokenPending} />;
@@ -190,27 +195,6 @@ export const TokenTradeTab = ({
         </div>
       </div>
 
-      {/* Bottom Buy / Sell actions (open trade sheet) */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[#0a0a0f]/85 backdrop-blur-xl">
-        <div className="max-w-[min(1536px,100%)] mx-auto px-4 py-3">
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={onBuy}
-              className="w-full rounded-xl bg-green-500 hover:bg-green-600 active:bg-green-700 text-white font-semibold py-3"
-            >
-              {t('tradeTab.buy')}
-            </button>
-            <button
-              type="button"
-              onClick={onSell}
-              className="w-full rounded-xl bg-red-500 hover:bg-red-600 active:bg-red-700 text-white font-semibold py-3"
-            >
-              {t('tradeTab.sell')}
-            </button>
-          </div>
-        </div>
-      </div>
     </div>
   );
 };

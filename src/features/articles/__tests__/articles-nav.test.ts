@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   getMobileFooterNavigationItems,
-  getMobileMoreNavigationItems,
   getNavigationItems,
 } from '@/components/layout/app-header/navigationItems';
 
@@ -12,8 +11,7 @@ describe('Articles navigation', () => {
     expect(items[shorts + 1]).toMatchObject({ id: 'articles', path: '/articles', labelKey: 'nav.articles' });
   });
 
-  it('leaves the mobile footer and More menu unchanged', () => {
+  it('does not add another mobile footer tab', () => {
     expect(getMobileFooterNavigationItems('ak_test').some((item) => item.id === 'articles')).toBe(false);
-    expect(getMobileMoreNavigationItems().some((item) => item.id === 'articles')).toBe(false);
   });
 });

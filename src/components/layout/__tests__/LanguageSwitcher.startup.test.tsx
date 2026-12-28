@@ -51,8 +51,8 @@ it('shows the language that is still loading, then the page switches to it', asy
   expect(switcher()).toHaveTextContent('العربية');
 });
 
-it('stays in English once the reader picks it, in both headers', async () => {
-  render(<LanguageSwitcher variant="compact" />);
+it('stays in English once the reader picks it, in both menus', async () => {
+  render(<LanguageSwitcher variant="row" />);
   const names = () => switchers().map((element) => element.getAttribute('aria-label'));
   await pick('English');
   expect(names()).toEqual(['Language / Script: English', 'Language / Script: English']);

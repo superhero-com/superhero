@@ -11,18 +11,22 @@
  * making it refuse a name the list is already showing reads as the search being
  * broken.
  */
-import { useMemo, useState } from 'react';
+import {
+  useEffect, useMemo, useRef, useState,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, MessageSquarePlus } from 'lucide-react';
+import {
+  ArrowRight, Loader2, MessageCircle, Search, X,
+} from 'lucide-react';
 
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+
 import { fetchNostrLink } from '@/features/nostr-link';
 import { formatAddress } from '@/utils/address';
 
+import type { Recipient } from '../layouts/ChatLayout';
 import { normalizeNostrId } from '../utils/converters';
 import { ContactRow } from './ContactRow';
 import { useNostrLinkedAccounts, type NostrLinkedAccount } from '../hooks/useNostrLinkedAccounts';
@@ -30,21 +34,29 @@ import { useRecentChats } from '../hooks/useRecentChats';
 
 export interface StartNewChatDialogProps {
   open: boolean;
+  onSelect?: (recipient: Recipient) => void;
   onOpenChange: (open: boolean) => void;
 }
 
-export const StartNewChatDialog = ({ open, onOpenChange }: StartNewChatDialogProps) => {
+export const RecipientPicker = ({ close, onSelect }: {
+  close?: () => void; onSelect?: (recipient: Recipient) => void;
+}) => {
   const navigate = useNavigate();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const { record } = useRecentChats();
   const [value, setValue] = useState('');
   const [isResolving, setIsResolving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const search = value.trim();
-  const looksLikeTarget = /^(ak_|npub1)/.test(search) || /^[0-9a-f]{64}$/i.test(search);
+  const looksLikeTarget = /^(ak_|npub1|nsec1)/i.test(search) || /^[0-9a-f]{64}$/i.test(search);
   const { accounts, query } = useNostrLinkedAccounts(
     looksLikeTarget ? '' : search,
-    { enabled: open, limit: 12 },
+    { enabled: !looksLikeTarget, limit: 12 },
   );
   // No results for this term YET. Submitting now would report "no account" for a
   // name whose row is about to appear. Deliberately not `isFetching`: that also
@@ -53,7 +65,9 @@ export const StartNewChatDialog = ({ open, onOpenChange }: StartNewChatDialogPro
   const isSearching = !looksLikeTarget && query.isLoading;
 
   const suggestions = useMemo(
-    () => accounts.filter((a) => a.nostrAddress),
+    () => accounts
+      .filter((account) => account.nostrAddress)
+      .sort((a, b) => Number(!!b.chainName) - Number(!!a.chainName)),
     [accounts],
   );
 
@@ -67,10 +81,12 @@ export const StartNewChatDialog = ({ open, onOpenChange }: StartNewChatDialogPro
   }, [suggestions, search]);
 
   const openDm = (pubkey: string, seed: string, label: string) => {
+    if (!mounted.current) return;
     record({
       kind: 'dm', id: pubkey, seed, label,
     });
-    onOpenChange(false);
+    onSelect?.({ pubkey, label, seed });
+    close?.();
     setValue('');
     navigate(`/chat/dm/${pubkey}`);
   };
@@ -87,6 +103,10 @@ export const StartNewChatDialog = ({ open, onOpenChange }: StartNewChatDialogPro
 
   const resolveAndOpen = async () => {
     if (!search) return;
+    if (/^nsec1/i.test(search)) {
+      setError('Use a public key here. Never share your secret key.');
+      return;
+    }
     setError(null);
 
     if (!looksLikeTarget) {
@@ -122,60 +142,80 @@ export const StartNewChatDialog = ({ open, onOpenChange }: StartNewChatDialogPro
     }
   };
 
+  const [expanded, setExpanded] = useState(false);
+  const listed = search || expanded || close ? suggestions : suggestions.slice(0, 6);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <MessageSquarePlus className="h-5 w-5 text-primary" aria-hidden />
-            New chat
-          </DialogTitle>
-          <DialogDescription>
-            Search by name, or enter a wallet address, npub, or hex pubkey.
-          </DialogDescription>
-        </DialogHeader>
-
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => { e.preventDefault(); resolveAndOpen(); }}
-        >
-          <Input
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            placeholder="Name, ak_… or npub1…"
-            autoCapitalize="none"
-            autoCorrect="off"
-            aria-label="Chat target"
-          />
-          <Button
-            type="submit"
-            size="sm"
-            // Keeps a name while the label is a spinner.
-            aria-label="Start"
-            disabled={!search || isResolving || isSearching}
-          >
-            {isResolving || isSearching ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Start'}
-          </Button>
-        </form>
-        {error && <p className="text-xs text-error">{error}</p>}
-
-        {suggestions.length > 0 && (
-          <div className="mt-2 flex flex-col gap-2">
-            <p className="px-1 text-xs font-medium text-muted-foreground">Suggested</p>
-            <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
-              {suggestions.map((account) => (
-                <ContactRow
-                  key={account.address}
-                  seed={account.nostrAddress || account.address}
-                  title={account.chainName || formatAddress(account.address)}
-                  subtitle={formatAddress(account.address)}
-                  onClick={() => openAccount(account)}
-                />
-              ))}
-            </div>
-          </div>
+    <div className="chat-picker">
+      <form
+        className="chat-search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!isResolving && !isSearching) resolveAndOpen();
+        }}
+      >
+        <Search size={17} aria-hidden />
+        <input
+          value={value}
+          onChange={(e) => { setValue(e.target.value); setError(null); }}
+          placeholder="Name, address or npub"
+          autoCapitalize="none"
+          autoCorrect="off"
+          autoComplete="off"
+          readOnly={isResolving}
+          aria-label={close ? 'Chat target' : 'Find a superhero'}
+        />
+        {value && !isResolving && (
+          <button type="button" aria-label="Clear name" onClick={() => { setValue(''); setError(null); }}><X size={16} /></button>
         )}
-      </DialogContent>
-    </Dialog>
+        <button
+          type="submit"
+          aria-label="Start"
+          title="Start a conversation"
+          disabled={!search || isResolving || isSearching}
+        >
+          {isResolving || isSearching ? <Loader2 className="animate-spin" size={17} /> : <ArrowRight size={17} />}
+        </button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      {!looksLikeTarget && !isSearching && !error && query.isError && (
+        <p role="alert">
+          Couldn’t load names.
+          {' '}
+          <button type="button" onClick={() => query.refetch()}>Try again</button>
+        </p>
+      )}
+      {!looksLikeTarget && !isSearching && !error && !query.isError && !listed.length && (
+        <p role="status">{search ? 'No matches. Try a full name or wallet address.' : 'Enter a wallet address or Nostr public key.'}</p>
+      )}
+      {!looksLikeTarget && listed.map((account) => (
+        <ContactRow
+          key={account.address}
+          className="chat-result"
+          seed={account.address}
+          title={account.chainName || formatAddress(account.address)}
+          subtitle={account.chainName ? formatAddress(account.address) : undefined}
+          trailing={<MessageCircle size={18} aria-hidden />}
+          onClick={() => openAccount(account)}
+        />
+      ))}
+      {!looksLikeTarget && listed.length < suggestions.length && (
+        <button type="button" className="chat-more" onClick={() => setExpanded(true)}>More superheroes</button>
+      )}
+    </div>
   );
 };
+
+export const StartNewChatDialog = ({ open, onOpenChange, onSelect }: StartNewChatDialogProps) => (
+  <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="chat-dialog max-w-md">
+      <DialogHeader>
+        <DialogTitle>New message</DialogTitle>
+        <DialogDescription>
+          Pick a superhero or enter a name, wallet address, npub or hex public key.
+          Direct messages are end-to-end encrypted.
+        </DialogDescription>
+      </DialogHeader>
+      {open && <RecipientPicker onSelect={onSelect} close={() => onOpenChange(false)} />}
+    </DialogContent>
+  </Dialog>
+);

@@ -83,13 +83,19 @@ beforeEach(() => {
 const editor = () => screen.findByRole('dialog', { name: 'Profile editor' });
 
 const signInFrom = async (navigation: string) => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: navigation === 'Mobile navigation' && query.includes('max-width'),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
   const store = createStore();
   render(
     <Provider store={store}><MemoryRouter><App /></MemoryRouter></Provider>,
   );
   const switchTo = (address: string) => act(() => store.set(activeAccountAtom, address));
+  expect(screen.getAllByRole('navigation')).toHaveLength(1);
   fireEvent.click(within(screen.getByRole('navigation', { name: navigation }))
-    .getByRole('button', { name: 'SuperheroID' }));
+    .getByRole('button', { name: 'Profile' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Use test wallet' }));
   switchTo(FIRST);
   await editor();

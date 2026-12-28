@@ -1,0 +1,127 @@
+.account-chat { display: flex; align-items: flex-start; gap: 6px; min-height: 18px; color: #beb9cf; font-size: 13px; line-height: 18px; }
+.account-chat svg { flex: none; margin-top: 2px; color: #70efed; }
+.account-chat > span { display: grid; min-width: 0; }
+.account-chat[data-state] svg { color: inherit; }
+.account-active { display: grid; gap: 2px; color: #beb9cf; font-size: 13px; line-height: 18px; }
+
+/* A sheet at the bottom of a phone, a dialog on wider screens. */
+.account-sheet.account-sheet {
+  z-index: 1200;
+  inset: auto 0 0;
+  max-width: none;
+  max-height: 85dvh;
+  gap: 8px;
+  padding: 20px 12px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  translate: none;
+  transform: none;
+  border: 1px solid #483757;
+  border-radius: 20px 20px 0 0;
+  background: #19142a;
+  color: #fff;
+  color-scheme: dark;
+}
+.account-sheet > :is(h2, p) { margin: 0; padding-inline: 8px; text-align: start; }
+/* Pages colour their own headings, and this opens on all of them. */
+.account-sheet.account-sheet > h2 { padding-inline-end: 44px; color: #fff; }
+.account-sheet > button:last-child {
+  display: grid;
+  place-items: center;
+  inset: 8px 8px auto auto;
+  width: 44px;
+  height: 44px;
+}
+[dir='rtl'] .account-sheet > button:last-child { inset: 8px auto auto 8px; }
+.account-sheet ul { margin: 4px 0 0; padding: 0 0 8px; border-bottom: 1px solid #483757; list-style: none; }
+
+.account-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 72px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+.account-row:disabled { cursor: default; }
+.account-row:disabled:not([aria-busy], [aria-current]) { opacity: .55; }
+.account-row:hover:enabled { background: #281b3a; }
+.account-row:focus-visible { outline: 2px solid #70efed; outline-offset: -2px; }
+.account-row > :not(.account-row__text) { flex: none; }
+.account-row > svg { color: #70efed; }
+.account-row__text { display: grid; flex: 1; gap: 2px; min-width: 0; color: #beb9cf; font-size: 13px; line-height: 18px; }
+.account-row__text strong { overflow: hidden; color: #fff; font-size: 16px; line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.account-row__wait { animation: spin 1s linear infinite; }
+
+/* Facts of one account, each kept whole when they do not fit on one line. */
+.account-row__facts { display: flex; flex-wrap: wrap; }
+.account-row__facts > span:not(:last-child)::after { content: '·'; margin-inline: 5px; }
+
+.account-add {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 650;
+  text-align: start;
+  cursor: pointer;
+}
+.account-add > span { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 1px dashed #70efed; border-radius: 50%; color: #70efed; }
+.account-add:hover:enabled { background: #281b3a; }
+.account-add:focus-visible { outline: 2px solid #70efed; outline-offset: -2px; }
+.account-add:disabled { opacity: .55; cursor: default; }
+
+.account-sheet__head { display: flex; align-items: center; gap: 4px; padding-inline-end: 44px; }
+.account-sheet__head h2 { margin: 0; color: #fff; }
+.account-sheet__head button { display: grid; place-items: center; width: 44px; height: 44px; margin-block: -10px; cursor: pointer; }
+.account-sheet__label { color: #beb9cf; font-size: 14px; }
+.account-sheet__actions { display: grid; gap: 10px; padding: 8px 8px 0; }
+
+/* The other accounts, in the side menu and the desktop account menu. */
+.account-others { margin: 12px -8px 4px; padding-top: 6px; border-top: 1px solid #382a4e; }
+.account-others ul { margin: 0; padding: 0; list-style: none; }
+.account-others .account-row { min-height: 60px; padding-block: 8px; }
+.account-others :is(.account-row, .account-add)[data-highlighted] { background: #281b3a; color: #fff; }
+.account-others > p { margin: 0; padding: 4px 8px; }
+.account-menu.account-menu { background: #19142a; }
+
+/* The open chat account, above the chat list. */
+.chat-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #382a4e;
+  text-align: start;
+  cursor: pointer;
+}
+.chat-account > :not(.account-row__text, .sr-only) { flex: none; }
+.chat-account:hover { background: #281b3a; }
+.chat-account:focus-visible { outline: 2px solid #70efed; outline-offset: -2px; }
+
+.account-sheet__status:empty { display: none; }
+.account-sheet__status { color: #beb9cf; font-size: 14px; }
+.account-sheet__problem { color: #ff9d9d; font-size: 14px; line-height: 1.45; }
+
+@media (min-width: 640px) {
+  .account-sheet.account-sheet {
+    inset: 50% auto auto 50%;
+    width: 420px;
+    padding: 24px 16px 20px;
+    border-radius: 20px;
+    transform: translate(-50%, -50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-sheet { animation: none !important; }
+  .account-row__wait { animation: none; }
+}

@@ -89,7 +89,11 @@ const Probe = () => {
 };
 
 const state = () => JSON.parse(screen.getByTestId('state').textContent || '{}');
-const flush = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const flush = (ms = 0) => act(async () => {
+  await vi.advanceTimersByTimeAsync(ms);
+  // Advancing fake time alone doesn't settle the relay services' dynamic import.
+  await vi.dynamicImportSettled();
+});
 const device = () => mocks.store as KeyValueStore;
 const ui = () => (
   <ChatProvider><Probe /></ChatProvider>

@@ -131,7 +131,7 @@ const ProfileSocialActions = ({
                 disabled={busy}
                 onClick={follow}
                 data-testid="social-follow-button"
-                className={`ml-1 !rounded-full !h-11 md:!h-9 flex-1 md:flex-none px-5 min-w-[136px] justify-center inline-flex items-center gap-2 text-[13px] font-semibold !text-[#031b12]${pendingAction === 'follow' ? ' cursor-wait disabled:!opacity-100' : ''}`}
+                className={`hero-follow ml-1 !rounded-full !h-11 md:!h-9 flex-1 md:flex-none px-5 min-w-[136px] justify-center inline-flex items-center gap-2 text-[13px] font-semibold !text-[#031b12]${pendingAction === 'follow' ? ' cursor-wait disabled:!opacity-100' : ''}`}
               >
                 {pendingAction === 'follow'
                   ? <Loader2 className="h-4 w-4 animate-spin" />

@@ -1,0 +1,35 @@
+{
+  "start": [
+    { "key": "WhatIsSuperhero", "id": "what-is-superhero", "path": "/landing", "label": "about", "count": 0 },
+    { "key": "QuickStart", "id": "quick-start", "path": "/trends/tokens/MUSIC", "label": "music", "count": 4 },
+    { "key": "Social", "id": "social", "path": "/", "label": "join", "count": 0 },
+    { "key": "Sign", "id": "sign", "path": "/", "label": "join", "count": 0 },
+    { "key": "Notify", "id": "notifications", "path": "/", "label": "join", "count": 0 },
+    { "key": "Glossary", "id": "glossary", "path": "/whitepaper", "label": "paper", "count": 4 }
+  ],
+  "community": [
+    { "key": "Dao", "id": "dao", "path": "/trends/daos", "label": "common:nav.dao", "count": 0 },
+    { "key": "Governance", "id": "governance", "path": "/voting", "label": "common:nav.governance", "count": 0 },
+    { "key": "HoldersVsTx", "id": "holders-vs-tx", "path": "/trends/tokens/MUSIC", "label": "music", "count": 0 },
+    { "key": "Accounts", "id": "accounts", "path": "/trends/leaderboard", "label": "leader", "count": 0 },
+    { "key": "SponsoredNameClaim", "id": "sponsored-name-claim", "path": "/wallet", "label": "wallet", "count": 0 },
+    { "key": "ClaimMoreNames", "id": "claim-more-names", "path": "/wallet", "label": "wallet", "count": 0 }
+  ],
+  "value": [
+    { "key": "Tip", "id": "tip", "path": "/shorts", "label": "shorts", "count": 0 },
+    { "key": "BuySell", "id": "buy-sell", "path": "/trends/tokens", "label": "trends", "count": 0 },
+    { "key": "Fees", "id": "fees", "path": "/trends/daos", "label": "common:nav.dao", "count": 0 },
+    { "key": "Analytics", "id": "analytics", "path": "/trends/tokens", "label": "trends", "count": 0 },
+    { "key": "RewardsProgram", "id": "rewards-program", "path": "/trends/invite", "label": "common:nav.earnRewards", "count": 0 },
+    { "key": "Invites", "id": "invites", "path": "/trends/invite", "label": "common:nav.earnRewards", "count": 0 },
+    { "key": "RewardsMilestones", "id": "rewards-milestones", "path": "/trends/invite", "label": "common:nav.earnRewards", "count": 3 },
+    { "key": "RewardsClaim", "id": "rewards-claim", "path": "/trends/invite", "label": "common:nav.earnRewards", "count": 0 },
+    { "key": "RewardsEligibility", "id": "rewards-eligibility", "path": "/trends/invite", "label": "common:nav.earnRewards", "count": 0 },
+    { "key": "Pool", "id": "comparison", "path": "/defi/portfolio", "label": "lpLink", "count": 0 }
+  ],
+  "safety": [
+    { "key": "Wallet", "id": "wallet", "path": "/wallet", "label": "wallet", "count": 0 },
+    { "key": "Risks", "id": "risks", "path": "/get-ae", "label": "common:nav.getAe", "count": 0 },
+    { "key": "Help", "id": "help", "path": "", "label": "", "count": 0 }
+  ]
+}

@@ -12,13 +12,15 @@
 .feed-post--clickable { cursor: pointer; }
 .feed-post--active { background: light-dark(#f6f9fd, #11151b); }
 .feed-post--context { opacity: .85; }
-.feed-post__header { display: flex; align-items: flex-start; gap: 10px; }
+.feed-post__header { display: flex; align-items: center; gap: 10px; }
 .feed-post__header > span { flex: none; padding-top: 2px; }
 .feed-post__identity { flex: 1; min-width: 0; }
-.feed-post__byline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 9px; }
+.feed-post__byline { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 5px; }
+.feed-post__byline:has(.feed-post__address) { flex-wrap: nowrap; }
+.feed-post__byline:has(.feed-post__address) .feed-post__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .feed-post__name { font-size: 14px; font-weight: 650; line-height: 21px; color: var(--post-text); text-decoration: none; overflow-wrap: anywhere; min-width: 0; }
-.feed-post__name--address { font-size: 12px; }
-.feed-post__time { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 11px; color: var(--post-muted); }
+.feed-post__name--address { font-size: 14px; }
+.feed-post__time { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: 12px; color: var(--post-muted); }
 .feed-post__address { display: flex; align-items: flex-start; gap: 5px; color: var(--post-muted); font: 10px/16px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .feed-post__address > span { overflow-wrap: anywhere; min-width: 0; padding-top: 3px; }
 .feed-post__address > button { width: 24px; height: 24px; min-width: 24px; flex: none; color: var(--post-muted); }

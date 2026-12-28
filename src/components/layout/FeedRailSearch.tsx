@@ -16,7 +16,7 @@ import {
 } from '@/hooks/useFeedRailRecentSearches';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Search as SearchIcon,
+  ArrowUpRight, Search as SearchIcon,
   X,
 } from 'lucide-react';
 import {
@@ -45,8 +45,14 @@ function feedNavPost(navigate: NavigateFunction, slugOrId: string) {
   navigate(`/post/${encodeURIComponent(slugOrId)}`);
 }
 
-function feedNavExploreWithQuery(navigate: NavigateFunction, q: string) {
-  navigate(`/trends/tokens?${EXPLORE_SEARCH_QUERY_KEY}=${encodeURIComponent(q)}`);
+const filters = {
+  all: 'all', token: 'topics', user: 'people', post: 'posts',
+};
+type Filter = keyof typeof filters;
+
+function searchPath(q: string, filter: Filter) {
+  const type = filter === 'all' ? '' : `&type=${filter}s`;
+  return `/trends/tokens?${EXPLORE_SEARCH_QUERY_KEY}=${encodeURIComponent(q)}${type}`;
 }
 
 function feedRailRowKey(row: FeedRailSearchItem, index: number): string {
@@ -198,7 +204,9 @@ const FeedRailRecentRow = ({
   );
 };
 
-const FeedRailSearch = () => {
+const FeedRailSearch = ({ expanded = false }: {expanded?: boolean}) => {
+  const { t: copy } = useTranslation('discovery');
+  const [filter, setFilter] = useState<Filter>('all');
   const { t } = useTranslation('common');
   const navigate = useNavigate();
   const [searchInput, setSearchInput] = useState('');
@@ -217,9 +225,9 @@ const FeedRailSearch = () => {
   const trimmedInput = searchInput.trim();
   const hasQuery = debounced.length > 0;
   /** Query shown in the Explore row while debounce is catching up. */
-  const activeSearchLabel = debounced || trimmedInput;
-  const showRecentsPanel = open && trimmedInput.length === 0;
-  const showSearchPanel = open && trimmedInput.length > 0;
+  const activeSearchLabel = trimmedInput;
+  const showRecentsPanel = (expanded || open) && trimmedInput.length === 0;
+  const showSearchPanel = (expanded || open) && trimmedInput.length > 0;
 
   useEffect(() => {
     const live = (debounced || trimmedInput).trim();
@@ -244,7 +252,19 @@ const FeedRailSearch = () => {
    * `placeholderData` + `enabled: hasQuery` can surface the last fetch while debounce
    * catches up (or the field is cleared); never treat that as live hits.
    */
-  const hitsAreForActiveQuery = hasQuery && !isPlaceholderData;
+  const hitsAreForActiveQuery = hasQuery && !isPlaceholderData && debounced === trimmedInput;
+  const normalized = trimmedInput.replace(/^[#@]/, '').toLocaleLowerCase();
+  const exact = (row: FeedRailSearchItem) => {
+    if (row.type === 'token') {
+      return [row.item.name, row.item.symbol].some((value) => (
+        value?.replace(/^#/, '').toLocaleLowerCase() === normalized
+      ));
+    }
+    return row.type === 'user' && (row.item.address === trimmedInput
+      || row.item.chain_name?.toLocaleLowerCase() === normalized);
+  };
+  const visibleItems = items.filter((row) => filter === 'all' || row.type === filter)
+    .sort((a, b) => Number(exact(b)) - Number(exact(a)));
 
   useEffect(() => {
     const onDoc = (e: PointerEvent) => {
@@ -267,6 +287,7 @@ const FeedRailSearch = () => {
   const clearSearchUi = useCallback(() => {
     setOpen(false);
     setSearchInput('');
+    setFilter('all');
   }, []);
 
   /** Capture phase so we still see the query before browser `type="search"` clear or blur races. */
@@ -353,10 +374,10 @@ const FeedRailSearch = () => {
     const q = activeSearchLabel.trim();
     if (q) {
       pushRecent({ kind: 'query', id: `q-${q.toLowerCase()}`, query: q });
-      feedNavExploreWithQuery(navigate, q);
+      navigate(searchPath(q, filter));
     }
     clearSearchUi();
-  }, [activeSearchLabel, pushRecent, navigate, clearSearchUi]);
+  }, [activeSearchLabel, pushRecent, navigate, clearSearchUi, filter]);
 
   const onSearchKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -368,20 +389,35 @@ const FeedRailSearch = () => {
   );
 
   return (
-    <div ref={rootRef} className="feed-rail-search">
+    <div ref={rootRef} className={`feed-rail-search${expanded ? ' search-expanded' : ''}`}>
       <div className="feed-rail-search__field">
         <span className="feed-rail-search__icon" aria-hidden="true"><SearchIcon /></span>
         <Input
           type="search"
           aria-label={t('feedRailSearch.inputAria')}
           value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
+          onChange={(e) => { setSearchInput(e.target.value); setOpen(true); if (!e.target.value.trim()) setFilter('all'); }}
           onKeyDown={onSearchKeyDown}
           onFocus={() => setOpen(true)}
           placeholder={t('feedRailSearch.inputPlaceholder')}
           className="feed-rail-search__input focus-visible:ring-0"
           autoComplete="off"
         />
+        {searchInput && (
+        <button
+          className="find-clear"
+          type="button"
+          aria-label={copy('reset')}
+          onClick={() => {
+            clearSearchUi();
+            rootRef.current?.querySelector('input')?.focus();
+            setOpen(true);
+          }}
+        >
+          <X size={16} />
+        </button>
+        )}
+        {!expanded && !searchInput && <Link className="find-more" aria-label={copy('find')} to="/search"><ArrowUpRight size={17} /></Link>}
       </div>
 
       {showRecentsPanel ? (
@@ -390,6 +426,22 @@ const FeedRailSearch = () => {
           role="region"
           aria-label={t('feedRailSearch.recentRegionAria')}
         >
+          <div className="find-samples">
+            <strong>{copy('try')}</strong>
+            {['MUSIC', 'AE', 'ART'].map((tag) => (
+              <button
+                type="button"
+                key={tag}
+                onClick={() => {
+                  setSearchInput(tag);
+                  setFilter('all');
+                  rootRef.current?.querySelector('input')?.focus();
+                }}
+              >
+                {`#${tag}`}
+              </button>
+            ))}
+          </div>
           {recentItems.length > 0 ? (
             <div className="flex items-center justify-between gap-2 px-3 py-2 border-b feed-search-divider">
               <span className="text-[15px] font-bold feed-search-text">{t('feedRailSearch.recent')}</span>
@@ -424,10 +476,17 @@ const FeedRailSearch = () => {
 
       {showSearchPanel ? (
         <div className={FEED_RAIL_DROPDOWN_PANEL_CLASS}>
+          <div className="find-filters">
+            {(Object.keys(filters) as Filter[]).map((key) => (
+              <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
+                {copy(filters[key])}
+              </button>
+            ))}
+          </div>
           <Link
             to={
               activeSearchLabel.trim()
-                ? `/trends/tokens?${EXPLORE_SEARCH_QUERY_KEY}=${encodeURIComponent(activeSearchLabel.trim())}`
+                ? searchPath(activeSearchLabel, filter)
                 : '/trends/tokens'
             }
             onClick={(e) => {
@@ -444,35 +503,35 @@ const FeedRailSearch = () => {
                 {activeSearchLabel}
               </div>
               <div className="text-[11px] feed-search-muted mt-0.5">
-                {t('feedRailSearch.searchOnExplore')}
+                {copy('see')}
               </div>
             </div>
           </Link>
 
-          {hasQuery && isFetching ? (
+          {(isFetching || debounced !== trimmedInput) ? (
             <div className="flex items-center justify-center gap-2 py-6 text-xs feed-search-muted">
               <Spinner className="w-4 h-4" />
               <span>{t('feedRailSearch.searching')}</span>
             </div>
           ) : null}
 
-          {hasQuery && !isFetching && isError ? (
+          {hitsAreForActiveQuery && !isFetching && isError ? (
             <div className="px-3 py-4 text-xs feed-search-muted text-center">
               {t('feedRailSearch.searchFailed')}
             </div>
           ) : null}
 
-          {hitsAreForActiveQuery && !isFetching && !isError && items.length === 0 ? (
+          {hitsAreForActiveQuery && !isFetching && !isError && visibleItems.length === 0 ? (
             <div className="px-3 py-4 text-xs feed-search-muted text-center">
-              {t('feedRailSearch.noResults')}
+              {copy('none')}
             </div>
           ) : null}
 
-          {hitsAreForActiveQuery && !isFetching && !isError && items.length > 0
-            ? items.map((row, index) => {
+          {hitsAreForActiveQuery && !isFetching && !isError && visibleItems.length > 0
+            ? visibleItems.map((row, index) => {
               if (row.type === 'token') {
                 const token = row.item;
-                const addr = token.address ? formatAddress(token.address, 12, false) : '—';
+                const addr = token.address ? formatAddress(token.address, 7) : '—';
                 return (
                   <button
                     key={feedRailRowKey(row, index)}

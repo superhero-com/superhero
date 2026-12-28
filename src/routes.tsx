@@ -1,12 +1,45 @@
 import { loadRouteCopy } from '@/i18n';
 import { SHORTS_ENABLED } from '@/shorts-enabled';
 import React, { lazy } from 'react';
-import { RouteObject, Navigate, useParams } from 'react-router-dom';
+import {
+  RouteObject, Navigate, useLocation, useParams,
+} from 'react-router-dom';
+import { useAtomValue } from 'jotai';
+import { activeAccountAtom } from './atoms/accountAtoms';
+import { safeLocalStringStorage } from './utils/jotaiSafeLocalStorage';
+import { interestsAtom, WELCOME_SEEN } from './features/welcome/visit';
 import SocialLayout from './components/layout/SocialLayout';
 import { PageHead } from './seo/PageHead';
 import { postDetailPath } from './features/notifications/notificationNavigation';
 
 const FeedList = lazy(() => import('./features/social/views/FeedList'));
+const Welcome = lazy(() => import('./features/welcome/Welcome'));
+
+// Only intercept a fresh visit to the bare root. Feed links, wallet sessions,
+// invitations, drafts, sorting parameters and deep links keep their destinations.
+const FeedEntry = () => {
+  const { key, search, hash } = useLocation();
+  const account = useAtomValue(activeAccountAtom);
+  const interests = useAtomValue(interestsAtom);
+  if (key === 'default' && !search && !hash && !account && !interests.length
+    && !safeLocalStringStorage.getItem(WELCOME_SEEN)) {
+    return <Navigate to="/welcome" replace />;
+  }
+  return <SocialLayout><FeedList standalone={false} /></SocialLayout>;
+};
+
+const PoolPortfolio = lazy(() => import('./features/discovery/Portfolio'));
+// Shared ranking links from before the boards moved into Discover.
+const NavigateLeaderboard = ({ traders = false }: { traders?: boolean }) => {
+  const { search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  params.set('view', 'leaderboard');
+  if (traders) params.set('by', 'traders');
+  return <Navigate to={{ pathname: '/trends/tokens', search: params.toString(), hash }} replace />;
+};
+
+const StatsPage = lazy(() => import('./features/discovery/StatsPage'));
+const SearchPage = lazy(() => import('./features/discovery/Search'));
 const NotFound = lazy(() => import('./views/NotFound'));
 const TokenList = lazy(() => import('./features/trending/views/TokenList'));
 const TrendCloudVisx = lazy(() => import('./views/Trendminer/TrendCloudVisx'));
@@ -23,9 +56,6 @@ const TrendAccountDetails = lazy(
 );
 const TrendCreate = lazy(
   () => import('./features/trending/views/CreateTokenView'),
-);
-const LeaderboardView = lazy(
-  () => import('./features/trending/views/LeaderboardView'),
 );
 const TokenSaleDetails = lazy(
   () => import('./features/trending/views/TokenSaleDetails'),
@@ -45,6 +75,7 @@ const Whitepaper = lazy(() => import('./views/Whitepaper'));
 const TxQueue = lazy(() => import('./views/TxQueue'));
 
 // DEX Components
+const ExperimentalDex = lazy(() => import('./features/dex/ExperimentalDex'));
 const DexLayout = lazy(() => import('./features/dex/layouts/DexLayout'));
 const DexSwap = lazy(() => import('./features/dex/views/DexSwap'));
 const DexWrap = lazy(() => import('./features/dex/views/DexWrap'));
@@ -60,7 +91,6 @@ const DexExploreTransactions = lazy(
 );
 
 // Legacy DEX components (for backward compatibility)
-const Explore = lazy(() => import('./views/Explore'));
 const TokenDetail = lazy(() => import('./views/TokenDetail'));
 const PoolDetail = lazy(() => import('./features/dex/views/PoolDetail'));
 const AddTokens = lazy(() => import('./views/AddTokens'));
@@ -134,6 +164,7 @@ if (SHORTS_ENABLED) {
   devRoutes.push({ path: '/shorts/*', element: <PageHead page="shorts"><Shorts /></PageHead> });
 }
 
+const ManifestoHome = lazy(() => import('./features/manifesto/Home'));
 const ArticlesList = lazy(() => import('./features/articles/ArticlesList'));
 const ArticleReader = lazy(() => import('./features/articles/ArticleReader'));
 const ArticleEditor = lazy(() => import('./features/articles/ArticleEditor'));
@@ -146,82 +177,18 @@ const articleRoutes: RouteObject[] = [
   { path: 'articles/:id', element: <PageHead page="articles"><ArticleReader /></PageHead> },
 ];
 
-export const routes: RouteObject[] = [
-  {
-    path: '/',
-    element: <SocialLayout />,
-    children: [
-      { index: true, element: <FeedList standalone={false} /> },
-      ...articleRoutes,
-      // Post routes - slug-based (also handles IDs, which will redirect in PostDetail)
-      { path: 'post/:slug', element: <PostDetail standalone={false} /> },
-      { path: 'post/:slug/comment/:id', element: <NavigatePostComment /> },
-      { path: 'users/:address', element: <UserProfile standalone={false} /> },
-    ],
-  },
-  // New trends routes
-  { path: '/trends/tokens', element: <TokenList /> },
-  { path: '/trends', element: <Navigate to="/trends/tokens" replace /> },
-  { path: '/trends/visx', element: <PageHead page="trendCloud"><TrendCloudVisx /></PageHead> },
-  { path: '/trends/tokens/:tokenName', element: <TokenSaleDetails /> },
-  { path: '/trends/leaderboard', element: <LeaderboardView /> },
-  { path: '/tx-queue/:id', element: <PageHead page="txQueue"><TxQueue /></PageHead> },
-  { path: '/trends/invite', element: <PageHead page="invite"><TrendInvite /></PageHead> },
-  { path: '/trends/daos', element: <PageHead page="daos"><TrendDaos /></PageHead> },
-  { path: '/trends/dao/:saleAddress', element: <PageHead page="dao"><TrendDao /></PageHead> },
-  {
-    path: '/trends/dao/:saleAddress/vote/:voteId/:voteAddress',
-    element: <PageHead page="daoVote"><VoteView /></PageHead>,
-  },
-  { path: '/trends/accounts', element: <PageHead page="accounts"><TrendAccounts /></PageHead> },
-  {
-    path: '/trends/accounts/:address',
-    element: <PageHead page="accountDetails"><TrendAccountDetails /></PageHead>,
-  },
-  { path: '/trends/create', element: <PageHead page="createToken"><TrendCreate /></PageHead> },
-  // Legacy redirects from /trending/* -> /trends/*
-  { path: '/trending', element: <Navigate to="/trends/tokens" replace /> },
-  { path: '/trending/tokens', element: <Navigate to="/trends/tokens" replace /> },
-  { path: '/trending/visx', element: <Navigate to="/trends/visx" replace /> },
-  { path: '/trending/invite', element: <Navigate to="/trends/invite" replace /> },
-  { path: '/trending/daos', element: <Navigate to="/trends/daos" replace /> },
-  { path: '/trending/accounts', element: <Navigate to="/trends/accounts" replace /> },
-  { path: '/trending/create', element: <Navigate to="/trends/create" replace /> },
-  { path: '/trending/leaderboard', element: <Navigate to="/trends/leaderboard" replace /> },
-  // Param redirects using small wrappers
-  { path: '/trending/tokens/:tokenName', element: <NavigateTrendingToken /> },
-  { path: '/trending/dao/:saleAddress', element: <NavigateTrendingDao /> },
-  { path: '/trending/dao/:saleAddress/vote/:voteId/:voteAddress', element: <NavigateTrendingVote /> },
-  { path: '/trending/accounts/:address', element: <NavigateTrendingAccount /> },
-  // Redirect /user/* to /users/* for consistency
-  {
-    path: '/user/:address',
-    element: <NavigateUserProfile />,
-  },
-  { path: '/profile/x/callback', element: <ProfileXCallback /> },
-  {
-    path: '/chat',
-    element: <ChatLayout />,
-    children: [
-      { index: true, element: <PageHead page="chat"><ChatInbox /></PageHead> },
-      { path: 'settings/relays', element: <PageHead page="chatRelays"><ChatRelaySettings /></PageHead> },
-      { path: 'dm/:address', element: <PageHead page="chatDm"><DmThread /></PageHead> },
-      { path: ':saleAddress', element: <PageHead page="chatRoom"><ChatRoom /></PageHead> },
-      { path: ':saleAddress/info', element: <PageHead page="chatRoomInfo"><ChatRoomInfo /></PageHead> },
-    ],
-  },
-  { path: '/landing', element: <PageHead page="landing"><Landing /></PageHead> },
-  { path: '/wallet', element: <PageHead page="wallet"><Wallet /></PageHead> },
-  { path: '/meet/:room?', element: <PageHead page="meet"><Conference /></PageHead> },
-  { path: '/voting', element: <PageHead page="governance"><Governance /></PageHead> },
-  { path: '/voting/p/:id', element: <PageHead page="governance"><Governance /></PageHead> },
-  { path: '/voting/account', element: <PageHead page="governance"><Governance /></PageHead> },
-  { path: '/voting/create', element: <PageHead page="governance"><Governance /></PageHead> },
+// Historical bookmarks keep the selected contract and filters, then use the same gate.
+const NavigateExchange = ({ to }: { to: string }) => {
+  const { search, hash } = useLocation();
+  const { id } = useParams();
+  return <Navigate to={{ pathname: id ? `${to}/${encodeURIComponent(id)}` : to, search, hash }} replace />;
+};
 
-  // New DEX Routes with Layout
+// Keep every entry point behind the same preference, including historical links.
+const exchangeRoutes: RouteObject[] = [
   {
-    path: '/defi',
-    element: <Navigate to="/defi/swap" replace />,
+    path: '/defi/portfolio',
+    element: <DexLayout><PageHead page="dexPortfolio"><PoolPortfolio /></PageHead></DexLayout>,
   },
   {
     path: '/defi/swap',
@@ -240,9 +207,6 @@ export const routes: RouteObject[] = [
       </DexLayout>
     ),
   },
-  // The ETH bridge was removed; keep old links landing somewhere useful.
-  { path: '/defi/buy-ae-with-eth', element: <Navigate to="/defi/swap" replace /> },
-  { path: '/defi/bridge', element: <Navigate to="/defi/swap" replace /> },
   {
     path: '/defi/pool',
     element: (
@@ -307,16 +271,100 @@ export const routes: RouteObject[] = [
     ),
   },
 
-  // Legacy DEX Routes (for backward compatibility)
-  { path: '/swap', element: <Navigate to="/defi/swap" replace /> },
-  { path: '/pool', element: <PageHead page="dexPool" canonicalPath="/defi/pool"><Pool /></PageHead> },
-  { path: '/explore', element: <PageHead page="dexExplore"><Explore /></PageHead> },
-  { path: '/explore/tokens/:id', element: <PageHead page="tokenDetail"><TokenDetail /></PageHead> },
-  { path: '/explore/pools/:id', element: <PageHead page="dexPoolDetail"><PoolDetail /></PageHead> },
+];
+
+export const routes: RouteObject[] = [
+  { path: '/welcome', element: <Welcome /> },
+  { path: '/', element: <FeedEntry /> },
   {
-    path: '/pool/add-tokens',
-    element: <PageHead page="dexAddTokens" canonicalPath="/defi/pool/add-tokens"><AddTokens /></PageHead>,
+    path: '/',
+    element: <SocialLayout />,
+    children: [
+      ...articleRoutes,
+      // Post routes - slug-based (also handles IDs, which will redirect in PostDetail)
+      { path: 'post/:slug', element: <PostDetail standalone={false} /> },
+      { path: 'post/:slug/comment/:id', element: <NavigatePostComment /> },
+      { path: 'users/:address', element: <UserProfile standalone={false} /> },
+    ],
   },
+  // New trends routes
+  { path: '/trends/tokens', element: <TokenList /> },
+  { path: '/trends', element: <Navigate to="/trends/tokens" replace /> },
+  { path: '/trends/visx', element: <PageHead page="trendCloud"><TrendCloudVisx /></PageHead> },
+  { path: '/trends/tokens/:tokenName', element: <TokenSaleDetails /> },
+  { path: '/trends/leaderboard', element: <NavigateLeaderboard traders /> },
+  { path: '/tx-queue/:id', element: <PageHead page="txQueue"><TxQueue /></PageHead> },
+  { path: '/trends/invite', element: <PageHead page="invite"><TrendInvite /></PageHead> },
+  { path: '/trends/daos', element: <PageHead page="daos"><TrendDaos /></PageHead> },
+  { path: '/trends/dao/:saleAddress', element: <PageHead page="dao"><TrendDao /></PageHead> },
+  {
+    path: '/trends/dao/:saleAddress/vote/:voteId/:voteAddress',
+    element: <PageHead page="daoVote"><VoteView /></PageHead>,
+  },
+  { path: '/trends/accounts', element: <PageHead page="accounts"><TrendAccounts /></PageHead> },
+  {
+    path: '/trends/accounts/:address',
+    element: <PageHead page="accountDetails"><TrendAccountDetails /></PageHead>,
+  },
+  { path: '/trends/create', element: <PageHead page="createToken"><TrendCreate /></PageHead> },
+  // Legacy redirects from /trending/* -> /trends/*
+  { path: '/trending', element: <Navigate to="/trends/tokens" replace /> },
+  { path: '/trending/tokens', element: <Navigate to="/trends/tokens" replace /> },
+  { path: '/trending/visx', element: <Navigate to="/trends/visx" replace /> },
+  { path: '/trending/invite', element: <Navigate to="/trends/invite" replace /> },
+  { path: '/trending/daos', element: <Navigate to="/trends/daos" replace /> },
+  { path: '/trending/accounts', element: <Navigate to="/trends/accounts" replace /> },
+  { path: '/trending/create', element: <Navigate to="/trends/create" replace /> },
+  { path: '/trending/leaderboard', element: <Navigate to="/trends/leaderboard" replace /> },
+  // Param redirects using small wrappers
+  { path: '/trending/tokens/:tokenName', element: <NavigateTrendingToken /> },
+  { path: '/trending/dao/:saleAddress', element: <NavigateTrendingDao /> },
+  { path: '/trending/dao/:saleAddress/vote/:voteId/:voteAddress', element: <NavigateTrendingVote /> },
+  { path: '/trending/accounts/:address', element: <NavigateTrendingAccount /> },
+  // Redirect /user/* to /users/* for consistency
+  {
+    path: '/user/:address',
+    element: <NavigateUserProfile />,
+  },
+  { path: '/profile/x/callback', element: <ProfileXCallback /> },
+  {
+    path: '/chat',
+    element: <ChatLayout />,
+    children: [
+      { index: true, element: <PageHead page="chat"><ChatInbox /></PageHead> },
+      { path: 'settings/relays', element: <PageHead page="chatRelays"><ChatRelaySettings /></PageHead> },
+      { path: 'dm/:address', element: <PageHead page="chatDm"><DmThread /></PageHead> },
+      { path: ':saleAddress', element: <PageHead page="chatRoom"><ChatRoom /></PageHead> },
+      { path: ':saleAddress/info', element: <PageHead page="chatRoomInfo"><ChatRoomInfo /></PageHead> },
+    ],
+  },
+  { path: '/home', element: <PageHead page="manifesto" ogImage="/manifesto/cover.webp"><ManifestoHome /></PageHead> },
+  { path: '/leaderboard', element: <NavigateLeaderboard /> },
+  { path: '/stats', element: <PageHead page="communityStats" noindex><StatsPage /></PageHead> },
+  { path: '/analytics', element: <Navigate to="/stats" replace /> },
+  { path: '/search', element: <PageHead page="searchPage"><SearchPage /></PageHead> },
+  { path: '/landing', element: <PageHead page="landing"><Landing /></PageHead> },
+  { path: '/wallet', element: <PageHead page="wallet"><Wallet /></PageHead> },
+  { path: '/meet/:room?', element: <PageHead page="meet"><Conference /></PageHead> },
+  { path: '/voting', element: <PageHead page="governance"><Governance /></PageHead> },
+  { path: '/voting/p/:id', element: <PageHead page="governance"><Governance /></PageHead> },
+  { path: '/voting/account', element: <PageHead page="governance"><Governance /></PageHead> },
+  { path: '/voting/create', element: <PageHead page="governance"><Governance /></PageHead> },
+
+  { path: '/pool', element: <NavigateExchange to="/defi/pool" /> },
+  { path: '/pool/add-tokens', element: <NavigateExchange to="/defi/pool/add-tokens" /> },
+  { path: '/explore', element: <NavigateExchange to="/defi/explore/tokens" /> },
+  { path: '/explore/tokens/:id', element: <NavigateExchange to="/defi/explore/tokens" /> },
+  { path: '/explore/pools/:id', element: <NavigateExchange to="/defi/explore/pools" /> },
+  // Aliases land on the gated page and never render trading tools themselves.
+  { path: '/defi', element: <Navigate to="/defi/swap" replace /> },
+  { path: '/swap', element: <Navigate to="/defi/swap" replace /> },
+  { path: '/defi/buy-ae-with-eth', element: <Navigate to="/defi/swap" replace /> },
+  { path: '/defi/bridge', element: <Navigate to="/defi/swap" replace /> },
+  ...exchangeRoutes.map((route) => ({
+    ...route,
+    element: <ExperimentalDex>{route.element}</ExperimentalDex>,
+  })),
 
   { path: '/terms', element: <PageHead page="terms"><Terms /></PageHead> },
   { path: '/privacy', element: <PageHead page="privacy"><Privacy /></PageHead> },

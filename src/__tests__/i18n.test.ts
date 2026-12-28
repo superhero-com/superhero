@@ -33,7 +33,7 @@ describe('supported interface languages', () => {
     expect(document.documentElement.lang).toBe('ar');
     expect(document.documentElement.dir).toBe('rtl');
     expect(localStorage.getItem('lng')).toBe('ar');
-    expect(i18n.t('common.nav.home')).toBe('الرئيسية');
+    expect(i18n.t('common.nav.home')).toBe('المنشورات');
     await changeLanguage('zh');
     expect(document.documentElement.lang).toBe('zh');
     expect(document.documentElement.dir).toBe('ltr');
@@ -47,8 +47,8 @@ describe('supported interface languages', () => {
     vi.useFakeTimers();
     const fresh = await import('../i18n');
     await fresh.i18nReady;
-    expect(fresh.default.t('common.nav.home')).toBe('الرئيسية');
-    expect(fresh.default.t('nav.home', { ns: 'common' })).toBe('الرئيسية');
+    expect(fresh.default.t('common.nav.home')).toBe('المنشورات');
+    expect(fresh.default.t('nav.home', { ns: 'common' })).toBe('المنشورات');
     expect(fresh.default.resolvedLanguage).toBe('ar');
     expect(document.documentElement.dir).toBe('rtl');
     expect(fresh.default.hasResourceBundle('zh', 'translation')).toBe(false);
@@ -60,7 +60,7 @@ describe('supported interface languages', () => {
     vi.doMock('../locales/ar.json', () => { throw new Error('Chunk blocked'); });
     const fresh = await import('../i18n');
     expect(await fresh.startupSwitch).toBe(false);
-    expect(fresh.default.t('common.nav.home')).toBe('Home');
+    expect(fresh.default.t('common.nav.home')).toBe('Feed');
     expect(document.documentElement.lang).toBe('en');
     expect(document.documentElement.dir).toBe('ltr');
     // Views format numbers and dates in `i18n.language`.
@@ -87,12 +87,12 @@ describe('supported interface languages', () => {
     expect(ready).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(ready).toHaveBeenCalledOnce();
-    expect(fresh.default.t('common.nav.home')).toBe('Home');
+    expect(fresh.default.t('common.nav.home')).toBe('Feed');
     expect(fresh.isStarting()).toBe(true);
 
     releaseCopy();
     await fresh.startupSwitch;
-    expect(fresh.default.t('common.nav.home')).toBe('الرئيسية');
+    expect(fresh.default.t('common.nav.home')).toBe('المنشورات');
     expect(document.documentElement.dir).toBe('rtl');
     expect(fresh.isStarting()).toBe(false);
   });
@@ -206,7 +206,7 @@ describe('supported interface languages', () => {
 
   it('keeps Russian chrome with English fallback for untranslated deeper strings', async () => {
     await changeLanguage('ru');
-    expect(i18n.t('nav.home', { ns: 'common' })).toBe('Главная');
+    expect(i18n.t('nav.home', { ns: 'common' })).toBe('Лента');
     expect(i18n.t('portfolio.overview', { ns: 'common' })).toBe('Portfolio overview');
   });
 

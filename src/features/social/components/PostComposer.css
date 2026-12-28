@@ -79,22 +79,18 @@
   transition: border-color 180ms, color 180ms, transform 180ms;
 }
 .post-composer__tool-icon {
-  --tool-light: #72a7ff;
-  --tool-deep: #244f9c;
   display: grid;
   place-items: center;
   flex: none;
-  width: 26px;
+  width: 28px;
   height: 28px;
   border-radius: 8px;
-  color: #fff;
-  transform: rotate(-7deg);
-  background: radial-gradient(ellipse at 17% 4%, #ffffff26, transparent 65%), linear-gradient(145deg, var(--tool-light), var(--tool-deep));
-  box-shadow: inset 0 1px #ffffff55, inset 0 -2px #00000020, 1px 2px 0 color-mix(in srgb, var(--tool-deep) 65%, var(--rail-base));
+  color: light-dark(#1f62b1, #7db2ff);
+  background: color-mix(in srgb, currentColor 13%, transparent);
 }
-.post-composer__tool-icon svg { width: 15px; height: 15px; transform: rotate(7deg); }
-.post-composer__tool-icon--emoji { --tool-light: #edb24c; --tool-deep: #a17426; }
-.post-composer__tool-icon--gif { --tool-light: #a68aef; --tool-deep: #6850ac; }
+.post-composer__tool-icon svg { width: 16px; height: 16px; }
+.post-composer__tool-icon--emoji { color: light-dark(#975b05, #fbbf24); }
+.post-composer__tool-icon--gif { color: light-dark(#6d43b1, #b998ff); }
 
 .post-composer .post-composer__primary {
   min-height: 44px;
@@ -103,8 +99,8 @@
   border: 1px solid #79a5ff66;
   border-radius: 12px;
   color: #fff;
-  background: linear-gradient(150deg, #377eff, #1161fe 60%, #1254d2);
-  box-shadow: inset 0 1px #ffffff38, inset 0 -2px #00000012;
+  background: #1161fe;
+  box-shadow: none;
   font-size: 13px;
   line-height: 20px;
   font-weight: 650;
@@ -117,7 +113,6 @@
   color: var(--rail-muted);
   background: light-dark(#e6eef9, #1b2a42);
   border-color: var(--rail-line);
-  box-shadow: inset 0 1px light-dark(#ffffff, #ffffff08);
   opacity: 1;
   cursor: not-allowed;
 }
@@ -183,20 +178,8 @@
   }
   .post-composer .post-composer__mobile-submit { margin-top: 12px; }
   .post-composer .post-composer__mobile-submit .post-composer__connect {
-    position: relative;
     align-self: flex-end;
     width: auto;
-    max-width: 100%;
-    min-height: 32px;
-    padding: 7px 10px;
-    border-radius: 8px;
-    font-size: 10px;
-    line-height: 16px;
-  }
-  .post-composer .post-composer__mobile-submit .post-composer__connect::after {
-    content: '';
-    position: absolute;
-    inset: -6px 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

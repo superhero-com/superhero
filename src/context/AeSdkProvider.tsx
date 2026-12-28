@@ -1,6 +1,8 @@
 import WebSocketClient from '@/libs/WebSocketClient';
 import type { TradeConfirmation } from '@/features/trending/libs/submittedTokenOrder';
 import { createInlineSdkAccount } from '@/features/wallet/inline-sdk-account';
+import { useToast } from '@/components/ToastProvider';
+import { bindQuickWallet, stopQuickApprovals } from '@/features/wallet/quick-approval';
 import { indexForAddress } from '@/features/wallet/manifest-store';
 import { requestUnlock } from '@/features/wallet/unlock-broker';
 import { createIndexedDbVaultStore } from '@/features/wallet/vault-store';
@@ -154,10 +156,8 @@ const WalletSignPrompt = lazy(() => import('@/features/wallet/components/WalletS
 export const inlineSignerIndex = (address: string): number | null => indexForAddress(address);
 
 /**
- * The inline account for `address`: it signs in-page with user verification +
- * WYSIWYS confirm on EVERY signature via `requestUnlock` (`unlock-broker.ts` →
- * `WalletSignPrompt`), then unseal → derive → sign → drop. No unlocked seed is
- * cached between signatures — see `inline-signer.ts`.
+ * The inline account asks for confirmation and verification by default.
+ * Only explicitly authorized, budgeted actions can use the quick signing worker.
  */
 const inlineAccount = (address: string, index: number, networkId?: string) => (
   createInlineSdkAccount({
@@ -210,9 +210,25 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   const transactionsQueueRef = useRef(transactionsQueue);
   const activeAccountRef = useRef<string | undefined>(activeAccount);
   const walletInfoRef = useRef<typeof walletInfo>(walletInfo);
-  const generationPollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const fetchingGeneration = useRef(false);
   const { openModal, closeModal } = useModal();
   const store = useStore();
+
+  const { push } = useToast();
+  useEffect(() => {
+    if (!activeAccount) return undefined;
+    const isCurrent = () => store.get(activeAccountAtom) === activeAccount;
+    const revoke = bindQuickWallet({
+      address: activeAccount,
+      networkId: activeNetwork.networkId,
+      isCurrent,
+      onUnavailable: () => push('Quick approvals couldn’t start. You’ll still be asked to sign.'),
+    });
+    const unsubscribe = store.sub(activeAccountAtom, () => {
+      if (!isCurrent()) stopQuickApprovals();
+    });
+    return () => { unsubscribe(); revoke(); };
+  }, [activeAccount, activeNetwork.networkId, store, push]);
 
   // Keep the refs in sync with the atom values
   useEffect(() => {
@@ -230,20 +246,37 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     sweepUncollectedTxQueueResults();
   }, []);
 
-  // Cleanup generation polling interval on unmount
-  useEffect(() => () => {
-    if (generationPollIntervalRef.current) {
-      clearInterval(generationPollIntervalRef.current);
+  const getCurrentGeneration = useCallback(async () => {
+    const sdk = aeSdkRef.current;
+    if (!sdk || fetchingGeneration.current) return;
+    fetchingGeneration.current = true;
+    try {
+      const { keyBlock } = await sdk.getCurrentGeneration();
+      if (sdk === aeSdkRef.current) setCurrentBlockHeight(keyBlock.height);
+    } catch {
+      // Keep the last known height when the node is unavailable. The next
+      // visible poll will retry, including after an offline chat session.
+    } finally {
+      fetchingGeneration.current = false;
     }
   }, []);
 
-  const getCurrentGeneration = useCallback((sdk?: AeSdkAepp) => {
-    const targetSdk = sdk || aeSdkRef.current;
-    if (!targetSdk) return;
-    targetSdk.getCurrentGeneration().then((result) => {
-      setCurrentBlockHeight(result.keyBlock.height);
-    });
-  }, [aeSdkRef]);
+  useEffect(() => {
+    if (!sdkInitialized) return undefined;
+    let interval: ReturnType<typeof setInterval> | undefined;
+    const onVisibilityChange = () => {
+      clearInterval(interval);
+      if (document.hidden) return;
+      getCurrentGeneration();
+      interval = setInterval(getCurrentGeneration, 30_000);
+    };
+    onVisibilityChange();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      clearInterval(interval);
+    };
+  }, [sdkInitialized, getCurrentGeneration]);
 
   /**
    * Whether an extension, or the wallet hosting this page, signs for the app rather than a link.
@@ -414,7 +447,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
           delete newQueue[uniqueId];
           setTransactionsQueue(newQueue);
           if (!signature) {
-            reject(new Error('Wallet did not return a signature'));
+            reject(new Error('Wallet did not provide a signature'));
             return;
           }
           resolve(signature);
@@ -633,7 +666,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
                 const newQueue = { ...currentQueue };
                 delete newQueue[uniqueId];
                 setTransactionsQueue(newQueue);
-                reject(new Error('Wallet did not return a signed transaction'));
+                reject(new Error('Wallet did not provide a signed transaction'));
                 return;
               }
               ackChannel?.postMessage({ id: uniqueId, status: 'completed' });
@@ -750,19 +783,6 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       await addStaticAccount(activeAccount);
     }
 
-    // Clear any existing interval before creating a new one
-    if (generationPollIntervalRef.current) {
-      clearInterval(generationPollIntervalRef.current);
-    }
-
-    // Poll for current block height every 30 seconds
-    generationPollIntervalRef.current = setInterval(() => {
-      getCurrentGeneration(aeSdkInstance);
-    }, 30000);
-
-    // Get initial block height
-    getCurrentGeneration(aeSdkInstance);
-
     setSdkInitialized(true);
 
     // Connect to WebSocket for real-time updates (empty URL would make socket.io use page origin)
@@ -771,7 +791,6 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   }, [
     sdkInitialized,
     activeAccount,
-    getCurrentGeneration,
     setActiveAccount,
     setWalletInfo,
     addStaticAccount,

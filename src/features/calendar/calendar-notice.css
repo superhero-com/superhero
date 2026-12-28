@@ -1,0 +1,16 @@
+.cal-notice {
+  position:fixed; z-index:50; inset-inline-end:18px; bottom:18px; width:min(430px,calc(100vw - 24px));
+  display:flex; align-items:center; gap:12px; padding:12px 8px 12px 14px; color:#fff;
+  background:#19142a; border:1px solid #635082; border-top:3px solid #e6ff38; border-radius:6px; box-shadow:0 14px 40px #0009;
+}
+.cal-notice>svg { flex:none; color:#e6ff38; }
+.cal-notice>div { flex:1; min-width:0; }
+.cal-notice strong { display:block; font-size:14px; }
+.cal-notice span { display:block; font-size:13px; color:#c6bbdb; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cal-notice a { flex:none; display:inline-flex; align-items:center; min-height:44px; padding:0 14px; background:#e6ff38; color:#130e1d; font-weight:800; font-size:14px; border-radius:6px; text-decoration:none; }
+.cal-notice button { flex:none; display:grid; place-items:center; width:44px; height:44px; color:#fff; background:none; border:0; border-radius:6px; cursor:pointer; }
+.cal-notice :is(a,button):focus-visible { outline:2px solid #77eeef; outline-offset:2px; }
+.app-container:has(.cal-notice) :is(.app-install-affordances,.app-feedback-button) { display:none; }
+@media (max-width:767px) {
+  .cal-notice { inset-inline:12px; width:auto; bottom:calc(var(--mobile-footer-height) + env(safe-area-inset-bottom) + 12px); }
+}

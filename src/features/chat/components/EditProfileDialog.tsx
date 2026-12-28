@@ -100,7 +100,7 @@ export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps
   return (
     <>
       <Dialog open={open && !confirmOpen} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="chat-dialog max-w-md">
           <DialogHeader>
             <DialogTitle>Edit chat profile</DialogTitle>
           </DialogHeader>
@@ -177,7 +177,7 @@ export const EditProfileDialog = ({ open, onOpenChange }: EditProfileDialogProps
         open={open && confirmOpen}
         onOpenChange={(o) => { if (!isSaving) setConfirmOpen(o); }}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="chat-dialog max-w-md">
           <DialogHeader>
             <DialogTitle>Publish your æternity address?</DialogTitle>
             <DialogDescription>

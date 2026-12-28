@@ -14,6 +14,9 @@ import { TokensService } from '@/api/generated';
 import { fetchPopularPosts } from '../api/trendsSearch';
 import TokenList from '../views/TokenList';
 
+vi.mock('@/features/discovery/CommunityLeaderboard', () => ({
+  default: () => null, LeaderPreview: () => null,
+}));
 vi.mock('@/hooks/useCommunityFactory', () => ({
   useEnsureFactorySchemaLoaded: () => [
     { name: 'WORDS' }, { name: 'CHINESE' }, { name: 'RUSSIAN' }, { name: 'ARABIC' },

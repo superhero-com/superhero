@@ -477,12 +477,8 @@ export const PwaInstallFab = ({
         style={{
           height: 44,
           padding: '0 18px 0 14px',
-          background: 'linear-gradient(135deg, #1161FE, #8b5cf6)',
-          boxShadow: pulse
-            ? '0 0 0 6px rgba(17,97,254,0.25), 0 4px 20px rgba(17,97,254,0.5)'
-            : '0 4px 20px rgba(17,97,254,0.4)',
-          transform: pulse ? 'scale(1.05)' : 'scale(1)',
-          transition: 'box-shadow 0.3s ease, transform 0.3s ease',
+          background: pulse ? '#367bff' : '#1161fe',
+          transition: 'background-color 0.3s ease',
           animation: 'pwa-fab-in 0.4s cubic-bezier(0.34,1.56,0.64,1) forwards',
         }}
       >
@@ -516,7 +512,6 @@ export const PwaInstallFab = ({
           width: 28,
           height: 28,
           background: 'rgba(15,17,26,0.85)',
-          boxShadow: '0 2px 10px rgba(0,0,0,0.35)',
         }}
       >
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">

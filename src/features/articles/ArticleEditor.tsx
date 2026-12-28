@@ -13,6 +13,10 @@ import {
 } from '@/components/ui/dialog';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { CONFIG } from '@/config';
+import { LazyScheduleDialog } from '@/features/calendar/LazyScheduleDialog';
+import { PublishMenu } from '@/features/calendar/PublishMenu';
+import { plannedDay } from '@/features/calendar/useMomentLabel';
+import type { CalendarChannels } from '@/features/calendar/types';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useSentCall } from '@/hooks/useSentCall';
 import { SendOnceError } from '@/libs/sendOnce';
@@ -21,10 +25,9 @@ import { useImageSession } from '@/features/profile-images/useImageSession';
 import { compressPostImage, POST_IMAGE_ACCEPT } from '@/features/social/utils/postImages';
 import { Head } from '@/seo/Head';
 import { copyToClipboard } from '@/utils/address';
-import { AccountChangedError, pinSigner } from '@/utils/pinSigner';
 import { cachePublication } from './cache-publication';
 import {
-  ArticleNotFoundError, fetchArticle, fetchArticlesConfig, fetchArticleSummary, pinArticleDocument,
+  ArticleNotFoundError, fetchArticle, fetchArticlesConfig, fetchArticleSummary,
 } from './api';
 import { ArticleMarkdown } from './article-markdown';
 import { ARTICLE_ID_PATTERN, articlePath } from './article-link';
@@ -32,15 +35,15 @@ import { ArticlePreviewLarge } from './ArticlePreviewLarge';
 import { CoverField } from './CoverField';
 import { uploadArticleImage } from './cover-upload';
 import {
-  clearDraft, readDraft, sameText, writeDraft, type ArticleVersion, type DraftText,
+  clearDraft, readDraft, sameText, writeDraft,
+  type ArticleVersion, type DraftText, type ArticleDraft,
 } from './drafts';
 import {
   TITLE_MAX, validateArticle, wordCount, type EditorErrors, type EditorIntent,
 } from './editor-rules';
 import { readingMinutes } from './reading-time';
-import {
-  publishedArticle, sendArticle, sentArticleKey, type SentArticle,
-} from './share-post';
+import { publishArticle } from './publish-article';
+import { publishedArticle, sentArticleKey, type SentArticle } from './share-post';
 import { useArticle, versionTime } from './use-article';
 import type { Article } from './types';
 import './articles.css';
@@ -151,9 +154,21 @@ const isNewer = (article: Article, base?: ArticleVersion) => (
   article.reference !== base?.reference && !(base && versionTime(article) <= base.time)
 );
 
-type FormProps = { initial?: Article; author: string };
+const browserDraft = 'guest';
 
-export const ArticleEditorForm = ({ initial, author }: FormProps) => {
+type FormProps = {
+  initial?: Article;
+  author: string;
+  draftOwner?: string;
+  fromGuest?: ArticleDraft;
+  handoff?: React.MutableRefObject<ArticleDraft | null | undefined>;
+};
+
+export const ArticleEditorForm = ({
+  initial, author, draftOwner = author, handoff, fromGuest,
+}: FormProps) => {
+  const guest = author === browserDraft;
+  const guestBuffer = handoff;
   const { t, i18n } = useTranslation(['social', 'common']);
   const queryClient = useQueryClient();
   const { sdk, staticAeSdk, isActiveAccount } = useAeSdk();
@@ -164,7 +179,12 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const articleId = initial?.id;
-  const [draft] = useState(() => readDraft(author, articleId));
+  const [draft] = useState(() => {
+    if (draftOwner === browserDraft && guestBuffer?.current !== undefined) {
+      return guestBuffer.current;
+    }
+    return readDraft(draftOwner, articleId) ?? fromGuest ?? null;
+  });
   const opened = draft ?? textOf(initial);
   const [title, setTitle] = useState(opened.title);
   const [body, setBody] = useState(opened.body);
@@ -182,6 +202,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const [done, setDone] = useState<Article>();
   const publishing = useRef(false);
   const conflictRef = useRef<HTMLDivElement>(null);
@@ -200,7 +221,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   const saveError = (cause: unknown) => t('articles.editor.saveError', { message: cause instanceof Error ? cause.message : '' });
   const { sent, refresh } = useSentCall<SentArticle>(
     sentArticleKey(author, articleId),
-    staticAeSdk?.api,
+    guest ? undefined : staticAeSdk?.api,
     (call, outcome) => {
       if (outcome.state !== 'confirmed') {
         setFailure(t(`articles.editor.publishError_${outcome.state === 'reverted' ? 'refused' : outcome.state}`));
@@ -208,7 +229,8 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       }
       try {
         const { article, postId } = publishedArticle(call, outcome.receipt);
-        clearDraft(author, articleId, call.details);
+        clearDraft(draftOwner, articleId, call.details);
+        if (fromGuest) clearDraft(browserDraft, undefined, fromGuest);
         // Another tab can have sent it. This one's own text is not to be hidden then.
         if (untouched || sameText(text, call.details)) setDone(article);
         else setNotice(t('articles.editor.publishedOther', { title: article.title }));
@@ -256,9 +278,10 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   // The last draft this editor read or wrote: the only one it may remove.
   const ownDraft = useRef<DraftText | null>(draft);
   const save = useCallback(() => {
-    writeDraft(author, articleId, { ...text, base: base.version });
+    writeDraft(draftOwner, articleId, { ...text, base: base.version });
     ownDraft.current = text;
-  }, [articleId, author, base, text]);
+    if (fromGuest) clearDraft(browserDraft, undefined, fromGuest);
+  }, [articleId, draftOwner, base, text, fromGuest]);
 
   // Do not save an untouched article over a newer version. Flush typing on
   // navigation and before the wallet opens, even inside the debounce window.
@@ -267,16 +290,24 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       savePending.current = undefined;
       return undefined;
     }
+    // A wallet can connect from the global navigation before the autosave timer fires.
+    if (!guest && guestBuffer) guestBuffer.current = undefined;
+    if (guest && guestBuffer) {
+      guestBuffer.current = text.title || text.body || text.cover ? { ...text, savedAt: '' } : null;
+    }
     savePending.current = () => {
       savePending.current = undefined;
       try {
         if (!untouched && (text.title || text.body || text.cover)) save();
-        else if (ownDraft.current) clearDraft(author, articleId, ownDraft.current);
+        else if (ownDraft.current) {
+          clearDraft(draftOwner, articleId, ownDraft.current);
+          if (fromGuest) clearDraft(browserDraft, undefined, fromGuest);
+        }
       } catch { /* The manual save button reports storage errors. */ }
     };
     const timer = window.setTimeout(() => savePending.current?.(), 500);
     return () => window.clearTimeout(timer);
-  }, [articleId, author, done, save, text, untouched]);
+  }, [articleId, draftOwner, done, fromGuest, guest, guestBuffer, save, text, untouched]);
 
   const check = (intent: EditorIntent) => {
     const next = validateArticle({ title, body }, intent);
@@ -290,14 +321,14 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
     setFailure(''); setNotice('');
     try {
       save();
-      setNotice(t('articles.editor.draftSaved'));
+      setNotice(t(guest ? 'common:personal.saved' : 'articles.editor.draftSaved'));
     } catch (cause) {
       setFailure(saveError(cause));
     }
   };
 
   const insertImage = async (file?: File) => {
-    if (!file || imageBusy) return;
+    if (guest || !file || imageBusy) return;
     setFailure('');
     setImageBusy(true);
     try {
@@ -320,13 +351,8 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
     }
   };
 
-  /**
-   * Publish: the document (Markdown + images) is pinned on IPFS by the API, then the
-   * writer's wallet signs one Tipping post that carries its reference. An edit is a
-   * new version: the same steps with `supersedes` set to the article id.
-   */
   const publish = async () => {
-    if (publishing.current) return;
+    if (guest || publishing.current) return;
     publishing.current = true;
     savePending.current?.();
     setFailure(''); setNotice('');
@@ -347,28 +373,17 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         ));
         return;
       }
-      const session = await authenticate();
-      if (session.address !== author) throw new AccountChangedError();
-      // Before the document is pinned, which it should not be without the writer's wallet to sign
-      // its post. The post is then signed by this account or not at all.
-      const signer = pinSigner(sdk, author, isActiveAccount);
-      const language = initial?.language || i18n.resolvedLanguage?.slice(0, 2) || null;
-      const { reference, content, media } = await pinArticleDocument({
-        title: title.trim(),
-        body,
-        cover,
-        language,
-        supersedes: articleId ?? null,
-      }, session.token);
-      setStep('sharing');
-      await sendArticle(signer, author, {
-        ...text,
-        document: { reference, content, media },
-        language,
+      await publishArticle({
+        sdk,
+        author,
+        isActiveAccount,
+        authenticate,
+        text,
+        language: initial?.language || i18n.resolvedLanguage?.slice(0, 2) || null,
         edited: initial && {
           id: initial.id, authorName: initial.authorName, publishedAt: initial.publishedAt,
         },
-        sentAt: new Date().toISOString(),
+        onSharing: () => setStep('sharing'),
       });
     } catch (cause) {
       if (!(cause instanceof SendOnceError)) setFailure(saveError(cause));
@@ -380,6 +395,18 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       setStep(undefined);
       setConfirm(false);
     }
+  };
+
+  /** Keeps the article in the calendar, with its images: their uploads don't last until then. */
+  const saveToCalendar = async (at: number, channels: CalendarChannels) => {
+    const [{ addItem }, { keepArticleImages }] = await Promise.all([
+      import('@/features/calendar/store'), import('@/features/calendar/publish'),
+    ]);
+    await addItem(author, {
+      at,
+      channels,
+      content: { kind: 'article', ...text, language: i18n.resolvedLanguage?.slice(0, 2) || null },
+    }, await keepArticleImages(text));
   };
 
   if (done) return <Published article={done} />;
@@ -405,7 +432,7 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
       aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
-        if (uploading || busy) return;
+        if (guest || uploading || busy) return;
         if (conflict) conflictRef.current?.focus();
         else if (check('publish')) setConfirm(true);
       }}
@@ -437,13 +464,20 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         </div>
       )}
       <div className="article-reader__sheet article-editor__sheet">
-        <CoverField
-          value={cover}
-          onChange={setCover}
-          session={imageSession}
-          onBusyChange={setCoverBusy}
-          disabled={busy}
-        />
+        {guest ? (
+          <div className="article-editor__guest">
+            <PenLine size={19} aria-hidden="true" />
+            <span>{t('common:personal.articleHint')}</span>
+          </div>
+        ) : (
+          <CoverField
+            value={cover}
+            onChange={setCover}
+            session={imageSession}
+            onBusyChange={setCoverBusy}
+            disabled={busy}
+          />
+        )}
 
         <div className="article-editor__field">
           <div className="article-editor__label-row">
@@ -518,23 +552,27 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
               }}
             />
             <p id={bodyHintId} className="article-editor__hint">{t('articles.editor.bodyHint')}</p>
-            <button
-              type="button"
-              className="article-reader__button"
-              disabled={busy || imageBusy}
-              onClick={() => imageInput.current?.click()}
-            >
-              {imageBusy ? <LoaderCircle className="article-editor__spin" aria-hidden /> : <ImagePlus aria-hidden="true" />}
-              {t('articles.editor.insertImage')}
-            </button>
-            <input
-              ref={imageInput}
-              type="file"
-              accept={POST_IMAGE_ACCEPT}
-              aria-label={t('articles.editor.insertImage')}
-              hidden
-              onChange={(event) => { const element = event.target; const file = element.files?.[0]; element.value = ''; insertImage(file); }}
-            />
+            {!guest && (
+              <>
+                <button
+                  type="button"
+                  className="article-reader__button"
+                  disabled={busy || imageBusy}
+                  onClick={() => imageInput.current?.click()}
+                >
+                  {imageBusy ? <LoaderCircle className="article-editor__spin" aria-hidden /> : <ImagePlus aria-hidden="true" />}
+                  {t('articles.editor.insertImage')}
+                </button>
+                <input
+                  ref={imageInput}
+                  type="file"
+                  accept={POST_IMAGE_ACCEPT}
+                  aria-label={t('articles.editor.insertImage')}
+                  hidden
+                  onChange={(event) => { const element = event.target; const file = element.files?.[0]; element.value = ''; insertImage(file); }}
+                />
+              </>
+            )}
           </div>
           <div id={`${id}-panel-preview`} role="tabpanel" aria-labelledby={`${id}-tab-preview`} hidden={tab !== 'preview'} className="article-editor__preview">
             {/* Rendering a long article takes longer than the time between two keystrokes. */}
@@ -586,10 +624,24 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
           >
             {t('articles.editor.saveDraft')}
           </button>
-          <button type="submit" className="article-reader__button article-reader__button--primary" disabled={busy || uploading}>
-            {published ? <Check aria-hidden="true" /> : <Send aria-hidden="true" />}
-            {t(published ? 'articles.editor.saveChanges' : 'articles.editor.publish')}
-          </button>
+          {guest ? (
+            <ConnectWalletButton className="article-editor__connect" />
+          ) : (
+            <div className="sh-split-row">
+              <button type="submit" className="article-reader__button article-reader__button--primary" disabled={busy || uploading}>
+                {published ? <Check aria-hidden="true" /> : <Send aria-hidden="true" />}
+                {t(published ? 'articles.editor.saveChanges' : 'articles.editor.publish')}
+              </button>
+              {!published && (
+                <PublishMenu
+                  nowLabel={t('common:schedule.publishNow')}
+                  disabled={busy || uploading}
+                  onNow={() => { if (check('publish')) setConfirm(true); }}
+                  onSchedule={() => { if (check('publish')) setScheduling(true); }}
+                />
+              )}
+            </div>
+          )}
         </div>
       </div>
       {failure && (
@@ -599,7 +651,22 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
         </p>
       )}
 
-      {confirm && !conflict && (
+      {!guest && scheduling && (
+        <LazyScheduleDialog
+          owner={author}
+          kind="article"
+          day={plannedDay()}
+          onSave={saveToCalendar}
+          onClose={(saved) => {
+            setScheduling(false);
+            if (!saved) return;
+            setTitle('');
+            setBody('');
+            setCover(null);
+          }}
+        />
+      )}
+      {!guest && confirm && !conflict && (
         <ConfirmDialog
           title={t('articles.editor.publishConfirmTitle')}
           text={t('articles.editor.publishConfirmText')}
@@ -618,22 +685,62 @@ export const ArticleEditorForm = ({ initial, author }: FormProps) => {
   );
 };
 
-/** `/articles/new` and `/articles/:id/edit`: wallet check, owner check, then the form. */
+/** Keep a guest draft separate from any existing writer draft. No automatic publishing. */
+const NewArticle = ({ author, handoff }: Required<Pick<FormProps, 'author' | 'handoff'>>) => {
+  const { t } = useTranslation('common', { keyPrefix: 'personal' });
+  const [browser] = useState(() => (handoff.current === undefined
+    ? readDraft(browserDraft) : handoff.current));
+  const [writer] = useState(() => (author !== browserDraft ? readDraft(author) : null));
+  const [owner, setOwner] = useState<string | undefined>(() => {
+    if (author !== browserDraft && writer && browser) return undefined;
+    return author;
+  });
+
+  // Two separate autosave slots mean choosing one never overwrites the other.
+  if (!owner) {
+    return (
+      <div className="article-reader__sheet article-editor__sheet">
+        <h2>{t('whichDraft')}</h2>
+        <button type="button" className="article-reader__button" onClick={() => setOwner(browserDraft)}>
+          {t('localDraft', { title: browser?.title || t('untitled') })}
+        </button>
+        <button type="button" className="article-reader__button" onClick={() => setOwner(author)}>
+          {t('writerDraft', { title: writer?.title || t('untitled') })}
+        </button>
+      </div>
+    );
+  }
+  const fromGuest = author !== browserDraft && !writer && browser ? browser : undefined;
+  return (
+    <ArticleEditorForm
+      author={author}
+      draftOwner={owner}
+      handoff={handoff}
+      fromGuest={fromGuest}
+    />
+  );
+};
+
+/** A new article can start locally. Edits still require the original writer's wallet. */
 const ArticleEditor = () => {
   const { id } = useParams();
   const { t } = useTranslation(['social', 'common']);
   const { activeAccount } = useAeSdk();
   const editing = id !== undefined;
+  const handoff = useRef<ArticleDraft | null | undefined>(undefined);
   const validId = !editing || ARTICLE_ID_PATTERN.test(id);
   const query = useArticle(editing && validId ? id : null);
   const heading = editing ? t('articles.editor.editTitle') : t('articles.editor.newTitle');
   useEffect(() => { window.scrollTo(0, 0); }, [id]);
 
   let content: ReactNode;
-  if (!activeAccount) {
+  if (!editing) {
+    const author = activeAccount || browserDraft;
+    content = <NewArticle key={author} author={author} handoff={handoff} />;
+  } else if (!activeAccount) {
     content = (
       <EditorStatus icon={<PenLine className="article-editor__status-icon" aria-hidden="true" />} title={t('articles.editor.connectTitle')} text={t('articles.editor.connectText')}>
-        <ConnectWalletButton className="article-editor__connect sm:!bg-[#1161FE] sm:hover:!bg-[#0f55e0] sm:text-white" />
+        <ConnectWalletButton className="article-editor__connect" />
       </EditorStatus>
     );
   } else if (!validId || query.error instanceof ArticleNotFoundError) {
@@ -669,7 +776,7 @@ const ArticleEditor = () => {
           {editing && query.data ? t('articles.editor.backToArticle') : t('articles.allArticles')}
         </Link>
       </nav>
-      <header className="article-editor__head">
+      <header className={editing ? 'article-editor__head' : 'article-editor__head is-new'}>
         <h1>{heading}</h1>
         {query.data && (
           <span className="article-editor__pill is-published">{t('articles.editor.status_published')}</span>

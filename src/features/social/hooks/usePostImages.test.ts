@@ -20,6 +20,23 @@ beforeEach(() => {
 });
 const photo = () => new File(['image'], 'photo.png', { type: 'image/png' });
 
+it('keeps local previews through connection and clears them on wallet change', async () => {
+  state.current.current = '';
+  const { result, rerender } = renderHook(usePostImages);
+  act(() => result.current.select([photo()]));
+  const { images } = result.current;
+  expect(images).toHaveLength(1);
+  await expect(result.current.prepare()).rejects.toThrow(AccountChangedError);
+  state.current.current = 'ak_alice';
+  rerender();
+  expect(result.current.images).toBe(images);
+  expect(state.authenticate).not.toHaveBeenCalled();
+  expect(state.upload).not.toHaveBeenCalled();
+  state.current.current = 'ak_bob';
+  rerender();
+  expect(result.current.images).toHaveLength(0);
+});
+
 it('enforces the four-image limit for picker and paste calls without other media', () => {
   const { result } = renderHook(usePostImages);
   act(() => result.current.select(Array.from({ length: 5 }, photo)));

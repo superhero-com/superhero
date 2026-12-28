@@ -6,7 +6,7 @@ import AddressAvatarWithChainName from '@/@components/Address/AddressAvatarWithC
 import { ProfileImageButton } from '@/features/profile-images/ProfileImageButton';
 import { ProfileImageStatus } from '@/features/profile-images/ProfileImageStatus';
 import ProfileActionBar from './ProfileActionBar';
-import ProfileBand from './ProfileBand';
+import ProfileBand, { profileScene } from './ProfileBand';
 import ProfileCoverActions from './ProfileCoverActions';
 import ProfileIdentity from './ProfileIdentity';
 import ProfileFirstActivity from './ProfileFirstActivity';
@@ -43,15 +43,15 @@ const Avatar = ({
   editable?: boolean;
 }) => (
   <div
-    className={`relative z-10 w-fit shrink-0 rounded-[20px] ring-[3px] ring-[var(--background-color)] bg-[var(--background-color)] ${className || ''}`}
+    className={`hero-avatar ${className || ''}`}
   >
     <AddressAvatarWithChainName
       address={address}
       size={size}
       showAddressAndChainName={false}
-      avatarBorderRadius="20px"
+      avatarBorderRadius="10px"
       isHoverEnabled={!editable}
-      className="rounded-[20px] overflow-hidden"
+      className="rounded-[10px] overflow-hidden"
     />
     {editable && <ProfileImageButton key={address} imageRole="avatar" className="absolute -bottom-2 -right-2 h-9 w-9 md:h-11 md:w-11" />}
   </div>
@@ -83,17 +83,18 @@ const ProfileHeaderCard = ({
   return (
     <section
       data-testid="profile-header-card"
-      className="mb-4 overflow-hidden rounded-2xl border border-solid border-white/10 bg-white/[0.02]"
+      className="hero-poster"
+      data-scene={profileScene(address)}
     >
       {/* Cover band with the back button (left) and share / more (right) over it. */}
       <div className="relative">
-        <ProfileBand address={address} className="h-[86px] md:h-[132px]" />
-        <div className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3 md:p-4">
+        <ProfileBand address={address} className="hero-cover" />
+        <div className="hero-toolbar">
           <button
             type="button"
             onClick={onBack}
             data-testid="profile-back-button"
-            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-solid border-white/20 bg-black/30 px-3 text-[13px] font-semibold text-white backdrop-blur-sm transition-colors hover:border-white/40 hover:bg-black/45 focus:outline-none focus-visible:border-white/40"
+            className="hero-back"
           >
             <ArrowLeft className="h-4 w-4" />
             {t('labels.back')}
@@ -105,53 +106,42 @@ const ProfileHeaderCard = ({
         </div>
       </div>
 
-      <div className="px-4 pb-4 md:px-6 md:pb-5">
-        {/* Give the complete address the identity row's width at every breakpoint.
-            Actions always sit below it, including on desktop. */}
-        <div className="relative -mt-[30px] flex flex-col gap-3 md:-mt-11">
-          {/* Top-aligned so the name and address stay put whether or not there is a bio. */}
-          <div className="flex min-w-0 items-start gap-3 md:flex-1 md:gap-4">
-            <Avatar address={address} size={60} className="flex md:hidden" editable={ownProfile} />
-            <Avatar address={address} size={88} className="hidden md:flex" editable={ownProfile} />
-            {/* User covers can be bright; keep every identity character readable. */}
-            <div className="min-w-0 flex-1 rounded-lg bg-[var(--background-color)] px-2 py-1 md:pt-3">
-              <ProfileIdentity
-                address={address}
-                displayName={displayName}
-                handle={handle}
-                isVerified={isVerified}
-                verifiedUsername={verifiedUsername}
-                bio={bio}
-                site={site}
-                ownProfile={ownProfile}
-                onEditBio={onEditBio}
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            <ProfileSocialStats
-              address={address}
-              followersCount={followersCount}
-              followingCount={followingCount}
-              countsStatus={countsStatus}
-              postsCount={postsCount}
-              onPostsClick={onPostsClick}
-              className="min-w-0 flex-wrap"
-            />
-            <ProfileFirstActivity address={address} />
-            <div className="ml-auto max-w-full grow min-[480px]:grow-0">
-              <ProfileActionBar
-                address={address}
-                ownProfile={ownProfile}
-                onEdit={onEdit}
-                onTip={onTip}
-                errorSlotRef={errorSlotRef}
-              />
-            </div>
-          </div>
+      <div className="hero-summary">
+        <div className="hero-intro">
+          <Avatar address={address} size={72} className="hero-avatar--small" editable={ownProfile} />
+          <Avatar address={address} size={104} className="hero-avatar--large" editable={ownProfile} />
+          <ProfileIdentity
+            poster
+            address={address}
+            displayName={displayName}
+            handle={handle}
+            isVerified={isVerified}
+            verifiedUsername={verifiedUsername}
+            bio={bio}
+            site={site}
+            ownProfile={ownProfile}
+            onEditBio={onEditBio}
+          />
+          <ProfileActionBar
+            address={address}
+            ownProfile={ownProfile}
+            onEdit={onEdit}
+            onTip={onTip}
+            errorSlotRef={errorSlotRef}
+          />
         </div>
-
+        <div className="hero-stats">
+          <ProfileSocialStats
+            address={address}
+            followersCount={followersCount}
+            followingCount={followingCount}
+            countsStatus={countsStatus}
+            postsCount={postsCount}
+            onPostsClick={onPostsClick}
+            className="min-w-0 flex-wrap"
+          />
+          <ProfileFirstActivity address={address} />
+        </div>
         {ownProfile && <div className="mt-3 empty:hidden"><ProfileImageStatus /></div>}
         {/* Follow / unfollow errors render full width here, under the header. */}
         <div ref={errorSlotRef as RefObject<HTMLDivElement>} className="mt-3 empty:mt-0" />

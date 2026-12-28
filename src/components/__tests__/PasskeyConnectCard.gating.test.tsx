@@ -61,8 +61,19 @@ vi.mock('@/hooks/usePasskeyConnect', () => ({
 
 const { default: PasskeyConnectCard } = await import('../PasskeyConnectCard');
 
+const Card = ({ onConnected }: { onConnected: (address: string) => void }) => {
+  const [preview, setPreview] = React.useState(false);
+  return (
+    <PasskeyConnectCard
+      onConnected={onConnected}
+      preview={preview}
+      onPreview={() => setPreview(true)}
+    />
+  );
+};
+
 const mount = async () => {
-  await act(async () => { render(<PasskeyConnectCard onConnected={vi.fn()} />); });
+  await act(async () => { render(<Card onConnected={vi.fn()} />); });
 };
 
 describe('PasskeyConnectCard — offered everywhere the wallet can actually sign', () => {
@@ -127,6 +138,8 @@ describe('PasskeyConnectCard — offered everywhere the wallet can actually sign
 
     expect(screen.queryByText(/tap to unlock another way/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /passkey/i }));
+    fireEvent.click(screen.getByRole('button', { name: /create with passkey/i }));
+    expect(mocks.trigger).toHaveBeenCalledOnce();
     expect(mocks.openDeviceWallet).not.toHaveBeenCalled();
   });
 });
@@ -156,15 +169,17 @@ describe('PasskeyConnectCard — a device that cannot create a passkey (#730)', 
   });
 
   it('opens the setup flow on a new phrase, never the passkey ceremony', async () => {
-    const view = render(<PasskeyConnectCard onConnected={vi.fn()} />);
+    const view = render(<Card onConnected={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /create a wallet/i }));
 
+    expect(mocks.openDeviceWallet).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /show my 12 words/i }));
     expect(mocks.openDeviceWallet).toHaveBeenCalled();
     expect(mocks.trigger).not.toHaveBeenCalled();
 
     // The real flow, lazily loaded: it must land on the phrase, not a ceremony.
     mocks.needsOnboarding = true;
-    view.rerender(<PasskeyConnectCard onConnected={vi.fn()} />);
+    view.rerender(<Card onConnected={vi.fn()} />);
     expect(await screen.findByRole(
       'heading',
       { name: /write down your recovery phrase/i },
@@ -205,7 +220,7 @@ describe('PasskeyConnectCard — a proven passkey actually connects', () => {
     mocks.connectedAddress = 'ak_proven';
     const onConnected = vi.fn();
 
-    await act(async () => { render(<PasskeyConnectCard onConnected={onConnected} />); });
+    await act(async () => { render(<Card onConnected={onConnected} />); });
 
     expect(mocks.addStaticAccount).toHaveBeenCalledWith('ak_proven');
     expect(onConnected).toHaveBeenCalledWith('ak_proven');
@@ -214,7 +229,7 @@ describe('PasskeyConnectCard — a proven passkey actually connects', () => {
   it('connects nobody while no passkey has been proven', async () => {
     const onConnected = vi.fn();
 
-    await act(async () => { render(<PasskeyConnectCard onConnected={onConnected} />); });
+    await act(async () => { render(<Card onConnected={onConnected} />); });
 
     expect(mocks.addStaticAccount).not.toHaveBeenCalled();
     expect(onConnected).not.toHaveBeenCalled();
@@ -224,9 +239,9 @@ describe('PasskeyConnectCard — a proven passkey actually connects', () => {
     mocks.connectedAddress = 'ak_proven';
     const onConnected = vi.fn();
     // Inline on purpose: a fresh identity per render is what re-fires the effect.
-    const view = render(<PasskeyConnectCard onConnected={(a) => onConnected(a)} />);
+    const view = render(<Card onConnected={(a) => onConnected(a)} />);
     await act(async () => {
-      view.rerender(<PasskeyConnectCard onConnected={(a) => onConnected(a)} />);
+      view.rerender(<Card onConnected={(a) => onConnected(a)} />);
     });
 
     expect(onConnected).toHaveBeenCalledTimes(1);

@@ -1,0 +1,33 @@
+.bell-toggle { color:#70efed; background:#221933; }
+.bell-toggle[aria-expanded=true] { background:#e6ff38; color:#171026; }
+.bell-toggle span:last-child:not(:empty) { background:#ff88ce; color:#160d1d; }
+.bell-inbox { background:var(--sheet); border:1px solid #60467e; border-radius:12px; box-shadow:0 16px 70px #000a; outline:none; }
+.bell-inbox button:focus-visible { outline-offset:-3px; }
+.bell-top,.bell-meta,.bell-filters,.bell-push,.bell-time,.bell-time span,.bell-meta button,.bell-push button {
+  display:flex; align-items:center; gap:6px;
+}
+.bell-top { background:url('/manifesto/stars.svg'),#271b41; padding:10px 14px; border-bottom:2px solid var(--rose); }
+.bell-inbox .bell-title { flex:1; --size:29px; margin:4px 0; }
+.bell-top button { height:36px; width:36px; display:grid; place-items:center; }
+.bell-inbox button:hover { color:var(--ice); }
+.bell-content { overflow:auto; overscroll-behavior:contain; }
+.bell-filters { flex-wrap:wrap; padding:12px 12px 4px; gap:3px; }
+.bell-filters button { font-weight:600; font-size:12px; min-height:36px; padding:0 7px; color:var(--dim); }
+.bell-filters [aria-pressed=true],.bell-welcome button { color:#110b1c; background:var(--ice); border-radius:5px; font-weight:700; }
+.bell-filters [aria-pressed=true]:hover,.bell-welcome button:hover { color:#110b1c; background:white; }
+.bell-time,.bell-meta,.bell-push { justify-content:space-between; color:var(--dim); font-size:12px; }
+.bell-time { margin-top:6px; }
+.bell-time span,.bell-meta button,.bell-push button,.bell-empty button { color:var(--ice); font-weight:650; }
+.bell-meta,.bell-push { padding:2px 17px; }
+.bell-meta button,.bell-push button { min-height:40px; }
+.bell-row,.bell-push { border-top:1px solid var(--line); text-align:start; }
+.bell-push { background:#100d1a; }
+.bell-push:has(button:only-child) { justify-content:center; }
+.bell-row .line-clamp-2 { font-size:13px; color:var(--dim); }
+.bell-welcome,.bell-empty { padding:18px; line-height:1.5; font-size:15px; }
+.bell-welcome p { margin-top:14px; }
+.bell-welcome small,.bell-push small { color:var(--dim); font-size:12px; }
+.bell-welcome button { display:block; margin-top:18px; padding:12px; width:100%; }
+.bell-empty { text-align:center; }
+.bell-empty button { margin-top:8px; min-height:36px; font-size:14px; }
+.bell-failure { padding:12px 16px; font-size:13px; color:var(--rose); }

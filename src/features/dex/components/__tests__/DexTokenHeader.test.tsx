@@ -40,7 +40,7 @@ describe('DeFi token header', () => {
     expect(screen.getByRole('link', { name: 'Swap' })).toHaveAttribute('href', `/defi/swap?from=AE&to=${address}`);
     expect(screen.getByRole('link', { name: 'Add Liquidity' })).toHaveAttribute('href', `/defi/pool?from=AE&to=${address}`);
     expect(screen.getByRole('link', { name: 'Pools 5' })).toHaveAttribute('href', `/defi/explore/pools?tokenAddress=${address}`);
-    expect(screen.getByRole('link', { name: 'Transactions' })).toHaveAttribute('href', `/defi/explore/transactions?tokenAddress=${address}`);
+    expect(screen.getByRole('link', { name: 'Activity' })).toHaveAttribute('href', `/defi/explore/transactions?tokenAddress=${address}`);
   });
   it('shows zero change and the selected fiat currency', () => {
     setup();

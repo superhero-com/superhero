@@ -114,7 +114,7 @@ const AccountPortfolio = ({ address }: AccountPortfolioProps) => {
     <section
       aria-label={t('portfolio.overview')}
       data-testid="profile-portfolio"
-      className="mb-5 overflow-hidden rounded-2xl border border-solid border-white/10 bg-white/[0.02]"
+      className="hero-portfolio mb-5 overflow-hidden rounded-2xl border border-solid border-white/10 bg-white/[0.02]"
     >
       <div className="p-4 pb-0">
         <div className="flex items-center justify-between gap-3">
@@ -137,7 +137,7 @@ const AccountPortfolio = ({ address }: AccountPortfolioProps) => {
           </div>
         </div>
 
-        <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3">
+        <div className="hero-portfolio__plot mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3">
           <div className="min-w-0">
             <div className="min-h-9">
               {summary.isPending ? (

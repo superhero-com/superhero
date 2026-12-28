@@ -163,9 +163,12 @@ describe('voting power', () => {
 
     expect(await screen.findByRole('status')).toHaveTextContent('You now have full control of your voting power.');
     expect(registry.delegations.size).toBe(0);
-    expect(currentDelegate()).toBeUndefined();
-    expect(delegateField()).toHaveValue('');
-    expect(screen.queryByRole('button', { name: 'Revoke Delegation' })).not.toBeInTheDocument();
+    // The address field follows the refreshed delegation in a separate effect.
+    await waitFor(() => {
+      expect(currentDelegate()).toBeUndefined();
+      expect(delegateField()).toHaveValue('');
+      expect(screen.queryByRole('button', { name: 'Revoke Delegation' })).not.toBeInTheDocument();
+    });
   });
 
   it.each([

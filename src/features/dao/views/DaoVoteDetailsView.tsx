@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Encoded, Encoding } from '@aeternity/aepp-sdk';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -21,9 +21,14 @@ import VoteSubject from '@/features/dao/components/VoteSubject';
 import VotersTable from '@/features/dao/components/VotersTable';
 import { VoteMeters, VoteStatusBadge, VoteTime } from '@/features/dao/components/VoteStatus';
 import { daoErrorKey } from '@/features/dao/utils/daoErrors';
-import { formatUnits, parseEventDescription, summarizeSubject } from '@/features/dao/utils/voteRules';
+import {
+  formatUnits, formatVoteAmount, parseEventDescription, summarizeSubject,
+} from '@/features/dao/utils/voteRules';
+import { communityIdentity } from '@/features/trending/components/community/identity';
+import { FundConversationLinks } from '@/features/dao/components/funds/FundConversationLinks';
 import Spinner from '@/components/Spinner';
 import '@/features/dao/components/daoVoting.css';
+import '@/features/dao/components/funds/funds.css';
 
 type DaoVoteDetailsParams = {
   saleAddress: string;
@@ -39,6 +44,10 @@ const DaoVoteDetailsContent = ({
   const { t, i18n } = useTranslation('dao');
   const { currentBlockHeight, activeAccount } = useAeSdk();
   const [choice, setChoice] = useState<'yes' | 'no' | ''>('');
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [voteAddress]);
 
   ensureAddress(saleAddress, Encoding.ContractAddress);
   ensureString(saleAddress);
@@ -223,7 +232,7 @@ const DaoVoteDetailsContent = ({
           <p>{t('voting.ballot.lockNotice', { token: tokenLabel })}</p>
         </div>
         {!activeAccount && (
-          <ConnectWalletButton label={t('voting.ballot.connect')} block className="dao-v-btn w-full" />
+          <ConnectWalletButton label={t('voting.ballot.connect')} block />
         )}
         {activeAccount && daoLoaded && !hasTokens && (
           <div className="dao-v-note dao-v-note--warn">
@@ -258,12 +267,13 @@ const DaoVoteDetailsContent = ({
   };
 
   return (
-    <div className="ui-page dao-page dao-v max-w-[min(1200px,100%)] mx-auto min-h-screen px-4">
+    <div className="ui-page dao-page dao-v fund-page fund-detail max-w-[min(1200px,100%)] mx-auto min-h-screen px-4">
       <div className="dao-v-topline">
         <Link to={`/trends/dao/${saleAddress}`}>
           <ChevronLeft size={16} aria-hidden="true" />
           {t('voting.detail.backTo', { token: tokenLabel })}
         </Link>
+        <FundConversationLinks tag={token.name || token.symbol} />
         {CONFIG.EXPLORER_URL && (
           <a
             href={`${CONFIG.EXPLORER_URL}/contracts/${encodeURIComponent(voteAddress)}?type=call-transactions`}
@@ -291,8 +301,8 @@ const DaoVoteDetailsContent = ({
 
       {voteState && (
         <div className="dao-v-grid">
-          <div className="min-w-0 grid gap-4">
-            <section className="dao-v-card" aria-labelledby="dao-v-vote-title">
+          <div className="fund-detail-main">
+            <section className="dao-v-card fund-proposal" aria-labelledby="dao-v-vote-title">
               <div className="dao-v-item-top">
                 {status ? <VoteStatusBadge status={status} /> : <span />}
                 {status && currentBlockHeight != null && (
@@ -304,7 +314,14 @@ const DaoVoteDetailsContent = ({
                   />
                 )}
               </div>
-              <p className="dao-v-eyebrow mt-3">{t('voteNumber', { voteId })}</p>
+              <header className="fund-proposal-tag">
+                <img
+                  src={`/manifesto/${communityIdentity(token.name || token.symbol).art}.webp`}
+                  alt=""
+                />
+                <bdi>{tokenLabel}</bdi>
+                <span>{t('voteNumber', { voteId })}</span>
+              </header>
               <h1 id="dao-v-vote-title" className="ui-page-title">
                 <VoteSubject voteState={voteState} tokenSymbol={symbol} />
               </h1>
@@ -316,7 +333,7 @@ const DaoVoteDetailsContent = ({
               {summary.amountAettos != null && (
                 <div className="dao-v-ask">
                   <span>{t('voting.detail.asksFor')}</span>
-                  <strong>{`${formatUnits(summary.amountAettos, 18, i18n.language)} AE`}</strong>
+                  <strong>{`${formatVoteAmount(summary.amountAettos, i18n.language)} AE`}</strong>
                   {treasuryShare && (
                     <span>{t('voting.detail.ofTreasury', { percent: treasuryShare })}</span>
                   )}
@@ -344,14 +361,14 @@ const DaoVoteDetailsContent = ({
               )}
             </section>
 
-            <section className="dao-v-card" aria-labelledby="dao-v-voters-title">
+            <section className="dao-v-card fund-voters" aria-labelledby="dao-v-voters-title">
               <h2 id="dao-v-voters-title" className="mb-3">{t('voters.title')}</h2>
               <VotersTable voteState={voteState} token={token} decimals={tokenDecimals} />
             </section>
           </div>
 
-          <aside className="dao-v-side">
-            <section className="dao-v-card dao-v-ballot" aria-labelledby="dao-v-ballot-title" aria-busy={actionLoading}>
+          <aside className="dao-v-side fund-ballot-side">
+            <section className="dao-v-card dao-v-ballot fund-ballot" aria-labelledby="dao-v-ballot-title" aria-busy={actionLoading}>
               <h3 id="dao-v-ballot-title">{t('voting.ballot.title')}</h3>
               {readFailed && (
                 <div className="dao-v-note dao-v-note--error" role="alert">

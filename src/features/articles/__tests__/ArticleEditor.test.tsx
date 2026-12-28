@@ -106,7 +106,7 @@ const versionOf = (article: Article) => ({
 
 let client: QueryClient;
 
-const renderAt = (path: string) => render(
+const screenAt = (path: string) => (
   <HelmetProvider>
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
@@ -117,8 +117,10 @@ const renderAt = (path: string) => render(
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>
-  </HelmetProvider>,
+  </HelmetProvider>
 );
+
+const renderAt = (path: string) => render(screenAt(path));
 
 const fill = (title: string, body: string) => {
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: title } });
@@ -172,10 +174,57 @@ beforeEach(() => {
 });
 
 describe('ArticleEditor', () => {
-  it('asks to connect a wallet before writing', () => {
+  it('lets a guest write, preview and save without authenticating or sending', () => {
     mocks.account = undefined;
+    const view = renderAt('/articles/new');
+    fill('Live this week', 'A **new** gig');
+    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    expect(screen.getByText('new')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(readDraft('guest')?.title).toBe('Live this week');
+    expect(screen.getByRole('button', { name: 'Connect Wallet' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+    fireEvent.submit(view.container.querySelector('form')!);
+    expect(mocks.authenticate).not.toHaveBeenCalled();
+    expect(mocks.pin).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+    view.unmount();
     renderAt('/articles/new');
-    expect(screen.getByRole('heading', { name: 'Connect your wallet to write' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Title')).toHaveValue('Live this week');
+  });
+
+  it('keeps typing when a wallet connects before autosave and still waits for Publish', () => {
+    mocks.account = undefined;
+    const view = renderAt('/articles/new');
+    fill('Hello', 'Latest words');
+    mocks.account = 'ak_writer';
+    view.rerender(screenAt('/articles/new'));
+    expect(screen.getByRole('textbox', { name: 'Article' })).toHaveValue('Latest words');
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(readDraft('ak_writer')?.body).toBe('Latest words');
+    expect(readDraft('guest')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('offers both drafts when the writer already has a different article', () => {
+    writeDraft('ak_writer', undefined, { title: 'Old', body: 'Keep me', cover: null });
+    mocks.account = undefined;
+    const view = renderAt('/articles/new');
+    fill('New', 'From the browser');
+    mocks.account = 'ak_writer';
+    view.rerender(screenAt('/articles/new'));
+    expect(screen.getByRole('button', { name: /Wallet draft.*Old/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Browser draft.*New/ }));
+    expect(screen.getByRole('textbox', { name: 'Article' })).toHaveValue('From the browser');
+    fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(readDraft('ak_writer')?.body).toBe('Keep me');
+    expect(readDraft('guest')?.body).toBe('From the browser');
+  });
+
+  it('still requires the original wallet for edits', () => {
+    mocks.account = undefined;
+    renderAt('/articles/77_v3/edit');
     expect(screen.getByRole('button', { name: 'Connect Wallet' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Title')).not.toBeInTheDocument();
   });
@@ -230,6 +279,7 @@ describe('ArticleEditor', () => {
   it('publishes: pins the document, then signs one post with exactly the returned text and media', async () => {
     renderAt('/articles/new');
     fill('  Free to read  ', 'Body text here.');
+    expect(screen.getByRole('button', { name: 'More ways to publish' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
     await confirmPublish();
     expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
@@ -243,7 +293,7 @@ describe('ArticleEditor', () => {
         content: 'Free to read\n\nexcerpt',
         media: [`ipfs:superhero:articles:${CID}`],
       },
-    }));
+    }), undefined);
     expect(screen.getByRole('link', { name: 'View article' })).toHaveAttribute('href', '/articles/901_v3');
     expect(screen.getByRole('link', { name: 'View post' })).toHaveAttribute('href', '/post/901');
     expect(readDraft('ak_writer')).toBeNull();
@@ -316,6 +366,8 @@ describe('ArticleEditor', () => {
     expect(screen.getByRole('textbox', { name: 'Article' })).toHaveValue(stored.body);
     expect(screen.getByTestId('cover-field')).toHaveTextContent(COVER);
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    // Only a new article can be scheduled.
+    expect(screen.queryByRole('button', { name: 'More ways to publish' })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'New title' } });
     await confirmPublish();
     expect(await screen.findByRole('heading', { name: 'Your article is live' })).toBeInTheDocument();
@@ -324,7 +376,7 @@ describe('ArticleEditor', () => {
       document: expect.objectContaining({
         media: [`ipfs:superhero:articles:${CID}`, 'article-edit:77_v3'],
       }),
-    }));
+    }), undefined);
     expect(screen.getByRole('link', { name: 'View article' })).toHaveAttribute('href', '/articles/77_v3');
     expect(screen.getByRole('link', { name: 'View post' })).toHaveAttribute('href', '/post/77');
     expect(mocks.track.mock.calls[0][0]).toMatchObject({

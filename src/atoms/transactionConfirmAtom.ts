@@ -12,6 +12,8 @@ interface CreateTokenDetails {
   tokenAmount?: string;
   estimatedCost?: Decimal;
   estimatedTokens?: Decimal;
+  costUnits?: bigint;
+  networkFee?: bigint;
 }
 
 export const createTokenDetailsAtom = atom<CreateTokenDetails | null>(

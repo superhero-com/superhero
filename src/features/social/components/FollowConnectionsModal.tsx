@@ -178,7 +178,7 @@ const FollowConnectionsModal = ({
   ]);
 
   return (
-    <div className="flex flex-col gap-3" data-testid="follow-connections-modal">
+    <div className="hero-connections flex flex-col gap-3" data-testid="follow-connections-modal">
       <div className="flex items-center justify-between">
         <div className="flex gap-1 rounded-full bg-white/5 p-1" role="tablist">
           {TABS.map((direction) => {

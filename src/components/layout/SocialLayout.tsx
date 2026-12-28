@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 import Shell from './Shell';
-import RightRail from './RightRail';
+import RightRail from './DeferredRightRail';
 
 const SocialLayout = ({
   children,

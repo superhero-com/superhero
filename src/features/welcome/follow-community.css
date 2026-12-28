@@ -1,0 +1,32 @@
+.community-members button.sh-follow, button.sh-follow--icon {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  background:var(--ink-yellow);
+  color:#130c22;
+  border:1px solid transparent;
+  font-weight:750;
+  font-size:14px;
+  padding:7px 13px;
+  border-radius:6px;
+  min-height:36px;
+  cursor:pointer;
+  flex-shrink:0;
+}
+button.sh-follow--icon {
+  padding:0;
+  width:28px;
+  min-height:28px;
+  border-color:#6ed9df66;
+  color:var(--ink-cyan);
+  background:#11292f;
+}
+.community-members button.sh-follow[aria-pressed=true], button.sh-follow--icon[aria-pressed=true] {
+  background:#181126;
+  color:var(--ink-yellow);
+  border-color:currentColor;
+}
+button.sh-follow:hover, .community-members button.sh-follow:hover { background:white; color:#110c20; }
+.community-members button.sh-follow svg:first-child { color:inherit; }
+button.sh-follow:focus-visible { outline:2px solid var(--ink-cyan); outline-offset:3px; }

@@ -332,7 +332,7 @@ describe('Paged creator library', () => {
     studio(state('content', { config, studioContent: { ...read, data: undefined, error: 'Network unavailable' } }), '?cursor=old-page');
     fireEvent.click(screen.getByRole('button', { name: 'Retry content' }));
     expect(read.retry).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Return to first page' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Back to first page' })).toBeVisible();
     expect(screen.queryByText('Your next idea belongs here')).not.toBeInTheDocument();
   });
   it('keeps creator totals visible while another filter loads without showing old rows', () => {

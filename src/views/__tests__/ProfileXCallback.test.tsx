@@ -242,6 +242,24 @@ describe('ProfileXCallback', () => {
     });
   });
 
+  it('goes back to the page that asked for the link once it is signed', async () => {
+    mockGetAndClearXOAuthPKCE.mockReturnValue({
+      ...mockGetAndClearXOAuthPKCE(), returnTo: '/calendar?day=2027-01-05',
+    });
+    renderCallback(
+      <MemoryRouter initialEntries={['/profile/x/callback?code=abc&state=superhero_x_state_1']}>
+        <Routes>
+          <Route path="/profile/x/callback" element={<ProfileXCallback />} />
+          <Route path="/calendar" element={<p>The calendar</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const button = await screen.findByRole('button', { name: /sign in wallet to link/i });
+    expect(screen.queryByText('The calendar')).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(await screen.findByText('The calendar')).toBeInTheDocument();
+  });
+
   it('re-enables the button so the user can retry after a failure', async () => {
     mockCompleteXAddressLink.mockRejectedValueOnce(new Error('popup blocked'));
 

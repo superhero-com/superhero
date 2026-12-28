@@ -90,11 +90,11 @@ const click = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 describe.each([
   [
     'trades', <TokenTrades token={TOKEN} />, (id: string) => trade(id),
-    /trades will appear/i, /failed to load/i, '/api/transactions?token_address=ct_sale',
+    /trades will appear/i, /couldn’t load activity/i, '/api/transactions?token_address=ct_sale',
   ],
   [
     'holders', <TokenHolders token={TOKEN} />, (id: string) => holder(id, '1e+24'),
-    /no holders found/i, /failed to load/i, '/api/tokens/ct_sale/holders?',
+    /no token holders found/i, /failed to load/i, '/api/tokens/ct_sale/holders?',
   ],
 ])('the %s of a token', (_, table, row, empty, failed, address) => {
   it('are asked for by its address', async () => {
@@ -142,6 +142,13 @@ describe.each([
 });
 
 describe('a trade', () => {
+  it('shows the API account in both layouts when the legacy address field is absent', async () => {
+    rows = [trade('2', { address: undefined, account: 'ak_account' })];
+    show(<TokenTrades token={TOKEN} />);
+
+    expect(await screen.findAllByText('ak_account')).toHaveLength(2);
+  });
+
   it('shows who sold how much, at which price, and opens in the explorer', async () => {
     rows = [trade('1')];
     show(<TokenTrades token={TOKEN} />);

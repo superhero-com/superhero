@@ -8,6 +8,7 @@ import { ContractByteArrayEncoder, TypeResolver } from '@aeternity/aepp-calldata
 import {
   afterEach, describe, expect, it, vi,
 } from 'vitest';
+import { quickCost, type QuickIntent } from '@/features/wallet/quick-policy';
 import { createFakeTradeNode } from '@/__tests__/helpers/fakeTradeNode';
 import {
   clearPendingTransactions, recheckPendingTransactions, trackPendingTransaction,
@@ -32,8 +33,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function setup() {
-  const fake = createFakeTradeNode({ callResult: () => output });
+async function setup(networkId = 'ae_uat') {
+  config.NETWORK = networkId;
+  const fake = createFakeTradeNode({ networkId, callResult: () => output });
   fake.settings.autoMine = false;
   const status = { result: 'ok' };
   const memory: Record<string, string> = {};
@@ -67,11 +69,29 @@ async function setup() {
     accounts: [signer], nodes: [{ name: 'fake', instance: new Node(config.NODE_URL) }],
   });
   return {
-    fake, status, sdk, account: signer.address,
+    fake, status, sdk, signer, account: signer.address,
   };
 }
 
 describe('timeline wallet execution', () => {
+  it.each([true, false])('binds the exact post and reaction to one inline signature (like=%s)', async (like) => {
+    const { sdk, signer, account } = await setup('ae_mainnet');
+    config.TIMELINE_LIKES_CONTRACT = 'ct_SvvMLP9zU9bCcwjWAG1JnwnzePDbC33fba21hVAQfv5yzy8QF';
+    Object.assign(signer, { supportsQuickApproval: true });
+    const sign = vi.spyOn(signer, 'signTransaction');
+    await sendPostLike(sdk, account, '42_v3', like);
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(sign.mock.calls[0][1]).toMatchObject({
+      quickIntent: { kind: like ? 'like' : 'unlike', postId: '42_v3' },
+      networkId: 'ae_mainnet',
+    });
+    const [tx, options] = sign.mock.calls[0];
+    const { quickIntent } = options as unknown as { quickIntent: QuickIntent };
+    const total = quickCost(tx, quickIntent, account, config.NETWORK);
+    expect(total).toBeGreaterThan(0n);
+    expect(total).toBeLessThan(10n ** 18n);
+  });
+
   it('signs once, recovers a lost acknowledgement, and confirms before API indexing', async () => {
     const { fake, sdk, account } = await setup();
     fake.settings.lostAcks = 1;

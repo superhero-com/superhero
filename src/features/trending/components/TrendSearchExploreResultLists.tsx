@@ -111,6 +111,7 @@ export const PostResultsList = ({
       <ReplyToFeedItem
         key={post.id}
         item={post}
+        homePreview
         commentCount={post.total_comments ?? 0}
         allowInlineRepliesToggle={false}
         onOpenPost={onOpenPost}

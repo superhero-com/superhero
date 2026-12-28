@@ -28,6 +28,7 @@ const NAVIGATION_ONLY = new Set([
   'https://x.com', 'https://apps.apple.com', 'https://play.google.com',
   'https://chrome.google.com', 'https://chromewebstore.google.com', 'https://addons.mozilla.org',
   'https://changelly.com', 'https://swapspace.co', 'https://swapzone.io', 'https://www.gate.io',
+  'https://docs.aeternity.com', 'https://www.gate.com', // Get AE links open in a new tab.
   'https://bit.ly', 'https://translate.google.com',
 ]);
 
@@ -38,6 +39,8 @@ const LIBRARY_NOISE = new Set([
   'https://react.i18next.com', 'https://reactrouter.com', 'https://redux-toolkit.js.org',
   'https://redux.js.org', 'https://schema.org', 'https://socket.io',
   'https://www.tradingview.com', 'https://yoursite.com', 'wss://relay.example.com',
+  // Copyright attribution in the worker's bundled Buffer implementation.
+  'https://feross.org',
   // hls.js compares MP4 event scheme IDs against https://aomedia.org/emsg/ID3.
   'https://aomedia.org',
   // Azure SDK token scope, not an HTTP destination.

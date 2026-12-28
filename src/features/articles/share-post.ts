@@ -1,16 +1,11 @@
-import type { AeSdkBase, ContractMethodsBase } from '@aeternity/aepp-sdk';
-import TIPPING_V3_ACI from 'tipping-contract/generated/Tipping_v3.aci.json';
+import type { AeSdkBase } from '@aeternity/aepp-sdk';
 import { CONFIG } from '@/config';
-import { initializeContractTyped } from '@/libs/initializeContractTyped';
-import { sendCallOnce, type SentCall } from '@/libs/sendOnce';
+import { sendTippingPost } from '@/features/social/utils/sendPost';
+import type { SentCall } from '@/libs/sendOnce';
 import { decodeReturnValue, type TransactionReceipt } from '@/libs/sentTransaction';
 import { cleanText, toArticle } from './api';
 import type { DraftText } from './drafts';
 import type { Article, ArticleDocument } from './types';
-
-type TippingV3 = ContractMethodsBase & {
-  post_without_tip: (content: string, media: string[], options: object) => Promise<unknown>;
-};
 
 /** What its page needs to show an article once its post is confirmed, maybe after a reload. */
 export type SentArticle = DraftText & {
@@ -34,20 +29,11 @@ export async function sendArticle(
   sdk: AeSdkBase,
   author: string,
   article: SentArticle,
+  key = sentArticleKey(author, article.edited?.id),
 ): Promise<void> {
   const { content, media } = article.document;
-  const contract = await initializeContractTyped<TippingV3>(sdk, {
-    aci: TIPPING_V3_ACI,
-    address: CONFIG.CONTRACT_V3_ADDRESS,
-  });
-  await sendCallOnce({
-    key: sentArticleKey(author, article.edited?.id),
-    details: article,
-    node: sdk.api,
-    networkId: CONFIG.NETWORK,
-    account: author,
-    contractAddress: CONFIG.CONTRACT_V3_ADDRESS,
-    call: (options) => contract.post_without_tip(content, media, { ...options, confirm: false }),
+  await sendTippingPost(sdk, {
+    key, author, content, media, details: article,
   });
 }
 

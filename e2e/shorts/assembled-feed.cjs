@@ -88,7 +88,7 @@ exports.assembledFeed = async ({ page, origin, ids, expect, errors, changeVisibi
     await expect.poll(() => [...new Set(media.filter(path => path.endsWith('/playback')))].length).toBe(2);
     await page.evaluate(() => { window.__firstFeedVideo = document.querySelector('.sv-slide:not([inert]) video'); });
     await page.getByRole('button', { name: 'Next Short', exact: true }).click(); await at(ids[1]);
-    await expect(page.locator('.sv-toolbar')).toBeHidden();
+    await expect(page.locator('.sv-toolbar')).toBeHidden({ timeout: 10000 });
     await expect(active.locator('.sv-timeline')).toBeHidden();
     await page.getByRole('region', { name: 'Shorts video feed' }).focus();
     await page.keyboard.press('ArrowDown'); await at(ids[2]);

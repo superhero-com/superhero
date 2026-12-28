@@ -143,6 +143,19 @@ export function voterActions({
   };
 }
 
+/** Format unsigned AE and token amounts without converting 18-decimal payments to floats. */
+export function formatVoteAmount(units: bigint, locale?: string) {
+  const [whole, fraction] = new BigNumber(units.toString()).shiftedBy(-18).toFixed().split('.');
+  const integer = BigInt(whole).toLocaleString(locale);
+  if (!fraction) return integer;
+  const separator = new Intl.NumberFormat(locale).formatToParts(1.1)
+    .find((part) => part.type === 'decimal')?.value ?? '.';
+  const digits = new Intl.NumberFormat(locale, {
+    minimumIntegerDigits: fraction.length, useGrouping: false,
+  }).format(BigInt(fraction));
+  return integer + separator + digits;
+}
+
 /** Base units (18 decimals for AE and every bonding-curve token) to a short display number. */
 export function formatUnits(
   value: bigint | string | number | undefined,

@@ -128,7 +128,9 @@ const SendModal = ({
     setTxHash(null);
     try {
       const aettos = toAettos(amount, AE_DECIMALS);
-      const res: any = await pinSigner(sdk, activeAccount!, isActiveAccount).spend(
+      const res: any = await pinSigner(sdk, activeAccount!, isActiveAccount, {
+        kind: 'send', recipient: resolvedRecipient, amount: aettos.toString(),
+      }).spend(
         aettos.toString() as any,
         resolvedRecipient as Encoded.AccountAddress,
       );

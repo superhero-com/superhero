@@ -1,9 +1,14 @@
-import { act, render, screen } from '@testing-library/react';
+import {
+  act, render, screen, fireEvent,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import RewardsProgram from '../RewardsProgram';
+
+const compose = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/openXLink', () => ({ openXComposeIntent: compose }));
 
 let mockReward: any;
 
@@ -38,6 +43,27 @@ const renderPage = () => render(
 
 describe('RewardsProgram streak', () => {
   beforeEach(() => setReward());
+
+  it('uses the public X link for a referral post and leaves checking to the user', () => {
+    mockReward.referralLink = 'https://superhero.com/ref/demo';
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Post on X' }));
+    expect(compose).toHaveBeenLastCalledWith(expect.stringContaining(mockReward.referralLink));
+    expect(mockReward.runRewardCheck).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Check rewards' }));
+    expect(mockReward.runRewardCheck).toHaveBeenCalledOnce();
+  });
+
+  it('uses the current welcome amount and follower requirement from the API', () => {
+    setReward({ onboarded: false });
+    Object.assign(mockReward.status, { min_followers_required: 250, onboarding_amount_ae: '25' });
+    renderPage();
+    expect(screen.getByText(/at least 250 followers/)).toBeInTheDocument();
+    expect(screen.getByText('25 AE welcome reward')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Post on X' }));
+    expect(compose).toHaveBeenLastCalledWith(expect.stringContaining('@superhero_chain https://superhero.com'));
+    expect(mockReward.fetchReferralLink).not.toHaveBeenCalled();
+  });
 
   it('says there is no active streak while the posting milestone is open', () => {
     renderPage();

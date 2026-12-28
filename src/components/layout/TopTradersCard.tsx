@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, Trophy } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import AddressAvatar from '@/components/AddressAvatar';
@@ -8,6 +8,7 @@ import { fetchLeaderboard, type LeaderboardItem } from '@/features/trending/api/
 import { useChainName } from '@/hooks/useChainName';
 import { formatAddress } from '@/utils/address';
 import { usePointerHighlight } from '@/hooks/usePointerHighlight';
+import { Trophy } from './app-header/InkIcons';
 import './RailCards.css';
 
 const pnlFormatter = new Intl.NumberFormat('en-US', {
@@ -109,7 +110,7 @@ const TopTradersCard = () => {
           ))}
         </ol>
       )}
-      <Link to="/trends/leaderboard" className="rail-card__cta">
+      <Link to="/trends/tokens?view=leaderboard&by=traders" className="rail-card__cta">
         <span>{t('rightRail.viewLeaderboard')}</span>
         <ArrowUpRight aria-hidden="true" />
       </Link>

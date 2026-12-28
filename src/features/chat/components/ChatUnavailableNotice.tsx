@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Radio } from 'lucide-react';
 
 const ChatUnavailableNotice = () => (
-  <div className="ui-page chat-page mx-auto w-full max-w-2xl px-4 py-6">
+  <div className="ui-page chat-page chat-unavailable mx-auto w-full max-w-2xl px-4 py-6">
     <header className="mb-4 flex items-center gap-2">
       <Link to="/" aria-label="Back" className="text-muted-foreground hover:text-foreground">
         <ArrowLeft className="h-5 w-5" />
@@ -17,10 +17,11 @@ const ChatUnavailableNotice = () => (
     </header>
 
     <div className="ui-panel p-6 text-center">
-      <Radio className="mx-auto mb-2 h-6 w-6 text-muted-foreground" aria-hidden />
+      <img src="/manifesto/chat.webp" alt="" />
       <p className="text-sm text-muted-foreground">
-        Chat is unavailable — no relay is configured for this deployment.
+        Chat is unavailable here. Explore public posts while chat is offline.
       </p>
+      <Link className="chat-community-link" to="/trends/tokens/MUSIC">Visit #MUSIC ↗</Link>
     </div>
   </div>
 );

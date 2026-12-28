@@ -58,7 +58,7 @@ const APP_CALLS: [string, string, string][] = [
   ['sell a token', call(SALE, 'AffiliationBondingCurveTokenSale', 'sell', [ONE, ONE]), 'Sell tokens'],
   ['create a token', call(FACTORY, 'CommunityFactory', 'create_community', [
     'collection', 'MYTOKEN', ONE, false, new Map([['description', 'hi']]),
-  ], 10), 'Create a token'],
+  ], 10), 'Launch a community'],
 
   ['approve a token spend', call(AEX9, 'FungibleTokenFull', 'create_allowance', [THEM, ONE]), 'Approve token spending'],
   ['change an approval', call(AEX9, 'FungibleTokenFull', 'change_allowance', [THEM, ONE]), 'Change token spending approval'],

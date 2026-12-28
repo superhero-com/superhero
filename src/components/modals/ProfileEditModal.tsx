@@ -29,6 +29,7 @@ import { useApplyPendingChainName } from '@/hooks/usePreferredChainName';
 import { isPreferredChainNamePending } from '@/utils/preferredChainName';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useModal } from '@/hooks/useModal';
+import { useLinkX } from '@/hooks/useLinkX';
 import { useProfile } from '@/hooks/useProfile';
 import { useClaimChainName } from '@/hooks/useClaimChainName';
 import {
@@ -42,13 +43,6 @@ import {
   TxPayloadType,
   useTransactionNotification,
 } from '@/features/transaction-notification';
-import {
-  buildXAuthorizeUrl,
-  generateCodeVerifier,
-  generateOAuthState,
-  getXCallbackRedirectUri,
-  storeXOAuthPKCE,
-} from '@/utils/xOAuth';
 import { useQueryClient } from '@tanstack/react-query';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import {
@@ -68,6 +62,7 @@ import { XLinkedAccountRow } from './XLinkedAccountRow';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import { Button } from '../ui/button';
+import './ProfileStudio.css';
 import { Input } from '../ui/input';
 import { useToast } from '../ToastProvider';
 
@@ -112,14 +107,6 @@ const XIcon = ({ className }: { className?: string }) => (
 const formatChainNameLabel = (name: string) => (
   name.endsWith('.chain') ? name : `${name}.chain`
 );
-
-const GLASS_CARD_STYLE = {
-  background: 'linear-gradient(135deg, rgba(16,19,26,0.96) 0%, rgba(8,10,16,0.94) 100%)',
-  border: '1px solid rgba(255,255,255,0.14)',
-  backdropFilter: 'blur(32px)',
-  WebkitBackdropFilter: 'blur(32px)',
-  boxShadow: '0 24px 64px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.10)',
-} as const;
 
 const FieldHeading = ({
   label,
@@ -401,7 +388,7 @@ const ProfileEditor = ({
   // Whether the account had a preferred name linked when the editor loaded: a
   // newly claimed name only becomes the display name when none is linked.
   const hasLinkedPreferredNameRef = useRef(false);
-  const [connectingX, setConnectingX] = useState(false);
+  const { connectingX, linkX } = useLinkX();
   const { push } = useToast();
   const { activeAccount } = useAeSdk();
   const { openModal } = useModal();
@@ -1235,7 +1222,7 @@ const ProfileEditor = ({
           'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
         ].join(' ')}
       >
-        <div className="relative rounded-2xl overflow-hidden flex flex-col max-h-[90dvh]" style={GLASS_CARD_STYLE}>
+        <div className="profile-studio relative rounded-2xl overflow-hidden flex flex-col max-h-[90dvh]">
           <div
             className="absolute top-0 left-0 right-0 h-px"
             style={{ background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent)' }}
@@ -1461,30 +1448,10 @@ const ProfileEditor = ({
                     }
                     const targetAddr = (address as string) || (activeAccount as string);
                     if (!targetAddr) return;
-                    setConnectingX(true);
                     try {
-                      const redirectUri = getXCallbackRedirectUri();
-                      const state = generateOAuthState();
-                      const codeVerifier = generateCodeVerifier();
-                      storeXOAuthPKCE({
-                        state,
-                        codeVerifier,
-                        address: targetAddr,
-                        redirectUri,
-                      });
-                      const url = await buildXAuthorizeUrl({
-                        clientId: (CONFIG as any).X_OAUTH_CLIENT_ID,
-                        redirectUri,
-                        state,
-                        codeVerifier,
-                      });
-                      // Sent by the pagehide beacon as the browser leaves for X.
-                      track('x_connect_start');
-                      window.location.href = url;
+                      await linkX(targetAddr);
                     } catch (e) {
                       setFormError(resolveErrorMessage(e));
-                    } finally {
-                      setConnectingX(false);
                     }
                   }}
                 >
@@ -1564,11 +1531,7 @@ const ProfileEditor = ({
                 // Keep Save active when logged out so the click can trigger onboarding;
                 // only gate on edit permission once an account is actually connected.
                 disabled={!!activeAccount && !canEdit}
-                className="flex-1 rounded-xl font-semibold disabled:opacity-50"
-                style={{
-                  background: 'linear-gradient(135deg, var(--neon-teal) 0%, #00c97e 100%)',
-                  color: '#0a0a0a',
-                }}
+                className="profile-studio-save flex-1 font-semibold disabled:opacity-50"
               >
                 {t('buttons.save')}
               </Button>

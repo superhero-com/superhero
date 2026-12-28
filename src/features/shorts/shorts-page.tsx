@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { useAtomValue } from 'jotai';
+import { contentSettingsOpenAtom } from '@/hooks/useContentSettings';
 import { useTranslation } from 'react-i18next';
 import { useModal } from '@/hooks/useModal';
 import { activateRouteCopy } from '@/i18n';
@@ -17,6 +19,7 @@ export const ShortsPage = () => {
   const { t } = useTranslation('shorts');
   const s = useShorts();
   const { openedModals } = useModal();
+  const settingsOpen = useAtomValue(contentSettingsOpenAtom);
   useEffect(() => activateRouteCopy('shorts'), []);
   const { walletRecovery } = s;
   const pending = walletRecovery.action;
@@ -56,7 +59,7 @@ export const ShortsPage = () => {
           onRetry={s.retryFeed}
           busy={s.busy}
           suspended={!!s.like || !!s.commentShort || walletRecovery.blocked || s.busy
-            || openedModals.length > 0}
+            || settingsOpen || openedModals.length > 0}
           ready={s.feedReady}
           shared={s.shared}
           pagination={s.config?.catalogPaging && !s.shared ? {

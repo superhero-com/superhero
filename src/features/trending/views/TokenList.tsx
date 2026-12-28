@@ -1,8 +1,19 @@
+import CommunityLeaderboard from '@/features/discovery/CommunityLeaderboard';
+import { Highlights } from '@/features/discovery/Highlights';
+import { useStatsPreference } from '@/hooks/useStatsPreference';
+import {
+  Chart, Paper, Star, Tag, Trophy,
+} from '@/components/layout/app-header/InkIcons';
+import '@/features/discovery/Discover.css';
 import { Encoding, isEncoded } from '@aeternity/aepp-sdk';
 import Spinner from '@/components/Spinner';
 import { Input } from '@/components/ui/input';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Search as SearchIcon } from 'lucide-react';
+import { TrendsCover } from '@/features/manifesto/TokenComic';
+import { MyCommunities } from '@/features/welcome/MyCommunities';
+import {
+  Activity, ArrowRight, ChevronDown, Plus, Search as SearchIcon, X,
+} from 'lucide-react';
 import {
   useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
@@ -67,6 +78,11 @@ const SORT = {
   price: 'price',
 } as const;
 
+const views = [
+  ['highlights', Star], ['communities', Tag], ['leaderboard', Trophy], ['posts', Paper],
+] as const;
+type View = typeof views[number][0];
+
 const SEARCH_TABS: SearchTab[] = ['tokens', 'users', 'posts'];
 
 type SearchCategory = 'all' | SearchTab;
@@ -116,6 +132,35 @@ function useTokenSort(initialOrderBy: OrderByOption) {
   };
 }
 
+type CollectionProps = {
+  collection: string;
+  collectionOptions: SelectOptions<string>;
+  onCollectionChange: (value: string) => void;
+};
+
+const CollectionPicker = ({
+  collection, collectionOptions, onCollectionChange,
+}: CollectionProps) => {
+  const { t, i18n } = useTranslation('trending');
+  if (collectionOptions.length < 2) return null;
+  return (
+    <div className="flex-1 sm:w-auto sm:flex-none sm:flex-shrink-0">
+      <Select dir={i18n.dir()} value={collection} onValueChange={onCollectionChange}>
+        <SelectTrigger aria-label={t('tokenListTable.collection')} className="h-10 w-full rounded-lg border border-white/10 bg-white/[0.06] px-2 py-2 text-xs text-white transition-all duration-300 hover:bg-white/[0.08] focus:outline-none focus:border-[#1161FE] sm:min-w-[140px]">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent className="bg-gray-900 border-white/10">
+          {collectionOptions.map((option) => (
+            <SelectItem key={option.value} value={option.value} className="text-white hover:bg-white/10 text-xs">
+              {option.title}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+};
+
 const TokenListControls = ({
   orderBy,
   orderByOptions,
@@ -127,11 +172,8 @@ const TokenListControls = ({
   orderBy: OrderByOption;
   orderByOptions: SelectOptions<OrderByOption>;
   onOrderByChange: (value: OrderByOption) => void;
-  collection: string;
-  collectionOptions: SelectOptions<string>;
-  onCollectionChange: (value: string) => void;
-}) => {
-  const { t, i18n } = useTranslation('trending');
+} & CollectionProps) => {
+  const { t } = useTranslation('trending');
 
   return (
     <>
@@ -149,22 +191,11 @@ const TokenListControls = ({
           </SelectContent>
         </Select>
       </div>
-      {collectionOptions.length > 1 && (
-        <div className="flex-1 sm:w-auto sm:flex-none sm:flex-shrink-0">
-          <Select dir={i18n.dir()} value={collection} onValueChange={onCollectionChange}>
-            <SelectTrigger aria-label={t('tokenListTable.collection')} className="h-10 w-full rounded-lg border border-white/10 bg-white/[0.06] px-2 py-2 text-xs text-white transition-all duration-300 hover:bg-white/[0.08] focus:outline-none focus:border-[#1161FE] sm:min-w-[140px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="bg-gray-900 border-white/10">
-              {collectionOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value} className="text-white hover:bg-white/10 text-xs">
-                  {option.title}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
+      <CollectionPicker
+        collection={collection}
+        collectionOptions={collectionOptions}
+        onCollectionChange={onCollectionChange}
+      />
     </>
   );
 };
@@ -184,14 +215,10 @@ const SearchSectionShell = ({
   footer?: React.ReactNode;
   contentClassName?: string;
 }) => (
-  <section className="overflow-hidden bg-white/[0.02] border border-white/10 backdrop-blur-[20px] rounded-[24px] p-4 sm:p-6">
+  <section className="discover-result">
     <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
       <div className="flex flex-col gap-1">
-        <h2
-          className="text-lg sm:text-xl font-semibold text-white"
-        >
-          {title}
-        </h2>
+        <h2>{title}</h2>
         {subtitle ? <p className="text-sm text-white/60">{subtitle}</p> : null}
       </div>
       {actions}
@@ -248,6 +275,10 @@ const LoadMoreButton = ({
 };
 
 const TokenList = () => {
+  const { t: guide } = useTranslation('discovery');
+  const { t: copy } = useTranslation('common');
+  const [activity, setActivity] = useState(false);
+  const [stats] = useStatsPreference();
   const { t } = useTranslation('trending');
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -265,8 +296,18 @@ const TokenList = () => {
   // default would hide matches from the other collections.
   const [searchCollection, setSearchCollection] = useState('all');
   const activeFactoryCollections = useEnsureFactorySchemaLoaded();
-  const [activeTab, setActiveTab] = useState<SearchTab>('tokens');
-  // Content-language filter shared with home; only applies to the Posts tab.
+  const view = views.find(([id]) => id === searchParams.get('view'))?.[0]
+    ?? (collectionParam ? 'communities' : 'highlights');
+  // The destination lives on the same pathname. Reveal its tabs even when a
+  // reader opens the full rankings from the bottom of the mobile preview.
+  useEffect(() => {
+    if (window.scrollY) window.scrollTo({ top: 0 });
+  }, [view]);
+  const highlights = view === 'highlights';
+  const activeTab: SearchTab = ({
+    highlights: 'tokens', communities: 'tokens', leaderboard: 'users', posts: 'posts',
+  } as const)[view];
+  // Content-language filter shared with home; applies to popular posts and discussion picks.
   const {
     filter: languageFilter,
     setFilter: setLanguageFilter,
@@ -284,9 +325,10 @@ const TokenList = () => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       next.set('collection', value);
+      if (highlights) next.set('view', 'highlights');
       return next;
     });
-  }, [setSearchParams]);
+  }, [highlights, setSearchParams]);
 
   useEffect(() => {
     if (previousUiLanguage.current === uiLanguage) return;
@@ -304,11 +346,12 @@ const TokenList = () => {
   const setSearchCategory = useCallback((category: SearchCategory) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
+      next.set(EXPLORE_SEARCH_QUERY_KEY, searchTerm);
       if (category === 'all') next.delete(EXPLORE_SEARCH_TYPE_KEY);
       else next.set(EXPLORE_SEARCH_TYPE_KEY, category);
       return next;
     });
-  }, [setSearchParams]);
+  }, [searchTerm, setSearchParams]);
 
   const tabLabels = useMemo((): Record<SearchCategory, string> => ({
     all: t('tokenList.tabAll'),
@@ -342,17 +385,29 @@ const TokenList = () => {
 
   /** Sync input and search term with `?q=`, including when `q` is dropped from the URL. */
   useEffect(() => {
-    setSearchInput(qFromUrl);
+    setSearchInput((typed) => (typed.trim() === qFromUrl ? typed : qFromUrl));
     setSearchTerm(qFromUrl);
   }, [qFromUrl]);
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      setSearchTerm(searchInput.trim());
+      const term = searchInput.trim();
+      setSearchTerm(term);
+      if (term !== qFromUrl) {
+        setSearchParams((current) => {
+          const next = new URLSearchParams(current);
+          if (term) next.set(EXPLORE_SEARCH_QUERY_KEY, term);
+          else {
+            next.delete(EXPLORE_SEARCH_QUERY_KEY);
+            next.delete(EXPLORE_SEARCH_TYPE_KEY);
+          }
+          return next;
+        }, { replace: true, preventScrollReset: true });
+      }
     }, 350);
 
     return () => window.clearTimeout(timeoutId);
-  }, [searchInput]);
+  }, [qFromUrl, searchInput, setSearchParams]);
 
   const hasSearch = searchTerm.length > 0;
   const focusedTab = hasSearch && searchCategory !== 'all' ? searchCategory : undefined;
@@ -371,6 +426,8 @@ const TokenList = () => {
     [navigate],
   );
 
+  const browseSort = highlights ? SORT.trendingScore : orderByMapped;
+  const browseDirection = highlights ? 'DESC' : finalOrderDirection;
   const {
     data: tokenPages,
     isFetching: isFetchingTokens,
@@ -382,8 +439,8 @@ const TokenList = () => {
     enabled: !hasSearch && activeTab === 'tokens',
     initialPageParam: 1,
     queryFn: ({ pageParam = 1 }) => TokensService.listAll({
-      orderBy: orderByMapped as any,
-      orderDirection: finalOrderDirection,
+      orderBy: browseSort,
+      orderDirection: browseDirection,
       collection,
       limit: 20,
       page: pageParam,
@@ -395,30 +452,20 @@ const TokenList = () => {
     },
     queryKey: [
       'TokensService.listAll',
-      orderBy,
-      orderByMapped,
-      finalOrderDirection,
+      browseSort,
+      browseDirection,
       collection,
-      activeTab,
-      hasSearch,
     ],
     staleTime: 60 * 1000,
   });
 
   const tokensSentinelRef = useLoadMoreSentinel(
     fetchNextPage,
-    !hasSearch && activeTab === 'tokens' && hasNextPage && !isFetchingTokens,
+    !hasSearch && view === 'communities' && hasNextPage && !isFetchingTokens,
   );
 
-  const usersTabQuery = useQuery({
-    enabled: !hasSearch && activeTab === 'users',
-    queryKey: ['trends', 'top-traders', DEFAULT_TAB_LIMIT],
-    queryFn: () => fetchTopTraders(DEFAULT_TAB_LIMIT),
-    staleTime: 60 * 1000,
-  });
-
   const postsTabQuery = useQuery({
-    enabled: !hasSearch && activeTab === 'posts',
+    enabled: !hasSearch && (highlights || activeTab === 'posts'),
     queryKey: ['trends', 'popular-posts', DEFAULT_TAB_LIMIT, languageParam],
     queryFn: () => fetchPopularPosts(DEFAULT_TAB_LIMIT, languageParam),
     staleTime: 60 * 1000,
@@ -546,9 +593,17 @@ const TokenList = () => {
     return [...SEARCH_TABS].sort((a, b) => score(b) - score(a));
   }, [activeTab, searchPreviewQuery.data, searchTerm]);
 
-  function selectTab(tab: SearchCategory) {
-    if (hasSearch) setSearchCategory(tab);
-    else if (tab !== 'all') setActiveTab(tab);
+  function browse(nextView: View, traders = false) {
+    const next = new URLSearchParams(searchParams);
+    next.delete(EXPLORE_SEARCH_QUERY_KEY);
+    next.delete(EXPLORE_SEARCH_TYPE_KEY);
+    if (nextView === 'highlights' && !collectionParam) next.delete('view');
+    else next.set('view', nextView);
+    if (traders) next.set('by', 'traders');
+    else if (nextView !== 'leaderboard') next.delete('by');
+    setSearchInput('');
+    setSearchTerm('');
+    setSearchParams(next);
   }
 
   function openSearchCategory(tab: SearchTab) {
@@ -558,9 +613,8 @@ const TokenList = () => {
   }
 
   function openFullTopic(tab: SearchTab) {
-    setActiveTab(tab);
-    setSearchInput('');
-    setSearchTerm('');
+    if (tab === 'users') browse('leaderboard', true);
+    else browse(tab === 'tokens' ? 'communities' : 'posts');
   }
 
   function getSearchSectionState<TItem>(
@@ -642,18 +696,43 @@ const TokenList = () => {
     ? t('tokenList.searchError')
     : null;
 
+  const leaders = !hasSearch && view === 'leaderboard';
+  const firstPage = tokenPages?.pages[0] as { items: TrendTokenItem[] } | undefined;
+  const tokenError = tokensFailed && !tokenPages;
+  const noSales = firstPage && !firstPage.items.length && !isFetchingTokens;
+  const tokenStatus = () => {
+    if (tokenError) {
+      return (
+        <EmptyState
+          type="error"
+          title={t('tokenList.tokensError')}
+          onRetry={() => refetchTokens()}
+        />
+      );
+    }
+    if (!firstPage) return <InlineLoading label={t('tokenList.loading')} />;
+    return <EmptyPanel message={t('tokenList.noTokenSales')} />;
+  };
+  const headings = {
+    highlights: copy('discover.highlights'),
+    communities: copy('discover.communities'),
+    leaderboard: copy('nav.leaderboard'),
+    posts: guide('posts'),
+  };
+
   return (
-    <div className="max-w-[min(1536px,100%)] mx-auto min-h-screen text-white px-4">
+    <main className="ink-directory discover mx-auto min-h-screen text-white px-4">
       <Head
-        title={t('tokenList.pageTitle')}
-        description={t('tokenList.pageDescription')}
-        canonicalPath="/trends/tokens"
+        title={leaders ? copy('views.communityLeaderboard.pageTitle') : t('tokenList.pageTitle')}
+        description={leaders ? copy('views.communityLeaderboard.pageDescription') : t('tokenList.pageDescription')}
+        canonicalPath={leaders ? '/trends/tokens?view=leaderboard' : '/trends/tokens'}
       />
 
       <div className="gap-4">
         <div className="w-full">
-          <div className="flex flex-col items-start gap-3 w-full mb-6">
-            <div className="w-full max-w-4xl">
+          <div className="discover-mast">
+            <h1>{copy('nav.explore')}</h1>
+            <div className="ink-search">
               <div className="relative">
                 <SearchIcon className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/45 pointer-events-none" />
                 <Input
@@ -664,38 +743,48 @@ const TokenList = () => {
                   placeholder={t('tokenList.searchPlaceholder')}
                   className="h-12 rounded-2xl border-white/10 bg-white/[0.03] pl-11 pr-4 text-sm text-white placeholder:text-white/45 focus-visible:ring-[#1161FE]"
                 />
+                {searchInput && (
+                  <button
+                    type="button"
+                    aria-label={copy('comic.clear')}
+                    onClick={() => {
+                      setSearchInput('');
+                      document.getElementById('trend-search')?.focus();
+                    }}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
               </div>
             </div>
 
-            <div className="flex items-center gap-6 border-b border-white/10 w-full overflow-x-auto overflow-y-hidden pb-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-              {(hasSearch ? SEARCH_CATEGORIES : SEARCH_TABS).map((tab) => {
-                const isActive = (hasSearch ? searchCategory : activeTab) === tab;
-                const count = getTabCount(tab);
-
-                return (
-                  <button
-                    key={tab}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => selectTab(tab)}
-                    className={`normal-case tracking-normal relative pb-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1161FE] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent rounded-sm ${
-                      isActive ? 'text-white' : 'text-white/55 hover:text-white/80'
-                    }`}
-                  >
-                    {tabLabels[tab]}
-                    {count !== undefined ? (
-                      <>
-                        {' '}
-                        <span className="font-normal text-white/40">{count}</span>
-                      </>
-                    ) : null}
-                    {isActive ? (
-                      <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-[#1161FE]" />
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
+            {stats && (
+              <Link className="discover-stats" to="/stats" aria-label={copy('nav.stats')}>
+                <Chart size={18} aria-hidden />
+                <span>{copy('nav.stats')}</span>
+              </Link>
+            )}
+          </div>
+          <div className="discover-tabs" role="group" aria-label={hasSearch ? guide('results') : guide('trends')}>
+            {hasSearch ? SEARCH_CATEGORIES.map((tab) => {
+              const count = getTabCount(tab);
+              return (
+                <button key={tab} type="button" aria-pressed={searchCategory === tab} onClick={() => setSearchCategory(tab)}>
+                  {tabLabels[tab]}
+                  {count !== undefined && (
+                    <>
+                      {' '}
+                      <span>{count}</span>
+                    </>
+                  )}
+                </button>
+              );
+            }) : views.map(([id, Icon]) => (
+              <button type="button" key={id} aria-pressed={view === id} onClick={() => browse(id)}>
+                <Icon size={18} aria-hidden />
+                {headings[id]}
+              </button>
+            ))}
           </div>
 
           {searchError ? <EmptyPanel message={searchError} /> : null}
@@ -727,7 +816,7 @@ const TokenList = () => {
                         onClick={() => (state.usesFallback
                           ? openFullTopic(tab)
                           : openSearchCategory(tab))}
-                        className="text-sm font-medium text-[#8bc9ff] hover:text-white transition-colors"
+                        className="discover-result-more"
                       >
                         {t('tokenList.viewAll')}
                       </button>
@@ -775,15 +864,26 @@ const TokenList = () => {
 
           {!hasSearch && activeTab === 'tokens' ? (
             <>
-              <div className="mb-6">
-                <LatestTransactionsCarousel />
-              </div>
-
-              <div className="mb-6 w-full">
-                <div className="flex w-full flex-wrap items-center gap-3 sm:gap-4">
-                  <div className="w-full text-xl font-bold text-white sm:w-auto sm:text-2xl">
-                    {t('tokenList.tokenizedTrends')}
-                  </div>
+              <MyCommunities />
+              {highlights ? (
+                <Highlights
+                  tokens={firstPage?.items ?? []}
+                  posts={postsTabQuery.data?.items ?? []}
+                  onBrowse={() => browse('communities')}
+                  collectionPicker={(
+                    <CollectionPicker
+                      collection={collection}
+                      collectionOptions={collectionOptions}
+                      onCollectionChange={setCollection}
+                    />
+                  )}
+                  loading={!firstPage && !tokenError}
+                  status={tokenStatus()}
+                />
+              ) : <TrendsCover title={t('tokenList.tabTokens')} />}
+              <div className="ink-tools">
+                {!highlights && (
+                <div className="ink-filters">
                   <TokenListControls
                     orderBy={orderBy}
                     orderByOptions={orderByOptions}
@@ -792,28 +892,35 @@ const TokenList = () => {
                     collectionOptions={collectionOptions}
                     onCollectionChange={setCollection}
                   />
-                  <Link
-                    to="/trends/create"
-                    className="inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-full border-none bg-[#1161FE] px-4 py-2 text-sm font-semibold text-white no-underline shadow-[0_8px_25px_rgba(17,97,254,0.4)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#0d4fd8] active:translate-y-0 sm:ml-auto"
+                </div>
+                )}
+                <div className="ink-options">
+                  <button
+                    type="button"
+                    className="ink-activity"
+                    aria-label={copy('comic.activity')}
+                    aria-expanded={activity}
+                    onClick={() => setActivity(!activity)}
                   >
-                    {t('tokenList.tokenizeTrend')}
+                    <Activity size={16} aria-hidden="true" />
+                    <span className="ink-full-label">{copy('comic.activity')}</span>
+                    <span className="ink-short-label">{copy('comic.active')}</span>
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </button>
+                  <Link to="/trends/create" className="ink-create" aria-label={t('tokenList.tokenizeTrend')}>
+                    <Plus size={17} aria-hidden="true" />
+                    <span className="ink-full-label">{t('tokenList.tokenizeTrend')}</span>
+                    <span className="ink-short-label">{copy('welcome.shortBuild')}</span>
                   </Link>
                 </div>
               </div>
+              {activity && <div className="mb-4"><LatestTransactionsCarousel /></div>}
 
-              {tokenPages && !tokenPages.pages[0]?.items.length && !isFetchingTokens ? (
-                <EmptyPanel message={t('tokenList.noTokenSales')} />
-              ) : null}
-
-              {tokensFailed && !tokenPages ? (
-                <EmptyState
-                  type="error"
-                  title={t('tokenList.tokensError')}
-                  onRetry={() => refetchTokens()}
-                />
-              ) : (
+              {!highlights && (tokenError || noSales) && tokenStatus()}
+              {!highlights && !tokenError && (
                 <TokenListTable
                   pages={tokenPages?.pages}
+                  showCollectionColumn={collection === 'all'}
                   loading={isFetchingTokens}
                   orderBy={orderBy}
                   orderDirection={finalOrderDirection}
@@ -821,7 +928,7 @@ const TokenList = () => {
                 />
               )}
 
-              {hasNextPage ? (
+              {!highlights && hasNextPage ? (
                 <div className="text-center pt-2 pb-4">
                   <LoadMoreButton
                     sentinelRef={tokensSentinelRef}
@@ -833,45 +940,24 @@ const TokenList = () => {
             </>
           ) : null}
 
-          {!hasSearch && activeTab === 'users' ? (
-            <SearchSectionShell
-              title={t('tokenList.topTradersTitle')}
-              subtitle={t('tokenList.topTradersSubtitle')}
-            >
-              {usersTabQuery.isLoading ? <InlineLoading label={t('tokenList.loading')} /> : null}
-              {!usersTabQuery.isLoading && usersTabQuery.data?.items.length ? (
-                <UserResultsList items={usersTabQuery.data.items} />
-              ) : null}
-              {usersTabQuery.isError && !usersTabQuery.data ? (
-                <EmptyState
-                  type="error"
-                  title={t('unableToLoadLeaderboard')}
-                  onRetry={() => usersTabQuery.refetch()}
-                />
-              ) : null}
-              {usersTabQuery.data && !usersTabQuery.data.items.length ? (
-                <div className="py-6 text-sm text-white/60">{t('tokenList.noLeaderboard')}</div>
-              ) : null}
-            </SearchSectionShell>
-          ) : null}
+          {leaders && <CommunityLeaderboard />}
 
-          {!hasSearch && activeTab === 'posts' ? (
+          {!hasSearch && (highlights || activeTab === 'posts') ? (
             <>
-              <div className="mb-4 flex justify-end">
+              <div className="discover-post-heading">
+                <h2>{t('tokenList.popularPostsTitle')}</h2>
                 <PostLanguageFilterControl
                   value={languageFilter}
                   onChange={setLanguageFilter}
                   className="w-auto"
                 />
               </div>
-              <SearchSectionShell
-                title={t('tokenList.popularPostsTitle')}
-                subtitle={t('tokenList.popularPostsSubtitle')}
-              >
+              <section className="discover-posts">
                 {postsTabQuery.isLoading ? <InlineLoading label={t('tokenList.loading')} /> : null}
                 {!postsTabQuery.isLoading && postsTabQuery.data?.items.length ? (
                   <PostResultsList
-                    items={postsTabQuery.data.items}
+                    items={highlights
+                      ? postsTabQuery.data.items.slice(0, 3) : postsTabQuery.data.items}
                     onOpenPost={handleOpenPost}
                   />
                 ) : null}
@@ -891,12 +977,18 @@ const TokenList = () => {
                 {postsTabQuery.isSuccess && !postsTabQuery.data?.items.length && !languageParam ? (
                   <div className="py-6 text-sm text-white/60">{t('tokenList.noPopularPosts')}</div>
                 ) : null}
-              </SearchSectionShell>
+                {highlights && !!postsTabQuery.data?.items.length && (
+                  <button type="button" className="discover-more" onClick={() => browse('posts')}>
+                    {copy('discover.allPosts')}
+                    <ArrowRight size={16} aria-hidden />
+                  </button>
+                )}
+              </section>
             </>
           ) : null}
         </div>
       </div>
-    </div>
+    </main>
   );
 };
 

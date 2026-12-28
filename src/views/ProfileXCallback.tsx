@@ -160,8 +160,10 @@ const ProfileXCallback = () => {
     ? trackedLink
     : pendingLink;
 
+  const returnTo = useRef<string | undefined>(undefined);
   const goToProfile = useCallback(() => {
-    if (address) navigate(`/users/${address}`);
+    if (returnTo.current) navigate(returnTo.current, { replace: true });
+    else if (address) navigate(`/users/${address}`);
     else navigate('/');
   }, [address, navigate]);
 
@@ -182,16 +184,19 @@ const ProfileXCallback = () => {
       pendingLinkRef.current = change;
       setPendingLink(change);
       notifyPending(xLinkChangePayload(change));
-      setStatus('confirming');
+      // The page that asked for the link shows its progress itself.
+      if (returnTo.current) navigate(returnTo.current, { replace: true });
+      else setStatus('confirming');
     } else {
       // Nothing to poll. Keep the previous behaviour rather than a spinner
       // that could never resolve.
       retirePendingXChanges(linkedAddress);
       notifyConfirmed(LINK_X_PAYLOAD);
       refreshLinkedAccount(linkedAddress);
-      setStatus('done');
+      if (returnTo.current) navigate(returnTo.current, { replace: true });
+      else setStatus('done');
     }
-  }, [notifyConfirmed, notifyPending, refreshLinkedAccount]);
+  }, [navigate, notifyConfirmed, notifyPending, refreshLinkedAccount]);
 
   useEffect(() => {
     if (startedRef.current) return;
@@ -214,6 +219,7 @@ const ProfileXCallback = () => {
     }
 
     setAddress(stored.address);
+    returnTo.current = stored.returnTo;
 
     (async () => {
       try {
@@ -325,7 +331,7 @@ const ProfileXCallback = () => {
           <p className="m-0 mb-6 text-sm leading-relaxed text-red-300">{errorMessage}</p>
           <button
             type="button"
-            onClick={() => navigate('/')}
+            onClick={() => navigate(returnTo.current ?? '/')}
             className="inline-flex items-center justify-center gap-2 text-sm font-medium text-white/70 transition-colors hover:text-white"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />

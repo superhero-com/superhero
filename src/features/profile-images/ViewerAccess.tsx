@@ -4,7 +4,6 @@ import {
 import { imageRequest, ImageRequestError, type ImageSession } from './api';
 import { Viewer } from './useViewerAccess';
 import { useImageSession } from './useImageSession';
-import { AccountSettingsDialog } from './AccountSettingsDialog';
 
 function revoke(session: ImageSession) {
   imageRequest('/auth/viewer/logout', {}, session.token).catch(() => {});
@@ -26,7 +25,6 @@ async function settings(address: string, showNsfw?: boolean) {
 export const ViewerAccessProvider = ({ children }: { children: ReactNode }) => {
   const { activeAccount: address, authenticate } = useImageSession('nsfw');
   const [login, setLogin] = useState<ImageSession>();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const generation = useRef(0);
@@ -46,7 +44,6 @@ export const ViewerAccessProvider = ({ children }: { children: ReactNode }) => {
     pending.current = false;
     if (previous.current) revoke(previous.current);
     apply();
-    setOpen(false);
     setBusy(false);
     setError(false);
   }, [apply]);
@@ -79,7 +76,6 @@ export const ViewerAccessProvider = ({ children }: { children: ReactNode }) => {
     pending.current = false;
     apply();
     setError(false);
-    setOpen(false);
     setBusy(false);
     if (!address) return undefined;
     refresh();
@@ -125,19 +121,9 @@ export const ViewerAccessProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [address, authenticate, apply, verified]);
 
-  const openSettings = useCallback(() => { setOpen(true); refresh(); }, [refresh]);
   const value = useMemo(() => ({
-    session, busy, error, toggle, openSettings, signOut,
-  }), [session, busy, error, toggle, openSettings, signOut]);
+    session, verified: !!verified, busy, error, toggle, refresh, signOut,
+  }), [session, verified, busy, error, toggle, refresh, signOut]);
 
-  return (
-    <Viewer.Provider value={value}>
-      {children}
-      <AccountSettingsDialog
-        open={open && !!address}
-        onOpenChange={setOpen}
-        verified={!!verified}
-      />
-    </Viewer.Provider>
-  );
+  return <Viewer.Provider value={value}>{children}</Viewer.Provider>;
 };

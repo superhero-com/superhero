@@ -3,7 +3,6 @@ import { Heart, HeartCrack, LoaderCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ShortsDialog } from './shorts-dialog';
 import type { LikePhase } from './shorts-like-feedback';
-import supportHeart from './assets/support-heart.webp';
 import './shorts-like-dialog.css';
 
 interface Props {
@@ -27,10 +26,10 @@ export const ShortsLikeDialog = ({ title, phase, onClose }: Props) => {
     <ShortsDialog label={t('like.label')} busy={!failed} suspended keepVisibleWhenSuspended onClose={onClose} className="sh-like-feedback">
       <section className={`sh-modal sh-support is-${phase}`}>
         <div className="sh-support-art" aria-hidden="true">
-          <div className="sh-support-halo" />
-          <div className="sh-support-orbit" />
-          <img src={supportHeart} width="660" height="660" alt="" draggable="false" />
-          {phase === 'error' && <span className="sh-support-cancel-mark"><HeartCrack size={30} /></span>}
+          {!failed && <div className="sh-support-orbit" />}
+          {phase === 'error'
+            ? <HeartCrack className="sh-support-cancel-mark" size={50} />
+            : <Heart size={50} fill={failed ? 'none' : 'currentColor'} />}
         </div>
         <span className="sh-eyebrow">{t(failed ? 'like.eyebrowFailed' : 'like.eyebrow')}</span>
         <div role="status" aria-live="polite" aria-atomic="true">

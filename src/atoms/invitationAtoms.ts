@@ -6,7 +6,7 @@ export interface InvitationInfo {
   invitee: Encoded.AccountAddress;
   secretKey?: string;
   date: number;
-  amount: number;
+  amount: number | string;
 }
 
 export interface InvitationStatus {
@@ -29,7 +29,7 @@ export interface InvitationStatus {
 export const invitationListAtom = atom<InvitationInfo[]>([]);
 
 // Current invitation code from URL.
-export const invitationCodeAtom = atom<string | undefined>(undefined);
+export const invitationCodeAtom = atom<string>();
 
 export interface ClaimedInfo {
   claimedBy: string;

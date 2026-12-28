@@ -1,4 +1,17 @@
-import type { PriceDto } from '@/api/generated/models/PriceDto';
+import type { PriceDto, TransactionDto } from '@/api/generated';
+
+// The HTTP API and token-history socket use different names for the same
+// fields. A live trade can arrive before it has a database ID.
+export type TransactionRow = Pick<TransactionDto, 'tx_hash' | 'tx_type' | 'volume' | 'created_at'>
+& Partial<Pick<TransactionDto, 'account' | 'price' | 'price_data' | 'spent_amount_data'>> & {
+  id?: string | number;
+  address?: string;
+  unit_price?: PriceDto;
+  buy_price?: PriceDto;
+  amount?: PriceDto;
+};
+
+export type NormalizedTransaction = TransactionRow & NormalizedTransactionFields;
 
 type NormalizedTransactionFields = {
   address: string;
@@ -18,7 +31,7 @@ const EMPTY_PRICE_DATA: PriceDto = Object.freeze({
   xau: 0,
 });
 
-export function normalizeTransaction<T extends Record<string, any>>(
+export function normalizeTransaction<T extends TransactionRow>(
   transaction: T,
 ): T & NormalizedTransactionFields {
   return {
@@ -31,5 +44,5 @@ export function normalizeTransaction<T extends Record<string, any>>(
     spent_amount_data: transaction?.spent_amount_data
       ?? transaction?.amount
       ?? EMPTY_PRICE_DATA,
-  } as T & NormalizedTransactionFields;
+  };
 }

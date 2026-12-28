@@ -7,6 +7,13 @@ import { expect, it, vi } from 'vitest';
 
 const listAll = vi.hoisted(() => vi.fn());
 vi.mock('@/api/generated', () => ({ TokensService: { listAll } }));
+vi.mock('@/features/discovery/CommunityLeaderboard', () => ({
+  default: () => null, LeaderPreview: () => null,
+}));
+vi.mock('../api/trendsSearch', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../api/trendsSearch')>(),
+  fetchPopularPosts: async () => ({ items: [] }),
+}));
 vi.mock('@/hooks/useCommunityFactory', () => ({
   useEnsureFactorySchemaLoaded: () => [{ name: 'WORDS' }, { name: 'CHINESE' }, { name: 'RUSSIAN' }],
 }));

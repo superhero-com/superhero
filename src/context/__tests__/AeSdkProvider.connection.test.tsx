@@ -23,7 +23,7 @@ vi.mock('@aeternity/aepp-sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@aeternity/aepp-sdk')>();
   class OfflineAepp extends actual.AeSdkAepp {
     // eslint-disable-next-line class-methods-use-this
-    getCurrentGeneration = () => new Promise<never>(() => {});
+    getCurrentGeneration = () => Promise.reject(new Error('offline'));
   }
   return { ...actual, AeSdkAepp: OfflineAepp };
 });
@@ -56,6 +56,28 @@ beforeEach(async () => {
   app = renderHook(() => useAeSdk(), { wrapper }).result;
   await act(async () => { await app.current.initSdk(); });
   await connect(ACCOUNT);
+});
+
+it('pauses height polling in a hidden tab and recovers when it becomes visible', async () => {
+  const { aeSdk } = app.current;
+  const poll = vi.spyOn(aeSdk, 'getCurrentGeneration').mockResolvedValue({
+    keyBlock: { height: 123 },
+  } as Awaited<ReturnType<typeof aeSdk.getCurrentGeneration>>);
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  vi.useFakeTimers();
+  try {
+    document.dispatchEvent(new Event('visibilitychange'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(poll).not.toHaveBeenCalled();
+    hidden.mockReturnValue(false);
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(poll).toHaveBeenCalledTimes(1);
+    expect(app.current.currentBlockHeight).toBe(123);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(poll).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 const reconnect = async (address: string) => { await disconnect(); await connect(address); };

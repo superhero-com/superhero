@@ -1,7 +1,7 @@
 import { VoteState } from 'bctsl-sdk';
 import { useTranslation } from 'react-i18next';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
-import { formatUnits, parseEventDescription, summarizeSubject } from '../utils/voteRules';
+import { formatVoteAmount, parseEventDescription, summarizeSubject } from '../utils/voteRules';
 
 interface VoteSubjectProps {
   voteState: Pick<VoteState, 'metadata'>;
@@ -17,10 +17,10 @@ const VoteSubject = ({ voteState, tokenSymbol }: VoteSubjectProps) => {
   const { event } = parseEventDescription(voteState.metadata?.description);
   const key = event && summary.kind === 'payout' ? 'event' : summary.kind;
   const amount = summary.amountAettos != null
-    ? formatUnits(summary.amountAettos, 18, i18n.language)
+    ? formatVoteAmount(summary.amountAettos, i18n.language)
     : undefined;
   const tokens = summary.tokenAmount != null
-    ? formatUnits(summary.tokenAmount, 18, i18n.language)
+    ? formatVoteAmount(summary.tokenAmount, i18n.language)
     : undefined;
 
   return (

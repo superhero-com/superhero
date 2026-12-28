@@ -1,0 +1,234 @@
+/* The printed covers frame the guide. The actions keep the app's regular reading face. */
+.get-ae-page {
+  container: get-ae / inline-size;
+  max-width: 1240px;
+  margin-inline: auto;
+  padding: 0 16px 96px;
+  color: #fffdf9;
+  overflow-wrap: anywhere;
+  --ae-type: clamp(14px, 1.38cqw, 16px);
+  --ae-text: #d0cbdc;
+  --ae-inset: clamp(18px, 2.1cqw, 27px);
+}
+.get-ae-page :is(a,button,summary):focus-visible { outline: 2px solid var(--ink-cyan); outline-offset: 3px; }
+.get-ae-page :is(button,summary):not(:disabled) { cursor: pointer; }
+.get-ae-page svg { flex: none; }
+.get-ae-page :is(h1,h2,h3,p) { margin: 0; }
+.get-ae-page p { font-size: var(--ae-type); line-height: 1.5; color: var(--ae-text); text-wrap: pretty; }
+.ae-cover {
+  min-height: clamp(212px,21cqw,264px);
+  padding: 22px 3cqw;
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+  border: 1px solid #543568;
+}
+.ae-cover>img,.ae-calculator header>img {
+  position: absolute;
+  z-index: -2;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 74%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 82% 50%;
+}
+.ae-cover::after,.ae-calculator header::after {
+  position: absolute;
+  content: "";
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #120f22a3, #130f21 26%, #130f21b0 43%, transparent 59%);
+}
+.ae-cover>div:last-child { width: 49%; }
+.ae-caption {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-transform: uppercase;
+  color: var(--ink-pink);
+  font: 800 13px/1.4 ui-monospace,monospace;
+  letter-spacing: .11em;
+}
+.ae-caption img { width: 30px; height: auto; }
+.ae-caption::after { content: ""; width: 35px; height: 2px; background: currentColor; }
+.ae-cover h1.ink-title { --ink-size: clamp(50px,5.8cqw,74px); margin: 9px 0 10px; line-height: 1; color: var(--acid); }
+.ae-cover p { max-width: 46ch; font-size: clamp(15px,1.53cqw,18px); color: white; }
+.ae-cover p.ae-free { display: flex; align-items: center; gap: 6px; color: var(--ink-cyan); font-size: 14px; font-weight: 600; margin-top: 10px; }
+.ae-free svg { stroke-width: 3; }
+.ae-toolbar,.ae-toolbar nav,.ae-toolbar nav a,.ae-price {
+  display: flex;
+  align-items: center;
+}
+.ae-toolbar { margin: 5px 0 19px; padding-inline: 5px; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--ink-line); }
+.ae-toolbar nav { gap: clamp(18px,3cqw,36px); align-self: stretch; }
+.ae-toolbar nav a { position: relative; color: var(--ink-muted); text-decoration: none; gap: 8px; font-size: 16px; font-weight: 700; padding: 16px 0; min-height: 50px; line-height: 1.3; }
+.ae-toolbar nav a:is([aria-current],:hover) { color: white; }
+.ae-toolbar nav a[aria-current] svg { color: var(--ink-yellow); }
+.ae-toolbar nav a[aria-current]::after { position: absolute; content: ""; inset: auto 0 -1px; height: 3px; background: var(--ink-yellow); }
+.ae-price { gap: 5px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink-muted); }
+.ae-price span { color: white; font-weight: 700; }
+.ae-price:not(:has(bdi)) { display: none; }
+.ae-panels { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 20px; }
+.ae-path,.ae-calculator.sh-ink,.ae-safety { min-width: 0; border: 1px solid var(--ink-line); border-radius: 10px; background: var(--ink-card); }
+.ae-path { display: flex; flex-direction: column; padding: var(--ae-inset); scroll-margin-top: 134px; }
+.ae-earn { padding-block: 2px; }
+.ae-earn>a,.ae-buy li {
+  --tone: var(--ink-yellow);
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  text-decoration: none;
+  color: #fff;
+}
+.ae-earn>a { align-items: center; padding-block: clamp(16px,1.8cqw,24px); flex: 1; }
+.ae-earn>a+a { border-top: 1px solid var(--ink-line); }
+.ae-earn>a>div { flex: 1; }
+.ae-earn>a>svg { color: var(--ink-muted); }
+.ae-earn>a:is(:hover,:focus-visible) h2,.ae-earn>a:is(:hover,:focus-visible)>svg { color: var(--tone); }
+.ae-earn>a:nth-child(2),.ae-buy li:nth-child(2) { --tone: var(--ink-pink); }
+.ae-earn>a:nth-child(3),.ae-buy li:nth-child(3) { --tone: var(--ink-cyan); }
+.ae-icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 41px;
+  background: var(--tone,var(--ink-cyan));
+  color: #120e23;
+  display: grid;
+  place-items: center;
+  clip-path: polygon(9% 0,100% 0,91% 100%,0 100%);
+  font: 400 22px/1 var(--ink-type);
+}
+.ae-icon svg { stroke-width: 2.5; }
+.ae-path h2 {
+  font: 400 clamp(22px,2.35cqw,29px)/1.2 var(--ink-type);
+  text-transform: uppercase;
+  transform: skewX(-5deg);
+  margin-bottom: 5px;
+}
+.get-ae-page:is(:lang(ru),:lang(ar),:lang(zh)) .ae-path h2 {
+  font: 850 clamp(18px,2.1cqw,23px)/1.24 Inter,system-ui,sans-serif;
+  transform: none;
+}
+.get-ae-page:lang(ar) .ae-caption { letter-spacing: normal; }
+.ae-buy ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; }
+.ae-buy .ae-link { margin-top: 6px; }
+.ae-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; margin-top: auto; padding-top: 20px; }
+.get-ae-page .ae-link,.get-ae-page .ae-action {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--ink-cyan);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.get-ae-page .ae-link:is(:hover,:focus-visible) { text-decoration: underline; color: white; }
+.get-ae-page .ae-action {
+  min-height: 44px;
+  padding: 11px 20px;
+  justify-content: center;
+  background: var(--ink-yellow);
+  color: #120e23;
+  clip-path: var(--ink-cut);
+}
+.ae-actions .ae-link { margin-top: 0; }
+.ae-action svg { stroke-width: 2.5; }
+.get-ae-page .ae-action:is(:hover,:focus-visible) { background: #fff; box-shadow: inset 0 0 0 3px #7655d9; }
+.ae-receive { justify-content: center; gap: 22px; }
+.ae-receive .ae-icon { margin-bottom: 14px; }
+.ae-receive bdi { display: block; font: 500 14px/1.5 ui-monospace,monospace; margin-top: 12px; user-select: all; color: var(--ink-cyan); }
+.ae-receive button { margin-top: 17px; }
+.ae-receive>div+div { border-top: 1px solid var(--ink-line); padding-top: 18px; }
+.ae-receive h3,.ae-safety h3 { font-size: 16px; line-height: 1.3; font-weight: 750; margin-bottom: 5px; }
+.ae-receive>div+div p { font-size: 14px; }
+.ae-warning { gap: 16px; justify-content: center; }
+.ae-warning svg { color: var(--ink-yellow); }
+
+.ae-calculator.sh-ink { background: #1b1429; border-color: #604281; display: flex; flex-direction: column; }
+.ae-calculator header { position: relative; isolation: isolate; flex: 1; min-height: clamp(112px,12.5cqw,164px); display: flex; align-items: flex-end; padding: 17px var(--ae-inset); border-bottom: 3px solid var(--ink-pink); }
+.ae-calculator header>img { width: 100%; object-position: 50% 56%; }
+.ae-calculator header::after { background: linear-gradient(90deg,#170d24ec,transparent 85%),linear-gradient(0deg,#10071b80,transparent 55%); }
+.ae-calculator .ink-title { --ink-size: clamp(30px,3.6cqw,46px); }
+.ae-convert { padding: var(--ae-inset); font-size: 14px; font-weight: 650; }
+.ae-field { display: flex; align-items: center; color: var(--ink-cyan); gap: 10px; background: #0f0b1b; border: 1px solid #55496a; border-radius: 7px; padding: 0 14px; margin: 8px 0; }
+.ae-field:focus-within { border-color: var(--ink-cyan); }
+.ae-field input { flex: 1; width: 0; min-width: 0; height: 46px; background: transparent; border: none; outline: 0; font-size: 21px; color: white; }
+.ae-presets { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
+.ae-presets button { min-height: 40px; color: #f4edff; background: #352844; clip-path: var(--ink-cut); font-weight: 700; }
+.ae-presets [aria-pressed=true] { color: #120c24; background: var(--ink-cyan); }
+.ae-presets button:is(:hover,:focus-visible) { color: #120c24; background: white; }
+.ae-result { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; margin: 18px 0 6px; gap: 5px; }
+.ae-result output { font-size: 19px; font-variant-numeric: tabular-nums; color: var(--ink-cyan); }
+.ae-result output span,.ae-convert p { font-weight: 450; font-size: 13px; color: var(--ink-muted); }
+.ae-help { margin-top: 19px; scroll-margin-top: 90px; }
+.ae-safety { display: flex; align-items: start; gap: 15px; padding: 18px var(--ae-inset); margin-bottom: 12px; }
+.ae-safety svg { color: var(--ink-cyan); }
+.ae-safety p,.ae-help details p { font-size: 14px; }
+.ae-help details { border-bottom: 1px solid var(--ink-line); }
+.ae-help summary { display: flex; align-items: center; gap: 15px; justify-content: space-between; font-size: 15px; line-height: 1.4; font-weight: 650; padding-block: 15px; list-style: none; }
+.ae-help summary::-webkit-details-marker { display: none; }
+.ae-help summary::after { content: "+"; font: 400 21px/1 monospace; color: var(--ink-cyan); }
+.ae-help details[open] summary::after { content: "−"; }
+.ae-help details[open] { padding-bottom: 16px; }
+.ae-help details p { max-width: 82ch; }
+.ae-help .ae-link { margin-top: 10px; }
+.get-ae-page:dir(rtl) :is(.ae-cover,.ae-calculator header)::after,
+.get-ae-page:dir(rtl) .ae-earn>a>svg,
+.get-ae-page:dir(rtl) .ae-link svg { transform: scaleX(-1); }
+/* Keep the coin's logo facing the right way in Arabic. */
+.get-ae-page:dir(rtl) .ae-cover>img { inset-inline-end: auto; left: -35%; width: 88%; object-position: 90% 50%; mask-image: linear-gradient(to right, black 89%, transparent); }
+.get-ae-page:dir(rtl) .ae-calculator header>img { transform: scaleX(-1); }
+@container get-ae (max-width: 934px) {
+  .ae-cover { padding-inline: 21px; }
+  .ae-cover>img { width: 80%; }
+  .ae-cover h1.ink-title { --ink-size: 5.5cqw; }
+  .ae-panels { gap: 14px; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); }
+  .ae-earn>a, .ae-buy li { gap: 12px; }
+  .ae-icon { width: 36px; flex-basis: 36px; height: 36px; }
+  .ae-earn>a { padding-block: 16px; }
+}
+@container get-ae (max-width: 745px) {
+  .ae-panels { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .ae-cover>img { width: 86%; object-position: 77% center; }
+  .ae-cover>div:last-child { width: 47%; }
+  .ae-cover h1.ink-title { --ink-size: 7cqw; }
+  .ae-cover p { font-size: 14px; }
+  .ae-cover p.ae-free { font-size: 13px; }
+  .ae-toolbar { padding-inline: 0; }
+  .ae-toolbar nav a { font-size: 14px; }
+  .ae-price { font-size: 12px; }
+  .ae-calculator header { min-height: 144px; }
+}
+@container get-ae (max-width: 579px) {
+  .ae-cover { padding: 150px 17px 17px; }
+  .ae-cover>div:last-child { width: 100%; }
+  .ae-cover>img,.get-ae-page:dir(rtl) .ae-cover>img { width: 100%; height: 164px; left: 0; object-position: 92% center; mask-image: none; }
+  .ae-cover::after { background: linear-gradient(transparent 105px,#130f21 165px,#130f21b3); }
+  .ae-caption { font-size: 11px; }
+  .ae-caption img { width: 25px; }
+  .ae-cover h1.ink-title { --ink-size: 11cqw; margin: 6px 0 9px; }
+  .ae-toolbar { margin-bottom: 14px; }
+  .ae-toolbar nav { width: 100%; gap: 8px; justify-content: space-between; }
+  .ae-toolbar nav a { min-height: 48px; font-size: 14px; padding-block: 12px; gap: 5px; }
+  .ae-toolbar nav svg { width: 16px; }
+  .ae-price { display: none; }
+  .ae-earn>a { gap: 10px; }
+  .ae-earn>a>svg { width: 16px; }
+  .ae-earn h2 { font-size: 20px; }
+  .ae-earn .ae-icon { align-self: flex-start; }
+  .ae-earn .ae-icon svg { width: 19px; }
+  .ae-buy .ae-icon { width: 31px; flex-basis: 31px; height: 33px; font-size: 19px; }
+  .ae-calculator header { min-height: 113px; }
+  .ae-actions { gap: 16px; }
+}
+@container get-ae (max-width: 348px) {
+  .ae-toolbar nav a { font-size: 13px; }
+  .ae-toolbar nav svg { display: none; }
+  .get-ae-page:lang(ru) .ae-toolbar nav a { font-size: 12px; }
+  .ae-earn>a>svg { display: none; }
+}
+@media(max-width: 640px) {
+  .get-ae-page { padding-inline: 10px; }
+}

@@ -1,14 +1,16 @@
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
+import { People } from '@/components/layout/app-header/InkIcons';
 import { cn } from '@/lib/utils';
 import {
-  memo, useCallback, useEffect, useMemo, useState,
+  memo, useCallback, useMemo, useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Languages, MessageCircle } from 'lucide-react';
+import { EyeOff, Languages, MessageCircle } from 'lucide-react';
 import { usePostArticle } from '@/features/articles/use-article';
 import { articleText, newestArticlePost } from '@/features/articles/post-article';
 import { ArticlePreviewSmall } from '@/features/articles/ArticlePreviewSmall';
+import { mentionsSexualViolence } from '../preview-warning';
 import { PostMediaGallery } from './PostMediaGallery';
 import { PostDto, PostsService } from '../../../api/generated';
 import { linkify } from '../../../utils/linkify';
@@ -16,7 +18,8 @@ import { formatAddress } from '../../../utils/address';
 import SharePopover from './SharePopover';
 import PostTipButton from './PostTipButton';
 import PostLikeButton from './PostLikeButton';
-import { useWallet } from '../../../hooks';
+import { useNearFeedItem } from '../hooks/useNearFeedItem';
+import { useFeedDisplayName, useKnownChainNames } from '../hooks/useFeedDisplayName';
 import { useHashtagAllowedChars } from '../../../hooks/useCommunityFactory';
 import { useStorePostSenderChainNames } from '../../../hooks/useChainName';
 import { compactTime, fullTimestamp } from '../../../utils/time';
@@ -47,6 +50,7 @@ interface ReplyToFeedItemProps {
   allowInlineRepliesToggle?: boolean; // when false, clicking replies just opens post
   onReply?: () => void;
   presentation?: 'feed' | 'detail';
+  homePreview?: boolean;
   isActive?: boolean; // when true, visually highlight as the focused post
   /**
    * Optional label used on Trend token pages to indicate that the author
@@ -106,6 +110,7 @@ const ReplyToFeedItem = memo(({
   isActive = false,
   onReply,
   presentation = 'feed',
+  homePreview = false,
   tokenHolderLabel,
   threadDepth,
 }: ReplyToFeedItemProps) => {
@@ -113,8 +118,7 @@ const ReplyToFeedItem = memo(({
   const postId = item.id;
   const replyControls = allowInlineRepliesToggle ? `replies-${postId}` : undefined;
   const authorAddress = item.sender_address;
-  const { chainNames, profileDisplayNames } = useWallet();
-  const displayName = (profileDisplayNames?.[authorAddress] ?? chainNames?.[authorAddress] ?? '').trim();
+  const displayName = useFeedDisplayName(authorAddress);
   const { containerRef, isCompact } = useCompactFeedItemLayout(item.tx_hash ? 700 : 620);
 
   // Token collections (WORDS/Chinese/Arabic/Russian/...) drive which characters a hashtag's
@@ -122,8 +126,11 @@ const ReplyToFeedItem = memo(({
   const hashtagAllowedChars = useHashtagAllowedChars();
 
   const parentId = useParentId(item);
-  const [parent, setParent] = useState<PostDto | null>(null);
-  const [parentError, setParentError] = useState<Error | null>(null);
+  const { data: parent = null, error: parentError } = useQuery({
+    queryKey: ['post-parent', parentId],
+    enabled: !!parentId && !hideParentContext,
+    queryFn: async () => (await PostsService.getById({ id: parentId! })) as unknown as PostDto,
+  });
 
   // Nested replies state for this item
   const isThreaded = threadDepth !== undefined;
@@ -172,28 +179,13 @@ const ReplyToFeedItem = memo(({
       return walkUp(grandparentId as string, new Set<string>());
     },
   });
+  const parentName = useFeedDisplayName(parent?.sender_address);
+  const rootName = useFeedDisplayName(rootPost?.sender_address);
   const postsWithSenderNames = useMemo(
     () => [item, parent, rootPost, ...childReplies],
     [item, parent, rootPost, childReplies],
   );
   useStorePostSenderChainNames(postsWithSenderNames);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      if (!parentId || hideParentContext) return;
-      try {
-        const res = await PostsService.getById({ id: parentId });
-        if (!cancelled) setParent(res as unknown as PostDto);
-      } catch (e: any) {
-        if (!cancelled) setParentError(e as Error);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [parentId, hideParentContext]);
 
   // Every post opened from a card (feed, token feed, thread, parent link) counts as post_open.
   const openPost = useCallback((slugOrId: string) => {
@@ -212,12 +204,13 @@ const ReplyToFeedItem = memo(({
     : [];
   const article = usePostArticle(item);
   const content = article?.edited ? articleText(article) : item.content;
-  // Compute total descendant comments (all levels) for this item
+  const knownChainNames = useKnownChainNames(!!parent || !!rootPost || /\.chain\b/i.test(content));
+  // Start with the count already in the feed. Fetch and poll the full thread
+  // count near the viewport, or immediately in an open conversation.
+  const nearFeedItem = useNearFeedItem(containerRef, !isThreaded && !isActive && !showReplies);
   const { data: descendantCount } = useQuery<number>({
     queryKey: ['post-desc-count', postId],
-    // Always enable for this post so counts can update from 0 → N over time,
-    // except a nested reply without replies: its parent's list carries that.
-    enabled: !!postId && (!isNestedReply || (item.total_comments ?? 0) > 0),
+    enabled: !!postId && nearFeedItem && (!isNestedReply || (item.total_comments ?? 0) > 0),
     // Periodically refresh to keep counts from going stale.
     refetchInterval: isNestedReply ? false : 120 * 1000,
     ...nestedStaleTime,
@@ -279,6 +272,35 @@ const ReplyToFeedItem = memo(({
     },
   });
 
+  const [revealed, setRevealed] = useState<PostDto['id'] | null>(null);
+  const preview = article && articleText(article);
+  if (homePreview && revealed !== postId && [
+    content, preview,
+    parent && newestArticlePost(parent).content,
+    rootPost && newestArticlePost(rootPost).content,
+  ].some((text) => text && mentionsSexualViolence(text))) {
+    return (
+      <article
+        ref={containerRef}
+        id={`post-${postId}`}
+        className="flex items-center gap-3 border-b border-white/10 px-3 py-4 text-sm text-[#abb7c9]"
+      >
+        <EyeOff size={18} className="shrink-0" aria-hidden="true" />
+        <span>{t('home.warning')}</span>
+        <button
+          type="button"
+          className="ms-auto min-h-10 shrink-0 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-white hover:bg-white/10"
+          onClick={() => setRevealed(postId)}
+        >
+          {t('home.reveal')}
+        </button>
+      </article>
+    );
+  }
+
+  // The contract often repeats an article's entire preview as its post.
+  // Preserve any additional commentary the author supplied.
+  const duplicatePreview = homePreview && preview && content?.trim() === preview.trim();
   const isContextMuted = !isActive && (allowInlineRepliesToggle === false || isThreaded);
 
   return (
@@ -311,12 +333,17 @@ const ReplyToFeedItem = memo(({
       tabIndex={isActive ? undefined : 0}
       aria-label={isActive ? undefined : t('common:aria.openPost')}
     >
-      <PostAuthorHeader item={item} displayName={displayName} compact={isCompact} />
+      <PostAuthorHeader
+        item={item}
+        displayName={displayName}
+        compact={isCompact}
+        condensed={homePreview}
+      />
       <div className="feed-post__content">
         {/* Trend token holder pill (when viewing a token feed and author holds the token) */}
         {tokenHolderLabel && (
         <div className="mt-1 inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-100 font-medium">
-          <span className="text-[13px]" aria-hidden="true">🏅</span>
+          <People size={14} aria-hidden="true" />
           <span className="uppercase tracking-wide">{t('social:holder')}</span>
           <span className="text-emerald-100/80">
             ·
@@ -338,7 +365,7 @@ const ReplyToFeedItem = memo(({
           <div className="flex items-center mb-0.5 min-w-0 text-[11px] text-white/65">
             <span className="shrink-0 mr-1">{t('originalPost')}</span>
             <span className="font-semibold text-white/90 truncate whitespace-nowrap">
-              {(profileDisplayNames?.[rootPost.sender_address] ?? chainNames?.[rootPost.sender_address] ?? '').trim() || formatAddress(rootPost.sender_address, 6, true)}
+              {rootName || formatAddress(rootPost.sender_address, 6, true)}
             </span>
             <span className="mx-2 text-white/50 shrink-0">·</span>
             <span className="text-white/60 whitespace-nowrap shrink-0" title={fullTimestamp(rootPost.created_at)}>
@@ -347,9 +374,7 @@ const ReplyToFeedItem = memo(({
           </div>
           <div className="text-[12px] text-white/90 line-clamp-2">
             {linkify(newestArticlePost(rootPost).content, {
-              knownChainNames: new Set(
-                Object.values(chainNames || {}).map((n) => n?.toLowerCase()),
-              ),
+              knownChainNames,
               hashtagVariant: 'post-inline',
               tokenTagInline: true,
               trendMentions: (rootPost as any)?.trend_mentions,
@@ -383,7 +408,7 @@ const ReplyToFeedItem = memo(({
                 />
               </div>
               <div className="text-[12px] font-semibold text-white/90 truncate whitespace-nowrap">
-                {parent ? ((profileDisplayNames?.[parent.sender_address] ?? chainNames?.[parent.sender_address] ?? '').trim() || formatAddress(parent.sender_address, 6, true)) : t('parent')}
+                {parent ? (parentName || formatAddress(parent.sender_address, 6, true)) : t('parent')}
               </div>
             </div>
             <span className="mx-2 text-[11px] text-white/50 shrink-0">·</span>
@@ -399,9 +424,7 @@ const ReplyToFeedItem = memo(({
             {parentError || !parent
               ? t('parentUnavailable')
               : linkify(newestArticlePost(parent).content, {
-                knownChainNames: new Set(
-                  Object.values(chainNames || {}).map((n) => n?.toLowerCase()),
-                ),
+                knownChainNames,
                 hashtagVariant: 'post-inline',
                 // Clamped preview inside a <button>: inline pill only, never the block row.
                 tokenTagInline: true,
@@ -413,17 +436,17 @@ const ReplyToFeedItem = memo(({
         </button>
         )}
 
-        <PostContent
-          content={content}
-          options={{
-            knownChainNames: new Set(
-              Object.values(chainNames || {}).map((n) => n?.toLowerCase()),
-            ),
-            hashtagVariant: 'post-inline',
-            trendMentions: item.trend_mentions,
-            hashtagAllowedChars,
-          }}
-        />
+        {!duplicatePreview && (
+          <PostContent
+            content={content}
+            options={{
+              knownChainNames,
+              hashtagVariant: 'post-inline',
+              trendMentions: item.trend_mentions,
+              hashtagAllowedChars,
+            }}
+          />
+        )}
 
         {content && shouldOfferTranslation((item as any)?.language, i18n.resolvedLanguage) && (
           <a
@@ -440,7 +463,12 @@ const ReplyToFeedItem = memo(({
 
         {/* An article post carries its document reference in media: show the article card. */}
         {article ? (
-          <div className="article-post-preview mt-3"><ArticlePreviewSmall article={article} /></div>
+          <div className="article-post-preview mt-3">
+            <ArticlePreviewSmall
+              article={article}
+              postAuthor={homePreview ? authorAddress : undefined}
+            />
+          </div>
         ) : (
           <>
             {/* Link preview (YouTube embed or OG card) */}

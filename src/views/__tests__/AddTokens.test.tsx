@@ -15,10 +15,11 @@ import Explore from '../Explore';
 
 /** The pages that list tokens and pairs and lead on to adding liquidity. */
 const mocks = vi.hoisted(() => ({
+  sdk: {},
   onChain: {} as Record<string, bigint>,
   pairs: [] as unknown[],
 }));
-vi.mock('@/hooks', () => ({ useAeSdk: () => ({ activeAccount: 'ak_me', sdk: {} }) }));
+vi.mock('@/hooks', () => ({ useAeSdk: () => ({ activeAccount: 'ak_me', sdk: mocks.sdk }) }));
 vi.mock('@/libs/dex', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/libs/dex')>(),
   initDexContracts: async () => ({ factory: {} }),
@@ -67,7 +68,7 @@ function destination() {
   expect(matchRoutes(routes, address)!.at(-1)!.route.path).not.toBe('*');
   return address;
 }
-const rowOf = async (symbol: string) => (await screen.findByText(symbol)).closest('tr')!;
+const rowOf = async (symbol: string) => (await screen.findByText(symbol)).closest('article')!;
 
 let balances: unknown[];
 let status: number;
@@ -100,11 +101,11 @@ describe('tokens to add liquidity for', () => {
     open(<AddTokens />);
 
     const pooled = within(await rowOf('POOLED'));
-    expect(pooled.getByText('1.5')).toBeInTheDocument();
+    expect(pooled.getByText('1.5 POOLED')).toBeInTheDocument();
     expect(await pooled.findByText('Exists')).toBeInTheDocument();
     const lonely = within(await rowOf('LONELY'));
-    expect(lonely.getByText('2.5')).toBeInTheDocument();
-    expect(lonely.getByText('Not found')).toBeInTheDocument();
+    expect(lonely.getByText('2.5 LONELY')).toBeInTheDocument();
+    expect(lonely.getByText('No AE pool found')).toBeInTheDocument();
     expect(screen.queryByText('SPENT')).not.toBeInTheDocument();
     expect(screen.queryByText('NULL')).not.toBeInTheDocument();
   });
@@ -114,7 +115,7 @@ describe('tokens to add liquidity for', () => {
     mocks.onChain = { ct_listed: 7_250_000n, ct_unowned: 0n };
     open(<AddTokens />);
 
-    expect(within(await rowOf('LISTED')).getByText('7.25')).toBeInTheDocument();
+    expect(within(await rowOf('LISTED')).getByText('7.25 LISTED')).toBeInTheDocument();
     expect(screen.queryByText('NONE')).not.toBeInTheDocument();
   });
 
@@ -122,7 +123,7 @@ describe('tokens to add liquidity for', () => {
     open(<AddTokens />);
     await rowOf('POOLED');
 
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'ct_LONE' } });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ct_LONE' } });
     expect(screen.getByText('LONELY')).toBeInTheDocument();
     expect(screen.queryByText('POOLED')).not.toBeInTheDocument();
   });
@@ -135,7 +136,7 @@ describe('tokens to add liquidity for', () => {
     open(<AddTokens />);
     const row = within(await rowOf(symbol));
 
-    fireEvent.click(await row.findByRole('button', { name: new RegExp(`^${action}$`, 'i') }));
+    fireEvent.click(await row.findByRole('link', { name: new RegExp(`^${action}$`, 'i') }));
     expect(destination()).toBe(address);
   });
 });

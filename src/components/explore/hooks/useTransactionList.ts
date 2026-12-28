@@ -23,12 +23,7 @@ export function useTransactionList(): TransactionListState {
       const now = Date.now();
       const since = window === '24h' ? (now - 24 * 3600_000) : (now - 7 * 24 * 3600_000);
 
-      const params: any = { limit: 100, since };
-      if (type !== 'all') {
-        params.type = type;
-      }
-
-      const historyData = await getHistory(params);
+      const historyData = await getHistory({ limit: 100, since, type });
       setTransactions(historyData || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load transactions');

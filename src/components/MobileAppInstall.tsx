@@ -1,10 +1,7 @@
 /**
  * The one "get the mobile app" surface, in two shells.
  *
- * `MobileAppCard` is the expandable card in the connect modal. It is built to
- * the same shape as the Superhero Wallet and AI agent cards beside it — icon
- * tile, title, subtitle, chevron, body under a divider — so it reads as one of
- * the ways in rather than a banner bolted to the bottom of the list.
+ * `MobileAppCard` sits alongside the agent guide in the connect dialog.
  *
  * `MobileAppInstallDialog` puts that same body in a dialog. The floating
  * "Install app" affordance opens it instead of running a PWA install, because
@@ -18,7 +15,7 @@
  */
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Smartphone } from 'lucide-react';
+import { ChevronDown, Smartphone } from 'lucide-react';
 
 import {
   Dialog, DialogContent, DialogDescription, DialogTitle,
@@ -29,17 +26,6 @@ export const APP_STORE_URL = 'https://apps.apple.com/us/app/superhero-web3-commu
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.superhero.apps';
 
 const ICON_TILE_BG = 'rgba(34,211,238,0.12)';
-
-const Chevron = ({ rotated }: { rotated: boolean }) => (
-  <div
-    className="shrink-0 text-white/30 transition-transform duration-200"
-    style={{ transform: rotated ? 'rotate(90deg)' : 'rotate(0deg)' }}
-  >
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-      <path d="M7 5l4 4-4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  </div>
-);
 
 const AppIconTile = () => (
   <div
@@ -124,32 +110,12 @@ export const MobileAppCard = () => {
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div
-      className="rounded-2xl border border-white/10 overflow-hidden transition-all duration-200"
-      style={{ background: expanded ? 'rgba(34,211,238,0.04)' : 'rgba(255,255,255,0.03)' }}
-    >
-      <button
-        type="button"
-        data-testid="mobile-app-option"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-        className="relative flex items-center gap-4 w-full p-4 text-left border-0 transition-all duration-200 cursor-pointer hover:bg-white/[0.03]"
-        style={{ outline: 'none', background: 'transparent' }}
-      >
-        <AppIconTile />
-        <div className="flex-1 min-w-0">
-          <span className="font-bold text-white text-sm">
-            {t('common.modals.onboarding.mobileAppTitle', { defaultValue: 'Download the mobile app' })}
-          </span>
-          <p className="text-xs text-white/50 mt-0.5">
-            {t('common.modals.onboarding.mobileAppDesc', {
-              defaultValue: 'The smoothest way to use Superhero, and the safer place for chat.',
-            })}
-          </p>
-        </div>
-        <Chevron rotated={expanded} />
+    <div className="wa-extra">
+      <button type="button" data-testid="mobile-app-option" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
+        <Smartphone size={17} />
+        {t('common.walletAccess.app')}
+        <ChevronDown size={16} />
       </button>
-
       {expanded && (
         <div className="px-4 pb-4 pt-4 border-t border-white/[0.06]">
           <MobileAppBody />

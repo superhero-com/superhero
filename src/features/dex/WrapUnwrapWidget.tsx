@@ -283,6 +283,10 @@ const WrapCard = ({ className, account }: WrapUnwrapWidgetProps & { account?: st
           <p>{t(wrap ? 'wrapCard.wrapHelp' : 'wrapCard.unwrapHelp')}</p>
         </div>
       )}
+      <div className="exchange-wrap-fee">
+        <span>{t('lab.poolFee')}</span>
+        <strong>{t('lab.noPool')}</strong>
+      </div>
       <div className="wrap-fee-note">
         <Info aria-hidden="true" />
         <span>{maxUsed ? t('wrapCard.maxReserve', { amount: WRAP_MAX_FEE_RESERVE_AE }) : t('wrapCard.separateFee')}</span>
@@ -293,7 +297,7 @@ const WrapCard = ({ className, account }: WrapUnwrapWidgetProps & { account?: st
           {action}
           {ready && <ArrowRight aria-hidden="true" />}
         </button>
-      ) : <ConnectWalletButton label={t('swapCard.connectWallet')} variant="swap" block />}
+      ) : <ConnectWalletButton label={t('swapCard.connectWallet')} block />}
       <p className="swap-bottom-note">{t(review ? 'wrapCard.confirmHint' : 'wrapCard.reviewNote')}</p>
     </section>
   );

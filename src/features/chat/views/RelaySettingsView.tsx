@@ -120,7 +120,7 @@ const RelaySettingsView = () => {
       </header>
 
       <p className="mb-4 rounded-lg border border-border bg-card p-3 text-sm text-muted-foreground">
-        Relays store and forward your Nostr messages. Choose which relays to read from and write to.
+        Relays carry your direct messages. Choose which ones to read from or send through.
       </p>
 
       {relayList.length === 0 ? (
@@ -207,7 +207,7 @@ const RelaySettingsView = () => {
       )}
 
       <div className="mt-4">
-        <Button onClick={() => { resetAddForm(); setAddOpen(true); }}>
+        <Button className="chat-action" onClick={() => { resetAddForm(); setAddOpen(true); }}>
           <Plus className="mr-1 h-4 w-4" />
           Add relay
         </Button>
@@ -217,7 +217,7 @@ const RelaySettingsView = () => {
         open={addOpen}
         onOpenChange={(open) => { setAddOpen(open); if (!open) resetAddForm(); }}
       >
-        <DialogContent>
+        <DialogContent className="chat-dialog">
           <DialogHeader>
             <DialogTitle>Add Nostr relay</DialogTitle>
             <DialogDescription>Enter a secure relay WebSocket URL (wss://…).</DialogDescription>

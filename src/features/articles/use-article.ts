@@ -83,13 +83,24 @@ function withPendingArticles(indexed: Article[], author?: string) {
   return [...pending.values()].filter((article) => !article.edited).concat(items);
 }
 
-export function useArticles(params: { author?: string; limit?: number } = {}) {
+export function useArticles(
+  params: { author?: string; limit?: number } = {},
+  positions?: ReadonlyMap<string, number>,
+) {
   return useInfiniteQuery({
     queryKey: ['articles', params.author ?? '', params.limit ?? 20],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) => fetchArticles({ ...params, cursor: pageParam }, signal),
     getNextPageParam: (page) => page.nextCursor,
-    select: ({ pages }) => withPendingArticles(pages.flatMap((page) => page.items), params.author),
+    select: ({ pages }) => {
+      const indexed = pages.flatMap((page) => page.items);
+      if (positions?.size) {
+        const rank = (article: Article) => positions.get(article.postId || article.id)
+          ?? positions.get(article.id) ?? Number.MAX_SAFE_INTEGER;
+        indexed.sort((a, b) => rank(a) - rank(b));
+      }
+      return withPendingArticles(indexed, params.author);
+    },
     staleTime: 60 * 1000,
   });
 }

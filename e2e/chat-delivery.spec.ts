@@ -156,8 +156,8 @@ async function captureDesign(page: Page, name: string) {
     await expect(page.getByRole('link', { name: 'Relay settings', exact: true })).toBeInViewport();
     await expect.poll(() => page.evaluate(() => {
       const tools = document.querySelector('.chat-sidebar-footer')!.getBoundingClientRect();
-      const nav = document.querySelector('.mobile-app-footer')!;
-      const bottom = getComputedStyle(nav).display === 'none' ? window.innerHeight : nav.getBoundingClientRect().top;
+      const nav = document.querySelector('.mobile-app-footer');
+      const bottom = nav?.getClientRects()[0]?.top ?? window.innerHeight;
       return Math.round(tools.bottom - bottom);
     })).toBeLessThanOrEqual(0);
   }
@@ -208,8 +208,8 @@ async function checkResponsiveMessenger(page: Page, scene: string) {
       const shell = document.querySelector('.chat-shell')!.getBoundingClientRect();
       const input = document.querySelector('.chat-composer textarea')!.getBoundingClientRect();
       const sendButton = document.querySelector('.chat-composer button')!.getBoundingClientRect();
-      const footer = document.querySelector('.mobile-app-footer')!;
-      const bottom = getComputedStyle(footer).display === 'none' ? window.innerHeight : footer.getBoundingClientRect().top;
+      const footer = document.querySelector('.mobile-app-footer');
+      const bottom = footer?.getClientRects()[0]?.top ?? window.innerHeight;
       return document.documentElement.scrollWidth <= window.innerWidth
         && composer.left >= 0 && composer.right <= window.innerWidth
         && composer.top >= 0 && composer.bottom <= bottom + 1

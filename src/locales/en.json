@@ -1591,6 +1591,10 @@
         "pageTitle": "Articles – Superhero",
         "pageDescription": "Long reads from people on Superhero. Free to read."
       },
+      "calendar": {
+        "pageTitle": "Calendar – Superhero",
+        "pageDescription": "Plan and schedule your posts, articles and reels, then publish each one with one tap."
+      },
       "chat": {
         "pageTitle": "Chat – Superhero",
         "pageDescription": "Chat with friends and token communities on Superhero."

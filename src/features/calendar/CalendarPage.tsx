@@ -6,7 +6,6 @@ import {
 } from 'lucide-react';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { useAccount } from '@/hooks/useAccount';
-import { Head } from '@/seo/Head';
 import { ItemDialog } from './ItemDialog';
 import { ItemForm } from './ItemForm';
 import { headingOf, KIND_ICONS, PhaseLabel } from './ItemState';
@@ -204,7 +203,6 @@ export const CalendarPage = () => {
   const { activeAccount } = useAccount();
   return (
     <div className="story-page cal-page">
-      <Head title={`${t('title')} | Superhero`} canonicalPath="/calendar" noindex />
       <header className="cal-head">
         <h1>{t('title')}</h1>
         <p>{t('savedHere')}</p>

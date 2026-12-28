@@ -1269,6 +1269,10 @@
         "pageTitle": "Статьи – Superhero",
         "pageDescription": "Длинные тексты от людей на Superhero. Читайте бесплатно."
       },
+      "calendar": {
+        "pageTitle": "Календарь – Superhero",
+        "pageDescription": "Планируйте посты, статьи и ролики, а затем публикуйте каждый одним нажатием."
+      },
       "chat": {
         "pageTitle": "Чат – Superhero",
         "pageDescription": "Общайтесь с друзьями и сообществами токенов в Superhero."

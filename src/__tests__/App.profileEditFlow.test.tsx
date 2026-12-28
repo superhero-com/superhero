@@ -42,6 +42,7 @@ vi.mock('@/features/notifications', () => ({
 vi.mock('@/features/chat/provider/chat.provider', () => ({ ChatProvider: mockPassThrough }));
 vi.mock('@/features/trending/components/Invitation/CollectInvitationLinkCard', () => ({ default: mockNothing }));
 vi.mock('@/features/shorts/shorts-wallet-sync', () => ({ default: mockNothing }));
+vi.mock('@/features/calendar/CalendarWatcher', () => ({ CalendarWatcher: mockNothing }));
 vi.mock('@/components/GlobalNewAccountEducation', () => ({ default: mockNothing }));
 vi.mock('@/components/FeedbackButton', () => ({ default: mockNothing }));
 vi.mock('@/components/PwaInstallPrompt', () => ({ PwaInstallPrompt: mockNothing }));

@@ -1293,6 +1293,10 @@
         "pageTitle": "مقالات – Superhero",
         "pageDescription": "مقالات طويلة من مستخدمي Superhero. القراءة مجانية."
       },
+      "calendar": {
+        "pageTitle": "التقويم – Superhero",
+        "pageDescription": "خطّط لمنشوراتك ومقالاتك ومقاطعك وحدد مواعيدها، ثم انشر كلًا منها بنقرة واحدة."
+      },
       "chat": {
         "pageTitle": "الدردشة – Superhero",
         "pageDescription": "دردش مع أصدقائك ومجتمعات الرموز على Superhero."

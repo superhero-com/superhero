@@ -19,6 +19,7 @@ export const PAGE_HEAD_IDS = [
   'txQueue',
   'shorts',
   'articles',
+  'calendar',
   'chat',
   'chatRelays',
   'chatDm',

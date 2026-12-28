@@ -1,5 +1,5 @@
 .cal-notice {
-  position:fixed; z-index:60; inset-inline-end:18px; bottom:18px; width:min(430px,calc(100vw - 24px));
+  position:fixed; z-index:49; inset-inline-end:18px; bottom:18px; width:min(430px,calc(100vw - 24px));
   display:flex; align-items:center; gap:12px; padding:12px 8px 12px 14px; color:#fff;
   background:#19142a; border:1px solid #635082; border-top:3px solid #e6ff38; border-radius:6px; box-shadow:0 14px 40px #0009;
 }

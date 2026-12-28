@@ -342,7 +342,7 @@ export const routes: RouteObject[] = [
   },
   { path: '/home', element: <PageHead page="manifesto" ogImage="/manifesto/cover.webp"><ManifestoHome /></PageHead> },
   { path: '/leaderboard', element: <NavigateLeaderboard /> },
-  { path: '/calendar', element: <CalendarPage /> },
+  { path: '/calendar', element: <PageHead page="calendar" noindex><CalendarPage /></PageHead> },
   { path: '/stats', element: <PageHead page="communityStats" noindex><StatsPage /></PageHead> },
   { path: '/analytics', element: <Navigate to="/stats" replace /> },
   { path: '/search', element: <PageHead page="searchPage"><SearchPage /></PageHead> },

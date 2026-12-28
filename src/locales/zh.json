@@ -1293,6 +1293,10 @@
         "pageTitle": "文章 – Superhero",
         "pageDescription": "Superhero 用户的长文。免费阅读。"
       },
+      "calendar": {
+        "pageTitle": "日历 – Superhero",
+        "pageDescription": "规划并安排你的帖子、文章和短视频，到时一键发布。"
+      },
       "chat": {
         "pageTitle": "聊天 – Superhero",
         "pageDescription": "在 Superhero 上与好友和代币社区聊天。"

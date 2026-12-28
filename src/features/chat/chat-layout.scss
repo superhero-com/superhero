@@ -623,7 +623,7 @@
   color: #f5f3ff;
   font-size: 13px;
   line-height: 1.5;
-  h2 { font-size: 22px; }
+  h2 { margin: 0; color: #fffafa; font: 400 24px/1.2 "SH Anton", Impact, sans-serif; text-transform: uppercase; transform: skewX(-5deg); }
   p { margin: 0; }
   .chat-action { min-height: 44px; }
   .chat-action, .chat-setup-second { width: 100%; }

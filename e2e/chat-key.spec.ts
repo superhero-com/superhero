@@ -108,6 +108,8 @@ test('creates a chat account, unlocks it after a reload and opens it in another 
   await page.goto('/chat');
   await expect(button(page, 'Create a chat account').first()).toBeVisible();
   await expect(button(page, 'Unlock chat')).toHaveCount(0);
+  // Light text: the app's default heading colour cannot be read on this card.
+  await expect(page.getByRole('heading', { name: 'Set up chat' }).first()).toHaveCSS('color', 'rgb(255, 250, 250)');
   await shot(page, 'setup');
 
   if (SCREENSHOTS) {

@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
-import { RoomsService, RoomViewDto } from '@/api/generated';
+import { AccountsService, RoomsService, RoomViewDto } from '@/api/generated';
 import type { DirectMessage } from '../../core/types';
 import { contactsAtom } from '../../domains/contacts/contacts.state';
 import { unreadCountsAtom } from '../../domains/conversations/conversations.state';
@@ -46,7 +46,9 @@ const room = (symbol: string): RoomViewDto => ({
   readable: true,
 });
 
-function renderSidebar() {
+function renderSidebar(
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const store = createStore();
   store.set(contactsAtom, {
     [ALICE]: { pubkey: ALICE, npub: hexToNpub(ALICE), nickname: 'My friend' },
@@ -63,7 +65,6 @@ function renderSidebar() {
     [ME]: [message('Note to self', 9000)],
   });
   store.set(unreadCountsAtom, { [`dm_${ALICE}`]: 2, [`dm_${BOB}`]: 120 });
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const chat = { pubkey: ME, refreshData: async () => {} } as ChatContextValue;
   render(
     <QueryClientProvider client={queryClient}>
@@ -87,6 +88,20 @@ beforeEach(() => {
 });
 
 describe('chat list', () => {
+  it('finds a previously opened chat by either public ID or name without uploading contacts', () => {
+    const lookup = vi.spyOn(AccountsService, 'resolveByNostr').mockResolvedValue([]);
+    const client = new QueryClient();
+    client.setQueryData(['nostr-accounts', [ALICE]], [
+      { nostr_pubkey: ALICE, address: 'ak_abc123', chain_name: 'hero123.chain' },
+    ]);
+    renderSidebar(client);
+    ['Hero123.chain', 'ak_abc123', hexToNpub(ALICE), 'Alice'].forEach((term) => {
+      search(term);
+      expect(names()).toEqual(['hero123.chain']);
+    });
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
   it('puts communities first, then people by their latest message', async () => {
     renderSidebar();
     await screen.findByText('#HERO');

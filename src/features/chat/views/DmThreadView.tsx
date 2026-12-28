@@ -17,6 +17,7 @@ import { useAccount } from '@/hooks';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { Button } from '@/components/ui/button';
 import Identicon from '@/components/Identicon';
+import { formatAddress, isAccountAddress } from '@/utils/address';
 import type { ChatLayoutContext } from '../layouts/ChatLayout';
 import { MessageComposer } from '../components/MessageComposer';
 
@@ -24,19 +25,20 @@ import { contactsAtom } from '../domains/contacts/contacts.state';
 import { profilesAtom } from '../domains/profiles/profiles.state';
 import { withProfile } from '../domains/profiles/profiles.storage';
 import { getDMConversationId, hexToNpub } from '../utils/converters';
-import { formatContactName, shortenNpub } from '../utils/formatters';
+import { shortenNpub } from '../utils/formatters';
 import { useChat } from '../hooks/useChat';
 import { useMessages } from '../hooks/useMessages';
+import { useNostrAccounts } from '../hooks/useNostrAccounts';
 import { useRoomSession } from '../hooks/useRoomSession';
 import { DmThreadHeader } from '../components/DmThreadHeader';
 import { DmMessageBubble } from '../components/DmMessageBubble';
 
 const DmThreadView = () => {
   const { address = '' } = useParams();
-  const pubkey = address;
+  const pubkey = address.toLowerCase();
   const { activeAccount } = useAccount();
   const { recipient } = useOutletContext<ChatLayoutContext>();
-  const selected = recipient?.pubkey === pubkey ? recipient : undefined;
+  const selected = recipient?.pubkey.toLowerCase() === pubkey ? recipient : undefined;
 
   const { isConnected, error: chatError, profileService } = useChat();
   const [contacts] = useAtom(contactsAtom);
@@ -46,10 +48,17 @@ const DmThreadView = () => {
 
   const contact = contacts[pubkey];
   const profile = profiles[pubkey];
-  const npub = contact?.npub || hexToNpub(pubkey);
-  const displayName = contact
-    ? formatContactName(contact, profile)
-    : (selected?.label || profile?.name || shortenNpub(npub));
+  const npub = hexToNpub(pubkey);
+  // Resolve the open peer even on a deep link. A relay profile can claim
+  // any name or address, so only use wallet links from the account service.
+  const { accountFor } = useNostrAccounts(/^[a-f0-9]{64}$/.test(pubkey) ? [pubkey] : []);
+  const linked = accountFor(pubkey);
+  const pickedAddress = selected && isAccountAddress(selected.seed) ? selected.seed : undefined;
+  const wallet = linked?.address || pickedAddress;
+  const pickedName = selected?.label.endsWith('.chain') ? selected.label : undefined;
+  const chainName = linked ? linked.chain_name ?? undefined : pickedName;
+  const name = wallet ? chainName : (profile?.name || contact?.nickname);
+  const displayName = name || (wallet ? formatAddress(wallet, 6) : shortenNpub(npub));
 
   const conversationId = useMemo(() => getDMConversationId(pubkey), [pubkey]);
   const { messages, sendMessage, markAsRead } = useMessages(conversationId);
@@ -136,7 +145,7 @@ const DmThreadView = () => {
 
   return (
     <div className="chat-conversation">
-      <DmThreadHeader name={displayName} npub={npub} seed={selected?.seed} />
+      <DmThreadHeader name={name} npub={npub} wallet={wallet} />
 
       {!isConnected && session.isUnlocked && (
         <div className="border-b border-border bg-muted/40 px-4 py-2 text-center text-xs text-muted-foreground" title={chatError ?? undefined}>
@@ -147,7 +156,7 @@ const DmThreadView = () => {
       <div ref={listRef} className="chat-message-list" aria-label="Direct messages" role="log">
         {(!session.isUnlocked || !messages.length) && (
           <div className="chat-thread-intro">
-            <Identicon address={selected?.seed || npub} size={72} />
+            <Identicon address={wallet || npub} size={72} />
             <h2 dir="auto">{displayName}</h2>
             <p>Send a direct message to this superhero.</p>
             <small>

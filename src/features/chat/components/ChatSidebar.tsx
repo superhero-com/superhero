@@ -151,7 +151,7 @@ export const ChatSidebar = ({ isInbox, onStartChat }: {
             return (
               <li key={`dm_${conversation.peerId}`}>
                 <NavLink to={`/chat/dm/${conversation.peerId}`} className="chat-list-row">
-                  <Identicon address={conversation.address} size={44} />
+                  <Identicon address={conversation.wallet || conversation.address} size={44} />
                   <div className="chat-row-content">
                     <div className="chat-row-title"><span>{conversation.displayName}</span></div>
                     <p>{conversation.lastMessage || conversation.bio || 'Start a conversation'}</p>

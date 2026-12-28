@@ -393,6 +393,24 @@
 .chat-message-list > * { flex-shrink: 0; }
 .chat-community-link { display: inline-block; color: var(--ink-cyan); font-size: 13px; }
 .chat-header-button { color: var(--ink-cyan); }
+.chat-dm-details {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+.chat-dm-address {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  max-width: 100%;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  @media (max-width: 380px) { font-size: min(1em, 13px); letter-spacing: -.04em; }
+  svg { flex-shrink: 0; color: var(--ink-cyan); }
+  &:hover, &:focus-visible { color: var(--ink-cyan); }
+}
 .chat-composer-area { background: var(--ink-card); }
 .chat-access {
   display: flex;

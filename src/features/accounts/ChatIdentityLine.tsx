@@ -1,22 +1,28 @@
-import { MessageCircle } from 'lucide-react';
+import { Link2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { shortNpub } from '@/features/chat/identity/recovery-file';
 import { useChatIdentity } from './useChatIdentity';
 
-/** An account's chat key in one line: which one, and what is worth knowing about it. */
+/** Which chat account a wallet is linked to. */
 const ChatIdentityLine = ({ address }: { address: string }) => {
   const { t } = useTranslation('common');
   const identity = useChatIdentity(address);
+  if (identity.state !== 'known') {
+    return (
+      <span className="account-chat" data-state={identity.state}>
+        <Link2 size={14} aria-hidden="true" />
+        {t(`accounts.${identity.state}`)}
+      </span>
+    );
+  }
+  const npub = shortNpub(identity.npub);
   return (
     <span className="account-chat">
-      <MessageCircle size={14} aria-hidden="true" />
-      <span className="sr-only">{`${t('accounts.chat')}: `}</span>
-      {identity.state === 'known' ? (
-        <span>
-          <bdi>{shortNpub(identity.npub)}</bdi>
-          {identity.note && ` · ${t(`accounts.note.${identity.note}`)}`}
-        </span>
-      ) : <span>{t(`accounts.${identity.state}`)}</span>}
+      <Link2 size={14} aria-hidden="true" />
+      <span>
+        <span>{identity.note === 'unfinished' ? npub : t('accounts.chatLinked', { npub })}</span>
+        {identity.note && <span>{t(`accounts.note.${identity.note}`)}</span>}
+      </span>
     </span>
   );
 };

@@ -493,6 +493,13 @@
   .chat-access > p { flex-basis: 100%; }
   .chat-sidebar-footer { max-height: 34%; }
 }
+// On a short phone the list scrolls as one page, with its footer kept in view.
+@media (max-width: 767px) and (max-height: 640px) {
+  .chat-sidebar { overflow-y: auto; }
+  .chat-sidebar > * { flex-shrink: 0; }
+  .chat-sidebar-scroll { flex: 1 0 auto; overflow: visible; }
+  .chat-sidebar-footer { position: sticky; z-index: 1; bottom: 0; background: #100e18; }
+}
 @media (max-height: 520px) {
   .chat-sidebar { overflow-y: auto; }
   .chat-sidebar-scroll { flex: 1 0 auto; }
@@ -652,6 +659,7 @@
   gap: 8px;
   min-height: 46px;
   padding: 0 18px;
+  border-radius: 0;
   background: #e6ff38;
   color: #150e23;
   font-size: 14px;

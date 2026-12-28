@@ -8,14 +8,15 @@ export interface BrowserAccount {
   kind: AccountKind;
 }
 
-type OutsideAccount = { address: string; walletInfo?: { type?: string } } | null;
+type OutsideAccount = { address: string; walletInfo?: { type?: string } };
 
 export function listBrowserAccounts({
-  manifest, active, left, chatKeys,
+  manifest, active, used, chatKeys,
 }: {
   manifest: WalletManifest | null;
-  active: OutsideAccount;
-  left: OutsideAccount;
+  active: OutsideAccount | null;
+  /** Outside accounts used here, the active one included once it was saved. */
+  used: OutsideAccount[];
   /** Wallets with a chat key saved here. */
   chatKeys: string[];
 }): BrowserAccount[] {
@@ -24,7 +25,7 @@ export function listBrowserAccounts({
     if (!accounts.has(address)) accounts.set(address, { address, kind });
   };
   manifest?.accounts.forEach(({ address }) => add(address, 'device'));
-  [active, left].forEach((account) => {
+  [...used, active].forEach((account) => {
     if (account) add(account.address, account.walletInfo?.type === 'extension' ? 'extension' : 'external');
   });
   chatKeys.forEach((address) => add(address, 'external'));

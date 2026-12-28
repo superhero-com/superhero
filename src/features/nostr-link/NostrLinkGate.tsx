@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { useAtom, useAtomValue } from 'jotai';
+import { useAtom, useAtomValue, useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { useStoredChatKey } from '@/features/chat/hooks/useStoredChatKey';
 import { indexForAddress } from '@/features/wallet/manifest-store';
@@ -7,7 +7,10 @@ import { useAeSdk } from '@/hooks/useAeSdk';
 import { toNpub } from './chat-setup';
 import { ChatPasswordDialog } from './ChatPasswordDialog';
 import { EnableChatDialog } from './EnableChatDialog';
-import { chatSetupStepAtom, nostrLinkAtom } from './state';
+import {
+  chatSetupForAtom, chatSetupStepAtom, nostrLinkAtom, nostrLinkStatusAtom,
+} from './state';
+import { clearDismissal } from './storage';
 import { useNostrLinkCheck } from './useNostrLinkCheck';
 
 const ChatSetupDialog = lazy(() => import('./ChatSetupDialog'));
@@ -31,6 +34,19 @@ export const NostrLinkGate = () => {
 
   // Setup belongs to one account.
   useEffect(() => () => setStep(null), [activeAccount, setStep]);
+
+  const [wanted, setWanted] = useAtom(chatSetupForAtom);
+  const setStatus = useSetAtom(nostrLinkStatusAtom);
+  useEffect(() => {
+    if (!wanted || wanted !== activeAccount) return;
+    setWanted(null);
+    if (external) {
+      setStep('create');
+      return;
+    }
+    clearDismissal(activeAccount);
+    setStatus('prompt');
+  }, [wanted, activeAccount, external, setWanted, setStep, setStatus]);
 
   return (
     <>

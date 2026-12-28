@@ -89,7 +89,7 @@
 .wallet-access footer a:hover { color: white; }
 .wa-back { font-size: 14px; display: flex; gap: 4px; margin-inline-start: -6px; margin-block: -13px 6px; min-height: 41px; align-items: center; color: var(--wa-cyan); }
 .wa-back:hover { color: white; }
-.wa-title { margin: 0 0 15px; font-size: 29px; outline: 0; }
+.wa-title { margin: 0 0 15px; color: #fff; font-size: 29px; outline: 0; }
 .wa-steps ol { padding: 0; margin: 0 0 18px; list-style: none; counter-reset: step; }
 .wa-steps li { display: flex; gap: 12px; color: #ece9f5; margin: 13px 0; counter-increment: step; }
 .wa-steps li::before { flex: none; white-space: nowrap; content: counter(step,decimal-leading-zero); font: 400 19px/1.2 "SH Anton",Impact,sans-serif; transform: skewX(-6deg); color: var(--wa-cyan); }

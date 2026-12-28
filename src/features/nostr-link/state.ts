@@ -25,3 +25,5 @@ export const nostrLinkAttemptAtom = atom(0);
 /** The chat setup dialog, for wallets whose seed is not on this device. Null while closed. */
 export type ChatSetupStep = 'create' | 'import' | 'link';
 export const chatSetupStepAtom = atom(null as ChatSetupStep | null);
+/** The wallet to create a chat account for, while it is still becoming the active one. */
+export const chatSetupForAtom = atom(null as string | null);

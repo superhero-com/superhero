@@ -1,9 +1,9 @@
 /** What the account menu says about an account's chat key. Never needs the key to be unlocked. */
 import type { StoredChatKey } from '@/features/chat/identity/chat-key-store';
 
-/** Shown next to the key only when it tells the user something. */
+/** What the key is made from: the wallet's seed, or a key of its own, created or imported. */
+export type ChatKeySource = 'passkey' | 'phrase' | 'privateKey';
 export type ChatKeyNote =
-  | 'passkey' | 'phrase' | 'imported'
   /** Linked, but its key has to be imported in this browser first. */
   | 'importNeeded'
   /** Linked to a key that this wallet does not derive. */
@@ -13,7 +13,7 @@ export type ChatKeyNote =
 
 export type ChatIdentity =
   | { state: 'checking' | 'failed' | 'none' }
-  | { state: 'known'; npub: string; note?: ChatKeyNote };
+  | { state: 'known'; npub: string; source?: ChatKeySource; note?: ChatKeyNote };
 
 /** How the seed of a wallet in this browser was made. */
 export type SeedSource = 'passkey' | 'phrase' | 'unknown';
@@ -31,22 +31,17 @@ export function chatIdentity({
   derived: string | null;
   seed: SeedSource | undefined;
 }): ChatIdentity {
-  const saved = stored?.origin === 'imported' ? 'imported' : undefined;
-  if (linked === undefined) {
-    if (!onDevice && stored) return { state: 'known', npub: stored.npub, note: saved };
-    return { state: failed ? 'failed' : 'checking' };
-  }
-  if (linked === null) {
-    return !onDevice && stored
-      ? { state: 'known', npub: stored.npub, note: 'unfinished' } : { state: 'none' };
-  }
-  const known = (note?: ChatKeyNote): ChatIdentity => ({ state: 'known', npub: linked, note });
+  const saved: ChatIdentity | null = !onDevice && stored
+    ? { state: 'known', npub: stored.npub, source: 'privateKey' } : null;
+  if (linked === undefined) return saved ?? { state: failed ? 'failed' : 'checking' };
+  if (linked === null) return saved ? { ...saved, note: 'unfinished' } : { state: 'none' };
+  const known = { state: 'known' as const, npub: linked };
   if (!onDevice) {
     if (stored === undefined) return { state: 'checking' };
-    return known(stored?.npub === linked ? saved : 'importNeeded');
+    return saved && stored?.npub === linked ? saved : { ...known, note: 'importNeeded' };
   }
-  if (!derived) return known();
-  if (derived !== linked) return known('otherKey');
+  if (!derived) return known;
+  if (derived !== linked) return { ...known, note: 'otherKey' };
   if (!seed) return { state: 'checking' };
-  return known(seed === 'unknown' ? undefined : seed);
+  return seed === 'unknown' ? known : { ...known, source: seed };
 }

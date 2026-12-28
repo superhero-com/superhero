@@ -24,7 +24,8 @@ import {
   transactionsQueueAtom,
 } from '../atoms/txQueueAtoms';
 import {
-  reconnectWalletAtom, walletConnectedAtom, walletInfoAtom, walletNotFoundAtom,
+  externalAccountsAtom, reconnectWalletAtom, walletConnectedAtom, walletInfoAtom,
+  walletNotFoundAtom, type ExternalAccount,
 } from '../atoms/walletAtoms';
 import { useModal } from '../hooks/useModal';
 import {
@@ -227,6 +228,17 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   useEffect(() => {
     walletInfoRef.current = walletInfo;
   }, [walletInfo]);
+
+  // Wallets kept in this browser have their own list.
+  useEffect(() => {
+    if (!activeAccount || inlineSignerIndex(activeAccount) !== null) return;
+    const known = store.get(externalAccountsAtom) as ExternalAccount[];
+    const entry = known.find(({ address }) => address === activeAccount);
+    if (entry && (!walletInfo || entry.walletInfo?.type === walletInfo.type)) return;
+    store.set(externalAccountsAtom, entry
+      ? known.map((account) => (account === entry ? { ...entry, walletInfo } : account))
+      : [...known, { address: activeAccount, walletInfo }]);
+  }, [activeAccount, walletInfo, store]);
 
   useEffect(() => {
     sweepUncollectedTxQueueResults();

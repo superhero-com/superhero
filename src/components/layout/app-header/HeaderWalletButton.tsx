@@ -1,15 +1,12 @@
 import { AccountSettingsItem } from '@/features/profile-images/AccountSettingsDialog';
-import { AccountChatLine } from '@/features/accounts/AccountChatLine';
-import { accountSwitcherOpenAtom } from '@/features/accounts/state';
+import { MenuAccounts } from '@/features/accounts/MenuAccounts';
 import { useViewerAccess } from '@/features/profile-images/useViewerAccess';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/ae-dropdown-menu';
-import { useSetAtom } from 'jotai';
-import { Users } from 'lucide-react';
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAccount } from '../../../hooks';
@@ -24,7 +21,7 @@ const HeaderWalletButton = () => {
   const { signOut } = useViewerAccess();
   const { decimalBalance } = useAccount();
   const navigate = useNavigate();
-  const setSwitcherOpen = useSetAtom(accountSwitcherOpenAtom);
+  const [menuOpen, setMenuOpen] = useState(false);
   const handleLogout = async () => {
     signOut?.();
     await disconnectWallet();
@@ -60,7 +57,7 @@ const HeaderWalletButton = () => {
         />
       </button>
 
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
@@ -73,7 +70,7 @@ const HeaderWalletButton = () => {
         </DropdownMenuTrigger>
 
         <DropdownMenuContent
-          className="min-w-[320px] max-w-[360px] p-4 z-[1101]"
+          className="account-menu min-w-[320px] max-w-[360px] p-4 z-[1101]"
           align="center"
           side="top"
           sideOffset={8}
@@ -86,7 +83,7 @@ const HeaderWalletButton = () => {
             showAddressAndChainName
             contentClassName="px-3 pb-2"
           />
-          <AccountChatLine address={activeAccount} />
+          <MenuAccounts menu onDone={() => setMenuOpen(false)} />
 
           <DropdownMenuSeparator className="my-3" />
 
@@ -102,10 +99,6 @@ const HeaderWalletButton = () => {
             </span>
           </div>
 
-          <DropdownMenuItem className="min-h-11 cursor-pointer gap-2" onSelect={() => setSwitcherOpen(true)}>
-            <Users className="size-4" aria-hidden="true" />
-            {t('accounts.title')}
-          </DropdownMenuItem>
           <AccountSettingsItem />
           <DropdownMenuItem
             onClick={handleLogout}

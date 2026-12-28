@@ -58,6 +58,7 @@ async function openBrowser(
 
 const dialog = (page: Page) => page.getByRole('dialog');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const short = (npub: string) => `${npub.slice(0, 9)}…${npub.slice(-4)}`;
 const composer = (page: Page) => page.getByLabel('Message', { exact: true });
 
 async function fillNewPassword(page: Page) {
@@ -262,23 +263,26 @@ test('switches between a wallet on this device and the extension, and chat follo
   const message = page.getByText('Only for the extension account');
   await expect(message.first()).toBeVisible();
 
-  const openSwitcher = async () => {
-    await button(page, 'Account menu').click();
-    await page.getByRole('menuitem', { name: 'Accounts' }).click();
-  };
-  const row = (address: string) => dialog(page).getByRole('button', { name: new RegExp(address.slice(0, 6)) });
+  const menu = page.getByRole('menu');
+  const row = (address: string) => menu.getByRole('menuitem', { name: new RegExp(address.slice(0, 6)) });
   await button(page, 'Account menu').click();
-  await expect(page.getByRole('menu')).toContainText(/npub1\w+…\w{4}/);
+  await expect(menu).toContainText(/Browser extensionChat: npub1\w+…\w{4}/);
+  await expect(row(DEVICE)).toContainText(`PasskeyChat: ${short(derived)}`);
   await shot(page, 'account-menu', [SIZES[1]]);
-  await page.getByRole('menuitem', { name: 'Accounts' }).click();
-  await expect(row(extension.address)).toHaveAttribute('aria-current', 'true');
-  await expect(row(extension.address)).toContainText('Browser extension');
-  await expect(row(DEVICE)).toContainText('From your passkey');
-  // Importing comes after the accounts that are already here.
-  await expect(dialog(page).locator('ul + button')).toHaveText('Import a chat account');
-  await shot(page, 'switcher');
+  await page.keyboard.press('Escape');
 
-  await row(DEVICE).click();
+  // Chat has its own list: what each key is, and the wallet it is linked to.
+  const current = page.locator('.chat-account');
+  await expect(current).toContainText('Private key');
+  await expect(current).toContainText('Linked to jc.chain');
+  await current.click();
+  await expect(dialog(page).getByRole('listitem')).toHaveCount(2);
+  const passkeyChat = dialog(page).getByRole('button', { name: new RegExp(short(derived)) });
+  await expect(passkeyChat).toContainText('Passkey');
+  await expect(passkeyChat).toContainText('Linked to ak_4yo');
+  await expect(dialog(page).locator('[aria-current="true"]')).toContainText('Private key');
+  await shot(page, 'chat-accounts');
+  await passkeyChat.click();
   await expect(dialog(page)).toBeHidden();
   await expect(composer(page)).toHaveCount(0);
   await expect(message).toHaveCount(0);
@@ -287,15 +291,14 @@ test('switches between a wallet on this device and the extension, and chat follo
   // The extension has another account selected: say so, and stay.
   const original = extension.account;
   extension.account = new TestExtension().account;
-  await openSwitcher();
-  await row(original.address).click();
-  await expect(dialog(page).getByRole('alert')).toContainText('in your wallet, then try again');
-  await shot(page, 'switcher-other-account');
-  await expect(row(DEVICE)).toHaveAttribute('aria-current', 'true');
+  await button(page, 'Account menu').click();
+  await row(original.address).or(menu.getByRole('menuitem', { name: /jc\.chain/ })).click();
+  await expect(menu.getByRole('alert')).toContainText('in your wallet, then try again');
+  await shot(page, 'menu-other-account', [SIZES[1]]);
 
   extension.account = original;
-  await row(original.address).click();
-  await expect(dialog(page)).toBeHidden();
+  await menu.getByRole('menuitem', { name: /jc\.chain/ }).click();
+  await expect(menu).toBeHidden();
   await expect(message).toHaveCount(0);
   await unlock(page);
   await expect(message.first()).toBeVisible();
@@ -303,7 +306,7 @@ test('switches between a wallet on this device and the extension, and chat follo
   await page.context().close();
 });
 
-test('the side menu names the chat account and opens the switcher', async ({ browser }) => {
+test('names the chat account of a wallet, adds a wallet, and imports a chat account', async ({ browser }) => {
   const links = new ChatLinks();
   const extension = new TestExtension();
   const page = await openBrowser(browser, extension, links, { viewport: SIZES[0] });
@@ -313,7 +316,7 @@ test('the side menu names the chat account and opens the switcher', async ({ bro
   };
   const menu = page.getByRole('dialog', { name: 'Menu' });
   await openMenu();
-  await expect(menu).toContainText('Chat not set up');
+  await expect(menu).toContainText('No chat account linked');
   await shot(page, 'menu-not-set-up', [SIZES[0]]);
 
   links.links.set(extension.address, nip19.npubEncode(getPublicKey(generateSecretKey())));
@@ -332,44 +335,49 @@ test('the side menu names the chat account and opens the switcher', async ({ bro
   }, {
     address: extension.address, ncryptsec, npub, origin, createdAt: 1,
   });
-  await save('created');
-  await openMenu();
-  await expect(menu).toContainText(`${npub.slice(0, 9)}…${npub.slice(-4)}`);
-  await expect(menu).not.toContainText(/Import/);
-  await shot(page, 'menu-created', [SIZES[0]]);
   await save('imported');
   await openMenu();
-  await expect(menu).toContainText('Imported');
-  await shot(page, 'menu-imported', [SIZES[0]]);
+  await expect(menu).toContainText(`Chat: ${short(npub)}`);
+  await expect(menu).not.toContainText(/Import/);
+  await shot(page, 'menu-linked', [SIZES[0]]);
 
-  await menu.getByRole('button', { name: /Accounts/ }).click();
+  // The wallet still has the active account selected, then another one.
+  await menu.getByRole('button', { name: 'Add account' }).click();
+  await button(page, 'I already have a wallet').or(page.locator('[data-path="connect"]')).first().click();
+  await button(page, 'Connect wallet').click();
+  await expect(page.getByRole('alert')).toContainText('already here');
+  const first = extension.account;
+  extension.account = new TestExtension().account;
+  await button(page, 'Connect wallet').click();
+  await expect(page.getByRole('heading', { name: 'Add account' })).toBeHidden();
+  await openMenu();
+  await expect(menu.getByRole('listitem')).toHaveCount(1);
+  await expect(menu.getByRole('listitem')).toContainText('jc.chain');
+  extension.account = first;
+  await menu.getByRole('listitem').getByRole('button').click();
   await expect(menu).toBeHidden();
-  await expect(page.getByRole('dialog', { name: 'Accounts' })).toBeVisible();
 
-  // From this list, a file is added to the wallet it belongs to, whichever account is active.
-  const accounts = page.getByRole('dialog', { name: 'Accounts' });
+  // A file is added to the wallet it belongs to, whichever account is active.
   const other = generateSecretKey();
   const otherNpub = nip19.npubEncode(getPublicKey(other));
   links.links.set(DEVICE, otherNpub);
-  await expect(accounts.getByRole('listitem')).toHaveCount(1);
+  await page.goto('/chat');
+  await page.locator('.chat-account').click();
+  await expect(dialog(page).getByRole('listitem')).toHaveCount(1);
+  await button(page, 'Add chat account').click();
   await button(page, 'Import a chat account').click();
-  await expect(dialog(page).getByRole('heading')).toHaveCSS('color', 'rgb(255, 251, 255)');
-  await shot(page, 'accounts-import', [SIZES[0]]);
   await dialog(page).getByLabel('Or paste your key').fill(nip49.encrypt(other, PASSWORD, 16));
   await dialog(page).getByLabel('Recovery file password').fill(PASSWORD);
   await dialog(page).getByRole('button', { name: 'Import' }).click();
-  await expect(accounts.getByRole('listitem')).toHaveCount(2);
-  await expect(accounts.getByRole('listitem').last()).toContainText('External wallet');
-  await expect(accounts.getByRole('listitem').last()).toContainText(`${otherNpub.slice(-4)} · Imported`);
+  await expect(dialog(page).getByRole('listitem')).toHaveCount(2);
+  await expect(dialog(page).getByRole('listitem').last()).toContainText(short(otherNpub));
+  await expect(dialog(page).getByRole('listitem').last()).toContainText('Private key');
   expect(extension.signed).toEqual([]);
-  await expect(accounts.getByRole('heading')).toHaveCSS('color', 'rgb(255, 255, 255)');
-  await shot(page, 'accounts-imported', [SIZES[0]]);
-  await page.keyboard.press('Escape');
-  await expect(accounts).toBeHidden();
+  await shot(page, 'chat-imported', [SIZES[0]]);
   await page.context().close();
 });
 
-test('the side menu says how a wallet kept in the browser got its chat key', async ({ browser }) => {
+test('tells a passkey wallet from a recovery phrase wallet', async ({ browser }) => {
   const links = new ChatLinks();
   const page = await openBrowser(browser, new TestExtension(), links, { viewport: SIZES[0] });
   const npub = nip19.npubEncode(getPublicKey(generateSecretKey()));
@@ -391,9 +399,9 @@ test('the side menu says how a wallet kept in the browser got its chat key', asy
   };
   await expectNote(npub.slice(-4), 'menu-this-wallet');
   await saveVault(page, 'passkey');
-  await expectNote('From your passkey', 'menu-passkey');
+  await expectNote('Passkey', 'menu-passkey');
   await saveVault(page, 'phrase');
-  await expectNote('From your recovery phrase', 'menu-phrase');
+  await expectNote('Recovery phrase', 'menu-phrase');
   await page.context().close();
 });
 

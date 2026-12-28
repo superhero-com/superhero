@@ -11,14 +11,13 @@ import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import { installIndexedDb } from '@/__tests__/helpers/browserStorage';
-import { leftExternalAccountAtom } from '@/atoms/walletAtoms';
+import { externalAccountsAtom, reconnectWalletAtom } from '@/atoms/walletAtoms';
 import { AeSdkProvider } from '@/context/AeSdkProvider';
 import { saveManifest } from '@/features/wallet/manifest-store';
 import { FAKE_WALLET_INFO, FakeWallet } from '@/hooks/__tests__/helpers/fakeWallet';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { useWalletConnect } from '@/hooks/useWalletConnect';
-import AccountSwitcher from '../AccountSwitcher';
-import { accountSwitcherOpenAtom } from '../state';
+import AccountList from '../AccountList';
 
 vi.mock('@/libs/WebSocketClient', () => ({ default: { connect: vi.fn(), disconnect: vi.fn() } }));
 vi.mock('@/features/wallet/components/WalletSignPrompt', () => ({ default: () => null }));
@@ -50,16 +49,16 @@ const Shell = () => {
   );
 };
 
+const onDone = vi.fn();
 const show = () => {
   const store = createStore();
-  store.set(accountSwitcherOpenAtom, true);
   render(
     <Provider store={store}>
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
           <AeSdkProvider>
             <Shell />
-            <AccountSwitcher />
+            <AccountList onDone={onDone} />
           </AeSdkProvider>
         </MemoryRouter>
       </QueryClientProvider>
@@ -77,6 +76,7 @@ describe('switching between a wallet on this device and an extension', () => {
   let wallet: FakeWallet;
   beforeEach(() => {
     installIndexedDb();
+    onDone.mockClear();
     vi.spyOn(Node.prototype, 'getCurrentGeneration').mockResolvedValue({ keyBlock: { height: 1 } } as any);
     saveManifest({
       accounts: [{ index: 0, address: DEVICE, label: 'Account 1' }], activeAddress: DEVICE,
@@ -95,14 +95,14 @@ describe('switching between a wallet on this device and an extension', () => {
   });
 
   it('goes to the device wallet and back, on one extension connection', async () => {
-    const store = show();
+    show();
     await active(EXTENSION, 'yes');
-    expect(row(EXTENSION)).toHaveAttribute('aria-current', 'true');
-    expect(row(EXTENSION)).toHaveTextContent('Browser extension');
+    expect(screen.getByText('Browser extension')).toBeVisible();
 
     fireEvent.click(row(DEVICE));
     await active(DEVICE, 'no');
-    expect(store.get(accountSwitcherOpenAtom)).toBe(false);
+    expect(onDone).toHaveBeenCalledOnce();
+    expect(row(EXTENSION)).toHaveTextContent('Browser extension');
 
     // The extension is still there, and must not pull the app away.
     act(() => wallet.switchAccount(EXTENSION));
@@ -138,9 +138,26 @@ describe('switching between a wallet on this device and an extension', () => {
     await active(EXTENSION, 'yes');
     fireEvent.click(row(DEVICE));
     await active(DEVICE, 'no');
-    expect(store.get(leftExternalAccountAtom)).toMatchObject({ address: EXTENSION });
+    expect(store.get(externalAccountsAtom)).toMatchObject([{ address: EXTENSION }]);
     fireEvent.click(screen.getByRole('button', { name: 'log out', hidden: true }));
     await active('none', 'no');
-    expect(store.get(leftExternalAccountAtom)).toBeNull();
+    expect(store.get(externalAccountsAtom)).toEqual([]);
+  });
+
+  it('adds a second extension account and keeps the first', async () => {
+    const store = show();
+    await active(EXTENSION, 'yes');
+    fireEvent.click(row(DEVICE));
+    await active(DEVICE, 'no');
+    const other = 'ak_2swhLkgBPeeADxVTAVCJnZLY5NZtCFiM93JxsEaMuC59euuFRQ';
+    wallet.currentAddress = other;
+    const add = () => act(async () => store.get(reconnectWalletAtom).switchTo());
+    expect(await add()).toBe('switched');
+    await active(other, 'yes');
+    expect(row(EXTENSION)).toHaveTextContent('Browser extension');
+    expect(row(DEVICE)).toBeVisible();
+    // The wallet still has the active account selected, so there is nothing to add.
+    expect(await add()).toBe('other-account');
+    await active(other, 'yes');
   });
 });

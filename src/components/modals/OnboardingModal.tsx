@@ -3,7 +3,7 @@ import React, {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { useAtomValue } from 'jotai';
+import { useAtomValue, useStore } from 'jotai';
 import {
   ArrowUpRight, ChevronLeft, ChevronRight, ShieldCheck, Smartphone, Wallet, X,
 } from 'lucide-react';
@@ -18,7 +18,13 @@ import { track } from '@/lib/journey';
 import { MobileAppCard } from '@/components/MobileAppInstall';
 import chromeLogoUrl from '@/svg/brands/chrome-logo.svg';
 import firefoxLogoUrl from '@/svg/brands/firefox-logo.svg';
-import { chainNamesAtom, preferredChainNamesAtom } from '@/atoms/walletAtoms';
+import { activeAccountAtom } from '@/atoms/accountAtoms';
+import {
+  chainNamesAtom, externalAccountsAtom, preferredChainNamesAtom, reconnectWalletAtom,
+  walletConnectedAtom, walletInfoAtom,
+  type ExternalAccount, type ExternalSwitch,
+} from '@/atoms/walletAtoms';
+import { loadManifest } from '@/features/wallet/manifest-store';
 import Spinner from '@/components/Spinner';
 import ChainNameStep from '@/components/onboarding/ChainNameStep';
 import {
@@ -39,6 +45,8 @@ const WalletOnboarding = React.lazy(loadWalletOnboarding);
 type Props = {
   onClose: () => void;
   onConnected?: (address: string) => void;
+  /** Opened from the account list, next to accounts that are already here. */
+  adding?: boolean;
 };
 
 // How long the name lookup may hold the modal open before the step is skipped.
@@ -64,16 +72,25 @@ function getDeviceInfo() {
 }
 
 type Path = 'create' | 'connect';
-const OnboardingModal = ({ onClose, onConnected }: Props) => {
+const OnboardingModal = ({ onClose, onConnected, adding = false }: Props) => {
   const { t } = useTranslation();
-  const { connectWallet, connectingWallet } = useWalletConnect();
-  const { activeAccount, addStaticAccount } = useAeSdk();
+  const store = useStore();
+  const { connectWallet, connectingWallet, deepLinkAddAccount } = useWalletConnect();
+  const { activeAccount, addStaticAccount, setAccounts } = useAeSdk();
+  const leaveOutsideWallet = useCallback(() => {
+    store.set(walletConnectedAtom, false);
+    store.set(walletInfoAtom, undefined);
+    setAccounts([]);
+  }, [setAccounts, store]);
   const device = useMemo(() => getDeviceInfo(), []);
   // Read once: display mode does not change within the life of the modal, and a
   // card that swapped meaning mid-flow would move a control out from under the user.
   const [pwa] = useState(isStandalone);
   const { t: copy } = useTranslation('common', { keyPrefix: 'walletAccess' });
-  const [path, setPath] = useState<Path | null>(null);
+  // This browser keeps one wallet of its own. Once it is here, only an outside one can be added.
+  const [outsideOnly] = useState(() => adding && !!loadManifest()?.accounts.length);
+  const [path, setPath] = useState<Path | null>(outsideOnly ? 'connect' : null);
+  const [problem, setProblem] = useState<Exclude<ExternalSwitch, 'switched'> | null>(null);
   const [waiting, setWaiting] = useState(false);
   const panelTitle = useRef<HTMLHeadingElement>(null);
   const choices = useRef<HTMLDivElement>(null);
@@ -162,8 +179,29 @@ const OnboardingModal = ({ onClose, onConnected }: Props) => {
     advanceAfterConnect(activeAccount);
   }, [activeAccount, advanceAfterConnect]);
 
+  /** Until the wallet answers with another account, the active one stays. */
+  const addFromWallet = useCallback(async () => {
+    const result = await store.get(reconnectWalletAtom).switchTo();
+    if (result === 'switched') {
+      advanceAfterConnect(store.get(activeAccountAtom) as string);
+      return;
+    }
+    const used = store.get(externalAccountsAtom) as ExternalAccount[];
+    if (result === 'not-found' && !used.some(({ walletInfo }) => walletInfo?.type === 'extension')) {
+      setWaiting(true);
+      await deepLinkAddAccount();
+      return;
+    }
+    setProblem(result);
+  }, [advanceAfterConnect, deepLinkAddAccount, store]);
+
   const handleWalletConnect = useCallback(async () => {
     setWaiting(false);
+    setProblem(null);
+    if (adding) {
+      await addFromWallet();
+      return;
+    }
     connectRequestedRef.current = true;
     didAdvanceRef.current = false;
     const connectedAccount = await connectWallet();
@@ -173,7 +211,12 @@ const OnboardingModal = ({ onClose, onConnected }: Props) => {
       return;
     }
     advanceAfterConnect(connectedAccount);
-  }, [connectWallet, advanceAfterConnect]);
+  }, [adding, addFromWallet, connectWallet, advanceAfterConnect]);
+
+  const handleDeviceWallet = useCallback((account: string) => {
+    if (adding) leaveOutsideWallet();
+    advanceAfterConnect(account);
+  }, [adding, advanceAfterConnect, leaveOutsideWallet]);
 
   const extensionLinks = useMemo(() => {
     const chrome = {
@@ -232,22 +275,24 @@ const OnboardingModal = ({ onClose, onConnected }: Props) => {
     <div className="wallet-access" data-screen={path || 'home'}>
       <header className="wa-banner sh-ink">
         <img src="/manifesto/wallet.webp" alt="" />
-        <h2 className="ink-title">{copy('title')}</h2>
+        <h2 className="ink-title">{adding ? t('common.accounts.add') : copy('title')}</h2>
         {close}
       </header>
       <div className="wa-content">
         {path ? (
           <>
-            <button type="button" className="wa-back" disabled={connectingWallet} onClick={() => setPath(null)}>
-              <ChevronLeft size={18} />
-              {copy('back')}
-            </button>
+            {!outsideOnly && (
+              <button type="button" className="wa-back" disabled={connectingWallet} onClick={() => setPath(null)}>
+                <ChevronLeft size={18} />
+                {copy('back')}
+              </button>
+            )}
             <h3 className="wa-title" tabIndex={-1} ref={panelTitle}>
               {existing && copy(pwa ? 'import' : 'connectTitle')}
               {!existing && copy('start')}
             </h3>
           </>
-        ) : <p className="wa-lead">{copy('lead')}</p>}
+        ) : !adding && <p className="wa-lead">{copy('lead')}</p>}
 
         {existing && pwa && (
           <div className="wa-steps">
@@ -261,7 +306,7 @@ const OnboardingModal = ({ onClose, onConnected }: Props) => {
         {existing && !pwa && (
           <div className="wa-steps">
             <ol>
-              <li>{copy('connectStep')}</li>
+              <li>{adding ? t('common.accounts.addStep') : copy('connectStep')}</li>
               <li>{copy('approve')}</li>
             </ol>
             <WalletButton
@@ -272,6 +317,11 @@ const OnboardingModal = ({ onClose, onConnected }: Props) => {
               {connectingWallet ? t('common.buttons.connecting') : t('common.buttons.connectWalletDex')}
             </WalletButton>
             {waiting && <p role="status" className="wa-pending">{copy('pending')}</p>}
+            {problem && (
+              <p role="alert" className="wa-pending">
+                {t(problem === 'other-account' ? 'common.accounts.sameAccount' : `common.accounts.problem.${problem}`)}
+              </p>
+            )}
             <div className="wa-download">
               <p>{copy('install')}</p>
               {device.isMobile ? (
@@ -298,7 +348,7 @@ const OnboardingModal = ({ onClose, onConnected }: Props) => {
             disabled={connectingWallet || importOpen}
             preview={path === 'create'}
             onPreview={() => setPath('create')}
-            onConnected={advanceAfterConnect}
+            onConnected={handleDeviceWallet}
           />
           {!path && (
             <button
@@ -321,7 +371,7 @@ const OnboardingModal = ({ onClose, onConnected }: Props) => {
           <ShieldCheck size={20} aria-hidden="true" />
           <p>{copy('privacy')}</p>
         </div>
-        {!path && (
+        {!path && !adding && (
           <div className="wa-extras">
             <MobileAppCard />
             <AgentOnboardCard />

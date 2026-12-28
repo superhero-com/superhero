@@ -28,6 +28,7 @@ vi.mock('../../hooks/useRoomSession', () => ({
   useRoomSession: () => ({ isUnlocked: true, canUnlock: true, error: null }),
 }));
 
+vi.mock('../ChatAccounts', () => ({ ChatAccounts: () => null }));
 vi.mock('../RoomDirectory', () => ({ RoomDirectory: () => <div>Public rooms</div> }));
 
 const message = (content: string, createdAt: number) => ({

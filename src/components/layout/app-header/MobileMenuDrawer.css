@@ -70,16 +70,7 @@ html[data-mobile-menu='open'] {
   color: #fff;
   cursor: pointer;
 }
-.mobile-menu__name {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-height: 44px;
-  font-size: 18px;
-  cursor: pointer;
-}
-.mobile-menu__name svg { flex: none; color: #beb9cf; }
+.mobile-menu__name { display: block; overflow: hidden; margin-top: 8px; font-size: 18px; line-height: 26px; text-overflow: ellipsis; white-space: nowrap; }
 .mobile-menu__address {
   display: flex;
   align-items: center;

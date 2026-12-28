@@ -2197,13 +2197,22 @@
       "fileWallet": "钱包",
       "fileAccount": "聊天账户"
     },
+    "chatAccounts": {
+      "title": "聊天账户",
+      "add": "添加聊天账户",
+      "pickWallet": "选择钱包",
+      "back": "返回"
+    },
     "accounts": {
       "title": "账户",
-      "hint": "点按账户即可切换。",
-      "chat": "聊天账户",
+      "add": "添加账户",
+      "addStep": "打开钱包，选择要添加的账户。",
+      "sameAccount": "该账户已在此处。请在钱包中选择其他账户，然后重试。",
+      "chatLinked": "聊天：{{npub}}",
+      "linkedTo": "已关联 {{name}}",
       "checking": "正在检查聊天…",
       "failed": "无法检查聊天",
-      "none": "未设置聊天",
+      "none": "未关联聊天账户",
       "confirm": "请在钱包中确认…",
       "kind": {
         "passkey": "通行密钥",
@@ -2211,13 +2220,15 @@
         "extension": "浏览器扩展程序",
         "external": "外部钱包"
       },
+      "source": {
+        "passkey": "通行密钥",
+        "phrase": "恢复短语",
+        "privateKey": "私钥"
+      },
       "note": {
-        "passkey": "来自你的通行密钥",
-        "phrase": "来自你的恢复短语",
-        "imported": "已导入",
         "importNeeded": "需要导入",
         "otherKey": "无法用此钱包打开",
-        "unfinished": "设置未完成"
+        "unfinished": "尚未关联"
       },
       "problem": {
         "other-account": "请在钱包中选择 {{address}}，然后重试。",

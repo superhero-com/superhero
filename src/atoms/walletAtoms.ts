@@ -69,7 +69,8 @@ export const scanningForAccountsAtom = atom<boolean>(false);
 export type ExternalSwitch = 'switched' | 'other-account' | 'not-found' | 'failed';
 type WalletReconnect = {
   reconnect: () => Promise<unknown>;
-  switchTo: (address: string) => Promise<ExternalSwitch>;
+  /** Without an address: to whichever other account the wallet has selected. */
+  switchTo: (address?: string) => Promise<ExternalSwitch>;
 };
 /** Takes a saved session back through the app shell's connection, which outlives any screen. */
 export const reconnectWalletAtom = atom<WalletReconnect>({
@@ -97,6 +98,6 @@ export const hasBalanceAtom = atom((get) => {
 // connected wallet session apart from a fresh visit on the very first render.
 export const walletInfoAtom = atomWithStorage<WalletInfo | undefined>('wallet:walletInfo', undefined, safeLocalJSONStorage, { getOnInit: true });
 
-export type LeftExternalAccount = { address: string; walletInfo?: WalletInfo } | null;
-/** The outside wallet's account the user left for one on this device. Forgotten on log out. */
-export const leftExternalAccountAtom = atomWithStorage<LeftExternalAccount>('wallet:leftExternalAccount', null, safeLocalJSONStorage, { getOnInit: true });
+export type ExternalAccount = { address: string; walletInfo?: WalletInfo };
+/** The accounts of outside wallets used in this browser. Forgotten on log out. */
+export const externalAccountsAtom = atomWithStorage<ExternalAccount[]>('wallet:externalAccounts', [], safeLocalJSONStorage, { getOnInit: true });

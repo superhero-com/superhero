@@ -1,11 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useAtom, useSetAtom, useStore } from 'jotai';
 import {
-  leftExternalAccountAtom, reconnectWalletAtom, walletConnectedAtom, walletInfoAtom,
+  useAtom, useAtomValue, useSetAtom, useStore,
+} from 'jotai';
+import {
+  externalAccountsAtom, reconnectWalletAtom, walletConnectedAtom, walletInfoAtom,
   type ExternalSwitch,
 } from '@/atoms/walletAtoms';
 import { useChatKeyAddresses } from '@/features/chat/hooks/useChatKeyAddresses';
-import { indexForAddress, loadManifest, saveManifest } from '@/features/wallet/manifest-store';
+import { loadManifest, saveManifest } from '@/features/wallet/manifest-store';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { listBrowserAccounts, type BrowserAccount } from './browser-accounts';
 
@@ -17,7 +19,7 @@ export function useAccountSwitch() {
   const { activeAccount, addStaticAccount, setAccounts } = useAeSdk();
   const [walletInfo, setWalletInfo] = useAtom(walletInfoAtom);
   const setWalletConnected = useSetAtom(walletConnectedAtom);
-  const [left, setLeft] = useAtom(leftExternalAccountAtom);
+  const used = useAtomValue(externalAccountsAtom);
   const chatKeys = useChatKeyAddresses();
   const [pending, setPending] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ address: string; reason: SwitchProblem } | null>(null);
@@ -25,18 +27,15 @@ export function useAccountSwitch() {
   const accounts = useMemo(() => listBrowserAccounts({
     manifest: loadManifest(),
     active: activeAccount ? { address: activeAccount, walletInfo } : null,
-    left,
+    used,
     chatKeys,
-  }), [activeAccount, walletInfo, left, chatKeys]);
+  }), [activeAccount, walletInfo, used, chatKeys]);
 
   const switchTo = useCallback(async ({ address, kind }: BrowserAccount): Promise<boolean> => {
     if (address === activeAccount) return true;
     setProblem(null);
     setPending(address);
     const goTo = async () => {
-      if (activeAccount && indexForAddress(activeAccount) === null) {
-        setLeft({ address: activeAccount, walletInfo });
-      }
       setWalletConnected(false);
       setWalletInfo(undefined);
       setAccounts([]);
@@ -62,8 +61,7 @@ export function useAccountSwitch() {
       setPending(null);
     }
   }, [
-    activeAccount, addStaticAccount, setAccounts, setLeft, setWalletConnected, setWalletInfo, store,
-    walletInfo,
+    activeAccount, addStaticAccount, setAccounts, setWalletConnected, setWalletInfo, store,
   ]);
 
   return {

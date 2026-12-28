@@ -6,15 +6,14 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useSetAtom } from 'jotai';
 import {
-  Check, ChevronDown, Copy, Ellipsis, Globe, LogOut, User,
+  Check, Copy, Ellipsis, Globe, LogOut, User,
 } from 'lucide-react';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import AddressAvatar from '@/components/AddressAvatar';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/ae-dropdown-menu';
-import { AccountChatLine } from '@/features/accounts/AccountChatLine';
-import { accountSwitcherOpenAtom } from '@/features/accounts/state';
+import { MenuAccounts } from '@/features/accounts/MenuAccounts';
 import { AccountSettingsItem } from '@/features/profile-images/AccountSettingsDialog';
 import { useViewerAccess } from '@/features/profile-images/useViewerAccess';
 import { useChainName } from '@/hooks/useChainName';
@@ -53,7 +52,6 @@ const MobileMenuDrawer = ({ open, onOpenChange }: Props) => {
   const { disconnectWallet } = useWalletConnect();
   const { signOut } = useViewerAccess();
   const setSettingsOpen = useSetAtom(contentSettingsOpenAtom);
-  const setSwitcherOpen = useSetAtom(accountSwitcherOpenAtom);
   const [experimental] = useExperimentalDex();
   const [stats] = useStatsPreference();
   const { chainName } = useChainName(activeAccount || '');
@@ -168,16 +166,7 @@ const MobileMenuDrawer = ({ open, onOpenChange }: Props) => {
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              <button
-                type="button"
-                className="mobile-menu__name"
-                aria-haspopup="dialog"
-                onClick={() => { onOpenChange(false); setSwitcherOpen(true); }}
-              >
-                <strong className="truncate">{chainName || t('labels.profile')}</strong>
-                <ChevronDown size={18} aria-hidden="true" />
-                <span className="sr-only">{t('accounts.title')}</span>
-              </button>
+              <strong className="mobile-menu__name">{chainName || t('labels.profile')}</strong>
               <button
                 type="button"
                 className="mobile-menu__address"
@@ -190,12 +179,13 @@ const MobileMenuDrawer = ({ open, onOpenChange }: Props) => {
                 {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
               </button>
               <span role="status" className="sr-only">{copied && t('buttons.copied')}</span>
-              <AccountChatLine address={activeAccount} />
+              <MenuAccounts onDone={() => onOpenChange(false)} />
             </div>
           ) : (
             <div className="mobile-menu__account"><ConnectWalletButton block /></div>
           )}
 
+          {activeAccount && <hr />}
           <nav aria-label={t('labels.menu')}>
             {items.filter((item) => !item.secondary).map(row)}
             <hr />

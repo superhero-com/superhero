@@ -2265,13 +2265,22 @@
       "fileWallet": "Wallet",
       "fileAccount": "Chat account"
     },
+    "chatAccounts": {
+      "title": "Chat accounts",
+      "add": "Add chat account",
+      "pickWallet": "Choose a wallet",
+      "back": "Back"
+    },
     "accounts": {
       "title": "Accounts",
-      "hint": "Tap an account to switch.",
-      "chat": "Chat account",
+      "add": "Add account",
+      "addStep": "Open your wallet and select the account you want to add.",
+      "sameAccount": "That account is already here. Select another one in your wallet, then try again.",
+      "chatLinked": "Chat: {{npub}}",
+      "linkedTo": "Linked to {{name}}",
       "checking": "Checking chat…",
       "failed": "Couldn’t check chat",
-      "none": "Chat not set up",
+      "none": "No chat account linked",
       "confirm": "Confirm in your wallet…",
       "kind": {
         "passkey": "Passkey",
@@ -2279,13 +2288,15 @@
         "extension": "Browser extension",
         "external": "External wallet"
       },
+      "source": {
+        "passkey": "Passkey",
+        "phrase": "Recovery phrase",
+        "privateKey": "Private key"
+      },
       "note": {
-        "passkey": "From your passkey",
-        "phrase": "From your recovery phrase",
-        "imported": "Imported",
         "importNeeded": "Import needed",
         "otherKey": "Can’t open with this wallet",
-        "unfinished": "Setup not finished"
+        "unfinished": "Not linked yet"
       },
       "problem": {
         "other-account": "Select {{address}} in your wallet, then try again.",

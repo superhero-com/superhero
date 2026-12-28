@@ -8,6 +8,7 @@ import Spinner from '@/components/Spinner';
 import Identicon from '@/components/Identicon';
 import { Button } from '@/components/ui/button';
 import { useAccount } from '@/hooks';
+import { ChatAccounts } from './ChatAccounts';
 import { RoomDirectory } from './RoomDirectory';
 import { formatMessageTime } from '../utils/formatters';
 import { RoomStatusChip } from './RoomStatusChip';
@@ -73,6 +74,7 @@ export const ChatSidebar = ({ isInbox, onStartChat }: {
           <SquarePen size={17} />
         </button>
       </header>
+      <ChatAccounts address={activeAccount} />
 
       <Link to="/chat?discover" className="chat-explore">
         <Compass size={17} />

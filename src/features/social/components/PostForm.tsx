@@ -431,7 +431,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
     const [{ addItem }, { toStored }] = await Promise.all([
       import('@/features/calendar/store'), import('@/features/calendar/publish'),
     ]);
-    await addItem(activeAccount!, {
+    return addItem(activeAccount!, {
       at,
       channels,
       content: {

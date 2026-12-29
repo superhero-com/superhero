@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useAtomValue } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
 import { AlarmClock, X } from 'lucide-react';
@@ -10,9 +11,11 @@ import { showPublishedPost } from '@/features/social/utils/publishedPost';
 import { useAeSdk } from '@/hooks/useAeSdk';
 import { getSentCall, type SentCall } from '@/libs/sendOnce';
 import { decodeReturnValue, type TransactionReceipt } from '@/libs/sentTransaction';
+import { refreshPost } from './automatic';
 import { headingOf } from './ItemState';
 import { releaseInterrupted, sendKey, settle } from './publish';
-import { changeItem } from './store';
+import { scheduleSessionAtom } from './schedule-api';
+import { changeItem, goesOutAlone } from './store';
 import { phaseOf } from './time';
 import type { CalendarItem } from './types';
 import { useCalendarItems, useNow } from './useCalendar';
@@ -88,6 +91,20 @@ export const CalendarWatcher = ({ owner }: { owner: string }) => {
       follow().catch(() => {}).finally(() => following.current.delete(item.id));
     });
   }, [items, node, now, queryClient]);
+
+  // Posts that go out by themselves: the server knows how they are doing.
+  const session = useAtomValue(scheduleSessionAtom);
+  const nextCheck = useRef(new Map<string, number>());
+  useEffect(() => {
+    if (!node) return;
+    items.filter((item) => item.status === 'scheduled' && goesOutAlone(item)).forEach((item) => {
+      const { id, at, auto } = item;
+      if ((nextCheck.current.get(id) ?? 0) > now) return;
+      const early = auto?.state === 'scheduled' && at > now;
+      nextCheck.current.set(id, now + (early ? Math.min(at - now + 5_000, 300_000) : 20_000));
+      refreshPost(id, node, session?.address === owner ? session.token : undefined).catch(() => {});
+    });
+  }, [items, node, now, owner, session]);
 
   const due = items.filter((item) => ['ready', 'missed'].includes(phaseOf(item, now)));
   const first = due.find((item) => phaseOf(item, now) === 'ready' && item.notifiedFor !== item.at);

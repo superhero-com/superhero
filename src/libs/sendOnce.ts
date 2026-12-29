@@ -70,6 +70,9 @@ async function post(
   }
 }
 
+/** Posts a transaction that is signed already. Safe to repeat. */
+export const postSigned = (node: Node, tx: Encoded.Transaction) => post(node, { tx }, undefined);
+
 /**
  * Signs a contract call and sends it once. Throws only when it was not sent. Otherwise it is saved
  * under `key`, even if the node's answer was lost, and `followSentCall` finds out what became of

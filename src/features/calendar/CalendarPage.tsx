@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Bell, ChevronLeft, ChevronRight, Plus,
+  Bell, ChevronLeft, ChevronRight, Plus, RefreshCw,
 } from 'lucide-react';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import { useAccount } from '@/hooks/useAccount';
+import { explainSchedule } from './explain-schedule';
 import { ItemDialog } from './ItemDialog';
 import { ItemForm } from './ItemForm';
 import { headingOf, KIND_ICONS, PhaseLabel } from './ItemState';
@@ -13,6 +14,7 @@ import {
   addMonths, dayFromKey, dayKey, firstWeekday, isLate, monthDays, phaseOf,
 } from './time';
 import type { CalendarItem } from './types';
+import { useAutomatic, useSchedulingConfig } from './useAutomatic';
 import { useCalendarItems, useNow } from './useCalendar';
 import { useMomentLabel } from './useMomentLabel';
 import { usePublish } from './usePublish';
@@ -68,6 +70,13 @@ const Calendar = ({ owner }: { owner: string }) => {
   const [adding, setAdding] = useState<{ day?: string }>();
   const [editing, setEditing] = useState<string>();
   const [reminders, setReminders] = useState(reminderState);
+  const config = useSchedulingConfig();
+  const automatic = useAutomatic(owner);
+  const [syncError, setSyncError] = useState('');
+  const sync = async () => {
+    setSyncError('');
+    try { await automatic.sync(); } catch (cause) { setSyncError(explainSchedule(t, cause)); }
+  };
 
   const weekStart = firstWeekday(i18n.language, navigator.language);
   const days = useMemo(() => monthDays(month, weekStart), [month, weekStart]);
@@ -114,7 +123,15 @@ const Calendar = ({ owner }: { owner: string }) => {
             {t('remind')}
           </button>
         )}
+        {config && (
+          <button type="button" className="cal-button cal-button--small" disabled={!!automatic.step} onClick={sync}>
+            <RefreshCw size={16} aria-hidden="true" />
+            {t('autoSync')}
+          </button>
+        )}
       </div>
+      {automatic.step && <p role="status">{t(`autoStep_${automatic.step}`)}</p>}
+      {syncError && <p className="cal-error" role="alert">{syncError}</p>}
       {reminders !== 'denied' && <p className="cal-hint">{t('remindHint')}</p>}
       {error && (
         <div className="cal-error" role="alert">
@@ -201,11 +218,12 @@ const Calendar = ({ owner }: { owner: string }) => {
 export const CalendarPage = () => {
   const { t } = useTranslation('calendar');
   const { activeAccount } = useAccount();
+  const config = useSchedulingConfig();
   return (
     <div className="story-page cal-page">
       <header className="cal-head">
         <h1>{t('title')}</h1>
-        <p>{t('savedHere')}</p>
+        <p>{[t('savedHere'), config && t('autoAbout')].filter(Boolean).join(' ')}</p>
       </header>
       {activeAccount ? <Calendar key={activeAccount} owner={activeAccount} /> : (
         <div className="cal-signin">

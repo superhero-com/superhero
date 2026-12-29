@@ -1,13 +1,14 @@
 import WebSocketClient from '@/libs/WebSocketClient';
 import type { TradeConfirmation } from '@/features/trending/libs/submittedTokenOrder';
 import { createInlineSdkAccount } from '@/features/wallet/inline-sdk-account';
+import { postDigest, PostSignatureError } from '@/features/social/utils/postDigest';
 import { useToast } from '@/components/ToastProvider';
 import { bindQuickWallet, stopQuickApprovals } from '@/features/wallet/quick-approval';
 import { indexForAddress } from '@/features/wallet/manifest-store';
 import { requestUnlock } from '@/features/wallet/unlock-broker';
 import { createIndexedDbVaultStore } from '@/features/wallet/vault-store';
 import {
-  type AccountBase, AeSdk, type AeSdkAepp, CompilerHttp, Encoded, Node,
+  type AccountBase, AeSdk, type AeSdkAepp, CompilerHttp, Encoded, hashMessage, Node,
 } from '@aeternity/aepp-sdk';
 import { useAtom, useStore } from 'jotai';
 import {
@@ -101,6 +102,7 @@ export const AeSdkContext = createContext<{
   addStaticAccount: (account: string) => void,
   signMessage: SignMessageFn,
   signAddressLink: SignAddressLinkFn,
+  signPost: (post: { content: string; media: string[] }, address: string) => Promise<string>,
   setActiveNetwork: (network: INetwork) => void,
   setTransactionsQueue: (queue: Record<string, TxQueueEntry>) => void,
   initSdk: () => void,
@@ -309,12 +311,14 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
   const requestSignature = useCallback(async (
     message: string,
     address: string,
-    options?: { request?: MessageSignRequest },
+    // `digest`: sign these bytes, which are not text. `message` is then their hex form.
+    options?: { request?: MessageSignRequest; digest?: Uint8Array },
   ): Promise<unknown> => {
     // Inline accounts live on the static sdk, not the AeSdkAepp, so the aepp
     // attempt below would fail "not connected" and deep-link out to the installed
     // wallet — from the very device that holds the seed.
-    const inline = signMessageInline(address, message);
+    const digest = options?.digest;
+    const inline = digest ? null : signMessageInline(address, message);
     if (inline) return inline;
 
     if (usesExtension()) {
@@ -323,6 +327,12 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       const extension = aeSdkRef.current;
       if (extension.addresses()[0] !== address) throw new AccountChangedError();
       try {
+        if (digest) {
+          // The extension takes messages as text only, so it gets what a message is hashed to.
+          // eslint-disable-next-line no-underscore-dangle
+          return await extension._resolveAccount(address as Encoded.AccountAddress)
+            .unsafeSign(hashMessage(digest as unknown as string));
+        }
         return await extension.signMessage(message);
       } catch (error) {
         const errorMessage = error instanceof Error ? error.message : String(error || '');
@@ -344,6 +354,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     const signUrl = createDeepLinkUrl({
       type: 'sign-message',
       message,
+      encoding: digest ? 'hex' : undefined,
       'x-success': decodeURI(successUrl.href),
       'x-cancel': decodeURI(cancelUrl.href),
     });
@@ -381,6 +392,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
       let newWindow: Window | null = openDeepLink({
         type: 'sign-message',
         message,
+        encoding: digest ? 'hex' : undefined,
         'x-success': decodeURI(successUrl.href),
         'x-cancel': decodeURI(cancelUrl.href),
         target: '_blank',
@@ -475,6 +487,23 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     }
     return signAnyMessage(message, address, options);
   }, [signAnyMessage]);
+
+  /** Signs a post as `post_without_tip_sig` checks it, in a wallet outside this page. */
+  const signPost = useCallback(async (
+    { content, media }: { content: string; media: string[] },
+    address: string,
+  ): Promise<string> => {
+    if (store.get(activeAccountAtom) !== address) throw new AccountChangedError();
+    const digest = postDigest(content, media);
+    const signature = normalizeLinkSignature(
+      await requestSignature(normalizeLinkSignature(digest), address, { digest }),
+    );
+    // A wallet that signed the hex text instead of the bytes, or as another account.
+    if (!verifyLinkMessageSignature(address, digest as unknown as string, signature)) {
+      throw new PostSignatureError();
+    }
+    return signature;
+  }, [requestSignature, store]);
 
   const signAddressLink = useCallback<SignAddressLinkFn>(async (intent, address, options) => {
     const message = buildAddressLinkMessage(intent);
@@ -820,6 +849,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     addStaticAccount,
     signMessage,
     signAddressLink,
+    signPost,
     setActiveNetwork,
     setTransactionsQueue,
     initSdk,
@@ -836,6 +866,7 @@ export const AeSdkProvider = ({ children }: { children: React.ReactNode }) => {
     scanForAccounts,
     signMessage,
     signAddressLink,
+    signPost,
     setActiveAccount,
     setAccounts,
     addStaticAccount,

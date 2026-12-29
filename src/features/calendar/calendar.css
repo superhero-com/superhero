@@ -62,7 +62,12 @@
 .cal-phase { display:inline-flex; align-items:center; gap:4px; }
 .cal-phase--ready { color:#e6ff38; }
 .cal-phase--missed { color:#ffb3d6; }
-.cal-phase--sending svg { animation:cal-spin 1.2s linear infinite; }
+.cal-item--automatic { border-inline-start-color:#77eeef; }
+.cal-phase--automatic { color:#77eeef; }
+.cal-fee { display:grid; gap:8px; margin:0; padding:12px; background:#231c38; border:1px solid #493b5f; border-radius:7px; }
+.cal-fee div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 12px; }
+.cal-fee dd { margin:0; margin-inline-start:auto; font-weight:700; overflow-wrap:anywhere; }
+.cal-phase:is(.cal-phase--sending,.cal-phase--paying) svg { animation:cal-spin 1.2s linear infinite; }
 @keyframes cal-spin { to { transform:rotate(360deg); } }
 
 .cal-dialog { width:calc(100% - 24px); max-width:500px; max-height:calc(100dvh - 24px); overflow-y:auto; color:#fff; background:#19142a; border:1px solid #635082; border-top:3px solid #e6ff38; border-radius:8px; padding:20px; }
@@ -113,4 +118,4 @@
   .cal-day-add svg { opacity:1; }
 }
 @media (min-width:768px) { .cal-empty--month { display:none; } }
-@media (prefers-reduced-motion:reduce) { .cal-phase--sending svg { animation:none; } }
+@media (prefers-reduced-motion:reduce) { .cal-phase:is(.cal-phase--sending,.cal-phase--paying) svg { animation:none; } }

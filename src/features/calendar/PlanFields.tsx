@@ -36,7 +36,7 @@ export const TimeFields = ({ plan, onChange, disabled }: {
 };
 
 export const ChannelFields = ({
-  plan, onChange, kind, x, hasText = true, hasImages, disabled,
+  plan, onChange, kind, x, hasText = true, hasImages, onSuperhero, disabled,
 }: {
   plan: Plan;
   onChange: (plan: Plan) => void;
@@ -44,6 +44,8 @@ export const ChannelFields = ({
   x: XAccount;
   hasText?: boolean;
   hasImages?: boolean;
+  /** It is signed and paid for on Superhero, so it stays there. */
+  onSuperhero?: boolean;
   disabled?: boolean;
 }) => {
   const { t } = useTranslation('calendar');
@@ -69,7 +71,7 @@ export const ChannelFields = ({
           id={`${id}-superhero`}
           checked={channels.superhero}
           // Only a post can go to X alone: X gets the Superhero link of the others.
-          disabled={disabled || kind !== 'post' || !canUseX}
+          disabled={disabled || onSuperhero || kind !== 'post' || !canUseX}
           onCheckedChange={(checked) => set({ superhero: checked === true })}
         />
         <span>Superhero</span>

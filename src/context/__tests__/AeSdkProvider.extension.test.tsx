@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import {
-  AccountMemory, buildTx, type Encoded, Tag,
+  AccountMemory, buildTx, decode, encode, type Encoded, Encoding, hash, Tag, verifyMessageSignature,
 } from '@aeternity/aepp-sdk';
 import { act, renderHook } from '@testing-library/react';
 import { createStore, Provider as JotaiProvider } from 'jotai';
@@ -172,6 +172,42 @@ describe('AeSdkProvider with an extension', () => {
       await expect(appSdk.signMessage(MESSAGE, first.address)).rejects.toThrow(AccountChangedError);
       expect(request).not.toHaveBeenCalled();
       expect(window.open).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('signing a post for later', () => {
+    const post = { content: 'Hello', media: ['one'] };
+    const digest = hash('Helloone');
+    /** Signs the raw bytes it is given, as the extension does. */
+    const signWith = (account: AccountMemory) => async (
+      _method: string,
+      { data }: { data: string },
+    ) => ({
+      signature: encode(
+        await account.unsafeSign(decode(data as Encoded.Bytearray)),
+        Encoding.Signature,
+      ),
+    });
+
+    it('gets a signature the contract accepts', async () => {
+      request.mockImplementation(signWith(first));
+      const signature = await appSdk.signPost(post, first.address);
+      expect(verifyMessageSignature(
+        digest as unknown as string,
+        Buffer.from(signature, 'hex'),
+        first.address,
+      )).toBe(true);
+      expect(request).toHaveBeenCalledOnce();
+    });
+
+    it('refuses the signature of another account', async () => {
+      request.mockImplementation(signWith(second));
+      await expect(appSdk.signPost(post, first.address)).rejects.toThrow();
+    });
+
+    it('passes on that the user declined', async () => {
+      request.mockRejectedValue(new Error('Operation rejected by user'));
+      await expect(appSdk.signPost(post, first.address)).rejects.toThrow('Operation rejected by user');
     });
   });
 

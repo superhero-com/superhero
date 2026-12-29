@@ -4,14 +4,14 @@ import {
 } from '@/libs/sendOnce';
 import type { TransactionReceipt } from '@/libs/sentTransaction';
 import type { Node } from '@aeternity/aepp-sdk';
-import { changeItem, CalendarStorageError } from './store';
+import { changeItem, CalendarStorageError, goesOutAlone } from './store';
 import type { CalendarItem, StoredImage } from './types';
 
 /** What the one transaction of an item is saved under until the chain settles it. */
 export const sendKey = (id: string) => `calendar:${id}`;
 
 /** Runs while no other tab does the same for this item, or not at all. */
-async function whileAlone<T>(id: string, run: () => Promise<T>): Promise<T | undefined> {
+export async function whileAlone<T>(id: string, run: () => Promise<T>): Promise<T | undefined> {
   if (!navigator.locks) throw new CalendarStorageError('unavailable');
   return navigator.locks.request(sendKey(id), { ifAvailable: true }, async (lock) => (
     lock ? run() : undefined
@@ -19,7 +19,8 @@ async function whileAlone<T>(id: string, run: () => Promise<T>): Promise<T | und
 }
 
 const canPublish = (item: CalendarItem) => (
-  item.channels.superhero && (item.status === 'scheduled' || item.status === 'review')
+  item.channels.superhero && !goesOutAlone(item)
+  && (item.status === 'scheduled' || item.status === 'review')
 );
 
 /**

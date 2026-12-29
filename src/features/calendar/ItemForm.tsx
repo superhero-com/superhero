@@ -11,15 +11,19 @@ import { SHORTS_ENABLED } from '@/shorts-enabled';
 import { TITLE_MAX, validateArticle } from '@/features/articles/editor-rules';
 import { serializeMentions } from '@/features/social/utils/mentions';
 import { compressPostImage, MAX_POST_IMAGES, POST_IMAGE_ACCEPT } from '@/features/social/utils/postImages';
+import { ApprovePost } from './ApprovePost';
+import { explainSchedule } from './explain-schedule';
 import {
   ChannelFields, readPlan, TimeFields, type Plan,
 } from './PlanFields';
 import { toBlob, toStored } from './publish';
+import { ScheduleError } from './schedule-api';
 import {
-  addItem, CalendarStorageError, editItem, getImages,
+  addItem, CalendarStorageError, editItem, getImages, goesOutAlone,
 } from './store';
 import { dayKey, suggestedMoment, timeKey } from './time';
 import type { CalendarContent, CalendarItem, StoredImage } from './types';
+import { canGoOutAlone, useAutomatic, useSchedulingConfig } from './useAutomatic';
 import type { XAccount } from './useXAccount';
 
 const POST_MAX = 280;
@@ -74,18 +78,28 @@ export const ItemForm = ({
   const [images, setImages] = useState<StoredImage[]>([]);
   // An item is not saved before its images are here, which would delete them.
   const [ready, setReady] = useState(!item?.imageCount);
+  const loaded = useRef(images);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const config = useSchedulingConfig();
+  const { step, change } = useAutomatic(owner);
+  const [added, setAdded] = useState<CalendarItem>();
+  const paid = !!item && goesOutAlone(item);
+  // Scheduled on another device: its images are signed, but not here.
+  const elsewhere = paid && !item.imageCount ? item.auto!.media.length : 0;
   const kind = content?.kind ?? 'post';
   const itemId = item?.id;
-  const explain = (cause: unknown) => (cause instanceof CalendarStorageError ? t(`storage_${cause.code}`)
-    : t('saveFailed', { message: cause instanceof Error ? cause.message : '' }));
+  const explain = (cause: unknown) => {
+    if (cause instanceof ScheduleError) return explainSchedule(t, cause);
+    return cause instanceof CalendarStorageError ? t(`storage_${cause.code}`)
+      : t('saveFailed', { message: cause instanceof Error ? cause.message : '' });
+  };
   const explainRef = useRef(explain);
   explainRef.current = explain;
   useEffect(() => {
     if (!itemId) return;
     getImages(itemId).then(
-      (stored) => { setImages(stored); setReady(true); },
+      (stored) => { loaded.current = stored; setImages(stored); setReady(true); },
       (cause) => setError(explainRef.current(cause)),
     );
   }, [itemId]);
@@ -97,8 +111,8 @@ export const ItemForm = ({
     setError('');
     try {
       if (images.length + files.length > MAX_POST_IMAGES) throw new Error(t('tooManyImages', { max: MAX_POST_IMAGES }));
-      const added = await toStored(await Promise.all(files.map(compressPostImage)));
-      setImages((current) => [...current, ...added].slice(0, MAX_POST_IMAGES));
+      const more = await toStored(await Promise.all(files.map(compressPostImage)));
+      setImages((current) => [...current, ...more].slice(0, MAX_POST_IMAGES));
     } catch (cause) {
       setError(explain(cause));
     }
@@ -111,7 +125,7 @@ export const ItemForm = ({
       if (wrong.title || wrong.body) { setError(t(`social:${wrong.title ?? wrong.body}`, { max: TITLE_MAX })); return undefined; }
       return { ...content, title, body };
     }
-    if (!length && !images.length) { setError(t('emptyPost')); return undefined; }
+    if (!length && !images.length && !elsewhere) { setError(t('emptyPost')); return undefined; }
     if (length > POST_MAX) { setError(t('longPost', { max: POST_MAX })); return undefined; }
     const topic = content?.topic && text.toLowerCase().includes(content.topic)
       ? content.topic : undefined;
@@ -135,8 +149,17 @@ export const ItemForm = ({
     setError('');
     try {
       const saved = { at: read.at, channels, content: next };
-      if (!item) await addItem(owner, saved, images);
-      else if (!await editItem(item.id, saved, images)) throw new Error(t('changedElsewhere'));
+      if (paid) await change(item, saved, images === loaded.current ? undefined : images);
+      else if (item) {
+        if (!await editItem(item.id, saved, images)) throw new Error(t('changedElsewhere'));
+      } else {
+        const created = await addItem(owner, saved, images);
+        if (canGoOutAlone(created, config, Date.now())) {
+          setAdded(created);
+          setSaving(false);
+          return;
+        }
+      }
       onClose();
     } catch (cause) {
       setError(explain(cause));
@@ -150,6 +173,15 @@ export const ItemForm = ({
       {SHORTS_ENABLED && <Link to={`/shorts/studio/upload?schedule=${plan.day}`}>{t('uploadReel')}</Link>}
     </p>
   );
+  if (added && config) {
+    return (
+      <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+        <DialogContent className="cal-dialog">
+          <ApprovePost item={added} config={config} onClose={onClose} />
+        </DialogContent>
+      </Dialog>
+    );
+  }
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
       <DialogContent className="cal-dialog">
@@ -170,7 +202,8 @@ export const ItemForm = ({
                 images={images}
                 onRemove={(index) => setImages((all) => all.filter((_, at) => at !== index))}
               />
-              {images.length < MAX_POST_IMAGES && (
+              {!!elsewhere && <p className="cal-hint">{t('autoImagesElsewhere')}</p>}
+              {!elsewhere && images.length < MAX_POST_IMAGES && (
                 <button type="button" className="cal-button cal-button--small" disabled={saving || !ready} onClick={() => file.current?.click()}>
                   <ImagePlus size={17} aria-hidden="true" />
                   {t('addImage')}
@@ -198,9 +231,12 @@ export const ItemForm = ({
             kind={kind}
             x={x}
             hasText={kind !== 'post' || !!length}
-            hasImages={!!images.length}
+            hasImages={!!images.length || !!elsewhere}
+            onSuperhero={paid}
             disabled={saving}
           />
+          {paid && <p className="cal-hint">{t('autoEditHint')}</p>}
+          {step && <p role="status">{t(`autoStep_${step}`)}</p>}
           {error && <p className="cal-error" role="alert">{error}</p>}
           <div className="cal-actions">
             <button type="submit" className="cal-button cal-button--main" disabled={saving || !ready}>{t(item ? 'save' : 'schedule')}</button>

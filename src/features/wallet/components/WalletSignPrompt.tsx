@@ -28,7 +28,7 @@ import type { SigningContext, UnlockProvider } from '../inline-signer';
 const isSignatureContext = (
   c?: SigningContext,
 ): c is Extract<SigningContext, { payload: string }> => (
-  c?.kind === 'transaction' || c?.kind === 'message'
+  c?.kind === 'transaction' || c?.kind === 'message' || c?.kind === 'scheduled-post'
 );
 
 /**
@@ -199,15 +199,18 @@ const WalletSignPrompt = () => {
   const canPasskey = hasFactor(record, 'webauthn-prf');
   const canPassphrase = hasFactor(record, 'passphrase');
   const canRecovery = hasFactor(record, 'recovery-code');
-  const summary = context?.kind === 'transaction' ? summarizeTransaction(context.payload) : null;
+  const hasTransaction = context?.kind === 'transaction'
+    || (context?.kind === 'scheduled-post' && context.payload !== '');
+  const summary = hasTransaction ? summarizeTransaction(context.payload) : null;
 
   // Fail closed: a transaction we could not decode cannot be explained, so it
   // cannot be approved here. No user-verification controls are offered — only
   // Cancel — so there is no "show raw bytes and click anyway" path.
-  const blockApproval = context?.kind === 'transaction' && !summary;
+  const blockApproval = hasTransaction && !summary;
 
   let heading = 'Confirm it’s you';
   if (context?.kind === 'transaction') heading = 'Confirm this transaction';
+  else if (context?.kind === 'scheduled-post') heading = hasTransaction ? 'Sign and pay for this post' : 'Sign this post';
   else if (context?.kind === 'message') heading = 'Sign this message';
   else if (context?.kind === 'chat-session') heading = 'Unlock chat';
   else if (context?.kind === 'nostr-link') heading = 'Link your chat identity';
@@ -217,6 +220,10 @@ const WalletSignPrompt = () => {
   let grantDescription = 'You’re approving this one signature only.';
   if (quickLimit) {
     grantDescription = 'Check the details, then sign once or start quick approvals.';
+  } else if (context?.kind === 'scheduled-post') {
+    grantDescription = hasTransaction
+      ? 'You’re approving two things: this post, which Superhero publishes for you, and the payment for it.'
+      : 'You’re approving this post, which Superhero publishes for you. It replaces the one you signed before.';
   } else if (context?.kind === 'chat-session') {
     grantDescription = 'This unlocks your chat identity, which stays available while you are '
       + `using chat and locks itself after ${context.idleMinutes} minutes idle. `
@@ -303,6 +310,21 @@ const WalletSignPrompt = () => {
                 {/* ---------- WYSIWYS: exactly what is about to be signed ---------- */}
                 {isSignatureContext(context) && (
                   <div className="mb-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                    {context.kind === 'scheduled-post' && (
+                      <div className="mb-3 border-b border-white/10 pb-3">
+                        <p className="text-sm font-medium mb-1">
+                          <bdi dir="ltr">
+                            {`Post on ${new Date(context.post.publishAt).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}`}
+                          </bdi>
+                        </p>
+                        {context.post.content && (
+                          <p className="text-sm break-words whitespace-pre-wrap text-white" dir="auto">{context.post.content}</p>
+                        )}
+                        {context.post.media.map((reference) => (
+                          <p key={reference} className="mt-1 text-[10px] font-mono break-all text-white/70">{`Image ${reference}`}</p>
+                        ))}
+                      </div>
+                    )}
                     {summary && <SummaryBlock summary={summary} sponsored={context.kind === 'transaction' && context.innerTx === true} />}
                     {summary && context.kind === 'transaction' && context.innerTx === true && (
                       <p className="mt-2 text-xs text-white/70">
@@ -310,7 +332,7 @@ const WalletSignPrompt = () => {
                         with the call.
                       </p>
                     )}
-                    {context.kind === 'transaction' && !summary && (
+                    {blockApproval && (
                       <div className="flex items-start gap-2 text-xs text-amber-300">
                         <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>
@@ -335,7 +357,7 @@ const WalletSignPrompt = () => {
                     )}
                     {/* The exact bytes, always available — the summary is a convenience,
                         this is the ground truth the signature covers. */}
-                    {context.kind === 'transaction' && (
+                    {hasTransaction && (
                       <details className="mt-2">
                         <summary className="cursor-pointer text-[11px] text-muted-foreground hover:text-white/80">
                           Show raw transaction

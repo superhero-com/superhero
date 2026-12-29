@@ -1,14 +1,21 @@
+import { goesOutAlone } from './store';
 import type { CalendarItem } from './types';
 
 export const LATE_AFTER_MS = 15 * 60_000;
 export const MISSED_AFTER_MS = 24 * 60 * 60_000;
 
+/** `paying` waits for its payment to be confirmed, `automatic` goes out by itself. */
 export type Phase =
-  | 'scheduled' | 'ready' | 'missed' | 'sending' | 'review' | 'opened' | 'published';
+  | 'scheduled' | 'paying' | 'automatic' | 'ready' | 'missed' | 'sending' | 'review' | 'opened'
+  | 'published';
 
 /** What an item is at `now`. A missed one can still be published by hand. */
 export function phaseOf(item: CalendarItem, now: number): Phase {
   if (item.status !== 'scheduled') return item.status;
+  if (goesOutAlone(item)) {
+    if (item.auto?.state === 'publishing') return 'sending';
+    return item.auto?.state === 'scheduled' ? 'automatic' : 'paying';
+  }
   if (!item.channels.superhero && item.x) return item.x === 'posted' ? 'published' : 'opened';
   if (item.at > now) return 'scheduled';
   return now - item.at > MISSED_AFTER_MS ? 'missed' : 'ready';

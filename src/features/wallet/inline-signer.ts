@@ -18,8 +18,11 @@
  * Chat's separate nostr-only key is never used for transactions.
  */
 import { type Encoded } from '@aeternity/aepp-sdk';
+import { postDigest } from '@/features/social/utils/postDigest';
 import { deriveSigner } from './derivation';
 import { unlockVault, type VaultRecord } from './vault-record';
+
+export type ScheduledPostText = { content: string; media: string[]; publishAt: number };
 
 /**
  * What the signer is about to sign, handed to the UnlockProvider so the confirm
@@ -30,6 +33,12 @@ export type SigningContext =
   /** the exact bytes being signed: the `tx_…` string, or the message text. */
   | { kind: 'transaction'; payload: string; networkId?: string; innerTx?: boolean; quickLimit?: string }
   | { kind: 'message'; payload: string; networkId?: string }
+  /**
+   * Signatures for one approval: the post, and the payment (`payload`) for publishing it. The
+   * payload is empty when only the text of a post that is paid for changes.
+   * The post is signed as a hash, so the prompt must show the text and media it stands for.
+   */
+  | { kind: 'scheduled-post'; payload: string; networkId?: string; post: ScheduledPostText }
   /**
    * Not a signature: unlocking the chat identity. The derived nostr key is then
    * cached for a rolling idle window (`nostr-session.ts`), so the prompt must
@@ -165,6 +174,27 @@ export class InlineWalletSigner {
     return this.#withSigningAccount(
       { kind: 'message', payload: message },
       (account) => account.signMessage(message),
+    );
+  }
+
+  /** Signs a post and the payment for publishing it. The digest is made here from what is shown. */
+  async signScheduledPost(
+    post: ScheduledPostText,
+    payment?: Encoded.Transaction,
+    networkId = this.#networkId,
+  ): Promise<{ signature: Uint8Array; payment?: Encoded.Transaction }> {
+    return this.#withSigningAccount(
+      {
+        kind: 'scheduled-post', payload: payment ?? '', networkId, post,
+      },
+      async (account) => ({
+        // Declared as text, but the SDK signs the bytes it is given.
+        signature: await account.signMessage(
+          postDigest(post.content, post.media) as unknown as string,
+        ),
+        payment: payment
+          ? await account.signTransaction(payment, { networkId }) : undefined,
+      }),
     );
   }
 }

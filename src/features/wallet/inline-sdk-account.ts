@@ -7,7 +7,7 @@
 import {
   getBalance, getExecutionCost, InvalidTxError, Tag, unpackTx, type Encoded, type Node,
 } from '@aeternity/aepp-sdk';
-import type { UnlockProvider } from './inline-signer';
+import type { ScheduledPostText, UnlockProvider } from './inline-signer';
 import { prepareQuickApproval } from './quick-approval';
 import type { QuickIntent } from './quick-policy';
 import type { UnlockResult } from './unlock-broker';
@@ -98,6 +98,11 @@ export interface InlineSdkAccount {
   readonly supportsQuickApproval: true;
   signTransaction(tx: Encoded.Transaction, options?: SignOptions): Promise<Encoded.Transaction>;
   signMessage(message: string): Promise<Uint8Array>;
+  /** One confirmation for the post and its payment. Always asks, also during quick approvals. */
+  signScheduledPost(
+    post: ScheduledPostText,
+    payment?: Encoded.Transaction,
+  ): Promise<{ signature: Uint8Array; payment?: Encoded.Transaction }>;
   unsafeSign(): Promise<never>;
   sign(): Promise<never>;
   signTypedData(): Promise<never>;
@@ -163,6 +168,9 @@ export function createInlineSdkAccount(opts: InlineSdkAccountOpts): InlineSdkAcc
     },
     async signMessage(message) {
       return (await signerNow()).signMessage(message);
+    },
+    async signScheduledPost(post, payment) {
+      return (await signerNow()).signScheduledPost(post, payment);
     },
     async unsafeSign() { return notSupported('unsafeSign'); },
     async sign() { return notSupported('sign'); },

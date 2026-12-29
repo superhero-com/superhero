@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import {
-  AlarmClock, CheckCircle2, CircleAlert, Clock3, ExternalLink, LoaderCircle, ScanEye,
+  AlarmClock, CalendarCheck, CheckCircle2, CircleAlert, Clock3, ExternalLink, LoaderCircle, ScanEye,
 } from 'lucide-react';
 import { Feed, Paper, Reel } from '@/components/layout/app-header/InkIcons';
 import type { Phase } from './time';
@@ -8,6 +8,8 @@ import type { CalendarContent } from './types';
 
 const PHASE_ICONS = {
   scheduled: Clock3,
+  paying: LoaderCircle,
+  automatic: CalendarCheck,
   ready: AlarmClock,
   missed: CircleAlert,
   sending: LoaderCircle,

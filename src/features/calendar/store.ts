@@ -146,21 +146,31 @@ export async function changeItem(
   return saved;
 }
 
+/** The server publishes this item, or may. Here it must not be published, changed or deleted. */
+export const goesOutAlone = ({ auto }: Pick<CalendarItem, 'auto'>) => (
+  !!auto && ['approving', 'awaiting_payment', 'scheduled', 'publishing'].includes(auto.state)
+);
+
 /** Changes the plan of an item that is not being published, and clears its last failure. */
 export const editItem = (
   id: string,
   next: Partial<NewCalendarItem>,
   images?: StoredImage[],
 ) => changeItem(id, (item) => (
-  item.status === 'scheduled' && !item.x ? { ...item, ...next, failure: undefined } : undefined
+  item.status === 'scheduled' && !item.x && !goesOutAlone(item)
+    ? {
+      ...item, ...next, failure: undefined, auto: undefined,
+    } : undefined
 ), images);
 
-/** False when the item is being published, which deleting it would not stop. */
+/** False when the item is being published or goes out by itself: deleting won't stop that. */
 export async function deleteItem(id: string): Promise<boolean> {
   const deleted = await transact<boolean>('readwrite', (items, images, done) => {
     const read = items.get(id);
     read.onsuccess = () => {
-      if (read.result?.status === 'sending') { done(false); return; }
+      const item: CalendarItem | undefined = read.result;
+      const open = item?.status === 'scheduled' && goesOutAlone(item);
+      if (item?.status === 'sending' || open) { done(false); return; }
       items.delete(id);
       images.delete(id);
       done(true);

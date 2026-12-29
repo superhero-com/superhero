@@ -5,12 +5,14 @@ import { Check } from 'lucide-react';
 import {
   Dialog, DialogContent, DialogDescription, DialogTitle,
 } from '@/components/ui/dialog';
+import { ApprovePost } from './ApprovePost';
 import {
   ChannelFields, readPlan, TimeFields, type Plan,
 } from './PlanFields';
 import { CalendarStorageError } from './store';
 import { dayKey, suggestedMoment, timeKey } from './time';
-import type { CalendarChannels, CalendarKind } from './types';
+import type { CalendarChannels, CalendarItem, CalendarKind } from './types';
+import { canGoOutAlone, useSchedulingConfig } from './useAutomatic';
 import { useMomentLabel } from './useMomentLabel';
 import { useXAccount } from './useXAccount';
 import './calendar.css';
@@ -26,7 +28,8 @@ export type ScheduleDialogProps = {
   progress?: string;
   /** What the page knows about a save that failed. */
   problem?: string;
-  onSave: (at: number, channels: CalendarChannels) => Promise<void>;
+  /** Returns the item when it is a post, which can then be signed and paid for ahead. */
+  onSave: (at: number, channels: CalendarChannels) => Promise<CalendarItem | void>;
   /** `saved` tells the page to clear what is now in the calendar. */
   onClose: (saved: boolean) => void;
 };
@@ -45,6 +48,8 @@ export const ScheduleDialog = ({
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<number>();
+  const config = useSchedulingConfig();
+  const [approving, setApproving] = useState<CalendarItem>();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -56,7 +61,8 @@ export const ScheduleDialog = ({
     setError('');
     setSaving(true);
     try {
-      await onSave(read.at, plan.channels);
+      const item = await onSave(read.at, plan.channels);
+      if (item && canGoOutAlone(item, config, Date.now())) setApproving(item);
       setSaved(read.at);
     } catch (cause) {
       setError(cause instanceof CalendarStorageError ? t(`storage_${cause.code}`)
@@ -69,7 +75,10 @@ export const ScheduleDialog = ({
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(saved !== undefined); }}>
       <DialogContent className="cal-dialog" hideClose={saving}>
-        {saved !== undefined ? (
+        {approving && config && (
+          <ApprovePost item={approving} config={config} onClose={() => onClose(true)} />
+        )}
+        {!approving && saved !== undefined && (
           <>
             <DialogTitle>
               <Check size={22} aria-hidden="true" />
@@ -82,7 +91,8 @@ export const ScheduleDialog = ({
               <button type="button" className="cal-button" onClick={() => onClose(true)}>{t('done')}</button>
             </div>
           </>
-        ) : (
+        )}
+        {saved === undefined && (
           <form onSubmit={submit} noValidate>
             <DialogTitle>{t(`schedule_${kind}`)}</DialogTitle>
             <DialogDescription>{t('savedHere')}</DialogDescription>

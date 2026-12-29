@@ -19,8 +19,28 @@ export type CalendarContent = PostContent | ArticleContent | ReelContent;
 
 export type CalendarChannels = { superhero: boolean; x: boolean };
 
-/** Why the last try did not publish. All of them leave the item safe to publish again. */
-export type CalendarFailure = 'reverted' | 'expired' | 'superseded' | 'interrupted';
+/**
+ * Why the last try did not publish. All of them leave the item safe to publish again.
+ * `approval`: its payment was signed but never sent, so it does not go out by itself.
+ */
+export type CalendarFailure = 'reverted' | 'expired' | 'superseded' | 'interrupted' | 'approval';
+
+/** A post its author signed and paid for ahead, which the server publishes at its time. */
+export type AutomaticPost = {
+  /** Its id on the server. */
+  id: string;
+  /** Manages it on the server. Missing when it was scheduled on another device. */
+  token?: string;
+  /** What was paid for publishing it, in aettos. */
+  amount: string;
+  /** The references of its images, which the signature covers. */
+  media: string[];
+  /** `approving`: signed and paid for in this browser, not yet confirmed by the server. */
+  state: 'approving' | 'awaiting_payment' | 'scheduled' | 'publishing' | 'published'
+    | 'missed' | 'failed' | 'payment_failed' | 'cancelled';
+  failure?: string;
+  publishHash?: string;
+};
 
 export type CalendarItem = {
   id: string;
@@ -37,6 +57,7 @@ export type CalendarItem = {
    */
   status: 'scheduled' | 'sending' | 'review' | 'published';
   failure?: CalendarFailure;
+  auto?: AutomaticPost;
   /** Where it is on Superhero, as a path in this app. */
   path?: string;
   /** Superhero can't see what happens on X: `posted` is only ever set by the user. */
@@ -48,4 +69,4 @@ export type CalendarItem = {
   dismissedFor?: number;
 };
 
-export type NewCalendarItem = Pick<CalendarItem, 'at' | 'content' | 'channels'>;
+export type NewCalendarItem = Pick<CalendarItem, 'at' | 'content' | 'channels' | 'auto'>;

@@ -41,6 +41,16 @@ describe('phases', () => {
     expect(phaseOf(item(at, { status: 'published' }), at + 48 * HOUR)).toBe('published');
   });
 
+  it.each([
+    ['approving', 'paying'], ['awaiting_payment', 'paying'], ['scheduled', 'automatic'],
+    ['publishing', 'sending'], ['missed', 'ready'], ['payment_failed', 'ready'],
+  ] as const)('shows a post the server has as %s as %s', (state, phase) => {
+    const auto = {
+      id: 'a', amount: '1', media: [], state,
+    };
+    expect(phaseOf(item(at, { auto }), at)).toBe(phase);
+  });
+
   it('only calls a post for X published once the user said so', () => {
     const channels = { superhero: false, x: true };
     expect(phaseOf(item(at, { channels, x: 'opened' }), at)).toBe('opened');

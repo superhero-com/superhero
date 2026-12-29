@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarStorageError, listItems, subscribeCalendar } from './store';
+import {
+  CalendarStorageError, getItem, listItems, subscribeCalendar,
+} from './store';
 import type { CalendarItem } from './types';
 
 type Loaded = { owner: string; items: CalendarItem[]; error?: CalendarStorageError };
@@ -23,6 +25,22 @@ export function useCalendarItems(owner: string | undefined) {
   return {
     items: own?.items ?? [], error: own?.error, loading: !!owner && !own, reload,
   };
+}
+
+/** `item` as the calendar has it now. The last one seen stays once it is deleted. */
+export function useCalendarItem(item: CalendarItem) {
+  const [current, setCurrent] = useState(item);
+  const { id } = item;
+  useEffect(() => {
+    let mounted = true;
+    const read = () => {
+      getItem(id).then((next) => { if (mounted && next) setCurrent(next); }, () => {});
+    };
+    read();
+    const stop = subscribeCalendar(read);
+    return () => { mounted = false; stop(); };
+  }, [id]);
+  return current;
 }
 
 /** The time, often enough for an item to turn ready within seconds of its time. */

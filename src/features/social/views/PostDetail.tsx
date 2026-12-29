@@ -17,7 +17,7 @@ import { Head } from '../../../seo/Head';
 import { PostsService, PostDto } from '../../../api/generated';
 import AeButton from '../../../components/AeButton';
 import LeftRail from '../../../components/layout/LeftRail';
-import RightRail from '../../../components/layout/RightRail';
+import RightRail from '../../../components/layout/DeferredRightRail';
 import Shell from '../../../components/layout/Shell';
 import { extractParentId } from '../utils/postParent';
 import ReplyToFeedItem from '../components/ReplyToFeedItem';
@@ -27,6 +27,7 @@ import CommentForm from '../components/CommentForm';
 import { resolvePostByKey } from '../utils/resolvePost';
 import { usePostTipSummary } from '../hooks/usePostTipSummary';
 import { usePostTips } from '../hooks/usePostTips';
+import '../components/FeedEdition.css';
 import './PostDetail.css';
 import { track } from '../../../lib/journey';
 
@@ -280,7 +281,7 @@ const PostDetail = ({ standalone = true }: { standalone?: boolean } = {}) => {
   const shown = postData ? newestArticlePost(postData as PostDto) : null;
   const media = postMediaUrls(shown?.media);
   const content = (
-    <div className="post-detail">
+    <div className="post-detail sh-feed">
       {postData ? (
         <Head
           title={`Post on Superhero.com: "${shown?.content?.slice(0, 100) || 'Post'}"`}

@@ -1,0 +1,419 @@
+/* Liquidity and market explorer */
+
+/* The two ink panels share one file, with the image clipped at the gutter. */
+.market-intro .exchange-art::before { background-image:url('/manifesto/pools.webp'); }
+.market-intro .market-art--chart::before { top:auto; bottom:0; }
+.market-intro { margin-bottom:16px; }
+.market-intro .exchange-copy { padding-block:clamp(15px,1.7cqw,24px); }
+.app-routes-container .dex-workspace .market-intro .exchange-copy :is(h1,#dex-token-title,#dex-tx-title,#dex-pool-title) {
+  color:var(--ink-yellow);
+  font:400 clamp(34px,4.45cqw,56px)/1.13 var(--ink-type);
+  margin:6px 0 8px;
+  text-transform:uppercase;
+  letter-spacing:0;
+}
+.market-intro .exchange-copy a,.pool-shortcuts :is(a,button) {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  color:var(--ink-cyan);
+  font-size:14px;
+  line-height:1.3;
+  font-weight:700;
+  min-height:34px;
+  text-decoration:none;
+}
+.market-intro .exchange-copy a { margin:7px 0 -4px; }
+.market-intro a:hover,.pool-shortcuts a:hover { color:var(--ink-yellow); }
+.market-intro--tx .exchange-art::after { background:var(--ink-pink); }
+.market-intro--tokens .exchange-art::after { background:var(--ink-yellow); }
+.app-routes-container .dex-workspace .exchange.dex-token-explorer {
+  --token-explorer-surface: #181325;
+  --token-explorer-text:#fbf8ff;
+  --token-explorer-muted:#c3b9d8;
+  --token-explorer-border:#3a324b;
+  --token-explorer-blue:#7cf4e8;
+  --token-explorer-selected:#2d2543;
+  --accent-color:var(--ink-cyan);
+  --standard-font-color:#faf7ff;
+  --light-font-color:#c7bed8;
+  --glass-border:#39324c;
+  --glass-bg:#171322;
+  color-scheme:dark;
+  margin:0 auto 28px;
+  container-name:token-explorer exchange;
+}
+/* Page and route-level styles should not resize other form or chat controls. */
+.liquidity-page .exchange-grid { margin-top:0; grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); }
+.pool-workbench { display:grid; gap:14px; min-width:0; grid-template-columns:minmax(0,1fr); }
+.liquidity-page :is(#my-liquidity,#liquidity-forms-section,#pool-practice),
+.market-detail #pool-transactions { scroll-margin-top:24px; }
+.pool-shortcuts {
+  display:flex;
+  gap:8px;
+  align-items:center;
+  flex-wrap:wrap;
+}
+.pool-shortcuts a { font-size:13px; padding:5px 10px; border-radius:6px; border:1px solid var(--ink-line); background:var(--ink-card); }
+.pool-shortcuts a:last-child { color:var(--ink-yellow); margin-inline-start:auto; background:transparent; border-color:transparent; }
+.pool-shortcuts a:last-child:hover { text-decoration:underline; }
+.liquidity-page .pool-add,.liquidity-page .pool-remove { width:100%; max-width:none; margin:0; --remove-line:#483b5e; }
+.liquidity-page :is(.pool-link-hint,.remove-details-hint,.remove-unwrapping,.remove-lp-hint,.remove-full-note,.pool-new-note p,.pool-details p,.remove-pair p) {
+  font-size:12px;
+  color:#c6bed8;
+  line-height:1.52;
+}
+.liquidity-page .pool-link span { background:var(--ink-cyan); color:#110a1d; border-color:var(--ink-card); border-radius:8px; }
+.liquidity-page .pool-link-hint svg,.liquidity-page .remove-unwrapping svg { color:var(--ink-cyan); }
+.liquidity-page :is(.pool-estimate,.remove-amount,.remove-returns,.remove-pair,.position-row,.remove-review-summary) {
+  background:#0e0b17;
+  border-radius:8px;
+  border-color:#39314c;
+}
+.liquidity-page :is(.pool-new-note,.remove-full-note) { background:#381e35; border-color:#673950; color:#ffbbd6; }
+.liquidity-page :is(.pool-rate,.pool-estimate-metrics span,.pool-estimate-heading,.pool-summary-bottom button,.pool-details dl,.remove-details,.remove-summary,.remove-details-row button,.remove-presets button,.remove-mode button,.remove-returns-heading span,.remove-review-summary span) {
+  font-size:12px;
+  line-height:1.5;
+}
+.liquidity-page :is(.pool-estimate-metrics strong,.remove-return strong) { color:var(--ink-cyan); font-size:17px; }
+.liquidity-page .remove-amount-value input { color:white; background:transparent; }
+.liquidity-page :is(.remove-mode,.remove-presets) button[aria-pressed=true] {
+  background:var(--ink-cyan); color:#120e1f; border-color:transparent; font-weight:700;
+}
+.liquidity-page :is(.remove-details,.pool-details) dd { text-align:end; overflow-wrap:anywhere; }
+.pool-notice { display:flex; gap:9px; align-items:flex-start; color:#ffcf93; font-size:12px; line-height:1.5; margin:14px 0; }
+.pool-notice > svg { flex:none; margin-top:1px; }
+.pool-notice strong { font-weight:600; }
+.pool-notice p { margin:2px 0 0; color:#d1c6df; }
+.liquidity-page .positions-card {
+  --p-text:#fbf8ff;
+  --p-muted:#c6bed8;
+  --p-line:#382f4b;
+  --p-blue:var(--ink-cyan);
+  background:var(--panel);
+  border-radius:10px;
+  border-top:3px solid var(--ink-pink);
+  padding:18px;
+  overflow-wrap:anywhere;
+}
+.liquidity-page .positions-header h2,.market-detail .stats-title h2,.market-detail .dex-pool-transactions h2,
+.market-detail .token-detail-performance > h3 {
+  font:400 26px/1.3 var(--ink-type);
+  text-transform:uppercase;
+  transform:skewX(-5deg);
+  color:#fdfbff;
+  letter-spacing:.01em;
+}
+.liquidity-page .positions-state { background:#0e0a16; border:1px dashed #413551; padding:20px 12px; border-radius:8px; }
+.liquidity-page .positions-state-icon { color:var(--ink-pink); background:#371f39; }
+.liquidity-page .position-row.is-selected { border-color:var(--ink-cyan); }
+.liquidity-page :is(.positions-state,.positions-header) p,.liquidity-page .positions-footnote,
+.liquidity-page :is(.positions-refresh span,.position-details-trigger,.position-links a,.position-holdings span) { font-size:12px; line-height:1.5; }
+.liquidity-page .position-actions .position-add { background:var(--ink-yellow); color:#10091e; clip-path:var(--ink-cut); border-radius:0; }
+.liquidity-page .position-share { color:var(--ink-cyan); background:#163039; }
+.liquidity-page .position-badge:not(.is-ae) { color:#191322; background:var(--ink-violet); }
+
+/* The practice panel never reads the connected wallet. */
+.pool-practice {
+  padding:clamp(14px,2.1cqw,24px);
+  border-radius:10px;
+  background:url('/manifesto/stars.svg'),linear-gradient(132deg,#251739,#151121 72%);
+  border:1px solid #4c3b68;
+  border-top:3px solid var(--ink-yellow);
+}
+.practice-title { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.practice-title h2 { margin:0; }
+.practice-title span { padding:6px 12px; color:#130d22; background:var(--ink-yellow); font-size:10px; font-weight:800; line-height:1.3; letter-spacing:.075em; text-transform:uppercase; clip-path:var(--ink-cut); }
+.practice-switch { display:flex; padding:4px; gap:3px; border:1px solid #463759; background:#0d0a17; border-radius:8px; margin:16px 0 10px; }
+.practice-switch button { color:#e3dbee; flex:1; padding:8px; min-height:40px; font-weight:650; font-size:13px; background:transparent; border-radius:5px; }
+.practice-switch button[aria-pressed=true] { background:var(--ink-cyan); color:#0d1221; }
+.practice-switch button:last-child[aria-pressed=true] { background:var(--ink-pink); }
+.practice-switch button:hover { box-shadow:inset 0 0 0 1px #e3daf8; }
+.practice-scene { padding:14px 16px; border-radius:8px; background:#0f0b19; margin-bottom:16px; }
+.practice-scene > span,.pool-practice small { display:block; color:var(--ink-muted); font-size:12px; }
+.practice-assets { display:grid; gap:5px; margin:7px 0 10px; }
+.practice-assets > div { display:grid; align-items:center; grid-template-columns:88px 1fr; gap:10px; }
+.practice-assets bdi { font:400 23px/1.2 var(--ink-type); }
+.practice-assets span { display:block; background:#2f2642; transform:skew(-12deg); }
+.practice-assets i { display:block; background:var(--ink-cyan); height:10px; }
+.practice-assets > div+div i { background:var(--ink-pink); }
+.practice-scene p { color:#ded6f1; font-size:13px; }
+.practice-scene[data-moved=true] p:last-child { color:#ffc5df; }
+.pool-practice label { font-size:14px; font-weight:600; }
+.pool-practice input { display:block; width:100%; margin:2px 0 4px; height:34px; cursor:pointer; accent-color:var(--ink-cyan); }
+.pool-practice input:focus-visible { outline:2px solid white; }
+.practice-result { display:flex; align-items:center; gap:7px; flex-wrap:wrap; font-size:13px; color:var(--ink-cyan); }
+.practice-result output { margin-inline-start:auto; color:white; font-size:16px; font-weight:750; }
+.pool-practice small { margin-top:8px; }
+@media(prefers-reduced-motion:no-preference) { .practice-scene i { transition:width .35s ease; } }
+.deposit-confirm[role=dialog] {
+  position:fixed;
+  top:50%; left:50%; transform:translate(-50%,-50%);
+  width:min(466px,94vw);
+  max-height:88dvh;
+  overflow:auto;
+  padding:clamp(14px,3vw,22px);
+  z-index:1001;
+}
+.deposit-confirm header,.deposit-confirm dl > div,.deposit-actions { display:flex; justify-content:space-between; gap:12px; }
+.deposit-confirm button { padding:10px 14px; border-radius:6px; background:#2a213d; color:white; font-weight:650; font-size:14px; }
+.deposit-confirm section { border:1px solid #413659; padding:12px; margin:12px 0; border-radius:7px; background:#100b1a; }
+.deposit-confirm section strong { color:#8bf8ea; }
+.deposit-confirm section > bdi { display:block; color:#bdb3ce; }
+.deposit-confirm dl { font-size:13px; margin:0; line-height:1.5; }
+.deposit-confirm dl > div { margin-top:6px; }
+.deposit-confirm dt { color:#c6bcd8; }
+.deposit-confirm dd { text-align:end; max-width:60%; margin:0; }
+.deposit-confirm button:last-child { flex:1; }
+.deposit-confirm header button:last-child { flex:0; padding:7px; }
+.deposit-confirm button:disabled { opacity:.55; }
+
+/* Discovery uses one filter strip and a readable data surface on every market. */
+.dex-workspace :is(.dex-token-toolbar,.dex-tx-toolbar) {
+  padding:12px;
+  border-radius:10px;
+  background:#14101f;
+  border:1px solid #383049;
+  border-top:3px solid var(--ink-cyan);
+}
+.dex-workspace .dex-token-toolbar__select > span { font-size:11px; top:5px; }
+.dex-workspace .dex-token-toolbar__select select { font-size:13px; }
+.dex-workspace :is(.dex-token-toolbar__select,.dex-token-toolbar__search,.dex-token-toolbar__direction,.dex-tx-toolbar__toggle,.dex-token-toolbar__period-buttons,.dex-tx-addresses) {
+  border-radius:6px;
+  background:#0c0914;
+  border-color:#413650;
+}
+.dex-workspace .dex-token-toolbar__period-buttons button[aria-pressed=true] {
+  background:var(--ink-yellow);
+  color:#160c22;
+  border-radius:4px;
+}
+.dex-workspace .dex-tx-toolbar__toggle[aria-expanded=true] { color:var(--ink-cyan); border-color:var(--ink-cyan); background:#162b37; }
+.dex-workspace .dex-token-explorer__meta { font-size:13px; font-weight:600; color:var(--ink-muted); margin-block:14px; }
+.dex-workspace .dex-token-explorer__state { border-radius:8px; background:var(--ink-card); border:1px dashed #514463; }
+.dex-workspace .dex-market-results {
+  --market-text:#fbfaff;
+  --market-muted:#c5bed6;
+  --market-border:#38304a;
+  --market-surface:#151020;
+  --market-selected:#2b2240;
+  --accent-color:var(--ink-cyan);
+}
+.dex-workspace .dex-market-results .dex-market-card {
+  border:1px solid var(--market-border);
+  border-inline-start:3px solid var(--ink-violet);
+  border-radius:8px;
+  background:var(--market-surface);
+}
+.dex-workspace .dex-market-results .dex-market-card:hover { border-color:var(--ink-cyan); }
+.dex-workspace .dex-market-results .dex-market-action {
+  color:var(--ink-cyan);
+  background:#241d35;
+  border-color:#463858;
+  border-radius:6px;
+  font-size:13px;
+  font-weight:650;
+}
+.dex-workspace .dex-market-results .dex-market-action:hover { background:var(--ink-cyan); color:#171024; }
+.dex-workspace .dex-market-results table.dex-market-table { background:#14101e; border-radius:8px; overflow:hidden; }
+.dex-workspace table.dex-market-table thead tr { background:#261d39; }
+.dex-workspace table.dex-market-table th { color:#e6def7; font-size:12px; letter-spacing:.015em; }
+.dex-workspace table.dex-market-table tbody tr:nth-child(even) { background:#191425; }
+.dex-workspace table.dex-market-table tbody tr:hover { background:#2a2240; }
+.dex-workspace .dex-market-table :is(th,td) { font-variant-numeric:tabular-nums; }
+.dex-workspace .dex-pool-filter { border-radius:6px; margin-bottom:12px; }
+.dex-workspace :is(.dex-pool-pagination,.dex-tx-pagination) { font-size:13px; }
+.dex-workspace .dex-tx-explorer__results { display:grid; gap:12px; }
+.dex-workspace :is(.dex-transaction-card,.dex-pool-transactions) {
+  --tx-surface:#161120;
+  --tx-recessed:#0d0a16;
+  --tx-text:#faf8ff;
+  --tx-muted:#c7bfda;
+  --tx-blue:#75ebeb;
+  --tx-selected:#18303c;
+  --tx-border:#39314a;
+}
+.dex-workspace article.dex-transaction-card {
+  border-radius:8px;
+  border-inline-start:3px solid var(--tx-accent,var(--ink-cyan));
+  background:var(--tx-surface);
+  font-variant-numeric:tabular-nums;
+}
+.dex-workspace .dex-transaction-card.is-liquidity { --tx-accent:var(--ink-yellow); }
+.dex-workspace .dex-transaction-card.is-withdrawal { --tx-accent:var(--ink-pink); }
+.dex-workspace .dex-transaction-card:is(.is-liquidity,.is-withdrawal) .transaction-mark,
+.dex-workspace .dex-transaction-card .transaction-mark {
+  background:var(--tx-accent,var(--ink-cyan));
+  color:#130c1e;
+  width:36px;
+  height:36px;
+  transform:skew(-6deg);
+  border-radius:4px;
+  flex-shrink:0;
+}
+.dex-workspace .transaction-mark svg { width:19px; height:19px; stroke-width:2.5; }
+.dex-workspace .transaction-identity h4 { font-size:15px; }
+.dex-workspace .transaction-identity p,.dex-workspace .transaction-time,
+.dex-workspace .transaction-amounts>div>span,.dex-workspace .transaction-amounts small { font-size:12px; }
+.dex-workspace .transaction-amounts strong { color:#fcf9ff; font-size:16px; }
+.dex-workspace .transaction-amounts>div:last-child strong { color:var(--tx-accent,var(--ink-cyan)); }
+.dex-workspace .transaction-details { margin-top:8px; }
+.dex-workspace .dex-transaction-card .transaction-details summary { min-height:34px; color:var(--ink-cyan); font-size:12px; font-weight:600; }
+.dex-workspace .transaction-details .transaction-detail-content { padding:12px; background:#0d0b16; border-radius:6px; font-size:12px; gap:10px; }
+.dex-workspace .transaction-details .transaction-detail-content a { color:var(--ink-cyan); font-weight:600; }
+.dex-workspace .transaction-details .transaction-detail-content button { min-height:38px; font-size:12px; }
+.transaction-wallet { overflow-wrap:anywhere; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.transaction-wallet bdi { font:12px ui-monospace,monospace; min-width:0; }
+.market-detail {
+  --detail-text:#fcfaff;
+  --detail-muted:#c7c0d9;
+  --detail-border:#3d324e;
+  --detail-surface:#171222;
+  color:#faf7ff;
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+  max-width:1160px;
+  margin:0 auto 32px;
+  color-scheme:dark;
+  container:market-detail/inline-size;
+}
+.dex-workspace .market-detail,.market-detail :is(.dex-token-header,.dex-pool-stats) {
+  --page:#0e0b17;
+  --surface:#151120;
+  --muted:#c7c0d9;
+  --text:#fbf9ff;
+  --blue:#6feced;
+  --selected:#2c2243;
+  --hover:#302448;
+  --border:#3d324e;
+}
+.market-detail .dex-token-header .token-summary {
+  background:url('/manifesto/stars.svg'),linear-gradient(115deg,#211632,#151121);
+  border:1px solid #55416d;
+  border-radius:10px;
+  overflow:hidden;
+  padding:0 20px 18px;
+}
+.market-detail .dex-token-header .token-summary::before {
+  content:"";
+  display:block;
+  margin:0 -20px 18px;
+  height:clamp(110px,18cqw,205px);
+  background:url('/manifesto/pools.webp') center 79% / 100% auto;
+  border-bottom:3px solid var(--ink-cyan);
+}
+.market-detail--pool .dex-token-header .token-summary::before { background-position:center 12%; }
+.market-detail .dex-token-header .token-identity-title h1 {
+  font:400 clamp(26px,3.45cqw,44px)/1.2 var(--ink-type);
+  color:var(--ink-yellow);
+  text-transform:uppercase;
+  transform:skewX(-4deg);
+  letter-spacing:.01em;
+}
+.market-detail .dex-token-header :is(.token-monogram,.pool-marks span) { background:var(--ink-violet); border-color:var(--surface); color:#171024; }
+.market-detail .dex-token-header .pool-marks span+span { background:var(--ink-pink); }
+.market-detail .dex-token-header .token-contract { background:#100c1b; border-color:#423452; }
+.market-detail .dex-token-header .token-actions a { border-radius:6px; font-size:14px; font-weight:650; min-height:44px; }
+.market-detail .dex-token-header .token-actions a.token-primary {
+  clip-path:var(--ink-cut);
+  border-radius:0;
+  color:#110c1c;
+  background:var(--ink-yellow);
+  padding-inline:20px;
+}
+.market-detail .dex-token-header a.token-primary:hover { background:#fff; }
+.market-detail .dex-token-header a.token-secondary { color:var(--ink-cyan); background:#281f39; }
+.market-detail .reading-guide {
+  background:#211933;
+  border:1px solid #46345d;
+  border-radius:8px;
+  color:#e2dbee;
+  font-size:14px;
+}
+.market-detail .reading-guide summary { cursor:pointer; color:var(--ink-cyan); padding:14px 18px; font-weight:700; }
+.market-detail .reading-guide p { line-height:1.55; padding:0 18px 14px; margin:0; max-width:90ch; }
+.dex-workspace .market-detail :is(.stats-panel,.token-detail-metrics,.token-detail-performance,.pool-chart,.dex-pool-transactions) {
+  background:var(--surface); border-radius:10px; border-color:var(--border); border-top:3px solid var(--ink-violet);
+}
+.market-detail .token-detail-metrics-main h3, .market-detail .token-detail-metrics-secondary h3,
+.market-detail .stats-heading p,.market-detail .activity-metrics span,.market-detail .reserve-row small { font-size:13px; }
+.market-detail .dex-pool-transactions-title { font:400 26px/1.3 var(--ink-type); letter-spacing:0; text-transform:uppercase; }
+.dex-workspace .pool-chart {
+  --pc-line:#413654;
+  --pc-canvas:#100c1b;
+  --pc-grid:#302642;
+  --pc-up:#62efd7;
+  --pc-down:#ff82b6;
+  --pc-blue:#88f4ed;
+  --pc-axis:#c1b7d8;
+  --pc-muted:#ccc4dd;
+  --pc-series:#ab8dfd;
+  --pc-text:#fcf9ff;
+}
+.market-detail .dex-pool-stats .stats-period button[aria-pressed=true],
+.market-detail .pool-chart .pool-chart-toolbar button[aria-pressed=true] { background:var(--ink-cyan); color:#151023; }
+.market-detail .token-detail-performance .token-detail-chart { max-width:100%; }
+.wallet-discovery,.wallet-pairs article {
+  background:var(--panel); border:1px solid var(--ink-line); border-radius:10px; padding:20px;
+}
+.wallet-discovery { display:grid; justify-items:center; text-align:center; padding-block:36px; gap:16px; }
+.wallet-discovery > svg { color:var(--ink-cyan); }
+.wallet-discovery p { font-size:15px; color:#e6deef; margin:0; }
+.wallet-search { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:18px; }
+.wallet-search label,.wallet-search button,.wallet-links a {
+  display:inline-flex; align-items:center; gap:10px; min-height:44px; padding:0 14px; font-size:14px; color:var(--ink-cyan); background:#181323; border:1px solid var(--ink-line); border-radius:7px;
+}
+.wallet-search label { flex:1; min-width:min(190px,100%); }
+.wallet-search input { flex:1; min-width:0; border:0; outline:none; background:none; color:white; }
+.wallet-search label:focus-within { border-color:var(--ink-cyan); }
+.wallet-pairs { display:grid; gap:10px; }
+.wallet-pairs article { display:grid; align-items:center; gap:14px; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,.7fr) auto; overflow-wrap:anywhere; font-size:14px; }
+.wallet-pairs h2 { font-size:17px; margin:0 0 6px; }
+.wallet-pairs :is(.exchange-route-contract,small) { color:var(--ink-muted); display:block; }
+.wallet-links { display:flex; flex-wrap:wrap; gap:6px; }
+.wallet-links a:last-child { color:#130e1c; background:var(--ink-yellow); font-weight:700; clip-path:var(--ink-cut); border-radius:0; }
+@media(max-width:1023px) {
+  .liquidity-page :is(#my-liquidity,#liquidity-forms-section,#pool-practice),.market-detail #pool-transactions { scroll-margin-top:134px; }
+}
+@container exchange (max-width:810px) {
+  .liquidity-page .exchange-grid { grid-template-columns:minmax(0,1fr); }
+  .wallet-pairs article { grid-template-columns:1fr 1fr; }
+  .wallet-pairs article > div:first-child,.wallet-links { grid-column:1 / -1; }
+}
+@container exchange (max-width:640px) {
+  .market-intro .exchange-copy { padding:13px 15px; }
+  .market-intro .exchange-copy a { min-height:36px; font-size:13px; margin-top:1px; }
+  .market-intro .exchange-art { border-color:var(--ink-pink); }
+  .pool-shortcuts { gap:6px; }
+  .pool-shortcuts a { padding:6px 8px; font-size:12px; min-height:40px; }
+  .pool-shortcuts svg { display:none; }
+  .pool-practice .practice-switch button { font-size:12px; }
+  .dex-workspace :is(.dex-token-toolbar,.dex-tx-toolbar) { padding:8px; gap:7px; }
+  .dex-workspace .dex-transaction-card .transaction-identity h4 { font-size:13px; }
+  .dex-workspace .dex-transaction-card :is(.transaction-time,.transaction-identity p) { font-size:11px; }
+  .dex-workspace .dex-transaction-card .transaction-amounts strong { font-size:14px; }
+}
+@container market-detail (max-width:520px) {
+  .market-detail .dex-token-header .token-summary { padding-inline:14px; }
+  .market-detail .dex-token-header .token-summary::before { margin-inline:-14px; height:auto; aspect-ratio:3.04; background-position:center bottom; }
+  .market-detail--pool .dex-token-header .token-summary::before { background-position:center top; }
+}
+
+.dex-workspace .dex-market-results table.dex-market-table tbody tr td:last-child button {
+  min-height:36px;
+  padding-inline:12px;
+  background:#242037;
+  border-radius:5px;
+  font-size:12px !important;
+  color:var(--ink-cyan);
+}
+.dex-workspace .dex-market-results table.dex-market-table tbody tr td:last-child button:is(:hover,:focus-visible) {
+  background:var(--ink-yellow) !important;
+  color:#161022 !important;
+}
+@container exchange (max-width:360px) {
+  .liquidity-page .dex-swap__header { flex-wrap:wrap; gap:6px; }
+  .liquidity-page .dex-swap__header>div:first-child { flex:1; min-width:135px; }
+  .liquidity-page :is(.pool-add__header-actions,.remove-header-actions) { flex:none; width:auto; max-width:100%; }
+}

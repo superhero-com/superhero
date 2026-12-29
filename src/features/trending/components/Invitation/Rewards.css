@@ -1,0 +1,293 @@
+/* Rewards uses the same display and ink palette as the community covers. */
+.sh-rewards {
+  container: rewards / inline-size;
+  max-width: 1240px;
+  margin-inline: auto;
+  padding: 0 16px 98px;
+  color: #fdfaff;
+  overflow-wrap: anywhere;
+  --text: #cec9dc;
+  --gutter: clamp(18px, 2.2cqw, 27px);
+}
+.sh-rewards :is(button,a,summary):focus-visible, .reward-copy button:focus-visible { outline: 2px solid var(--ink-cyan,#70efed); outline-offset: 3px; }
+.sh-rewards :is(button,summary):not(:disabled) { cursor: pointer; }
+.sh-rewards svg { flex-shrink: 0; }
+.reward-cover {
+  min-height: clamp(184px, 19.3cqw, 235px);
+  display: flex;
+  align-items: center;
+  border: 1px solid #623860;
+  border-radius: 10px;
+  padding: 24px 3cqw;
+}
+.reward-cover img, .reward-ticket img {
+  position: absolute;
+  z-index: -2;
+  inset-block: 0;
+  inset-inline-end: 0;
+  height: 100%;
+  width: 74%;
+  object-fit: cover;
+  object-position: 78% 50%;
+}
+.reward-cover::after, .reward-ticket header::after {
+  position: absolute;
+  z-index: -1;
+  content: "";
+  inset: 0;
+  background: linear-gradient(90deg,#100c1d87,#100c1df2 25%,#100c1dbe 41%,transparent 62%);
+}
+.sh-rewards:dir(rtl) :is(.reward-cover,.reward-ticket header) :is(img), .sh-rewards:dir(rtl) :is(.reward-cover,.reward-ticket header)::after { transform: scaleX(-1); }
+.reward-cover>div:last-child { width: 50%; }
+.reward-kicker {
+  color: var(--ink-pink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: 800 13px/1.35 ui-monospace,monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.reward-kicker::after { content: ""; width: 34px; background: currentColor; height: 2px; }
+.reward-cover .ink-title { --ink-size: 4.68cqw; margin: 10px 0 12px; color: var(--acid); text-shadow: 1px 2px 3px #130b1e; }
+.reward-cover p:last-child { font-size: clamp(15px,1.5cqw,18px); line-height: 1.46; margin: 0; max-width: 43ch; text-wrap: pretty; }
+.reward-switch, .reward-actions, .sh-rewards .reward-link, .reward-switch>a, .reward-action, .reward-outline {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.reward-switch { justify-content: flex-start; gap: clamp(20px,3.1cqw,36px); margin: 5px 0 19px; padding-inline: 5px; border-bottom: 1px solid var(--ink-line); }
+.reward-switch>a { position: relative; color: var(--ink-muted); line-height: 1.25; padding: 17px 0; text-decoration: none; font-size: 16px; }
+.reward-switch>a[aria-current], .reward-switch>a:hover { color: white; }
+.reward-switch>a[aria-current]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--ink-yellow); }
+.reward-switch>a[aria-current] svg { color: var(--ink-yellow); }
+.reward-switch .reward-link { margin-inline-start: auto; }
+.reward-actions { gap: 18px; flex-wrap: wrap; margin-top: auto; }
+.reward-action, .reward-outline {
+  padding: 11px 20px;
+  min-height: 44px;
+  justify-content: center;
+  line-height: 1.35;
+  background: var(--ink-yellow,#e6ff38);
+  color: #100c20;
+  clip-path: var(--ink-cut,polygon(6px 0,100% 0,calc(100% - 6px) 100%,0 100%));
+}
+.reward-action svg { stroke-width: 2.5; }
+.reward-outline { background: #2d2540; color: #fff; }
+.sh-rewards .reward-action:is(:hover,:focus-visible):enabled, .reward-copy .reward-action:enabled:is(:hover,:focus-visible), .reward-outline:is(:hover,:focus-visible):enabled { background: #fff; color: #100d19; box-shadow: inset 0 0 0 3px #7953dc; }
+.sh-rewards button:disabled, .reward-copy .reward-action:disabled { cursor: not-allowed; opacity: .62; }
+.sh-rewards .reward-link { display: inline-flex; color: var(--ink-cyan); text-decoration: none; gap: 6px; }
+.sh-rewards .reward-link:hover, .reward-ticket .ink-title:hover { color: #fff; text-decoration: underline; }
+.reward-grid { display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); gap: 20px; }
+.sh-rewards :is(.reward-grid,.reward-preview,.reward-list,.reward-history) { margin-block: 0 18px; scroll-margin-top: 90px; }
+.reward-tour:focus { outline: none; }
+.reward-box,.reward-steps,.reward-ticket,.sh-rewards .reward-history {
+  min-width: 0;
+  padding: var(--gutter);
+  border: 1px solid var(--ink-line);
+  background: var(--ink-card);
+  border-radius: 10px;
+}
+.reward-steps { display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+.reward-steps ol { padding: 0; margin: 0; list-style: none; display: grid; gap: 22px; }
+.reward-steps li { display: flex; gap: 17px; position: relative; --spot: var(--ink-yellow); }
+.reward-steps li:nth-child(2) { --spot: var(--ink-pink); }
+.reward-steps li:nth-child(3) { --spot: var(--ink-cyan); }
+.reward-steps li:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: 21px; top: 30px; bottom: -27px; border-inline-start: 2px dotted #554861; }
+.reward-steps li>span {
+  flex: 0 0 44px;
+  height: 41px;
+  display: grid;
+  place-items: center;
+  color: #120d23;
+  background: var(--spot);
+  clip-path: polygon(9% 0,100% 0,91% 100%,0 100%);
+}
+.reward-steps li svg { stroke-width: 2.4; }
+.sh-rewards h2 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 5px;
+  color: white;
+  font: 400 clamp(21px,2.45cqw,29px)/1.17 var(--ink-type);
+  transform: skewX(-5deg);
+  text-transform: uppercase;
+}
+.sh-rewards:where(:lang(ru),:lang(ar),:lang(zh)) h2 { font: 850 clamp(17px,2cqw,21px)/1.25 Inter,system-ui,sans-serif; transform: none; }
+.sh-rewards:lang(ar) .reward-kicker { letter-spacing: normal; }
+.sh-rewards h2 svg { color: var(--ink-yellow); transform: skewX(5deg); }
+.sh-rewards :is(.reward-steps,.reward-form,.reward-balance,.reward-offer,.reward-help,.reward-terms,.ticket-body) p {
+  font-size: clamp(14px,1.4cqw,16px);
+  line-height: 1.5;
+  color: var(--text);
+  margin: 0;
+  text-wrap: pretty;
+}
+.reward-steps .reward-actions { padding-inline-start: 60px; }
+.reward-ticket {
+  display: flex;
+  flex-direction: column;
+  background: #1c152a;
+  padding: 0;
+  border-color: #684689;
+}
+.reward-ticket header { min-height: clamp(99px,10.8cqw,155px); isolation: isolate; position: relative; padding: 16px var(--gutter); display: flex; align-items: center; flex: 1; }
+.reward-ticket img { width: 100%; object-position: center 42%; }
+.reward-ticket header::after { background: linear-gradient(90deg,#150d24fa,#170d24d9 25%, #170d241f 80%); }
+.reward-ticket .reward-kicker { font-size: 12px; color: var(--ink-cyan); }
+.reward-ticket .ink-title { --ink-size: clamp(38px,4.1cqw,49px); display: inline-flex; align-items: center; gap: 6px; text-decoration: none; margin-top: 6px; }
+.ticket-body { padding: 17px var(--gutter) 21px; position: relative; border-top: 2px dashed #76548b; }
+.ticket-body::before,.ticket-body::after { content: ""; position: absolute; top: -11px; width: 20px; height: 20px; background: #0b0a0d; border: 1px solid #684689; border-radius: 50%; }
+.ticket-body::before { left: -11px; }
+.ticket-body::after { right: -11px; }
+.ticket-stamps { display: grid; grid-template-columns: repeat(4,1fr); gap: 7px; margin-block: 14px 18px; }
+.ticket-stamps span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+  gap: 6px;
+  min-height: 42px;
+  border: 1px dashed #80758f;
+  border-radius: 5px;
+  color: var(--ink-muted);
+}
+.ticket-stamps .punched { color: var(--ink-cyan); background: #14313f; border: 1px solid #307077; }
+.ticket-result, .reward-progress, .reward-cost, .reward-sum, .reward-balance header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ticket-result strong, .reward-offer h3,.sh-rewards p:is(.reward-note,.reward-success) { display: flex; gap: 7px; align-items: center; }
+.ticket-result strong { font-size: 15px; }
+.ticket-result small { display: block; color: var(--ink-muted); font-size: 12px; margin-top: 3px; }
+.ticket-result bdi { color: var(--ink-yellow); font: 400 clamp(26px,3.3cqw,40px)/1.1 var(--ink-type); transform: skewX(-5deg); white-space: nowrap; }
+.ticket-body .reward-action { background: var(--ink-cyan); width: 100%; margin-top: 19px; }
+@media (prefers-reduced-motion:no-preference) {
+  .ticket-stamps .punched:last-child { animation: sh-punch .3s ease-out; }
+  @keyframes sh-punch { from { transform: scale(1.15) rotate(-4deg); background: var(--ink-cyan); } }
+}
+
+.reward-preview .reward-form { display: grid; grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); gap: 40px; }
+.reward-form, .reward-form form, .reward-balance, .reward-offer { display: flex; flex-direction: column; gap: 14px; }
+.reward-form form { flex: 1; }
+.reward-form :is(.sh-wallet,.reward-action), .reward-balance>.reward-action { margin-top: auto; align-self: stretch; }
+.reward-form h2 { margin-bottom: 10px; }
+.sh-rewards .reward-form .reward-note { margin-top: 12px; font-size: 13px; color: var(--ink-pink); align-items: flex-start; }
+.reward-note svg { margin-top: 2px; }
+.reward-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.reward-fields>div { display: flex; flex-direction: column; }
+.reward-fields label { font-size: 13px; font-weight: 650; color: var(--text); line-height: 1.35; margin-bottom: 8px; }
+.reward-fields input {
+  min-width: 0;
+  background: #0d0c15;
+  color: #fff;
+  font-size: 16px;
+  padding-inline: 12px;
+  height: 46px;
+  border: 1px solid #484157;
+  border-radius: 6px;
+  margin-top: auto;
+}
+.reward-fields input:focus { border-color: var(--ink-cyan); outline: 1px solid var(--ink-cyan); }
+.reward-cost,.reward-progress,.reward-sum { font-size: 14px; font-weight: 600; }
+.reward-cost strong,.reward-sum strong { color: var(--ink-yellow); font-variant-numeric: tabular-nums; }
+.sh-rewards .reward-form form>p,.sh-rewards .reward-balance p,.sh-rewards .reward-offer .reward-rule { font-size: 13px; }
+.sh-rewards p.reward-error { color: #ff9eaa; }
+.sh-rewards p.reward-success { color: var(--ink-cyan); font-weight: 700; }
+.reward-balance header,.reward-sum { flex-wrap: wrap; }
+.reward-balance header h2 { margin: 0; }
+.reward-sum { padding-block: 14px; border-block: 1px solid var(--ink-line); }
+.reward-progress strong,.reward-offer h3 { color: var(--ink-cyan); }
+.reward-meter { display: flex; gap: 5px; }
+.reward-meter span { height: 8px; flex: 1; clip-path: polygon(4px 0,100% 0,calc(100% - 4px) 100%,0 100%); background: #39334c; }
+.reward-meter .filled { background: var(--ink-cyan); }
+.reward-people bdi { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.reward-people strong { flex: none; }
+.reward-people progress { display: block; width: 100%; height: 5px; margin-block: 4px 12px; accent-color: var(--ink-cyan); }
+.sh-rewards .reward-list { padding: 0; }
+.reward-list h2 { margin: 0; }
+.reward-list button { font-size: 13px; min-height: 38px; }
+.reward-copy { background: #181321; border: 1px solid #55456b; color: white; }
+.reward-copy .reward-action { margin-top: 15px; }
+.reward-offer h3 { font-weight: 750; margin-bottom: 5px; }
+.reward-offer>div { border-top: 1px solid var(--ink-line); padding-top: 14px; }
+.reward-posts .reward-steps { justify-content: flex-start; }
+.reward-posts .reward-steps .reward-actions,.reward-steps>.sh-wallet { margin-top: 0; padding-inline-start: 0; }
+.reward-posts .reward-steps>.sh-wallet { align-self: flex-start; padding-inline: 18px; }
+.reward-offer details { color: var(--ink-pink); }
+.reward-help, .reward-terms { border-top: 1px solid var(--ink-line); }
+.reward-help details+details { border-top: 1px solid var(--ink-line); }
+.sh-rewards summary { padding-block: 14px; list-style: none; display: flex; align-items: center; gap: 12px; justify-content: space-between; font-size: 15px; font-weight: 650; }
+.sh-rewards summary::-webkit-details-marker { display: none; }
+.sh-rewards summary::after { content: "+"; font: 400 21px/1 monospace; color: var(--ink-cyan); }
+.sh-rewards details[open]>summary::after { content: "−"; }
+.sh-rewards details[open] { padding-bottom: 14px; }
+.sh-rewards details[open] .reward-link { margin-top: 10px; }
+.sh-rewards details[open] p { max-width: 82ch; }
+.sh-rewards .reward-terms :is(p,summary),.reward-offer summary { color: var(--ink-muted); font-size: 13px; }
+.sh-rewards .reward-terms p { font-size: 13px; }
+@container rewards (max-width: 895px) {
+  .reward-steps .reward-actions { padding-inline-start: 0; }
+  .reward-cover .ink-title { --ink-size: 5cqw; }
+  .reward-steps li { gap: 12px; }
+  .reward-steps li>span { flex-basis: 37px; height: 37px; }
+  .reward-steps li:not(:last-child)::before { inset-inline-start: 18px; }
+  .reward-grid { gap: 14px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ticket-stamps span { flex-direction: column; gap: 1px; padding-block: 6px; }
+  .reward-actions { gap: 12px; }
+}
+@container rewards (max-width: 730px) {
+  .reward-grid,.reward-preview .reward-form { grid-template-columns: minmax(0,1fr); gap: 16px; }
+  .reward-steps li { gap: 15px; }
+  .reward-steps ol { gap: 19px; }
+  .reward-cover { min-height: 168px; padding: 19px; }
+  .reward-cover .ink-title { --ink-size: 6.7cqw; }
+  .reward-cover p:last-child { font-size: 14px; }
+  .reward-cover img { width: 79%; object-position: 83% 48%; }
+  .reward-cover::after { background: linear-gradient(90deg,#120e22,#120e22df 34%,#120e2290 49%,transparent 65%); }
+  .reward-actions { gap: 15px; }
+  .reward-steps h2 { font-size: 22px; }
+  .reward-switch { margin-bottom: 14px; }
+  .reward-switch>a { font-size: 14px; padding: 14px 0; }
+  .reward-switch .reward-link { display: none; }
+  .ticket-result strong { font-size: 14px; }
+  .ticket-result bdi { font-size: 29px; }
+}
+@container rewards (max-width: 530px) {
+  .reward-cover { padding: 148px 17px 17px; }
+  .reward-cover>div:last-child { width: 100%; }
+  .reward-cover img { width: 100%; height: 170px; object-position: 94% 45%; }
+  .reward-cover::after { background: linear-gradient(transparent 88px,#120c2080 130px,#120c20 170px,#120c20cf); }
+  .reward-cover .ink-title { --ink-size: 9cqw; margin: 5px 0 8px; }
+  .reward-kicker { font-size: 11px; }
+  .reward-ticket header { min-height: 108px; }
+  .ticket-result small { font-size: 11px; }
+  .ticket-stamps span { font-size: 12px; }
+  .reward-switch { padding-inline: 0; }
+  .reward-switch>a { gap: 6px; }
+  .reward-actions .reward-action { padding-inline: 15px; }
+}
+@media(max-width: 640px) {
+  .sh-rewards { padding-inline: 10px; }
+}
+.reward-list header, .reward-list li, .invite-status { display: flex; gap: 18px; align-items: center; }
+.reward-list header { justify-content: space-between; flex-wrap: wrap; padding: 18px var(--gutter); }
+.reward-list ol { margin: 0; padding: 0; list-style: none; }
+.reward-list li { padding: 14px var(--gutter); border-top: 1px solid var(--ink-line); font-size: 14px; }
+.reward-list li>div:nth-child(2) { min-width: 0; flex: 1; }
+.reward-list .reward-actions { margin-top: 0; }
+.invite-status { gap: 10px; min-width: 155px; }
+.invite-status strong { color: var(--ink-yellow); }
+.invite-status.is-revoked strong,.reward-revoke { color: var(--ink-pink); }
+.invite-status.is-claimed strong { color: var(--ink-cyan); }
+.reward-revoke:hover { text-decoration: underline; }
+.reward-list small { font-size: 13px; color: var(--ink-muted); display: block; }
+.reward-list>p { font-size: 14px; margin: 0; padding: 0 var(--gutter) 18px; color: var(--text); }
+@container rewards (max-width:730px) {
+  .reward-list li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 7px; }
+  .reward-list li>div:nth-child(2),.reward-list .reward-actions { grid-column: 1 / -1; }
+  .reward-list li>:nth-child(3) { grid-area: 1/2; }
+  .invite-status { min-width: 0; }
+}

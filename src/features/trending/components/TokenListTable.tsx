@@ -61,20 +61,22 @@ const SortableColumnHeader = ({
     activeDirectionIndicator = displayDirection === 'DESC' ? '↓' : '↑';
   }
 
+  const sortDirection = activeDirectionIndicator === '↓' ? 'descending' : 'ascending';
+
   return (
     <th
       className={`${className} cursor-pointer hover:opacity-75 transition-opacity select-none`}
-      onClick={handleClick}
       title={title}
+      aria-sort={isActive ? sortDirection : undefined}
     >
-      <div className="flex items-center gap-1">
+      <button type="button" onClick={handleClick} className="flex w-full items-center gap-1">
         {children}
         {isActive && (
-          <span className="text-[#1161FE] text-xs">
+          <span className="text-[#e6ff38] text-xs" aria-hidden="true">
             {activeDirectionIndicator}
           </span>
         )}
-      </div>
+      </button>
     </th>
   );
 };

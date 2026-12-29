@@ -4,7 +4,9 @@ import {
 } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'jotai';
-import { MemoryRouter } from 'react-router-dom';
+import {
+  Link, MemoryRouter, Route, Routes,
+} from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
@@ -23,7 +25,7 @@ vi.mock('@/seo/Head', () => ({ Head: () => null }));
 vi.mock('@/components/layout/Shell', () => ({ default: ({ children }: any) => children }));
 vi.mock('@/components/layout/RightRail', () => ({ default: () => null }));
 vi.mock('@/components/layout/MobileNetworkStats', () => ({ default: () => null }));
-vi.mock('@/components/hero-banner/HeroBannerCarousel', () => ({ default: () => null }));
+vi.mock('../../components/FeedIntro', () => ({ default: () => null }));
 vi.mock('@/components/onboarding/RewardsOnboarding', () => ({ default: () => null }));
 vi.mock('../../components/CreatePost', () => ({ default: () => null }));
 vi.mock('../../components/SortControls', () => ({ default: () => null }));
@@ -42,7 +44,7 @@ function mount(sort = 'latest') {
   render(
     <Provider>
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={[`/?sortBy=${sort}`]}>
+        <MemoryRouter initialEntries={[sort ? `/?sortBy=${sort}` : '/']}>
           <FeedList standalone={false} />
         </MemoryRouter>
       </QueryClientProvider>
@@ -63,6 +65,53 @@ beforeEach(async () => {
 });
 
 describe('Home connected post languages', () => {
+  it('starts at the top when opening Feed from a scrolled Home page', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      render(
+        <Provider>
+          <QueryClientProvider client={new QueryClient()}>
+            <MemoryRouter initialEntries={['/home']}>
+              <Routes>
+                <Route path="/home" element={<Link to="/">Open Feed</Link>} />
+                <Route path="/" element={<FeedList standalone={false} />} />
+              </Routes>
+            </MemoryRouter>
+          </QueryClientProvider>
+        </Provider>,
+      );
+      fireEvent.click(screen.getByRole('link', { name: 'Open Feed' }));
+      expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+      await screen.findByRole('button', { name: 'Show all languages' });
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
+  it('uses the saved Latest order on a fresh visit to Feed', async () => {
+    localStorage.setItem('superhero.content-settings.v1', JSON.stringify({ order: 'latest' }));
+    vi.mocked(SuperheroApi.listPosts).mockResolvedValue(page([post('Newest')]));
+    vi.mocked(SuperheroApi.listPopularPosts).mockResolvedValue(page([post('Popular story')]));
+    const client = mount('');
+    await screen.findByText('Newest');
+    expect(screen.queryByText('Popular story')).not.toBeInTheDocument();
+    expect(client.getQueryCache().findAll({ queryKey: ['posts'], type: 'active' })).toHaveLength(1);
+    expect(client.getQueryCache().findAll({ queryKey: ['popular-posts'], type: 'active' })).toHaveLength(0);
+  });
+
+  it('combines the saved language and Popular controls in a feed request', async () => {
+    localStorage.setItem('superhero.content-settings.v1', JSON.stringify({
+      order: 'popular', weights: { comments: 'high', reads: 'low' },
+    }));
+    localStorage.setItem('postLanguageFilter', JSON.stringify({ ui: 'en', filter: 'zh' }));
+    vi.mocked(SuperheroApi.listPopularPosts).mockResolvedValue(page([post('Popular')]));
+    mount('');
+    await screen.findByText('Popular');
+    expect(SuperheroApi.listPopularPosts).toHaveBeenLastCalledWith(expect.objectContaining({
+      language: 'zh', weights: { comments: 'high', reads: 'low' },
+    }));
+  });
+
   it('shows the language empty state despite untagged activities, and All restores them', async () => {
     mount();
     await screen.findByRole('button', { name: 'Show all languages' });

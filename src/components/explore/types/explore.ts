@@ -1,21 +1,18 @@
-export interface Token {
-  address: string;
-  symbol: string;
-  name: string;
-  decimals: number;
-  priceUsd?: string;
-  tvlUsd?: string;
-  priceChangeDay?: string;
-  volumeUsdDay?: string;
-  volumeUsdAll?: string;
-  volume24h?: string; // Keep for backward compatibility
-  pairs?: number;
-}
+import type { DexTokenDto } from '@/api/generated';
+import type { DexHistoryItem, DexTokenOrder } from '@/libs/dexBackend';
+
+export type Token = DexTokenDto;
 
 export interface Pair {
   address: string;
   token0: string;
   token1: string;
+  token0Address?: string;
+  token1Address?: string;
+  token0Symbol?: string;
+  token1Symbol?: string;
+  tvl?: string;
+  volume24h?: string;
   tvlUsd?: string;
   volumeUsdYear?: string;
   volumeUsdAll?: string;
@@ -23,34 +20,17 @@ export interface Pair {
   synchronized?: boolean;
 }
 
-export interface Transaction {
-  transactionHash: string;
-  type: string;
-  pairAddress: string;
-  senderAccount: string;
-  reserve0: string;
-  reserve1: string;
-  deltaReserve0: string;
-  deltaReserve1: string;
-  height: number;
-  microBlockHash: string;
-  microBlockTime: string;
-  transactionIndex: string;
-  logIndex: number;
-}
+export type Transaction = DexHistoryItem;
 
 export interface TokenListState {
   tokens: Token[];
   search: string;
-  sort: {
-    key: 'name' | 'pairs' | 'priceUsd' | 'tvlUsd' | 'priceChangeDay' | 'volumeUsdDay' | 'volumeUsdAll';
-    asc: boolean;
-  };
+  sort: { key: DexTokenOrder; asc: boolean };
   loading: boolean;
   error: string | null;
   setSearch: (search: string) => void;
-  setSort: (sort: { key: 'name' | 'pairs' | 'priceUsd' | 'tvlUsd' | 'priceChangeDay' | 'volumeUsdDay' | 'volumeUsdAll'; asc: boolean }) => void;
-  toggleSort: (key: 'name' | 'pairs' | 'priceUsd' | 'tvlUsd' | 'priceChangeDay' | 'volumeUsdDay' | 'volumeUsdAll') => void;
+  setSort: (sort: { key: DexTokenOrder; asc: boolean }) => void;
+  toggleSort: (key: DexTokenOrder) => void;
   refresh: () => void;
 }
 

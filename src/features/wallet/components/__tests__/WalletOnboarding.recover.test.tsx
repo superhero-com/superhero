@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  render, screen, act, fireEvent, within,
+  render, screen, act, fireEvent, within, waitFor,
 } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {
@@ -110,6 +110,21 @@ describe('WalletOnboarding — passkey recovery', () => {
     mocks.addRecoveryCodeFactor.mockReset().mockResolvedValue({ record: RECORD, code: 'CODE' });
     mocks.saveManifest.mockClear();
     mocks.checkAccountUsage.mockReset().mockImplementation(() => Promise.resolve(mocks.usage));
+  });
+
+  it('waits for a deliberate passkey request from the restore guide and lets users back out', async () => {
+    const onCancel = vi.fn();
+    render(<WalletOnboarding entry="restore" onCancel={onCancel} />);
+    const find = await screen.findByRole('button', { name: 'Find my wallet' });
+    await waitFor(() => expect(find).toBeEnabled());
+    expect(screen.queryByRole('button', { name: /create with a phrase/i })).toBeNull();
+    expect(mocks.deriveRecoveredWallet).not.toHaveBeenCalled();
+    fireEvent.click(find);
+    expect(await screen.findByText('ak_recovered123')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /go back/i }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(mocks.commitRecoveredWallet).not.toHaveBeenCalled();
+    expect(mocks.saveManifest).not.toHaveBeenCalled();
   });
 
   it('shows the derived address for confirmation without persisting anything', async () => {

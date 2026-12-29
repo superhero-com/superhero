@@ -7,21 +7,24 @@
 */
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  useNavigate, useParams, useSearchParams, Link as PoolLink,
+} from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import {
+  Activity, ArrowDownLeft, ArrowUpRight, ChartPie, Rocket, Zap,
+} from 'lucide-react';
 import { Encoding, isAddressValid } from '@aeternity/aepp-sdk';
 import AccountCreatedToken from '@/components/Account/AccountCreatedToken';
 import AccountFeed from '@/components/Account/AccountFeed';
 import AccountOwnedTokens from '@/components/Account/AccountOwnedTokens';
 import AccountTrades from '@/components/Account/AccountTrades';
 import Head from '../seo/Head';
-import RightRail from '../components/layout/RightRail';
+import RightRail from '../components/layout/DeferredRightRail';
 import Shell from '../components/layout/Shell';
 import NotFound from './NotFound';
 
 import { PostsService } from '../api/generated';
-import type { PostDto } from '../api/generated';
 import {
   getLinkedBio,
   getLinkedPreferredAensName,
@@ -29,18 +32,20 @@ import {
   getLinkedXUsername,
   isXLinked,
   patchAccountCacheEntry,
-  SuperheroApi,
 } from '@/api/backend';
 import { AccountsService } from '../api/generated/services/AccountsService';
 import { AccountTokensService } from '../api/generated/services/AccountTokensService';
-import { TokensService } from '../api/generated/services/TokensService';
+import { profileHistoryQuery, profileLaunchQuery } from '@/components/Account/profileLaunchQuery';
 import { TransactionsService } from '../api/generated/services/TransactionsService';
 import { PostApiResponse } from '../features/social/types';
 import ProfileHeaderCard from '../features/social/components/ProfileHeaderCard';
 import '../features/social/views/FeedList.scss';
+import '../features/social/components/FeedEdition.css';
+import './UserProfile.css';
 import { useAddressByChainName, useChainName } from '../hooks/useChainName';
 import { usePreferredChainName } from '../hooks/usePreferredChainName';
 
+import { useExperimentalDex } from '@/hooks/useExperimentalDex';
 import AccountPortfolio from '@/components/Account/AccountPortfolio';
 import ProfileTabPanel from '../features/social/components/ProfileTabPanel';
 import { TabErrorState } from '../features/social/components/ProfileTabStates';
@@ -88,6 +93,8 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
     setWalletActionsEnabled(isStandalone() && isMobileDevice());
   }, []);
 
+  const [showExchange] = useExperimentalDex();
+  const { t: portfolioCopy } = useTranslation('discovery');
   const isOwnProfile = !!activeAccount && activeAccount === effectiveAddress;
   const showWalletActions = walletActionsEnabled && !!activeAccount && !!effectiveAddress;
 
@@ -133,58 +140,26 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
   const [editOpen, setEditOpen] = useState(false);
   const [editInitialSection, setEditInitialSection] = useState<'profile' | 'x'>('profile');
 
-  // Get tab from URL search params, default to "feed"
-  const tabFromUrl = searchParams.get('tab') as TabType;
-  const [tab, setTab] = useState<TabType>(
-    tabFromUrl && ['feed', 'owned', 'created', 'transactions'].includes(tabFromUrl)
-      ? tabFromUrl
-      : 'feed',
-  );
-
-  // Function to handle tab changes and update URL
+  // Existing shared links use "owned" for holdings. Keep those links working
+  // with the portfolio chart and the complete holdings list together.
+  const tabParam = searchParams.get('tab');
+  const selected = tabParam === 'portfolio' ? 'owned' : tabParam;
+  const tab: TabType = selected === 'created' || selected === 'owned' || selected === 'transactions'
+    ? selected : 'feed';
   const handleTabChange = (newTab: TabType) => {
-    setTab(newTab);
-    const newSearchParams = new URLSearchParams(searchParams);
-    if (newTab === 'feed') {
-      // Remove tab param for default tab to keep URL clean
-      newSearchParams.delete('tab');
-    } else {
-      newSearchParams.set('tab', newTab);
-    }
-    setSearchParams(newSearchParams, { replace: true });
-
-    // Scroll to tabs section after a brief delay to allow DOM update
-    setTimeout(() => {
-      const tabsSection = document.getElementById('profile-tabs-section');
-      if (tabsSection) {
-        // Get navbar height dynamically (header is sticky)
-        const header = document.querySelector('header') || document.querySelector('[class*="mobile-navigation"]');
-        const headerHeight = header ? header.getBoundingClientRect().height : 64; // Default to 64px (h-16)
-
-        // Calculate scroll position accounting for navbar
-        const elementPosition = tabsSection.getBoundingClientRect().top + window.pageYOffset;
-        const offsetPosition = elementPosition - headerHeight - 8; // 8px extra spacing
-
-        window.scrollTo({
-          top: offsetPosition,
-          behavior: 'smooth',
-        });
-      }
-    }, 100);
+    const next = new URLSearchParams(searchParams);
+    if (newTab === 'feed') next.delete('tab');
+    else next.set('tab', newTab === 'owned' ? 'portfolio' : newTab);
+    setSearchParams(next, { replace: true, preventScrollReset: true });
   };
 
-  // Sync tab state when URL changes (e.g., browser back/forward)
-  useEffect(() => {
-    const urlTab = searchParams.get('tab') as TabType;
-    if (urlTab && ['feed', 'owned', 'created', 'transactions'].includes(urlTab)) {
-      setTab(urlTab);
-    } else if (!urlTab) {
-      setTab('feed');
-    }
-  }, [searchParams]);
-
-  // Created count comes from the account aggregate (total_created_tokens);
-  // the Holdings count comes from the holdings list query above.
+  const holdings = ownedTokensPage?.meta?.totalItems ?? accountInfo?.holdings_count;
+  const tabs = [
+    { key: 'feed', label: t('explore:posts'), icon: Zap },
+    { key: 'created', label: t('account.launches'), icon: Rocket },
+    { key: 'owned', label: t('account.portfolioTab'), icon: ChartPie },
+    { key: 'transactions', label: t('explore:activity'), icon: Activity },
+  ] as const;
 
   const bioText = getLinkedBio(accountInfo) || '';
   const linkedPreferredName = getLinkedPreferredAensName(accountInfo);
@@ -250,52 +225,7 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
       },
     });
 
-    queryClient.prefetchInfiniteQuery({
-      queryKey: ['profile-activities', effectiveAddress],
-      queryFn: async ({ pageParam = 1 }) => {
-        const resp = await SuperheroApi.listTokens({
-          creatorAddress: effectiveAddress,
-          orderBy: 'created_at',
-          orderDirection: 'DESC',
-          limit: 50,
-          page: pageParam as number,
-        }).catch(() => ({ items: [] }));
-        // Map token items to PostDto format to match AccountFeed.tsx query
-        const items = (resp?.items || []).map((payload: any): PostDto => {
-          const saleAddress: string = payload?.sale_address || payload?.address || '';
-          const name: string = payload?.token_name || payload?.name || 'Unknown';
-          const createdAt: string = payload?.created_at || new Date().toISOString();
-          const encodedName = encodeURIComponent(name);
-          const id = `token-created:${encodedName}:${saleAddress}:${createdAt}_v3`;
-          return {
-            id,
-            tx_hash: payload?.tx_hash || '',
-            tx_args: [
-              { token_name: name },
-              { sale_address: saleAddress },
-              { kind: 'token-created' },
-            ],
-            sender_address: payload?.creator_address || effectiveAddress || '',
-            sender: {
-              address: payload?.creator_address || effectiveAddress || '',
-              public_name: '',
-              bio: '',
-              avatarurl: '',
-            },
-            contract_address: saleAddress || '',
-            type: 'TOKEN_CREATED',
-            content: '',
-            topics: ['token:created', `token_name:${name}`, `#${name}`].filter(Boolean) as string[],
-            media: [],
-            total_comments: 0,
-            created_at: createdAt,
-          } as PostDto;
-        });
-        return items;
-      },
-      initialPageParam: 1,
-      getNextPageParam: (lastPage: any[], pages: any[][]) => (lastPage && lastPage.length === 50 ? pages.length + 1 : undefined),
-    });
+    queryClient.prefetchInfiniteQuery(profileHistoryQuery(effectiveAddress));
 
     // Prefetch owned tokens tab data
     queryClient.prefetchQuery({
@@ -310,26 +240,7 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
       staleTime: 60_000,
     });
 
-    // Prefetch created tokens tab data
-    queryClient.prefetchQuery({
-      queryKey: [
-        'TokensService.listAll',
-        'created',
-        effectiveAddress,
-        'market_cap',
-        'DESC',
-        1,
-        20,
-      ],
-      queryFn: () => TokensService.listAll({
-        creatorAddress: effectiveAddress,
-        orderBy: 'market_cap',
-        orderDirection: 'DESC',
-        limit: 20,
-        page: 1,
-      }) as unknown as Promise<{ items: any[]; meta?: any }>,
-      staleTime: 60_000,
-    });
+    queryClient.prefetchQuery(profileLaunchQuery(effectiveAddress));
 
     // Prefetch transactions tab data
     queryClient.prefetchQuery({
@@ -345,7 +256,7 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
   }, [effectiveAddress, queryClient]);
 
   const content = (
-    <div className="w-full">
+    <div className="w-full ink-profile sh-feed">
       <Head
         title={`${displayName} – Profile – Superhero`}
         description={(bioText || `View ${displayName} on Superhero, the crypto social network.`).slice(0, 160)}
@@ -358,7 +269,6 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
           description: bioText || undefined,
         }}
       />
-      {/* Blocks 1-4: band (with back + share/more over it) -> identity -> counts. */}
       <ProfileHeaderCard
         address={effectiveAddress}
         displayName={displayName}
@@ -384,14 +294,17 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
           track('tip_open');
           openModal({ name: 'tip', props: { toAddress: effectiveAddress } });
         }}
-        onPostsClick={() => handleTabChange('feed')}
+        onPostsClick={() => {
+          handleTabChange('feed');
+          document.getElementById('profile-tabs-section')?.scrollIntoView({ block: 'start' });
+        }}
         errorSlotRef={socialErrorSlotRef}
       />
 
       {/* Wallet actions — installed PWA on mobile only. On your own profile this
           is the wallet home pair; on someone else's it is a pre-addressed Send. */}
       {showWalletActions && (
-        <div className="mb-4 md:mb-4 flex gap-2.5 md:max-w-[420px]">
+        <div className="hero-transfers">
           <button
             type="button"
             data-testid="profile-send-button"
@@ -433,21 +346,9 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
             setEditInitialSection('x');
             setEditOpen(true);
           }}
-          className="mb-4 md:mb-4 w-full text-left rounded-xl border border-solid px-4 py-3 text-sm text-white/90 transition-colors focus:outline-none focus:ring-2"
-          style={{
-            borderColor: 'rgba(0,255,157,0.3)',
-            background: 'rgba(0,255,157,0.08)',
-          }}
-          onMouseEnter={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.background = 'rgba(0,255,157,0.12)';
-          }}
-          onMouseLeave={(e) => {
-            (e.currentTarget as HTMLButtonElement).style.background = 'rgba(0,255,157,0.08)';
-          }}
+          className="hero-link-x"
         >
-          <span style={{ color: 'var(--neon-teal)' }} className="font-semibold">
-            {t('account.linkXCtaTitle')}
-          </span>
+          <strong>{t('account.linkXCtaTitle')}</strong>
           <span className="text-white/70">
             {' '}
             {t('account.linkXCtaDescription')}
@@ -455,67 +356,58 @@ function ProfileView({ standalone, address, effectiveAddress }: ProfileViewProps
         </button>
       )}
 
-      <AccountPortfolio
-        key={effectiveAddress}
-        address={effectiveAddress}
-      />
-
-      {/* Tabs - reuse main feed filter styles (mobile underline, desktop pills) */}
-      <div id="profile-tabs-section" className="w-full mb-2">
-        {/* Underline tabs with divider. Full-bleed on mobile; constrained on md+. */}
-        <div>
-          <div className="flex items-center justify-start gap-4 border-b border-white/15 w-screen -mx-[calc((100vw-100%)/2)] overflow-x-auto whitespace-nowrap md:w-full md:mx-0 md:overflow-visible md:gap-10">
-            {([
-              { key: 'feed', label: t('explore:posts'), count: postsTotal },
-              {
-                key: 'owned',
-                label: t('explore:holdings'),
-                // Count the same list the tab renders. The account aggregate's
-                // holdings_count can lag or include tokens the list never shows,
-                // so it is only a fallback until the list has loaded.
-                count: ownedTokensPage?.meta?.totalItems ?? accountInfo?.holdings_count,
-              },
-              { key: 'created', label: t('explore:created'), count: accountInfo?.total_created_tokens },
-              { key: 'transactions', label: t('explore:activity'), count: undefined },
-            ]).map(({ key, label, count }) => (
-              <button
-                key={key}
-                onClick={() => handleTabChange(key as TabType)}
-                className={[
-                  'relative px-1 py-3 text-xs leading-none font-semibold transition-colors !bg-transparent !shadow-none whitespace-nowrap shrink-0 md:px-3 md:py-3 md:text-sm',
-                  'hover:!bg-transparent focus:!bg-transparent active:!bg-transparent focus-visible:!ring-0 focus:!outline-none',
-                  tab === key
-                    ? "text-white after:content-[''] after:absolute after:left-0 after:right-0 after:-bottom-[1px] after:h-0.5 after:bg-[#1161FE] after:rounded-full after:mx-1"
-                    : 'text-white/70',
-                ].join(' ')}
-              >
-                {label}
-                {/* Tab counts carry the numbers the Holdings tiles used to duplicate.
-                    A null/absent count renders nothing (never a zero, never a dash). */}
-                {typeof count === 'number' && Number.isFinite(count) && (
-                  <span className="ml-1.5 font-semibold tabular-nums text-white/50">
-                    {count.toLocaleString()}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* No desktop pill group; using the same layout across breakpoints */}
+      <div id="profile-tabs-section" className="hero-tabs">
+        {tabs.map(({ key, label, icon: Icon }) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={tab === key}
+            aria-controls="profile-section"
+            onClick={() => handleTabChange(key)}
+          >
+            <Icon aria-hidden size={18} strokeWidth={2.4} />
+            <span>{label}</span>
+          </button>
+        ))}
       </div>
 
-      <ProfileTabPanel key={`tabs-${effectiveAddress}`} activeTab={tab}>
-        {tab === 'feed' && (<AccountFeed address={effectiveAddress} tab="feed" />)}
-
-        {tab === 'owned' && <AccountOwnedTokens address={effectiveAddress} tab="owned" />}
-
-        {tab === 'created' && (<AccountCreatedToken address={effectiveAddress} tab="created" />)}
-
-        {tab === 'transactions' && (<AccountTrades address={effectiveAddress} tab="transactions" />)}
-      </ProfileTabPanel>
-
-      {/* User comments list removed in unified posts model */}
+      <div id="profile-section" className="hero-section">
+        {tab === 'owned' && <AccountPortfolio key={`portfolio-${effectiveAddress}`} address={effectiveAddress} />}
+        <ProfileTabPanel key={effectiveAddress} activeTab={tab}>
+          {tab === 'feed' && <AccountFeed address={effectiveAddress} tab="feed" />}
+          {tab === 'created' && (
+            <>
+              <h2 className="hero-section-title">
+                {t('account.launchedHashtags')}
+                {Number.isFinite(accountInfo?.total_created_tokens) && (
+                  <span>{accountInfo.total_created_tokens.toLocaleString()}</span>
+                )}
+              </h2>
+              <AccountCreatedToken address={effectiveAddress} tab="created" />
+            </>
+          )}
+          {tab === 'owned' && (
+            <>
+              {isOwnProfile && showExchange && (
+                <PoolLink to="/defi/portfolio" className="hero-pool-link">
+                  <ChartPie size={22} aria-hidden />
+                  <span>
+                    <strong>{portfolioCopy('lpLink')}</strong>
+                    <small>{portfolioCopy('extra')}</small>
+                  </span>
+                  <span aria-hidden>→</span>
+                </PoolLink>
+              )}
+              <h2 className="hero-section-title">
+                {t('explore:holdings')}
+                {Number.isFinite(holdings) && <span>{holdings.toLocaleString()}</span>}
+              </h2>
+              <AccountOwnedTokens address={effectiveAddress} tab="owned" />
+            </>
+          )}
+          {tab === 'transactions' && <AccountTrades address={effectiveAddress} tab="transactions" />}
+        </ProfileTabPanel>
+      </div>
     </div>
   );
 

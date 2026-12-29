@@ -7,6 +7,7 @@ import {
   ArrowRight, Link2, Plus, Settings2,
 } from 'lucide-react';
 import Spinner from '@/components/Spinner';
+import { PoolNotice } from '../PoolGuide';
 import { CONFIG } from '../../../config';
 import { ConnectWalletButton } from '../../../components/ConnectWalletButton';
 import { useAddLiquidity } from '../hooks';
@@ -47,7 +48,7 @@ const AddLiquidityForm = () => {
   const { tokens, loading: tokensLoading } = useTokenList();
   const [tokenA, setTokenA] = useState<DexTokenDto | null>(null);
   const [tokenB, setTokenB] = useState<DexTokenDto | null>(null);
-  const { balances } = useTokenBalances(tokenA, tokenB);
+  const { balances, wrapBalances } = useTokenBalances(tokenA, tokenB);
 
   // Amounts and liquidity state
   const [amountA, setAmountA] = useState<string>('');
@@ -385,7 +386,15 @@ const AddLiquidityForm = () => {
 
   const hasInsufficientBalance = hasInsufficientBalanceA || hasInsufficientBalanceB;
 
-  const isAddDisabled = state.loading
+  const sameAsset = !!tokenA && !!tokenB
+    && (tokenA.is_ae ? CONFIG.DEX_WAE : tokenA.address)
+    === (tokenB.is_ae ? CONFIG.DEX_WAE : tokenB.address);
+  let nativeInput = '0';
+  if (tokenA?.is_ae) nativeInput = amountA;
+  if (tokenB?.is_ae) nativeInput = amountB;
+  const needsFee = !!address && !!wrapBalances && Number(amountA) > 0 && Number(amountB) > 0
+    && Decimal.from(nativeInput).gte(wrapBalances.ae);
+  const isAddDisabled = state.loading || sameAsset || needsFee
     || !poolReady
     || state.amountA !== amountA || state.amountB !== amountB
     || !amountA
@@ -433,10 +442,11 @@ const AddLiquidityForm = () => {
   let actionLabel = tDex('poolAdd.review');
   if (state.loading) actionLabel = t('buttons.confirmInWallet');
   else if (!tokenA || !tokenB) actionLabel = tDex('poolAdd.selectTokens');
-  else if ((tokenA.is_ae ? CONFIG.DEX_WAE : tokenA.address) === (tokenB.is_ae ? CONFIG.DEX_WAE : tokenB.address)) actionLabel = tDex('poolAdd.differentTokens');
+  else if (sameAsset) actionLabel = tDex('poolAdd.differentTokens');
   else if (!pairMatches || quoteStatus === 'loading') actionLabel = tDex('poolAdd.checking');
   else if (quoteStatus === 'error') actionLabel = tDex('poolAdd.unavailable');
   else if (hasInsufficientBalance) actionLabel = tDex('poolAdd.notEnough', { symbol: hasInsufficientBalanceA ? tokenA.symbol : tokenB.symbol });
+  else if (needsFee) actionLabel = tDex('lab.feeReserve');
   else if (!amountA || !amountB || Number(amountA) <= 0 || Number(amountB) <= 0) actionLabel = tDex('poolAdd.enterAmounts');
 
   useEffect(() => { setShowConfirm(false); }, [address, tokenA, tokenB]);
@@ -453,7 +463,7 @@ const AddLiquidityForm = () => {
       <header className="dex-swap__header">
         <div>
           <h2>{tDex('poolAdd.title')}</h2>
-          <p>{tDex('poolAdd.description')}</p>
+          <p>{tDex('poolsGuide.lp')}</p>
         </div>
         <div className="pool-add__header-actions">
           {currentAction === 'add' && <button type="button" className="pool-add__cancel" onClick={clearSelection}>{tDex('poolAdd.cancel')}</button>}
@@ -520,6 +530,8 @@ const AddLiquidityForm = () => {
         onRetry={() => { computePairPreview(); }}
         onSettings={() => setShowSettings(true)}
       />
+      {sameAsset && <p role="alert" className="exchange-alert">{tDex('poolAdd.differentTokens')}</p>}
+      <PoolNotice first={newPool && !sameAsset} />
       {!showSettings && <SlippageWarning slippagePct={slippagePct} />}
       {state.error && <div className="swap-inline-state is-error" role="alert">{state.error}</div>}
       {address && hasInsufficientBalance && <div className="swap-inline-state is-error" role="status">{tDex('poolAdd.notEnough', { symbol: hasInsufficientBalanceA ? tokenA?.symbol : tokenB?.symbol })}</div>}
@@ -529,9 +541,10 @@ const AddLiquidityForm = () => {
           {actionLabel}
           {!isAddDisabled && <ArrowRight aria-hidden="true" />}
         </button>
-      ) : <ConnectWalletButton label={t('buttons.connectWalletDex')} variant="swap" className="swap-primary" block />}
+      ) : <ConnectWalletButton label={t('buttons.connectWalletDex')} block />}
       <p className="swap-bottom-note">{tDex(address ? 'poolAdd.confirmHint' : 'poolAdd.connectHint')}</p>
       <LiquidityConfirmation
+        first={newPool}
         show={showConfirm}
         onClose={() => setShowConfirm(false)}
         onConfirm={handleAddLiquidity}

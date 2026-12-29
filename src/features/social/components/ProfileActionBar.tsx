@@ -1,6 +1,7 @@
 import { type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Wallet } from 'lucide-react';
+import { Pencil } from 'lucide-react';
+import { WalletButton } from '@/components/WalletButton';
 import AeButton from '../../../components/AeButton';
 import { useAeSdk } from '../../../hooks/useAeSdk';
 import { useWalletConnect } from '../../../hooks/useWalletConnect';
@@ -16,8 +17,6 @@ interface ProfileActionBarProps {
   onTip: () => void;
   errorSlotRef?: RefObject<HTMLElement | null>;
 }
-
-const controlBase = 'shrink-0 !rounded-full !h-11 md:!h-9 px-4 justify-center inline-flex items-center gap-2 text-[13px] font-semibold !border !border-solid !border-white/20 hover:!border-white/40 hover:!bg-white/10 transition-colors';
 
 /** Block 4 — the primary action row: own vs viewer swaps its controls. Share and
  * the overflow menu live over the cover (ProfileCoverActions), not here. */
@@ -42,7 +41,7 @@ const ProfileActionBar = ({
 
   return (
     <div
-      className="flex w-full items-center justify-end gap-2 md:w-auto md:shrink-0"
+      className="hero-actions"
       data-testid="profile-action-bar"
     >
       {ownProfile ? (
@@ -50,35 +49,22 @@ const ProfileActionBar = ({
           type="button"
           onClick={onEdit}
           data-testid="profile-edit-button"
-          className={[
-            'inline-flex h-11 md:h-9 flex-1 md:flex-none items-center justify-center gap-1.5 rounded-full border border-solid',
-            'box-border whitespace-nowrap px-[18px] text-[13px] font-semibold leading-none',
-            '!normal-case !tracking-normal !shadow-none !transform-none transition-colors',
-          ].join(' ')}
-          style={{
-            background: 'rgba(0,255,157,0.08)',
-            borderColor: 'rgba(0,255,157,0.3)',
-            color: 'var(--neon-teal)',
-          }}
+          className="hero-edit"
         >
-          ✦
-          {' '}
-          {t('buttons.editSuperheroId')}
+          <Pencil size={16} aria-hidden />
+          {t('account.editProfile')}
         </button>
       ) : (
         <>
           {needsWallet ? (
-            <AeButton
-              variant="ghost"
-              size="sm"
-              loading={connectingWallet}
+            <WalletButton
+              disabled={connectingWallet}
+              aria-busy={connectingWallet}
               onClick={connectToFollow}
               data-testid="profile-connect-to-follow"
-              className="flex-1 md:flex-none !rounded-full !h-11 md:!h-9 px-4 justify-center inline-flex items-center gap-2 text-[13px] font-semibold !border !border-dashed !border-white/30 hover:!border-white/50 hover:!bg-white/5 transition-colors"
             >
-              {!connectingWallet && <Wallet className="h-4 w-4" />}
               {t('socialGraph.connectToFollow')}
-            </AeButton>
+            </WalletButton>
           ) : (
             <ProfileSocialActions targetAddress={address} errorSlotRef={errorSlotRef} />
           )}
@@ -90,9 +76,9 @@ const ProfileActionBar = ({
               onClick={onTip}
               title={t('titles.sendATip')}
               data-testid="profile-tip-button"
-              className={controlBase}
+              className="hero-tip"
             >
-              <IconDiamond className="w-4 h-4 text-white" />
+              <IconDiamond className="w-4 h-4" />
               {t('buttons.tip')}
             </AeButton>
           )}

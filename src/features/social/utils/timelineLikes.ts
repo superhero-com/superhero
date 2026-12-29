@@ -61,10 +61,10 @@ export async function sendPostLike(sdk: AeSdkBase, account: string, postId: stri
     }
   };
   assertReady();
-  const signer = pinSigner(sdk, account);
+  const action = like ? 'like' : 'unlike';
+  const signer = pinSigner(sdk, account, undefined, { kind: action, postId });
   if ((await signer.getNodeInfo()).nodeNetworkId !== CONFIG.NETWORK) throw new Error('Wrong network');
   const contract = await initializeContractTyped(signer, { address, aci });
-  const action = like ? 'like' : 'unlike';
   const node = signer.api;
   let sent: string | undefined;
   // Record the signed hash before broadcast. An interrupted HTTP response

@@ -62,7 +62,7 @@ export const ArticlePreviewLarge = ({ article, headingLevel = 2 }: Props) => {
           )}
         </span>
         <Heading className="article-card__title" dir="auto">{article.title}</Heading>
-        {article.excerpt && <span className="article-card__excerpt" dir="auto">{article.excerpt}</span>}
+        {article.excerpt && article.excerpt.trim() !== article.title.trim() && <span className="article-card__excerpt" dir="auto">{article.excerpt}</span>}
         <span className="article-card__tip-note">{t('articles.cardTipNote')}</span>
         <span className="article-card__footer">
           <ArticleAuthor article={article} size={24} />

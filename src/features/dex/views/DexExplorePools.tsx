@@ -7,6 +7,7 @@ import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Inbox,
   LoaderCircle, RotateCcw, TriangleAlert, X,
 } from 'lucide-react';
+import { MarketIntro } from '../MarketIntro';
 import { DexPairService, DexTokenSummaryDto, PairDto } from '../../../api/generated';
 import { TokenChip } from '../../../components/TokenChip';
 import { PairLineChart } from '../components/charts/PairLineChart';
@@ -74,15 +75,9 @@ const DexExplorePools = () => {
   else if (data) resultMessage = t('dex.poolExplorer.count', { count: total });
 
   return (
-    <div className="dex-token-explorer dex-pool-explorer dex-market-results">
+    <div className="exchange dex-token-explorer dex-pool-explorer dex-market-results">
       <section aria-labelledby="dex-pool-title">
-        <header className="dex-token-explorer__heading">
-          <div>
-            <h1 id="dex-pool-title">{t('explore.explorePools')}</h1>
-            <p>{t('dex.poolExplorer.description')}</p>
-          </div>
-          <span className="dex-token-explorer__network">æternity</span>
-        </header>
+        <MarketIntro page="pools" titleId="dex-pool-title" />
         {tokenAddress && (
           <div className="dex-pool-filter">
             <span>
@@ -160,7 +155,7 @@ const DexExplorePools = () => {
                       }}
                       className="bg-transparent border-0 cursor-pointer p-0"
                     >
-                      <TokenChip token={pair.token0} />
+                      <TokenChip showWrappedSymbol token={pair.token0} />
                     </button>
                     <span className="text-[var(--light-font-color)] mx-1 text-sm font-medium">
                       /
@@ -173,7 +168,7 @@ const DexExplorePools = () => {
                       }}
                       className="bg-transparent border-0 cursor-pointer p-0"
                     >
-                      <TokenChip token={pair.token1} />
+                      <TokenChip showWrappedSymbol token={pair.token1} />
                     </button>
                   </div>
 
@@ -300,7 +295,7 @@ const DexExplorePools = () => {
                         }}
                         className="text-[var(--accent-color)] bg-transparent border-0 cursor-pointer text-[15px] font-semibold transition-all duration-300 hover:underline hover:-translate-y-px"
                       >
-                        <TokenChip token={pair.token0} />
+                        <TokenChip showWrappedSymbol token={pair.token0} />
                       </button>
                       <span className="text-[var(--light-font-color)] mx-1 text-sm">
                         /
@@ -313,7 +308,7 @@ const DexExplorePools = () => {
                         }}
                         className="text-[var(--accent-color)] bg-transparent border-0 cursor-pointer text-[15px] font-semibold transition-all duration-300 hover:underline hover:-translate-y-px"
                       >
-                        <TokenChip token={pair.token1} />
+                        <TokenChip showWrappedSymbol token={pair.token1} />
                       </button>
                     </td>
                     <td className="text-center py-4 px-3 text-sm text-[var(--standard-font-color)] font-medium">

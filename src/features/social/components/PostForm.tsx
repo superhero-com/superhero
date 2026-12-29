@@ -8,6 +8,10 @@ import React, {
 import { useTranslation } from 'react-i18next';
 import TIPPING_V3_ACI from 'tipping-contract/generated/Tipping_v3.aci.json';
 import { TxPayloadType, useTransactionNotification } from '@/features/transaction-notification';
+import { LazyScheduleDialog } from '@/features/calendar/LazyScheduleDialog';
+import { PublishMenu } from '@/features/calendar/PublishMenu';
+import type { CalendarChannels } from '@/features/calendar/types';
+import { useTabDraft } from '@/hooks/useTabDraft';
 import { track } from '@/lib/journey';
 import { MAX_POST_IMAGES, POST_IMAGE_ACCEPT } from '../utils/postImages';
 import { usePostImages } from '../hooks/usePostImages';
@@ -30,12 +34,11 @@ import TokenTagOptionsBar from './TokenTagOptionsBar';
 import { MentionSuggestionList } from './MentionSuggestionList';
 import { useLinkDetection } from '../hooks/useLinkDetection';
 import {
-  insertPostIntoFeeds,
   insertReplyIntoThreads,
   normalizePostId,
-  trackPublishedPost,
   trackPublishedReply,
 } from '../utils/pendingPosts';
+import { showPublishedPost } from '../utils/publishedPost';
 import { useMentionSearch, type MentionItem } from '../hooks/useMentionSearch';
 import {
   detectActiveMention,
@@ -153,11 +156,24 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
     },
   }));
 
-  const [text, setText] = useState('');
+  const postDraft = useTabDraft(
+    isPost ? `post:${CONFIG.NETWORK}:${requiredHashtag || 'feed'}` : undefined,
+    activeAccount,
+    { text: '', mentions: [] as AppliedMention[] },
+    (value) => typeof value.text === 'string' && value.text.length <= characterLimit
+      && Array.isArray(value.mentions) && value.mentions.every((item) => (
+      !!item && typeof item.display === 'string' && typeof item.serialized === 'string'
+        && (item.trigger === 'account' || item.trigger === 'token')
+    )) && serializeMentions(value.text, value.mentions).length <= characterLimit,
+  );
+  const { text, mentions } = postDraft.value;
+  const setText = (value: string) => postDraft.update((draft) => ({ ...draft, text: value }));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const postImages = usePostImages();
   const imageInput = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [scheduling, setScheduling] = useState(false);
   const hasContent = Boolean(text.trim() || postImages.images.length);
   const mediaFull = postImages.images.length >= MAX_POST_IMAGES;
   const [promptIndex, setPromptIndex] = useState(0);
@@ -166,7 +182,6 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
   const [mentionDismissed, setMentionDismissed] = useState(false);
   // Display→storage split for tagged mentions: the textarea holds the short display
   // run, and these carry the `[account:{address}]` form each serialises to on submit.
-  const [mentions, setMentions] = useState<AppliedMention[]>([]);
   const inputWrapRef = useRef<HTMLDivElement>(null);
 
   const detectedLink = useLinkDetection(text);
@@ -374,8 +389,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
       ? clampMentionInput(text, nextText, nextMentions, characterLimit)
       : nextText;
     if (clamped !== nextText) return;
-    setText(nextText);
-    setMentions(nextMentions);
+    postDraft.update({ text: nextText, mentions: nextMentions });
     setMentionDismissed(true);
     requestAnimationFrame(() => {
       const el = textareaRef.current;
@@ -405,12 +419,42 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
     return overlayComputed.paddingLeft + base + extra;
   }, [overlayComputed, textBeforeCaret]);
 
+  const clearComposer = () => {
+    postDraft.discard();
+    postDraft.update({ text: initialText || '', mentions: [] });
+    postImages.reset();
+    setDismissedLinkUrl(null);
+  };
+
+  /** Keeps the post and its image files in the calendar. Nothing is uploaded or sent. */
+  const saveToCalendar = async (at: number, channels: CalendarChannels) => {
+    const [{ addItem }, { toStored }] = await Promise.all([
+      import('@/features/calendar/store'), import('@/features/calendar/publish'),
+    ]);
+    return addItem(activeAccount!, {
+      at,
+      channels,
+      content: {
+        kind: 'post', text, mentions, topic: requiredHashtag?.toLowerCase(),
+      },
+    }, await toStored(await postImages.compress()));
+  };
+
+  const publishMenu = isPost && (
+    <PublishMenu
+      nowLabel={t('common.schedule.postNow')}
+      disabled={isSubmitting || !hasContent || requiredMissing}
+      onNow={() => formRef.current?.requestSubmit()}
+      onSchedule={() => setScheduling(true)}
+    />
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     // Do not auto-append the required hashtag; the Post button is disabled until present
     const trimmed = text.trim();
     if ((!trimmed && !postImages.images.length) || submitting.current) return;
-    if (!activeAccount || (!isPost && !postId)) return;
+    if (!activeAccount || requiredMissing || (!isPost && !postId)) return;
     // Expand display runs to their `[account:{address}]` storage form for the wire.
     const serialized = serializeMentions(text, mentions).trim();
 
@@ -423,9 +467,13 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
       : { type: TxPayloadType.CreateComment, postId: postId! } as const;
 
     try {
-      const signer = pinSigner(sdk, author, isActiveAccount);
       const attachedMedia = await postImages.prepare();
       if (attachedMedia.length > MAX_POST_IMAGES) throw new Error('Attach up to four images per post.');
+      const signer = pinSigner(sdk, author, isActiveAccount, isPost
+        ? { kind: 'post', content: serialized, media: attachedMedia }
+        : {
+          kind: 'reply', postId: postId!, content: serialized, media: attachedMedia,
+        });
       const contract = await initializeContractTyped<TippingV3ContractApi>(
         signer,
         { aci: TIPPING_V3_ACI as any, address: CONFIG.CONTRACT_V3_ADDRESS },
@@ -447,35 +495,16 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
         newPostId = `${decodedResult}_v3`;
         const topic = requiredHashtag && !requiredMissing ? requiredHashtag.toLowerCase() : null;
 
-        // Built here so the post shows at once; the backend indexes it later.
-        const optimisticPost: any = {
+        await showPublishedPost(queryClient, {
           id: newPostId,
           content: serialized,
-          sender_address: author,
           media: attachedMedia,
-          total_comments: 0,
-          created_at: new Date().toISOString(),
-          tx_hash: hash ?? decodedResult,
-          type: 'post_without_tip',
+          author,
+          hash,
+          result: decodedResult,
+          topic,
           topics: requiredHashtag ? [requiredHashtag.toLowerCase()] : [],
-        };
-
-        let created: any = optimisticPost;
-        try {
-          // The backend's copy, if it already has it.
-          created = await PostsService.getById({ id: newPostId });
-        } catch {
-          // Not indexed yet (404): keep the one built here, and keep it
-          // across reloads until the backend has it. The pending-transactions
-          // store refreshes the feeds then.
-          if (hash) {
-            trackPublishedPost({
-              account: author, txHash: hash, post: optimisticPost, topic,
-            });
-          }
-        }
-
-        insertPostIntoFeeds(queryClient, created, topic);
+        });
       } else if (postId) {
         const normalizedPostId = normalizePostId(postId);
         const newReplyId = `${String(decodedResult).replace(/_v3$/, '')}_v3`;
@@ -538,13 +567,11 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
       }
 
       // Reset after success
-      setText(initialText || '');
-      postImages.reset();
-      setMentions([]);
-      setDismissedLinkUrl(null);
+      clearComposer();
 
       // Call onPostCreated callback if this is a new post (for tab switching, etc.)
       if (isPost) {
+        queryClient.invalidateQueries({ queryKey: ['interest-feed'] });
         onPostCreated?.(newPostId ?? postId);
       }
 
@@ -588,7 +615,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
       type="button"
       aria-label={ts('images.add')}
       title={ts('images.add')}
-      disabled={isSubmitting || mediaFull || !activeAccount}
+      disabled={isSubmitting || mediaFull}
       onClick={() => imageInput.current?.click()}
       className={{
         desktop: 'post-composer__tool inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/70 hover:text-primary-400 disabled:opacity-40',
@@ -662,24 +689,27 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
           </div>
         )}
         {activeAccount ? (
-          <AeButton
-            type="submit"
-            loading={isSubmitting}
-            disabled={isSubmitting || !hasContent || (requiredHashtag ? requiredMissing : false)}
-            className="post-composer__primary relative bg-[#1161FE] border-none text-white font-black px-5 py-2 rounded-xl md:rounded-full cursor-pointer transition-all duration-300 shadow-[0_10px_20px_rgba(0,0,0,0.25)] hover:bg-[#1161FE] hover:-translate-y-px disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none w-full md:w-auto md:px-6 md:py-3 md:min-h-[44px] md:text-base"
-          >
-            {(() => {
-              if (isSubmitting) {
-                return ts('posting');
-              }
-              if (isPost) {
-                return ts('post');
-              }
-              return ts('postReply');
-            })()}
-          </AeButton>
+          <div className={isPost ? 'sh-split-row' : 'contents'}>
+            <AeButton
+              type="submit"
+              loading={isSubmitting}
+              disabled={isSubmitting || !hasContent || (requiredHashtag ? requiredMissing : false)}
+              className="post-composer__primary relative bg-[#1161FE] border-none text-white font-black px-5 py-2 rounded-xl md:rounded-full cursor-pointer transition-all duration-300 shadow-[0_10px_20px_rgba(0,0,0,0.25)] hover:bg-[#1161FE] hover:-translate-y-px disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none w-full md:w-auto md:px-6 md:py-3 md:min-h-[44px] md:text-base"
+            >
+              {(() => {
+                if (isSubmitting) {
+                  return ts('posting');
+                }
+                if (isPost) {
+                  return ts('post');
+                }
+                return ts('postReply');
+              })()}
+            </AeButton>
+            {publishMenu}
+          </div>
         ) : (
-          <ConnectWalletButton block className="post-composer__primary post-composer__connect w-full rounded-xl md:rounded-full" />
+          <ConnectWalletButton block className="post-composer__connect sh-wallet--small" />
         )}
       </div>
     </div>
@@ -693,7 +723,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
           <strong>{ts('postDetail.join')}</strong>
           <p>{tf('pleaseConnectWalletToReply')}</p>
         </div>
-        <ConnectWalletButton className="post-composer__primary" />
+        <ConnectWalletButton />
       </div>
     );
   }
@@ -707,7 +737,7 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
             <p className="text-sm">{tf('pleaseConnectWalletToReply')}</p>
           </div>
           <div className="mt-3 flex justify-center">
-            <ConnectWalletButton block className="w-full md:w-auto" />
+            <ConnectWalletButton className="w-full md:w-auto" />
           </div>
         </div>
       </div>
@@ -719,7 +749,16 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
       className={`${usesComposerSurface ? 'post-composer w-full max-w-none' : 'mx-auto'} ${compactMobile ? 'post-composer--compact-mobile' : ''} mb-2 md:mb-4 ${className}`}
     >
       <div className={usesComposerSurface ? 'rail-card post-composer__surface' : 'bg-transparent border-none p-0 rounded-xl transition-all duration-300 relative shadow-none md:bg-gradient-to-br md:from-white/8 md:to-white/3 md:border md:border-white/10 md:outline md:outline-1 md:outline-white/10 md:rounded-2xl md:p-4 md:backdrop-blur-xl'}>
-        <form onSubmit={handleSubmit} className="relative">
+        <form ref={formRef} onSubmit={handleSubmit} className="relative">
+          {isPost && !activeAccount && hasContent && (
+            <p className="draft-note">
+              {postDraft.saved && t('common.personal.tabSaved')}
+              {' '}
+              {postImages.images.length > 0 && t('common.personal.localPhotos')}
+              {' '}
+              {t('common.personal.postHint')}
+            </p>
+          )}
           <fieldset disabled={isSubmitting} className="contents">
             {showMediaFeatures && (
             <input
@@ -1015,26 +1054,30 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
                       </div>
                     )}
                     {activeAccount ? (
-                      <AeButton
-                        type="submit"
-                        loading={isSubmitting}
-                        disabled={
-                          isSubmitting || !hasContent || (requiredHashtag ? requiredMissing : false)
-                        }
-                        className="post-composer__primary relative bg-[#1161FE] border-none text-white font-black px-6 py-3 rounded-full cursor-pointer transition-all duration-300 shadow-[0_10px_20px_rgba(0,0,0,0.25)] hover:bg-[#1161FE] hover:-translate-y-px disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none md:min-h-[44px] md:text-base"
-                      >
-                        {(() => {
-                          if (isSubmitting) {
-                            return ts('posting');
+                      <div className={isPost ? 'sh-split-row' : 'contents'}>
+                        <AeButton
+                          type="submit"
+                          loading={isSubmitting}
+                          disabled={
+                            isSubmitting || !hasContent
+                            || (requiredHashtag ? requiredMissing : false)
                           }
-                          if (isPost) {
-                            return ts('post');
-                          }
-                          return ts('postReply');
-                        })()}
-                      </AeButton>
+                          className="post-composer__primary relative bg-[#1161FE] border-none text-white font-black px-6 py-3 rounded-full cursor-pointer transition-all duration-300 shadow-[0_10px_20px_rgba(0,0,0,0.25)] hover:bg-[#1161FE] hover:-translate-y-px disabled:opacity-55 disabled:cursor-not-allowed disabled:shadow-none md:min-h-[44px] md:text-base"
+                        >
+                          {(() => {
+                            if (isSubmitting) {
+                              return ts('posting');
+                            }
+                            if (isPost) {
+                              return ts('post');
+                            }
+                            return ts('postReply');
+                          })()}
+                        </AeButton>
+                        {publishMenu}
+                      </div>
                     ) : (
-                      <ConnectWalletButton className="post-composer__primary rounded-full" />
+                      <ConnectWalletButton />
                     )}
                   </div>
                 </div>
@@ -1046,6 +1089,20 @@ const PostForm = forwardRef<{ focus:(opts?: { immediate?: boolean; preventScroll
             {!compactMobile && mobileSubmit}
           </fieldset>
         </form>
+        {scheduling && activeAccount && (
+          <LazyScheduleDialog
+            key={activeAccount}
+            owner={activeAccount}
+            kind="post"
+            hasText={!!text.trim()}
+            hasImages={postImages.images.length > 0}
+            onSave={saveToCalendar}
+            onClose={(saved) => {
+              setScheduling(false);
+              if (saved) clearComposer();
+            }}
+          />
+        )}
       </div>
     </div>
   );

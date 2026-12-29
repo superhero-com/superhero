@@ -10,6 +10,8 @@ let roomConfigured = true;
 const accounts = new Map<string, string>();
 const members = new Set<string>();
 
+const nameOf = (address: string) => `wallet-${address.slice(-8).toLowerCase()}.chain`;
+
 async function prepare(page: Page) {
   page.setDefaultTimeout(20_000);
   await forceStandalone(page);
@@ -44,6 +46,11 @@ async function prepare(page: Page) {
       links: { nostr: 'linked-test-account' },
     },
   }));
+  // Every wallet has a name, so the required name step does not cover the chat.
+  await page.route('**/api/accounts/chain-names**', (route) => {
+    const addresses = new URL(route.request().url()).searchParams.get('addresses')!.split(',');
+    return route.fulfill({ json: Object.fromEntries(addresses.map((it) => [it, nameOf(it)])) });
+  });
   // Never send a blockchain transaction from this test.
   await page.route('**/v3/transactions', (route) => (
     route.request().method() === 'POST' ? route.abort() : route.continue()
@@ -62,8 +69,9 @@ async function onboard(page: Page, register = false) {
   await page.goto('/');
   await page.getByRole('button', { name: /connect wallet/i }).filter({ visible: true }).first().click();
   await page.getByRole('button', { name: /^Create a wallet/ }).click();
+  await page.getByRole('button', { name: 'Show my 12 words' }).click();
   await page.getByText('Write down your recovery phrase').waitFor();
-  const tiles = await page.locator('div.grid.grid-cols-3 > div').allInnerTexts();
+  const tiles = await page.locator('.wallet-setup-words > div').allInnerTexts();
   const words = tiles.map((text) => text.replace(/^\s*\d+\s*/, '').trim());
   await page.getByRole('button', { name: "I've written them down" }).click();
   for (let n = 0; n < 2; n += 1) {
@@ -82,9 +90,10 @@ async function onboard(page: Page, register = false) {
   await page.getByRole('button', { name: 'Finish setup' }).click();
   const address = (await page.locator('p.font-mono.text-emerald-400').innerText()).trim();
   await page.getByRole('button', { name: 'Open wallet' }).click();
-  await page.evaluate((active) => {
+  await page.evaluate(([active, name]) => {
     localStorage.setItem('account:activeAccount', JSON.stringify(active));
-  }, address);
+    localStorage.setItem('wallet:chainNames', JSON.stringify({ [active]: name }));
+  }, [address, nameOf(address)]);
   // Registration must wait for the lazy wallet confirmation host, including on
   // a cold/slow reload. Hold that module until the disabled state is verified.
   let releasePrompt = () => {};
@@ -127,7 +136,7 @@ async function openChat(page: Page, path: string) {
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible();
 }
 async function openDmInSession(page: Page, pubkey: string) {
-  await page.getByRole('button', { name: 'New chat', exact: true }).click();
+  await page.getByRole('button', { name: 'New message', exact: true }).first().click();
   await page.getByRole('textbox', { name: 'Chat target' }).fill(pubkey);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.getByLabel('Message', { exact: true })).toBeVisible();
@@ -147,8 +156,8 @@ async function captureDesign(page: Page, name: string) {
     await expect(page.getByRole('link', { name: 'Relay settings', exact: true })).toBeInViewport();
     await expect.poll(() => page.evaluate(() => {
       const tools = document.querySelector('.chat-sidebar-footer')!.getBoundingClientRect();
-      const nav = document.querySelector('.mobile-app-footer')!;
-      const bottom = getComputedStyle(nav).display === 'none' ? window.innerHeight : nav.getBoundingClientRect().top;
+      const nav = document.querySelector('.mobile-app-footer');
+      const bottom = nav?.getClientRects()[0]?.top ?? window.innerHeight;
       return Math.round(tools.bottom - bottom);
     })).toBeLessThanOrEqual(0);
   }
@@ -199,8 +208,8 @@ async function checkResponsiveMessenger(page: Page, scene: string) {
       const shell = document.querySelector('.chat-shell')!.getBoundingClientRect();
       const input = document.querySelector('.chat-composer textarea')!.getBoundingClientRect();
       const sendButton = document.querySelector('.chat-composer button')!.getBoundingClientRect();
-      const footer = document.querySelector('.mobile-app-footer')!;
-      const bottom = getComputedStyle(footer).display === 'none' ? window.innerHeight : footer.getBoundingClientRect().top;
+      const footer = document.querySelector('.mobile-app-footer');
+      const bottom = footer?.getClientRects()[0]?.top ?? window.innerHeight;
       return document.documentElement.scrollWidth <= window.innerWidth
         && composer.left >= 0 && composer.right <= window.innerWidth
         && composer.top >= 0 && composer.bottom <= bottom + 1
@@ -322,9 +331,9 @@ test('two wallets exchange DMs and private-room messages; history, revocation an
 
     roomConfigured = false;
     await alice.reload();
-    await expect(alice.getByText('Token-gated chat is not configured on this server. Please try again later.'))
-      .toBeVisible({ timeout: 20_000 });
-    await expect(alice.getByRole('button', { name: 'Retry connection' })).toBeVisible();
+    await expect(alice.getByText('Room offline', { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(alice.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+    await expect(alice.getByLabel('Message', { exact: true })).toHaveCount(0);
     expect(relay.invalidRequests).toEqual([]);
   } finally {
     await contextA.close().catch(() => {});

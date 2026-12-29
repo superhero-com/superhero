@@ -3,10 +3,10 @@ import { ChevronDown, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DexTokenDto } from '../../../api/generated';
 import { useDex } from '../../../hooks';
-import { CONFIG } from '../../../config';
+import SwapRouteInfo from './SwapRouteInfo';
 import { fromAettos, subSlippage, toAettos } from '../../../libs/dex';
-import { Decimal } from '../../../libs/decimal';
 import { formatPriceImpact } from '../../../libs/swapUtils';
+import { unitRate, exactAmount, previewAmount } from './swapAmounts';
 import { RouteInfo } from '../types/dex';
 
 interface Props {
@@ -31,22 +31,9 @@ const SwapInfoDisplay = ({
     subSlippage(toAettos(routeInfo.routerAmountOut || amountOut, tokenOut.decimals), slippagePct),
     tokenOut.decimals,
   );
-  const rate = Decimal.from(amountOut).div(amountIn).prettify(6);
-  const routeLabel = (address: string) => {
-    if (address === 'AE') return 'AE';
-    if (address === CONFIG.DEX_WAE) return 'WAE';
-    return [tokenIn, tokenOut, ...tokens].find((token) => token.address === address)?.symbol
-      || `${address.slice(0, 6)}…${address.slice(-4)}`;
-  };
-  const labels = routeInfo.path.map(routeLabel);
-  if (tokenIn.is_ae && labels[0] !== 'AE') labels.unshift('AE');
-  if (tokenOut.is_ae && labels[labels.length - 1] !== 'AE') labels.push('AE');
-  const reserveAmount = (amount: string, address: string) => {
-    const decimals = [tokenIn, tokenOut, ...tokens]
-      .find((token) => token.address === address)?.decimals;
-    if (decimals === undefined && address !== CONFIG.DEX_WAE) return '—';
-    return Decimal.from(fromAettos(amount, decimals ?? 18)).prettify(4);
-  };
+  const fullMinimum = exactAmount(minimum, 6);
+  const shortMinimum = previewAmount(minimum);
+  const rate = unitRate(routeInfo.routerAmountOut || amountOut, amountIn);
   const impact = routeInfo.priceImpact;
   const shownImpact = impact == null ? '—' : formatPriceImpact(impact);
   return (
@@ -61,16 +48,16 @@ const SwapInfoDisplay = ({
       <div className="swap-quote__essentials">
         <div>
           <span>{t('minimumReceived')}</span>
-          <strong>
+          <strong title={fullMinimum}>
             <bdi>
-              {Decimal.from(minimum).prettify(6)}
+              {expanded ? fullMinimum : shortMinimum}
               {' '}
               <small>{tokenOut.symbol}</small>
             </bdi>
           </strong>
         </div>
         <div>
-          <span>{t('settings.slippageTolerance')}</span>
+          <span>{t('lab.limit')}</span>
           <button type="button" onClick={onSettings}>
             {slippagePct}
             %
@@ -79,16 +66,26 @@ const SwapInfoDisplay = ({
           </button>
         </div>
       </div>
+      <p className="exchange-minimum">{t('lab.protect')}</p>
+      {!expanded && impact != null && Math.abs(impact) > 5 && (
+        <p className="exchange-alert">
+          {t('priceImpact')}
+          {' '}
+          <strong>{shownImpact}</strong>
+        </p>
+      )}
       {expanded && (
         <dl className="swap-quote__details" id={detailsId}>
           <div>
             <dt>{t('priceImpact')}</dt>
             <dd className={impact != null && Math.abs(impact) > 5 ? 'is-warning' : ''}>{shownImpact}</dd>
           </div>
-          <div>
-            <dt>{t('swapRouteInfo.route')}</dt>
-            <dd><bdi>{labels.join(' → ')}</bdi></dd>
-          </div>
+          <SwapRouteInfo
+            routeInfo={routeInfo}
+            tokens={tokens}
+            tokenIn={tokenIn}
+            tokenOut={tokenOut}
+          />
           <div>
             <dt>{t('settings.transactionDeadline')}</dt>
             <dd>
@@ -97,16 +94,6 @@ const SwapInfoDisplay = ({
               {t('swapCard.minutes')}
             </dd>
           </div>
-          {routeInfo.reserves?.map((reserve) => (
-            <div key={`${reserve.token0}-${reserve.token1}`}>
-              <dt>{t('swapCard.reserves')}</dt>
-              <dd>
-                <bdi>{`${reserveAmount(reserve.reserve0, reserve.token0)} ${routeLabel(reserve.token0)}`}</bdi>
-                <br />
-                <bdi>{`${reserveAmount(reserve.reserve1, reserve.token1)} ${routeLabel(reserve.token1)}`}</bdi>
-              </dd>
-            </div>
-          ))}
         </dl>
       )}
     </div>

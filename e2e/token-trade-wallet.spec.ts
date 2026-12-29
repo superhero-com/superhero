@@ -57,7 +57,7 @@ test('a sell is signed in the page after its allowance, for the card’s minimum
 
   await page.getByRole('button', { name: 'Sell', exact: true }).click();
   await page.getByRole('textbox', { name: 'You pay' }).fill('1');
-  const minimumReturn = (await cardValue(page, 'Minimum return'))!;
+  const minimumReturn = (await cardValue(page, 'Minimum you receive'))!;
   await page.getByRole('button', { name: 'Sell #EXAMPLE' }).click();
   await sign(page, 'Approve token spending');
   await expect(banner(page)).toContainText('Allowance approved');

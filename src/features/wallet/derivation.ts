@@ -7,8 +7,8 @@ export interface DerivedAccount {
 
 /**
  * Derive the full SIGNING account (an SDK `AccountBase`/AccountMemory that holds
- * the private key and can sign) for `index`. Used ONLY inside the transient
- * unlock→sign→zeroize scope of the inline signer — never persisted or cached.
+ * the private key and can sign) for `index`. Never persist it. The optional
+ * quick-approval path keeps one account only in a time-limited worker.
  * Same factory/path as `deriveAccount`, so the signing address matches.
  */
 export function deriveSigner(mnemonic: string, index: number): AccountBase {

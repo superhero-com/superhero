@@ -1,10 +1,10 @@
-import { TokensService } from '@/api/generated/services/TokensService';
 import { useQuery } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import TokenListTable from '@/features/trending/components/TokenListTable';
 import { DataTablePagination } from '@/features/shared/components/DataTable/DataTablePagination';
+import { profileLaunchQuery } from './profileLaunchQuery';
 import AccountEmptyState from './AccountEmptyState';
 
 interface AccountCreatedTokenProps {
@@ -26,24 +26,8 @@ const AccountCreatedToken = ({
   const [limit, setLimit] = useState(20);
   // Created tokens (paged like Owned tab)
   const { data: createdResp, isFetching: loadingCreated } = useQuery({
-    queryKey: [
-      'TokensService.listAll',
-      'created',
-      address,
-      orderBy,
-      orderDirection,
-      page,
-      limit,
-    ],
+    ...profileLaunchQuery(address, orderBy, orderDirection, page, limit),
     enabled: !!address && tab === 'created',
-    queryFn: () => TokensService.listAll({
-      creatorAddress: address,
-      orderBy,
-      orderDirection,
-      limit,
-      page,
-    }) as unknown as Promise<{ items: any[]; meta?: any }>,
-    staleTime: 60_000,
     placeholderData: (prev) => prev,
     refetchOnMount: false, // Use cached data when switching tabs
     // Surface a first-load failure to the profile tab panel's error state; a

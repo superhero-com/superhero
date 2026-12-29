@@ -23,6 +23,24 @@ describe('analytics consent', () => {
     resetAnalyticsConsentForTests();
   });
 
+  it('keeps a preview choice separate from permission to record usage', async () => {
+    vi.stubEnv('VITE_JOURNEY_ANALYTICS', 'false');
+    vi.stubEnv('VITE_PREVIEW_ANALYTICS_CONSENT', 'true');
+    vi.resetModules();
+    try {
+      window.localStorage.setItem(ANALYTICS_CONSENT_KEY, 'denied');
+      const preview = await import('../consent');
+      expect(preview.CONSENT_PREVIEW).toBe(true);
+      preview.setAnalyticsConsent('granted');
+      expect(preview.getAnalyticsConsent()).toBe('granted');
+      expect(preview.hasAnalyticsConsent()).toBe(false);
+      expect(getAnalyticsConsent()).toBe('denied');
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it('is not given until the visitor answers', () => {
     expect(getAnalyticsConsent()).toBe('unset');
     expect(hasAnalyticsConsent()).toBe(false);

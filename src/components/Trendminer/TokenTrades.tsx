@@ -13,11 +13,10 @@ import { useTranslation } from 'react-i18next';
 import moment from 'moment';
 import { TransactionsService } from '@/api/generated/services/TransactionsService';
 import { TokenDto } from '@/api/generated/models/TokenDto';
-import { TransactionDto } from '@/api/generated/models/TransactionDto';
 import PriceDataFormatter from '@/features/shared/components/PriceDataFormatter';
-import { formatLongDate } from '@/utils/common';
+import { formatLongDate } from '@/utils/formatLongDate';
 import { TX_FUNCTIONS } from '@/utils/constants';
-import { normalizeTransaction } from '@/utils/transactionNormalization';
+import { normalizeTransaction, type NormalizedTransaction, type TransactionRow } from '@/utils/transactionNormalization';
 import { TxFunction } from '@/utils/types';
 import AddressAvatarWithChainName from '@/@components/Address/AddressAvatarWithChainName';
 import AppSelect, { Item as AppSelectItem } from '@/components/inputs/AppSelect';
@@ -29,7 +28,7 @@ import AddressChip from '../AddressChip';
 
 // Pagination response interface
 interface PaginatedTransactionsResponse {
-  items: TransactionDto[];
+  items: NormalizedTransaction[];
   meta: {
     totalItems: number;
     totalPages: number;
@@ -43,7 +42,7 @@ interface TokenTradesProps {
 
 // Mobile Transaction Card Component
 interface TransactionCardProps {
-  transaction: TransactionDto;
+  transaction: NormalizedTransaction;
   txStyling: {
     bgColor: string;
     borderColor: string;
@@ -194,46 +193,25 @@ export default function TokenTrades({ token }: TokenTradesProps) {
           page: currentPage,
         });
 
-        // Handle the response - it should be Pagination type but we need to cast it
-        if (response && typeof response === 'object' && 'items' in response) {
-          const items = (response.items as Array<any>).map(normalizeTransaction);
-          const createdCommunityIndex = (response.items as Array<any>)
-            .findIndex((item) => item.tx_type === 'create_community');
+        // The generated Pagination model omits the endpoint-specific rows.
+        const page: { items?: TransactionRow[]; meta?: PaginatedTransactionsResponse['meta'] } = response;
+        const rows: TransactionRow[] | undefined = Array.isArray(response) ? response : page?.items;
+        if (!Array.isArray(rows)) throw new Error('Invalid transaction page');
+        const items = rows.map(normalizeTransaction);
+        const creation = items.findIndex((item) => item.tx_type === 'create_community');
 
-          // TODO: this is a temporary fix to get the create community transaction
-          // it should be fixed in the backend/database side
-          if (
-            response.items[createdCommunityIndex]
-            && response.items[createdCommunityIndex].tx_hash !== token.create_tx_hash
-          ) {
-            try {
-              const transaction = await TransactionsService.getTransactionByHash({ txHash: token.create_tx_hash });
-              items[createdCommunityIndex] = normalizeTransaction(transaction);
-            } catch (error) {
-              console.error('Failed to fetch transaction:', error);
-            }
+        // Some pages contain a different community's creation transaction.
+        if (creation >= 0 && token.create_tx_hash && items[creation].tx_hash !== token.create_tx_hash) {
+          try {
+            const transaction = await TransactionsService.getTransactionByHash({ txHash: token.create_tx_hash });
+            items[creation] = normalizeTransaction(transaction);
+          } catch (error) {
+            console.error('Failed to fetch transaction:', error);
           }
-          return {
-            ...(response as PaginatedTransactionsResponse),
-            items,
-          };
         }
-
-        // Fallback for different response formats
-        if (Array.isArray(response)) {
-          return {
-            items: response.map(normalizeTransaction),
-            meta: {
-              totalItems: response.length,
-              totalPages: 1,
-              currentPage: 1,
-            },
-          };
-        }
-
         return {
-          items: [],
-          meta: { totalItems: 0, totalPages: 0, currentPage: 1 },
+          items,
+          meta: page.meta ?? { totalItems: items.length, totalPages: 1, currentPage },
         };
       } catch (error) {
         console.error('Failed to fetch transactions:', error);
@@ -372,7 +350,7 @@ export default function TokenTrades({ token }: TokenTradesProps) {
             const txStyling = getTxStyling(transaction.tx_type || '');
 
             return (
-              <React.Fragment key={transaction.id}>
+              <React.Fragment key={transaction.id ?? transaction.tx_hash}>
                 {/* Mobile Card View */}
                 <div className="token-trades-mobile">
                   <MobileTransactionCard

@@ -68,7 +68,7 @@ describe('route titles', () => {
   // Pages that render their own <Head> (with data-driven titles), plus routes that never show
   // a page of their own: the X OAuth callback and the dev-only wallet lab.
   const OWN_HEAD_OR_EXEMPT = new Set([
-    'index', 'post/:slug', 'users/:address', '/trends/tokens', '/trends/tokens/:tokenName',
+    '/', '/welcome', 'post/:slug', 'users/:address', '/trends/tokens', '/trends/tokens/:tokenName',
     '/trends/leaderboard', '/defi/swap', '/get-ae', '*', '/profile/x/callback', '/wallet-lab',
     // The article editor sets its own title and is not indexed.
     'articles/new', 'articles/:id/edit',

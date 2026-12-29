@@ -1,10 +1,16 @@
+import {
+  Add, Calendar, Chart, Feed, House, Paper, Reel,
+} from '@/components/layout/app-header/InkIcons';
+import { CreateMenu } from '@/components/layout/app-header/CreateMenu';
+import { HeaderLogo } from '@/icons';
+import { WalletButton } from '@/components/WalletButton';
 import HeaderWalletButton from '@/components/layout/app-header/HeaderWalletButton';
 import { useLayoutEffect, useState } from 'react';
 import {
   Link, Navigate, NavLink, useSearchParams,
 } from 'react-router-dom';
 import {
-  ArrowLeft, ArrowUpRight, BarChart3, Clapperboard, LayoutDashboard, PenLine, Plus, RefreshCw,
+  ArrowLeft, ArrowUpRight, Clapperboard, Plus, RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +29,7 @@ import {
   formatDate, formatDecimal, formatNumber, languageLabel, topicLabel,
 } from './shorts-format';
 import './shorts-studio.css';
+import './studio-edition.css';
 
 type State = ReturnType<typeof useShorts>;
 const DataError = ({ message, retry }: { message: string; retry: () => void }) => {
@@ -262,8 +269,8 @@ const ReviewQueue = ({ s }: { s: State }) => {
           </label>
           <div className="ss-action-row">
             {v.safety?.status === 'review' && (
-            <label>
-              <input type="checkbox" checked={!!visualConfirmed[v.id]} onChange={(event) => setVisualConfirmed({ ...visualConfirmed, [v.id]: event.target.checked })} />
+            <label htmlFor={`visual-${v.id}`}>
+              <input id={`visual-${v.id}`} type="checkbox" checked={!!visualConfirmed[v.id]} onChange={(event) => setVisualConfirmed({ ...visualConfirmed, [v.id]: event.target.checked })} />
               {' '}
               {t('review.confirmVisual')}
             </label>
@@ -276,6 +283,41 @@ const ReviewQueue = ({ s }: { s: State }) => {
     </section>
   );
 };
+const formats = [
+  {
+    target: '/shorts/studio/upload', type: 'short', icon: Reel, art: 'concert',
+  },
+  {
+    target: '/?post=new', type: 'post', icon: Feed, art: 'signal',
+  },
+  {
+    target: '/articles/new', type: 'article', icon: Paper, art: 'writer',
+  },
+] as const;
+
+const StudioFormats = () => {
+  const { t } = useTranslation('shorts');
+  return (
+    <nav className="studio-formats" aria-label={t('common:comic.create')}>
+      {formats.map(({
+        target, type, icon: Icon, art,
+      }) => (
+        <Link key={type} to={target}>
+          <img src={`/manifesto/${art}.webp`} alt="" />
+          <div>
+            <strong>
+              <Icon size={21} aria-hidden />
+              {t(`common:welcome.${type}`)}
+            </strong>
+            <span>{t(`studio.${type}Hint`)}</span>
+          </div>
+          <ArrowUpRight size={18} aria-hidden />
+        </Link>
+      ))}
+    </nav>
+  );
+};
+
 const pages = ['overview', 'content', 'analytics', 'upload', 'video', 'review'];
 export const ShortsStudio = ({ s }: { s: State }) => {
   const { t } = useTranslation('shorts');
@@ -291,16 +333,15 @@ export const ShortsStudio = ({ s }: { s: State }) => {
   const index = page === 'video' && s.config?.studioPaging ? s.studioVideo.data?.index : s.dashboard?.index;
   if (page === 'revenue') return <Navigate to="/shorts/studio" replace />;
   const known = pages.includes(page);
+  const overview = page === 'overview';
+  const welcome = page === 'content' ? 'welcomeContent' : 'welcome';
+  const prompt = page === 'analytics' ? 'analytics' : welcome;
   const title = page === 'video' && params.get('panel') === 'analytics' ? 'videoAnalytics' : page;
   return (
     <div className={`ss-layout ss-page-${page}`}>
       <aside className="ss-sidebar">
-        <Link to="/shorts/studio" className="ss-brand">
-          <img src="/logo.png" alt="" />
-          <span>
-            superhero
-            <small>{t('studio.brand')}</small>
-          </span>
+        <Link to="/" className="ss-brand" aria-label={t('viewer.backToSuperhero')}>
+          <HeaderLogo className="ss-logo" aria-hidden="true" />
         </Link>
         <Link className="ss-back" to="/shorts">
           <ArrowLeft size={16} />
@@ -309,19 +350,29 @@ export const ShortsStudio = ({ s }: { s: State }) => {
         </Link>
         <nav aria-label={t('studio.nav')}>
           {[
-            ['', 'studio.titles.overview', LayoutDashboard], ['/content', 'studio.titles.content', Clapperboard], ['/analytics', 'studio.titles.analytics', BarChart3], ['/upload', 'common.createShort', Plus], ...(s.isOperator ? [['/review', 'studio.titles.moderation', ShieldCheck]] : []),
+            ['', 'studio.titles.overview', House],
+            ['/content', 'studio.titles.content', Reel],
+            ['/analytics', 'studio.titles.analytics', Chart],
+            ['/upload', 'common.createShort', Add],
+            ...(s.isOperator ? [['/review', 'studio.titles.moderation', ShieldCheck]] : []),
           ].map(([path, label, Icon]) => {
-            const Glyph = Icon as typeof Plus; return (
+            const Glyph = Icon as typeof Reel;
+            return (
               <NavLink key={String(path)} onClick={s.clearMessage} end to={`/shorts/studio${path}`} className={({ isActive }) => (isActive || (path === '/content' && page === 'video') ? 'selected' : '')}>
-                <Glyph size={19} />
+                <Glyph size={19} aria-hidden />
                 {t(String(label))}
               </NavLink>
             );
           })}
           <Link to="/articles/new">
-            <PenLine size={19} />
+            <Paper size={19} aria-hidden />
             {tSocial('articles.editor.studioLink')}
           </Link>
+          <Link to="/calendar">
+            <Calendar size={19} aria-hidden />
+            {t('common:nav.calendar')}
+          </Link>
+          <div className="studio-mobile-create"><CreateMenu compact /></div>
         </nav>
         <section className="ss-sidebar-account" aria-label={t('studio.walletLabel')}>
           <HeaderWalletButton />
@@ -330,11 +381,13 @@ export const ShortsStudio = ({ s }: { s: State }) => {
       <main className="ss-main">
         {page !== 'upload' && (
         <header className="ss-header">
-          <div>
-            <h1>{t(known ? `studio.titles.${title}` : 'studio.nav')}</h1>
+          <div className="studio-copy">
+            {!overview && <Link to="/shorts/studio">{t('studio.nav')}</Link>}
+            <h1>{t(known && !overview ? `studio.titles.${title}` : 'studio.nav')}</h1>
+            {overview && <p>{t(s.authenticated ? 'studio.dashboardHint' : 'studio.intro')}</p>}
           </div>
           <div className="ss-header-actions">
-            {['overview', 'content'].includes(page) && (
+            {(page === 'content' || (overview && s.authenticated)) && (
             <Link className="ss-button primary" to="/shorts/studio/upload">
               <Plus size={17} />
               {t('common.createShort')}
@@ -348,6 +401,7 @@ export const ShortsStudio = ({ s }: { s: State }) => {
           </div>
         </header>
         )}
+        {overview && !s.authenticated && !s.restoringCreatorSession && <StudioFormats />}
         {accessError && (
         <div className="ss-panel ss-data-error" role="alert">
           <div>
@@ -359,16 +413,18 @@ export const ShortsStudio = ({ s }: { s: State }) => {
         )}
         {!accessError && !s.authenticated && !s.restoringCreatorSession && page !== 'upload' ? (
           <div className="ss-welcome ss-panel">
-            <BarChart3 size={45} />
-            <h2>{t(page === 'content' ? 'studio.welcomeContentTitle' : 'studio.welcomeTitle')}</h2>
-            <p>{t(page === 'content' ? 'studio.welcomeContentText' : 'studio.welcomeText')}</p>
+            <Chart size={28} aria-hidden />
+            <div>
+              <h2>{t(`studio.${prompt}Title`)}</h2>
+              <p>{t(`studio.${prompt}Text`)}</p>
+            </div>
             {s.actor ? (
               <>
                 {s.config?.creatorAccess === 'signed-session' && <p className="ss-access-note">{t('studio.signInNote')}</p>}
                 {s.creatorConnectionError && <small role="alert">{s.creatorConnectionError}</small>}
                 <button type="button" className="primary" disabled={s.busy} onClick={s.signIn}>{s.walletPending ? t('studio.waitingForWallet') : signInLabel}</button>
               </>
-            ) : <button type="button" className="primary" disabled={s.busy} onClick={s.signIn}>{t('common.connectWallet')}</button>}
+            ) : <WalletButton disabled={s.busy} onClick={s.signIn}>{t('common.connectWallet')}</WalletButton>}
           </div>
         ) : null}
         {s.authenticated && s.dashboardError && !accessError && page !== 'upload' && <DataError message={s.dashboardError} retry={s.refreshNow} />}

@@ -1,25 +1,30 @@
-import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { canAskForAnalyticsConsent, useAnalyticsConsent } from '@/lib/journey';
 import AeButton from '../AeButton';
+import { AnalyticsChoices } from '../AnalyticsConsentBanner';
 
 const CookiesDialog = ({ onClose }: { onClose: () => void }) => {
-  const { t } = useTranslation();
+  const { t } = useTranslation('common');
+  const [consent, setConsent] = useAnalyticsConsent();
+  const canAsk = canAskForAnalyticsConsent();
+  const choose = (answer: 'granted' | 'denied') => {
+    setConsent(answer);
+    onClose();
+  };
+
   return (
     <div className="p-2">
-      <h3 className="text-xl font-bold text-white mb-3">{t('common.modals.cookies.title')}</h3>
-      <p className="text-white/80 mb-4 leading-relaxed">{t('common.modals.cookies.description')}</p>
-      <div className="flex gap-2">
-        <AeButton onClick={onClose}>{t('common.buttons.close')}</AeButton>
-        <AeButton
-          green
-          onClick={async () => {
-            await (dispatch as any)(setCookies({ scope: 'analytics', status: true }));
-            onClose();
-          }}
-        >
-          {t('common.modals.cookies.allow')}
-        </AeButton>
-      </div>
+      <h3 className="text-xl font-bold text-white mb-3">
+        {t(canAsk ? 'analyticsConsent.title' : 'views.privacy.title')}
+      </h3>
+      {canAsk ? (
+        <AnalyticsChoices answer={consent} choose={choose} />
+      ) : (
+        <>
+          <p className="text-white/80 mb-4 leading-relaxed">{t('views.privacy.appendixP1')}</p>
+          <AeButton onClick={onClose}>{t('buttons.close')}</AeButton>
+        </>
+      )}
     </div>
   );
 };

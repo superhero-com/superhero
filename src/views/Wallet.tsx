@@ -535,7 +535,7 @@ const FAQ_CATEGORIES: { key: string; items: string[] }[] = [
 export default function Wallet() {
   const { t } = useTranslation();
   return (
-    <div className="min-h-screen bg-[#06060b] text-white overflow-x-hidden selection:bg-blue-500/30">
+    <div className="ink-wallet min-h-screen bg-[#06060b] text-white overflow-x-hidden selection:bg-blue-500/30">
 
       {/* ============================================================ */}
       {/*  HERO                                                        */}

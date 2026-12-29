@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import PostHashtagLink from '@/components/social/PostHashtagLink';
 import { Badge } from '@/components/ui/badge';
 import { Plus, RefreshCw } from 'lucide-react';
-import { useWallet } from '../../../hooks';
+import { useFeedDisplayName } from '../hooks/useFeedDisplayName';
 import { compactTime, fullTimestamp } from '../../../utils/time';
 import { formatCompactNumber } from '../../../utils/number';
 import { formatAddress } from '../../../utils/address';
@@ -34,9 +34,8 @@ interface TradeActivityItemProps {
 const TradeActivityItem = memo(({ item }: TradeActivityItemProps) => {
   const { t } = useTranslation('social');
   const navigate = useNavigate();
-  const { chainNames, profileDisplayNames } = useWallet();
   const account = item.account || item.address || '';
-  const displayName = (profileDisplayNames?.[account] ?? chainNames?.[account] ?? '').trim();
+  const displayName = useFeedDisplayName(account);
   const hasDisplayName = Boolean(displayName);
   const tokenName = item?.token?.name || item?.token?.symbol || '';
   const tokenLabel = item?.token?.symbol || item?.token?.name || 'Token';

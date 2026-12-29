@@ -69,6 +69,41 @@ beforeEach(() => {
 });
 
 describe('ReplyToFeedItem threads', () => {
+  it('only loads full counts near the viewport and stops observing unmounted rows', async () => {
+    let visit: (target: Element) => void = () => {};
+    const unobserve = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(report: (entries: { target: Element; isIntersecting: boolean }[]) => void) {
+        visit = (target) => report([{ target, isIntersecting: true }]);
+      }
+
+      observe = vi.fn();
+
+      unobserve = unobserve;
+
+      disconnect = disconnect;
+    });
+    try {
+      const { container, unmount } = renderItem(
+        <>
+          <ReplyToFeedItem item={posts['1_v3']} onOpenPost={() => {}} />
+          <ReplyToFeedItem item={posts['3_v3']} onOpenPost={() => {}} />
+        </>,
+      );
+      const rows = container.querySelectorAll('article');
+      expect(PostsService.getComments).not.toHaveBeenCalled();
+      act(() => visit(rows[1]));
+      await waitFor(() => expect(PostsService.getComments).toHaveBeenCalledTimes(1));
+      expect(PostsService.getComments).toHaveBeenCalledWith(expect.objectContaining({ id: '3_v3' }));
+      unmount();
+      expect(unobserve).toHaveBeenCalledTimes(2);
+      expect(disconnect).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('shows the original post as well as the direct parent for a reply to a reply', async () => {
     renderItem(<ReplyToFeedItem item={posts['3_v3']} onOpenPost={() => {}} />);
     expect(await screen.findByText('Original post text')).toBeInTheDocument();

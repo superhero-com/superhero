@@ -48,11 +48,21 @@ describe('Remove liquidity form', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Removal details' }));
     expect(screen.getByText('38')).toBeInTheDocument();
     expect(screen.getByText('76')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Removal details' }));
+    expect(screen.queryByText('38')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Review removal' }));
+    expect(screen.getByText('38')).toBeVisible();
+    expect(screen.getByText('76')).toBeVisible();
     expect(mocks.execute).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm in wallet' }));
     await waitFor(() => expect(mocks.execute).toHaveBeenCalledWith(expect.objectContaining({
-      liquidity: '4', isFullRemoval: true, rawBalance: position.balance, isAePair: true, tokenASymbol: 'AE', tokenBSymbol: 'TEST',
+      reviewedMinimums: [38n * 10n ** 18n, 76n * 10n ** 6n],
+      liquidity: '4',
+      isFullRemoval: true,
+      rawBalance: position.balance,
+      isAePair: true,
+      tokenASymbol: 'AE',
+      tokenBSymbol: 'TEST',
     })));
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
     expect(mocks.clear).toHaveBeenCalled();

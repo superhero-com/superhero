@@ -425,7 +425,7 @@ describe('Shorts wallet session and recovery', () => {
     const hook = await startLike();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { headers: { 'Content-Type': 'application/json' } })));
     await act(async () => { await hook.result.current.reviewClip('private-draft'); });
-    expect(hook.result.current.message).toMatch(/didn’t return a video/);
+    expect(hook.result.current.message).toMatch(/didn’t provide a video/);
     expect(hook.result.current.preview).toBeUndefined();
   });
   it('exposes an initial dashboard failure and clears it after a successful retry', async () => {

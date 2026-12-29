@@ -45,6 +45,8 @@ export interface TokenListState {
 }
 
 export interface RouteInfo {
+  /** Raw router input for each pool, ordered by path. */
+  hopInputs?: string[];
   path: string[];
   reserves?: Array<{
     token0: string;

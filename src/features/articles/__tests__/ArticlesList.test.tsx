@@ -37,15 +37,27 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('ArticlesList', () => {
-  it('has the Shorts-style toolbar: title on the left, Create on the right', async () => {
+  it('offers a clearly named writing action, a reading list and free reading', async () => {
     renderList();
     expect(screen.getByRole('heading', { level: 1, name: 'Articles' })).toBeInTheDocument();
     const create = screen.getByRole('link', { name: 'Write an article' });
     expect(create).toHaveAttribute('href', '/articles/new');
-    expect(create).toHaveTextContent('Create');
+    expect(create).toHaveTextContent('Write an article');
+    expect(screen.getByText('Reading list')).toBeInTheDocument();
+    expect(screen.getByText('Read for free. Writers keep 100% of your tips.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/');
     expect(await screen.findByRole('heading', { level: 2, name: articles[0].title })).toBeInTheDocument();
     expect(screen.queryByText('1 min read')).not.toBeInTheDocument();
+  });
+
+  it('lets readers reveal a sensitive preview in place', async () => {
+    const article = { ...articles[0], title: 'Reporting on sexual violence' };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: [article] }))));
+    renderList();
+    const reveal = await screen.findByRole('button', { name: 'Show article' });
+    expect(screen.queryByText(article.title)).not.toBeInTheDocument();
+    fireEvent.click(reveal);
+    expect(screen.getByText(article.title)).toBeVisible();
   });
 
   it('keeps Create reachable when there are no articles yet', async () => {

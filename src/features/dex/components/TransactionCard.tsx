@@ -1,7 +1,7 @@
 import { PairTransactionDto } from '@/api/generated/models/PairTransactionDto';
 import { Button } from '@/components/ui/button';
 import { useAeSdk } from '@/hooks';
-import { Decimal } from '@/libs/decimal';
+import BigNumber from 'bignumber.js';
 import {
   ArrowLeftRight, ArrowRight, ChevronDown, Clock, Copy, ExternalLink, Minus, Plus,
 } from 'lucide-react';
@@ -14,80 +14,6 @@ import './TransactionCard.scss';
 interface TransactionCardProps {
   transaction: PairTransactionDto;
 }
-
-/* --- Styling presets for tx types (colors kept consistent, toned down saturation) --- */
-const TX_TYPE_CONFIG = {
-  swap_exact_tokens_for_tokens: {
-    label: 'Token → Token (Exact)',
-    icon: '🔄',
-    color: 'bg-blue-500/10 text-blue-600 border-blue-500/20',
-    chip: 'text-[10px] tracking-wide uppercase',
-    description: 'Swap exact amount of tokens for tokens',
-  },
-  swap_tokens_for_exact_tokens: {
-    label: 'Token → Token (For Exact)',
-    icon: '🔄',
-    color: 'bg-blue-500/10 text-blue-600 border-blue-500/20',
-    chip: 'text-[10px] tracking-wide uppercase',
-    description: 'Swap tokens for exact amount of tokens',
-  },
-  swap_exact_ae_for_tokens: {
-    label: 'AE → Token (Exact)',
-    icon: '💰',
-    color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20',
-    chip: 'text-[10px] tracking-wide uppercase',
-    description: 'Swap exact amount of AE for tokens',
-  },
-  swap_exact_tokens_for_ae: {
-    label: 'Token → AE (Exact)',
-    icon: '💰',
-    color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20',
-    chip: 'text-[10px] tracking-wide uppercase',
-    description: 'Swap exact amount of tokens for AE',
-  },
-  swap_tokens_for_exact_ae: {
-    label: 'Token → AE (For Exact)',
-    icon: '💰',
-    color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20',
-    chip: 'text-[10px] tracking-wide uppercase',
-    description: 'Swap tokens for exact amount of AE',
-  },
-  swap_ae_for_exact_tokens: {
-    label: 'AE → Token (For Exact)',
-    icon: '💰',
-    color: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20',
-    chip: 'text-[10px] tracking-wide uppercase',
-    description: 'Swap AE for exact amount of tokens',
-  },
-  add_liquidity: {
-    label: 'Add Liquidity (Tokens)',
-    icon: '➕',
-    color: 'bg-teal-500/10 text-teal-600 border-teal-500/20',
-    chip: 'text-[10px] tracking-wide uppercase',
-    description: 'Add liquidity to token pair',
-  },
-  add_liquidity_ae: {
-    label: 'Add Liquidity (AE)',
-    icon: '➕',
-    color: 'bg-teal-500/10 text-teal-600 border-teal-500/20',
-    chip: 'text-[10px] tracking-wide uppercase',
-    description: 'Add liquidity to AE pair',
-  },
-  remove_liquidity: {
-    label: 'Remove Liquidity (Tokens)',
-    icon: '➖',
-    color: 'bg-amber-500/10 text-amber-600 border-amber-500/20',
-    chip: 'text-[10px] tracking-wide uppercase',
-    description: 'Remove liquidity from token pair',
-  },
-  remove_liquidity_ae: {
-    label: 'Remove Liquidity (AE)',
-    icon: '➖',
-    color: 'bg-amber-500/10 text-amber-600 border-amber-500/20',
-    chip: 'text-[10px] tracking-wide uppercase',
-    description: 'Remove liquidity from AE pair',
-  },
-} as const;
 
 /* --- Small reusable copy pill with feedback --- */
 const CopyPill: React.FC<{
@@ -135,45 +61,13 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({ transaction })
   const { t } = useTranslation('dex');
   const { activeNetwork } = useAeSdk();
 
-  // Get translated labels and descriptions
-  const getTxConfig = (txType: string) => {
-    const baseConfig = (TX_TYPE_CONFIG as any)[txType];
-    if (!baseConfig) {
-      return {
-        label: txType,
-        icon: '📄',
-        color: 'bg-gray-500/10 text-gray-600 border-gray-500/20',
-        chip: 'text-[10px] tracking-wide uppercase',
-        description: t('transactions.genericDescription'),
-      };
-    }
-
-    // Map tx_type to translation keys
-    const translationKeyMap: Record<string, string> = {
-      swap_exact_tokens_for_tokens: 'transactions.swapExactTokensForTokens',
-      swap_exact_tokens_for_ae: 'transactions.swapExactTokensForAe',
-      swap_exact_ae_for_tokens: 'transactions.swapExactAeForTokens',
-      add_liquidity: 'transactions.addLiquidity',
-      add_liquidity_ae: 'transactions.addLiquidityAe',
-      remove_liquidity: 'transactions.removeLiquidity',
-      remove_liquidity_ae: 'transactions.removeLiquidityAe',
-    };
-
-    const translationKey = translationKeyMap[txType];
-    if (translationKey) {
-      return {
-        ...baseConfig,
-        label: t(`${translationKey}.label`),
-        description: t(`${translationKey}.description`),
-      };
-    }
-
-    return baseConfig;
-  };
-
-  const txConfig = getTxConfig(transaction.tx_type);
-
-  const isLiquidityTransaction = transaction.tx_type.includes('liquidity');
+  const method = transaction.tx_type || '';
+  const removing = method.includes('remove');
+  const isLiquidityTransaction = method.includes('liquidity');
+  const { pair } = transaction;
+  let title = method;
+  if (method.includes('swap')) title = t('dexLayout.swap.label');
+  else if (isLiquidityTransaction) title = t(removing ? 'poolRemove.title' : 'poolAdd.title');
 
   const hasSwapInfo = !!transaction.swap_info
     && (transaction.swap_info.amount0In !== '0'
@@ -193,21 +87,31 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({ transaction })
     [transaction.created_at],
   );
 
-  const formatTokenAmount = (amount: string, decimals: number) => Decimal
-    .from(amount).div(10 ** decimals).prettify();
+  const formatTokenAmount = (amount: string, decimals: number) => (
+    new BigNumber(amount).shiftedBy(-decimals).precision(8).toFormat()
+  );
 
   const ActionIcon = isLiquidityTransaction ? Plus : ArrowLeftRight;
+  const variant = removing ? 'is-withdrawal' : '';
 
   return (
-    <article className={`dex-transaction-card ${isLiquidityTransaction ? 'is-liquidity' : ''}`}>
+    <article className={`dex-transaction-card ${variant} ${isLiquidityTransaction ? 'is-liquidity' : ''}`}>
       <div className="transaction-overview">
         <div className="transaction-identity">
           <span className="transaction-mark" aria-hidden="true">
-            {transaction.tx_type.includes('remove') ? <Minus /> : <ActionIcon />}
+            {removing ? <Minus /> : <ActionIcon />}
           </span>
           <div>
-            <h4>{txConfig.label}</h4>
-            <p>{txConfig.description}</p>
+            <h4>{title}</h4>
+            <p>
+              <bdi>
+                {pair.token0.symbol}
+                {' '}
+                /
+                {' '}
+                {pair.token1.symbol}
+              </bdi>
+            </p>
           </div>
         </div>
         {hasSwapInfo && (
@@ -258,7 +162,7 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({ transaction })
           </div>
         )}
         {transaction.pair_mint_info && (
-          <div className="transaction-amounts" aria-label={t('transactions.pairMint')}>
+          <div className="transaction-amounts" aria-label={title}>
             <div>
               <span>
                 {transaction.pair.token0.symbol}
@@ -297,13 +201,18 @@ export const TransactionCard: React.FC<TransactionCardProps> = ({ transaction })
       </div>
       <details className="transaction-details">
         <summary>
-          <span>
-            {t('transactions.type')}
-            <small>{transaction.tx_type}</small>
-          </span>
+          {t('swapCard.details')}
           <ChevronDown aria-hidden="true" />
         </summary>
         <div className="transaction-detail-content">
+          <small className="transaction-method">{method}</small>
+          {transaction.account_address && (
+            <div className="transaction-wallet">
+              <span>{t('transactionExplorer.accountAddress')}</span>
+              <CopyPill text={transaction.account_address} label={transaction.account_address} />
+            </div>
+          )}
+          <a href={`/defi/explore/pools/${pair.address}`}>{t('positionsCard.viewPool')}</a>
           {transaction.pair_mint_info && <span className="transaction-method">{transaction.pair_mint_info.type}</span>}
           <time dateTime={transaction.created_at}>{formattedExactTime}</time>
           <div className="transaction-copy-actions">

@@ -1,7 +1,9 @@
 import { API_BASE_URL } from '@/config';
 import type { JourneyEvent } from './events';
-import { createJourneyTracker, JOURNEY_PATH, type JourneyTracker } from './tracker';
-import { hasAnalyticsConsent, subscribeAnalyticsConsent } from './consent';
+import {
+  createJourneyTracker, isOptedOut, JOURNEY_PATH, type JourneyTracker,
+} from './tracker';
+import { CONSENT_PREVIEW, hasAnalyticsConsent, subscribeAnalyticsConsent } from './consent';
 import { linkOpenEvent } from './engagement';
 
 let tracker: JourneyTracker | null = null;
@@ -70,10 +72,12 @@ export function setJourneyPage(pattern: string): void {
 /**
  * Whether asking for consent makes sense here: an API is configured, the build has analytics
  * on, and the browser sends neither Do Not Track nor Global Privacy Control. Where any of those
- * says no, nothing would be recorded anyway, so the question is not asked.
+ * says no, the question is not asked. An explicit development preview can show
+ * the card with tracking off, while still respecting browser privacy signals.
  */
 export function canAskForAnalyticsConsent(): boolean {
   try {
+    if (CONSENT_PREVIEW) return !isOptedOut(window.navigator);
     return getTracker().isEnabled();
   } catch {
     return false;

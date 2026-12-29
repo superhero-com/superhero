@@ -10,25 +10,19 @@
  *   4. dropping the references (R-05: a JS string can't be truly zeroed — the
  *      guarantee is that nothing survives this scope, not that memory is wiped).
  *
- * THE non-negotiable rule (the custody decision, the threat model): user-verification per
- * signature, no session-cached seed. Do not add a "unlock once, sign many"
- * fast-path — that collapses the same-origin custody model. The UnlockProvider
- * is also where the WYSIWYS transaction confirmation must be shown to the user
- * before it returns a KEK (the confirm UI lives in the provider, wired at P4
- * integration; this core stays UI-agnostic and unit-testable).
- *
- * SCOPE of "no session-cached seed" (the chat-key exception): that rule governs the
- * MNEMONIC and the AE SPENDING key — this signer and the vault they flow through
- * are untouched by the chat work and still cache nothing. A SEPARATE, nostr-ONLY
- * key derived from the same seed MAY be session-cached for chat, behind the chat-key exception's
- * fenced exception (`features/chat/identity/nostr-session.ts`,
- * `features/wallet/nostr-key.ts`). That exception returns a nostr-only handle and
- * never a spending key, so it does not weaken anything above. Do NOT read it as
- * license to add a session cache on THIS path.
+ * This remains the one-shot path. Never cache a seed, KEK, DEK or account
+ * here. An opted-in first action still comes through here and requires a
+ * decoded review and verification. Only the SDK adapter may additionally
+ * start a bounded quick-approval worker after that signature succeeds.
+ * The worker may hold a derived spending account for the authorized window.
+ * Chat's separate nostr-only key is never used for transactions.
  */
 import { type Encoded } from '@aeternity/aepp-sdk';
+import { postDigest } from '@/features/social/utils/postDigest';
 import { deriveSigner } from './derivation';
 import { unlockVault, type VaultRecord } from './vault-record';
+
+export type ScheduledPostText = { content: string; media: string[]; publishAt: number };
 
 /**
  * What the signer is about to sign, handed to the UnlockProvider so the confirm
@@ -37,8 +31,14 @@ import { unlockVault, type VaultRecord } from './vault-record';
  */
 export type SigningContext =
   /** the exact bytes being signed: the `tx_…` string, or the message text. */
-  | { kind: 'transaction'; payload: string; networkId?: string; innerTx?: boolean }
+  | { kind: 'transaction'; payload: string; networkId?: string; innerTx?: boolean; quickLimit?: string }
   | { kind: 'message'; payload: string; networkId?: string }
+  /**
+   * Signatures for one approval: the post, and the payment (`payload`) for publishing it. The
+   * payload is empty when only the text of a post that is paid for changes.
+   * The post is signed as a hash, so the prompt must show the text and media it stands for.
+   */
+  | { kind: 'scheduled-post'; payload: string; networkId?: string; post: ScheduledPostText }
   /**
    * Not a signature: unlocking the chat identity. The derived nostr key is then
    * cached for a rolling idle window (`nostr-session.ts`), so the prompt must
@@ -71,7 +71,7 @@ export type UnlockProvider = (
   record: VaultRecord,
   context?: SigningContext,
   signal?: AbortSignal,
-) => Promise<{ factorId: string; kek: CryptoKey }>;
+) => Promise<{ factorId: string; kek: CryptoKey; startQuick?: boolean }>;
 
 export interface InlineWalletSignerOpts {
   /** the active account's public address (cleartext manifest data). */
@@ -174,6 +174,27 @@ export class InlineWalletSigner {
     return this.#withSigningAccount(
       { kind: 'message', payload: message },
       (account) => account.signMessage(message),
+    );
+  }
+
+  /** Signs a post and the payment for publishing it. The digest is made here from what is shown. */
+  async signScheduledPost(
+    post: ScheduledPostText,
+    payment?: Encoded.Transaction,
+    networkId = this.#networkId,
+  ): Promise<{ signature: Uint8Array; payment?: Encoded.Transaction }> {
+    return this.#withSigningAccount(
+      {
+        kind: 'scheduled-post', payload: payment ?? '', networkId, post,
+      },
+      async (account) => ({
+        // Declared as text, but the SDK signs the bytes it is given.
+        signature: await account.signMessage(
+          postDigest(post.content, post.media) as unknown as string,
+        ),
+        payment: payment
+          ? await account.signTransaction(payment, { networkId }) : undefined,
+      }),
     );
   }
 }

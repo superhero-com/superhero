@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { useWallet } from '../hooks';
+import { useAtom, useAtomValue } from 'jotai';
+import { addressAtom, isNewAccountAtom } from '../atoms/walletAtoms';
 
 const GlobalNewAccountEducation = () => {
   const { t } = useTranslation('common');
   const navigate = useNavigate();
-  const {
-    address, isNewAccount, setIsNewAccount,
-  } = useWallet();
+  const address = useAtomValue(addressAtom);
+  const [isNewAccount, setIsNewAccount] = useAtom(isNewAccountAtom);
   const [isDismissed, setIsDismissed] = useState(false);
 
   // Check if this is a new account (no AE balance and marked as new)
@@ -181,7 +181,8 @@ const GlobalNewAccountEducation = () => {
           <button
             type="button"
             onClick={() => {
-              navigate('/defi');
+              handleDismiss();
+              navigate('/get-ae');
             }}
             style={{
               flex: 1,
@@ -205,7 +206,7 @@ const GlobalNewAccountEducation = () => {
               e.currentTarget.style.boxShadow = '0 4px 12px rgba(78,205,196,0.3)';
             }}
           >
-            {t('newAccountEducation.goToDex')}
+            {t('nav.getAe')}
           </button>
           <button
             type="button"

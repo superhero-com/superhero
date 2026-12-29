@@ -265,3 +265,18 @@ describe('NotificationBell — browser push', () => {
     expect(screen.queryByRole('button', { name: /turn off/i })).toBeNull();
   });
 });
+
+it('filters activity without marking notifications read and opens the right wallet item', () => {
+  const value = openPanel({
+    items: [
+      feedItem(1), feedItem(2, { type: 'incoming-transfer', read_at: '2026-01-01' }),
+    ],
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Unread' }));
+  expect(screen.queryByText('title-2')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Wallet' }));
+  expect(screen.queryByText('title-1')).toBeNull();
+  expect(value.markRead).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('title-2'));
+  expect(mockNavigate).toHaveBeenCalledWith('/wallet');
+});

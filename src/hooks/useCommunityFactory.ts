@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { useAtom } from 'jotai';
 import { AeSdk, AeSdkAepp } from '@aeternity/aepp-sdk';
-import {
-  AffiliationTreasury,
-  CommunityFactory,
-  initCommunityFactory,
-} from 'bctsl-sdk';
+import type { AffiliationTreasury, CommunityFactory } from 'bctsl-sdk';
 
 import { AppService } from '../api/generated';
 import { activeFactorySchemaAtom } from '../atoms/factoryAtoms';
@@ -24,7 +20,7 @@ export function useCommunityFactory() {
   const [
     activeFactorySchema,
     setActiveFactorySchema,
-  ] = useAtom<ICommunityFactorySchema | null>(activeFactorySchemaAtom);
+  ] = useAtom(activeFactorySchemaAtom);
   const { sdk } = useAeSdk();
 
   // Computed values equivalent to Vue's computed properties
@@ -73,6 +69,7 @@ export function useCommunityFactory() {
       throw new Error('SDK not available');
     }
 
+    const { initCommunityFactory } = await import('bctsl-sdk');
     return initCommunityFactory(targetSdk, newFactorySchema.address);
   }, [sdk, activeFactorySchema, loadFactorySchema]);
 

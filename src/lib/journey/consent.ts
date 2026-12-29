@@ -8,7 +8,13 @@
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
-export const ANALYTICS_CONSENT_KEY = 'sh:analytics-consent';
+// A local design preview can exercise the UI with the tracker disabled.
+// A preview answer must never opt a visitor in on a subsequent live build.
+export const CONSENT_PREVIEW = import.meta.env.DEV
+  && import.meta.env.VITE_JOURNEY_ANALYTICS === 'false'
+  && import.meta.env.VITE_PREVIEW_ANALYTICS_CONSENT === 'true';
+export const ANALYTICS_CONSENT_KEY = CONSENT_PREVIEW
+  ? 'sh:analytics-consent-preview' : 'sh:analytics-consent';
 
 export type AnalyticsConsent = 'granted' | 'denied';
 /** `unset` = not asked yet, or asked and closed without an answer. */
@@ -33,7 +39,7 @@ export function getAnalyticsConsent(): AnalyticsConsentState {
 }
 
 export function hasAnalyticsConsent(): boolean {
-  return getAnalyticsConsent() === 'granted';
+  return !CONSENT_PREVIEW && getAnalyticsConsent() === 'granted';
 }
 
 function notify(): void {

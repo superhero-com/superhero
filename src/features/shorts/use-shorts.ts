@@ -10,11 +10,11 @@ import { useWalletConnect } from '@/hooks/useWalletConnect';
 import { CONFIG } from '@/config';
 import { useViewerAccess } from '../profile-images/useViewerAccess';
 import {
-  creatorSessionAtom, openConnectedCreatorSession, revokeCreatorSession, verifyCreatorChallenge,
-  type CreatorChallenge, type CreatorLogin,
+  creatorSessionAtom, openConnectedCreatorSession,
 } from './shorts-wallet-session';
 import { useShortsPreferences, rankShorts } from './shorts-preferences';
-import { PublicationReviewPending, publicationProgress, publishAndWait } from './shorts-publication-session';
+import { PublicationReviewPending, publicationProgress } from './shorts-publication-session';
+import { assertShortsNetwork, publishShort, signCreatorSession } from './shorts-creator-actions';
 import { ShortsFeedWindow, type FeedSnapshot, type FeedPage } from './shorts-feed-window';
 import { PlaybackDelivery, type PlaybackResult } from './shorts-playback';
 import { shortsPlaybackProof } from './shorts-media';
@@ -534,11 +534,7 @@ export function useShorts() {
     return session.token;
   };
   const checkNetwork = async () => {
-    const { release } = await verifyShortsRelease(config!);
-    if (CONFIG.NETWORK !== release.network || config?.network !== release.network
-      || (await sdk.getNodeInfo()).nodeNetworkId !== release.network) {
-      throw new ShortsError(release.network === 'ae_uat' ? 'errors.switchToTestnet' : 'errors.switchToMainnet');
-    }
+    await assertShortsNetwork(config!, sdk);
     if (!actor || currentAddress.current !== actor) throw new ShortsError('errors.walletChangedReconnect');
   };
   const transact = async (
@@ -590,19 +586,9 @@ export function useShorts() {
     setWalletPending(true);
     try {
       await checkNetwork();
-      const c = await request<CreatorChallenge>('/auth/challenge', { address: actor });
-      if (currentCreatorScope.current !== creatorScope) throw new ShortsError('errors.walletChangedVerifying');
-      const challenge = verifyCreatorChallenge(c, actor, config!.contract);
-      const signature = await signMessage(challenge, actor);
-      if (currentCreatorScope.current !== creatorScope) throw new ShortsError('errors.walletChangedVerifying');
-      const next = await request<CreatorLogin>('/auth/verify', { id: c.id, signature });
-      if (currentCreatorScope.current !== creatorScope || next.address !== actor) {
-        revokeCreatorSession({ ...next, api: SHORTS_API });
-        throw new ShortsError('errors.walletChangedVerifying');
-      }
-      const session = {
-        ...next, api: SHORTS_API, network: CONFIG.NETWORK, contract: config!.contract,
-      };
+      const session = await signCreatorSession(actor, config!.contract, signMessage, () => {
+        if (currentCreatorScope.current !== creatorScope) throw new ShortsError('errors.walletChangedVerifying');
+      });
       currentLogin.current = session;
       setLogin(session);
       return session.token;
@@ -781,10 +767,8 @@ export function useShorts() {
       return requireLogin();
     };
     try {
-      return await publishAndWait(id, {
-        read: () => request<Short>(`/${id}/publication`, undefined, auth(), { signal: controller.signal, timeout: 30000 }),
-        submit: () => request<Short>(`/${id}/publish`, {}, auth(), { signal: controller.signal, timeout: 30000 }),
-        assertCurrent: auth,
+      return await publishShort(id, {
+        auth,
         signal: controller.signal,
         onWaiting: () => setMessage({ key: 'messages.publishingWait' }),
       });
@@ -851,6 +835,19 @@ export function useShorts() {
       setUploadReconnecting(false); setUploadStage(undefined); setUploadProgress(undefined);
     }
   }, { key: 'messages.shortRegistered' }, { backgroundRefresh: true, pending: { key: 'messages.uploadingShort' } });
+  /** Uploads and prepares the video as a private draft. Returns it once it can be published. */
+  const prepareDraft = async (data: FormData, key: string) => {
+    let short = preparedUpload?.key === key ? preparedUpload.video : undefined;
+    const ready = await perform(async () => {
+      try {
+        short ??= await prepareUpload(data, key);
+        requireLogin();
+      } finally {
+        setUploadReconnecting(false); setUploadStage(undefined); setUploadProgress(undefined);
+      }
+    }, '', { backgroundRefresh: true, pending: { key: 'messages.uploadingShort' } });
+    return ready ? short : undefined;
+  };
   const publish = (id: string) => perform(() => completePublication(id), { key: 'messages.shortRegistered' }, { backgroundRefresh: true, pending: { key: 'messages.publishingShort' } });
   const confirmLike = (selected = like) => perform(async () => {
     if (!selected) throw new ShortsError('errors.chooseShortToLike');
@@ -965,6 +962,7 @@ export function useShorts() {
     preparedUpload,
     uploadPublication,
     publishUpload,
+    prepareDraft,
     publish,
     dismissPublication: () => { if (!actionLock.current) setUploadPublication(undefined); },
     resetUpload: () => {

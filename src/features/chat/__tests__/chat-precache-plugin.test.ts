@@ -36,6 +36,26 @@ describe('collectPrecacheAssets', () => {
     expect(assets).toContain('/assets/DmThread.js');
   });
 
+  it('keeps the deferred chat unlock module and relay services available offline', () => {
+    const assets = collectPrecacheAssets({
+      'unlock.js': chunk('unlock.js', {
+        moduleIds: ['/repo/src/features/wallet/nostr-key.ts'], imports: ['shared.js'],
+      }),
+      'relay.js': chunk('relay.js', {
+        moduleIds: ['/repo/src/features/chat/provider/chat-services.ts'],
+      }),
+      'shared.js': chunk('shared.js'),
+      'bell.js': chunk('bell.js', {
+        moduleIds: ['/repo/src/features/notifications/NotificationBell.tsx'],
+      }),
+      'sync.js': chunk('sync.js', {
+        moduleIds: ['/repo/src/features/shorts/shorts-wallet-sync.tsx'],
+      }),
+      'wallet.js': chunk('wallet.js', { moduleIds: ['/repo/src/features/wallet/passphrase.ts'] }),
+    });
+    expect(assets).toEqual(['/bell.js', '/relay.js', '/shared.js', '/sync.js', '/unlock.js']);
+  });
+
   it('leaves dynamic imports alone', () => {
     const assets = collectPrecacheAssets({
       'assets/index.js': chunk('assets/index.js', {

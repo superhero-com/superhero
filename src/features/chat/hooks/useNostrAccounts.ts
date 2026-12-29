@@ -8,10 +8,10 @@
  * on the sorted pubkey set. `labelFor` applies "chain name → `ak_` → fallback".
  */
 import { useCallback, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 
 import { AccountsService } from '@/api/generated';
-import { formatAddress } from '@/utils/address';
+import { formatAddress, isAccountAddress } from '@/utils/address';
 import type { NostrAccountRefDto } from '@/api/generated';
 
 export interface UseNostrAccountsResult {
@@ -21,6 +21,38 @@ export interface UseNostrAccountsResult {
   isLoading: boolean;
 }
 
+const accountQuery = (keys: string[]) => ({
+  queryKey: ['nostr-accounts', keys],
+  queryFn: async () => {
+    const rows = await AccountsService.resolveByNostr({ pubkeys: keys.join(',') });
+    return rows.filter((row) => isAccountAddress(row.address)
+      && keys.includes(row.nostr_pubkey?.toLowerCase()))
+      .map((row) => ({
+        ...row,
+        chain_name: row.chain_name?.trim().toLowerCase().endsWith('.chain')
+          ? row.chain_name.trim() : null,
+      }));
+  },
+  staleTime: 1000 * 60 * 5,
+});
+
+// Reuse identities looked up by open threads for inbox display and search.
+// Reading the inbox must not send a list of private contacts to the API.
+export function useCachedChatAccounts(pubkeys: string[]) {
+  return useQueries({
+    queries: pubkeys.map((key) => ({ ...accountQuery([key.toLowerCase()]), enabled: false })),
+    combine: (queries) => {
+      const accounts: Record<string, NostrAccountRefDto> = {};
+      queries.forEach(({ data }, i) => {
+        const key = pubkeys[i];
+        const match = data?.find((ref) => ref.nostr_pubkey.toLowerCase() === key.toLowerCase());
+        if (match) accounts[key] = match;
+      });
+      return accounts;
+    },
+  });
+}
+
 export function useNostrAccounts(pubkeys: string[]): UseNostrAccountsResult {
   const keys = useMemo(
     () => Array.from(new Set(pubkeys.map((p) => p.trim().toLowerCase()).filter(Boolean))).sort(),
@@ -28,10 +60,8 @@ export function useNostrAccounts(pubkeys: string[]): UseNostrAccountsResult {
   );
 
   const query = useQuery({
-    queryKey: ['nostr-accounts', keys],
-    queryFn: () => AccountsService.resolveByNostr({ pubkeys: keys.join(',') }),
+    ...accountQuery(keys),
     enabled: keys.length > 0,
-    staleTime: 1000 * 60 * 5,
   });
 
   const byPubkey = useMemo(() => {

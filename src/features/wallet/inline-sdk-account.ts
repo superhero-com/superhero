@@ -1,43 +1,24 @@
 /**
- * inline-sdk-account.ts — the SDK-facing account adapter for the inline wallet.
- *
- * This is the P4-integration bridge between the tested signing core
- * (`InlineWalletSigner`, see `inline-signer.ts`) and the æternity SDK's
- * `staticAeSdk.addAccount(...)` install point in `AeSdkProvider.tsx`. It exposes
- * exactly the surface the existing delegated account exposes
- * (`createDelegatedSignerAccount` — `address` + `signTransaction` + `signMessage`)
- * so it is a structural drop-in the SDK accepts without an `instanceof` check.
- *
- * What it adds over `InlineWalletSigner`:
- *  - loads the encrypted `VaultRecord` from the device (`VaultStore`) — the SDK
- *    installs accounts synchronously with only an address, but the inline signer
- *    needs the vault; so the load happens lazily, inside each sign call;
- *  - the vault is (re)loaded on EVERY signature, so a later factor add/remove is
- *    always reflected and no decrypted state is ever held between calls.
- *
- * It changes NOTHING about the custody guarantees: user-verification + unseal
- * happen inside `InlineWalletSigner` on every signature (no cached seed). The
- * `unlock` provider passed in is where the
- * per-signature UV + WYSIWYS confirm UI lives; this adapter stays UI-agnostic
- * and unit-testable.
- *
- * GATED: `AeSdkProvider.makeSigner` installs this only when `isStandalone()`
- * (the app is running as an installed PWA) AND the address is a known inline
- * account in the cleartext manifest — so in a plain browser tab this is never
- * reached. The per-signature UV + WYSIWYS confirm it depends on lives in
- * `components/WalletSignPrompt.tsx`, reached through `unlock-broker.ts`.
- * Exposing this to real users remains a separate gated decision: device matrix,
- * independent review, CSP enforced.
+ * Inline account installed by AeSdkProvider for locally managed addresses.
+ * Manual signing always uses InlineWalletSigner. The sole exception is an
+ * explicitly enabled grant in a dedicated, budget-limited worker. Check the
+ * current encrypted vault on both paths, including after restores.
  */
 import {
   getBalance, getExecutionCost, InvalidTxError, Tag, unpackTx, type Encoded, type Node,
 } from '@aeternity/aepp-sdk';
-import type { UnlockProvider } from './inline-signer';
+import type { ScheduledPostText, UnlockProvider } from './inline-signer';
+import { prepareQuickApproval } from './quick-approval';
+import type { QuickIntent } from './quick-policy';
+import type { UnlockResult } from './unlock-broker';
+import type { VaultRecord } from './vault-record';
 import type { VaultStore } from './vault-store';
 
 interface SignOptions {
   networkId?: string;
   innerTx?: boolean;
+  quickIntent?: QuickIntent;
+  signal?: AbortSignal;
   onNode?: Node;
   checkBalanceBeforeSigning?: boolean;
   [k: string]: unknown;
@@ -114,8 +95,14 @@ export interface InlineSdkAccountOpts {
  */
 export interface InlineSdkAccount {
   readonly address: Encoded.AccountAddress;
+  readonly supportsQuickApproval: true;
   signTransaction(tx: Encoded.Transaction, options?: SignOptions): Promise<Encoded.Transaction>;
   signMessage(message: string): Promise<Uint8Array>;
+  /** One confirmation for the post and its payment. Always asks, also during quick approvals. */
+  signScheduledPost(
+    post: ScheduledPostText,
+    payment?: Encoded.Transaction,
+  ): Promise<{ signature: Uint8Array; payment?: Encoded.Transaction }>;
   unsafeSign(): Promise<never>;
   sign(): Promise<never>;
   signTypedData(): Promise<never>;
@@ -128,37 +115,62 @@ const notSupported = (method: string): never => {
 
 export function createInlineSdkAccount(opts: InlineSdkAccountOpts): InlineSdkAccount {
   const address = opts.address as Encoded.AccountAddress;
-  // Load the encrypted vault fresh and build the (stateless) signer per call.
-  // The record is only ciphertext; UV + unseal + derive + sign + drop all happen
-  // inside InlineWalletSigner, once per signature.
-  //
+  // Manual path: build the stateless signer from a freshly loaded vault.
   // `inline-signer` is imported DYNAMICALLY on purpose: this adapter is
   // constructed from `AeSdkProvider`'s synchronous signer factory, which every
   // user loads, whereas the signer pulls in the crypto stack (argon2id/hkdf via
   // @noble, the vault envelope). Deferring it to the first signature keeps that
   // stack out of the app's main chunk — the same discipline
   // `ConnectWalletButton` applies to the onboarding screen.
-  async function signerNow() {
-    const record = await opts.store.load();
-    if (!record) throw new Error('inline wallet: no vault found on this device');
+  async function signerNow(unlock: UnlockProvider = opts.unlock, record?: VaultRecord) {
+    const vault = record ?? await opts.store.load();
+    if (!vault) throw new Error('inline wallet: no vault found on this device');
     const { createInlineWalletSigner } = await import('./inline-signer');
     return createInlineWalletSigner({
       address: opts.address,
       index: opts.index,
-      record,
-      unlock: opts.unlock,
+      record: vault,
+      unlock,
       networkId: opts.networkId,
     });
   }
 
   return {
     address,
+    supportsQuickApproval: true,
     async signTransaction(tx, options) {
       await refuseUnaffordable(tx, address, options);
-      return (await signerNow()).signTransaction(tx, options);
+      const { quickIntent, ...manual } = options ?? {};
+      const networkId = manual.networkId ?? opts.networkId;
+      if (!quickIntent || !networkId || networkId !== opts.networkId || manual.innerTx) {
+        return (await signerNow()).signTransaction(tx, manual);
+      }
+      const record = await opts.store.load();
+      if (!record) throw new Error('inline wallet: no vault found on this device');
+      const quick = await prepareQuickApproval({
+        address, index: opts.index, record, networkId, signal: manual.signal,
+      }, { tx, intent: quickIntent });
+      if (quick?.kind === 'signed') return quick.signed;
+
+      // The first action still goes through the complete review and signing
+      // path. Permission cannot come from SDK options or a persisted flag.
+      let grant: UnlockResult | undefined;
+      const unlock: UnlockProvider = async (vault, context, signal) => {
+        if (!quick || context?.kind !== 'transaction') return opts.unlock(vault, context, signal);
+        const result = await opts.unlock(vault, { ...context, quickLimit: quick.limit }, signal);
+        if (result.startQuick === true) grant = result;
+        return result;
+      };
+      const signed = await (await signerNow(unlock, record)).signTransaction(tx, manual);
+      if (grant && quick) await quick.start(grant);
+      manual.signal?.throwIfAborted();
+      return signed;
     },
     async signMessage(message) {
       return (await signerNow()).signMessage(message);
+    },
+    async signScheduledPost(post, payment) {
+      return (await signerNow()).signScheduledPost(post, payment);
     },
     async unsafeSign() { return notSupported('unsafeSign'); },
     async sign() { return notSupported('sign'); },

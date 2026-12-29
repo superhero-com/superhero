@@ -1,0 +1,124 @@
+/* Give the links their own quiet part of the sky. The skyline never takes up
+   layout space, including when the secondary navigation needs to scroll. */
+.sh-side {
+  height: 100dvh;
+  isolation: isolate;
+  background: radial-gradient(ellipse 135% 56% at 0 0,#24153b 0%,transparent 90%), #10091e;
+  border-color: #382a4e;
+}
+
+.sh-side::before, .sh-side::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+.sh-side::before {
+  background: url('/manifesto/stars.svg') 0 5px / 295px auto;
+  opacity: .36;
+}
+
+.sh-side::after {
+  bottom: clamp(16px, 34dvh - 215px, 96px);
+  background: url('/manifesto/skyline.webp') center bottom / 100% auto no-repeat;
+  mask-image: linear-gradient(to top, transparent, #000 72px, #000 228px, transparent 375px);
+}
+
+.sh-side[data-expanded=true]::after { opacity: .14; }
+.sh-side nav { scrollbar-width: thin; scrollbar-color: #564170 transparent; }
+.sh-side .sh-nav-link {
+  position: relative;
+  min-height: clamp(38px, (100dvh - 341px) / 9, 48px);
+  padding-block: 4px;
+  color: #d9d2e9;
+  font-weight: 550;
+  text-decoration: none;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.sh-side[data-expanded=true] .sh-nav-link { min-height: clamp(34px, (100dvh - 238px) / 14, 48px); }
+.sh-side .sh-nav-link::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  clip-path: polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);
+}
+.sh-side .sh-nav-link:hover { color: white; }
+.sh-side .sh-nav-link:hover::before { background: #33244d; }
+.sh-side .sh-nav-link:focus-visible { outline: 2px solid #70efed; outline-offset: -2px; }
+.sh-side .sh-nav-link:is([aria-current=page],[data-selected=true]) {
+  color: #110d1d;
+  font-weight: 800;
+}
+.sh-side .sh-nav-link[data-selected=true]::before { background: #e6ff38; }
+.sh-side .sh-nav-link[aria-current=page]::before {
+  background: linear-gradient(100deg, #e6ff38 calc(100% - 21px),transparent 0 calc(100% - 18px),
+    #e6ff38 0 calc(100% - 12px),transparent 0 calc(100% - 9px),#e6ff38 0);
+}
+.sh-make {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #130e1d;
+  background: #70efed;
+  font-weight: 800;
+  min-height: 44px;
+  border-radius: 0;
+  margin: 10px 0 0;
+  clip-path: polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);
+}
+.sh-side #additional-navigation .sh-nav-link { font-size: 14px; gap: 10px; padding-inline: 12px; }
+.sh-make.sh-make--small { margin: 0; min-width: 40px; min-height: 40px; }
+.sh-make:is(:hover,:focus-visible,[data-state=open]) { background: white; box-shadow: inset 0 0 0 3px #70efed; }
+.sh-create-list[role=menu] {
+  min-width: 220px;
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
+  background: #19142a;
+  border: 1px solid #635082;
+  border-top: 3px solid #70efed;
+  z-index: 1200;
+  border-radius: 5px;
+}
+.sh-create-list [role=menuitem] {
+  display: flex;
+  color: white;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 10px 14px;
+  gap: 11px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.sh-create-list [role=menuitem] svg { color: #70efed; }
+.sh-create-list [role=menuitem]:is(:focus,:hover) { background: #3b2d56; }
+.sh-side .sh-side__language {
+  color: #ddd7ee;
+  background: #171125f2;
+  border-color: #483757;
+}
+.sh-side .sh-side__language:hover { background: #281b3a; }
+
+@media (max-height: 670px) {
+  .sh-side::after { mask-image: linear-gradient(to top, transparent, #0009 84px, transparent 162px); }
+}
+.mobile-app-header {
+  background: linear-gradient(110deg,#261741ed,#110d1ef7 66%), url('/manifesto/stars.svg');
+}
+.mobile-app-footer nav [aria-current=page] {
+  background: #e6ff38;
+  color: #110d1d;
+  border-radius: 5px;
+}
+
+.sh-create-list [role=menuitem].sh-studio-link {
+  margin-top:5px; border-top:1px solid #534361; border-radius:0;
+  padding-block:13px; color:#e6ff38;
+}
+.sh-create-list .sh-studio-link svg { color:currentColor; }
+.sh-create-list .sh-studio-link small { display:block; color:#c6bbdb; font-size:12px; margin-top:2px; font-weight:500; }

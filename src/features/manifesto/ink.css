@@ -1,0 +1,87 @@
+@font-face {
+  font-family: "SH Anton";
+  src: url("/manifesto/anton.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+.sh-ink {
+  --paper: #fffdf6;
+  --acid: #e6ff38;
+  --pink: #ff89ea;
+  --ink: #0e0b1c;
+  color: var(--paper);
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: #0e0b1c;
+}
+:where(.sh-ink) .ink-title {
+  margin: 0;
+  color: inherit;
+  font: 400 var(--ink-size, 34px)/1.08 "SH Anton", Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -.012em;
+  transform: skewX(-6deg);
+  transform-origin: left bottom;
+}
+.sh-ink:is(:lang(ru),:lang(ar),:lang(zh)) .ink-title {
+  font: 900 calc(var(--ink-size) * .76)/1.13 Inter, system-ui, sans-serif;
+  letter-spacing: -.04em;
+}
+.sh-ink:lang(ar) .ink-title { letter-spacing: normal; transform: none; line-height: 1.34; }
+.sh-ink .ink-space {
+  z-index: -2;
+  position: absolute;
+  opacity: .68;
+  pointer-events: none;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 60% -20%, #8746ff4a, transparent 62%),
+    radial-gradient(ellipse at 8% 115%, #372b853f, transparent 50%),
+    url('/manifesto/stars.svg') repeat, #100c20;
+}
+.sh-ink .ink-space::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  mask-image: linear-gradient(115deg, #0004, transparent 22%, #0001 28%, #0009 57%);
+  background: radial-gradient(#aa73ff7a 1px, transparent 1.3px) 1px 0 / 5px 5px;
+}
+.sh-ink .ink-panel {
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 49%;
+  clip-path: polygon(21% 0, 100% 0, 100% 100%, 0 100%);
+  background: var(--ink-accent, var(--acid));
+}
+.sh-ink .ink-panel img {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  clip-path: polygon(calc(21% + 4px) 0, 100% 0, 100% 100%, 4px 100%);
+}
+.sh-ink:dir(rtl) .ink-panel, .sh-ink:dir(rtl) .ink-action svg { transform: scaleX(-1); }
+.sh-ink .ink-action {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font: 750 14px/1.3 Inter, system-ui, sans-serif;
+  min-height: 44px;
+  background: var(--ink-accent, var(--acid));
+  color: #100c20;
+  text-decoration: none;
+  padding: 10px 21px;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+.sh-ink .ink-action svg { flex: none; stroke-width: 2.6; }
+.sh-ink .ink-action:is(:hover,:focus-visible) { color: var(--ink); background: white; }
+.sh-ink .ink-action:focus-visible { box-shadow: inset 0 0 0 4px #775cff; }
+.sh-ink :is(button, a):focus-visible { outline: 2px solid white; outline-offset: 1px; }

@@ -43,3 +43,19 @@ it('shows the newest text of an edited article, also among the recent searches',
   fireEvent.focus(input);
   expect(screen.getByRole('region', { name: 'Recent searches' })).toHaveTextContent('New title New lines');
 });
+
+it('promotes an exact hashtag over partial matches and narrows the full search link', async () => {
+  vi.mocked(fetchFeedRailSearchItems).mockResolvedValue(['LIVE-MUSIC', 'MUSIC'].map((name) => ({
+    type: 'token', item: { name, symbol: name, address: name },
+  } as FeedRailSearchItem)));
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter><FeedRailSearch expanded /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '#music' } });
+  expect((await screen.findAllByRole('button', { name: /Community #/ }))[0]).toHaveTextContent('#MUSIC');
+  fireEvent.click(screen.getByRole('button', { name: 'People' }));
+  expect(screen.queryByText('#MUSIC')).toBeNull();
+  expect(screen.getByRole('link')).toHaveAttribute('href', '/trends/tokens?q=%23music&type=users');
+});

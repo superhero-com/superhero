@@ -204,13 +204,13 @@ test.describe('æternity governance polls', () => {
     await page.addInitScript(() => window.localStorage.setItem('onboarding:skip', 'true'));
   });
 
-  test('DAO and Governance have separate navigation and active states', async ({ page }) => {
+  test('Community funds and Network governance have separate navigation and active states', async ({ page }) => {
     await fakeGovernance(page);
     await page.goto('/trends/daos');
 
-    const daoLink = page.getByRole('link', { name: 'DAO', exact: true }).filter({ visible: true });
-    const governanceLink = page.getByRole('link', { name: 'Governance', exact: true })
-      .filter({ visible: true });
+    const nav = page.getByRole('navigation', { name: 'Main' });
+    const daoLink = nav.getByRole('link', { name: 'Community funds', exact: true });
+    const governanceLink = nav.getByRole('link', { name: 'Network governance', exact: true });
     await expect(daoLink).toHaveAttribute('aria-current', 'page');
     await expect(governanceLink).not.toHaveAttribute('aria-current', 'page');
     await governanceLink.click();

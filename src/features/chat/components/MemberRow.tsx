@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { Bubble } from '@/components/layout/app-header/InkIcons';
 import AddressAvatar from '@/components/AddressAvatar';
 import { cn } from '@/lib/utils';
 import { shortenPubkey } from '../utils/formatters';
@@ -52,6 +54,16 @@ export const MemberRow = ({ member }: { member: GroupMember }) => {
           </span>
         )}
       </div>
+      {!member.isMe && !member.isInvited && member.pubkey && /^[0-9a-f]{64}$/i.test(member.pubkey) && (
+        <Link
+          to={`/chat/dm/${member.pubkey}`}
+          className="chat-header-button"
+          aria-label={`Message ${member.name}`}
+          title="Direct message"
+        >
+          <Bubble size={18} />
+        </Link>
+      )}
     </div>
   );
 };

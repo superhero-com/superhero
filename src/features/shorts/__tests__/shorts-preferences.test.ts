@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import {
+  afterEach, describe, expect, it, vi,
+} from 'vitest';
+import { Provider } from 'jotai';
+import { useContentSettings } from '@/hooks/useContentSettings';
 import { act, renderHook } from '@testing-library/react';
 import {
   defaultPreferences, positionShorts, rankShorts, useShortsPreferences,
@@ -90,4 +94,88 @@ it('falls back from the retired saved feed and preserves bookmarks when preferen
   expect(result.current.preferences.mode).toBe('for-you');
   act(() => result.current.update({ mode: 'recent', topics: ['Art'] }));
   expect(JSON.parse(localStorage.getItem('superhero.shorts.preferences.v1') || '{}')).toMatchObject({ saved: ['old-short'], mode: 'recent', topics: ['Art'] });
+});
+
+describe('Shared content settings in Shorts', () => {
+  const key = 'superhero.shorts.preferences.v1';
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  it('honors shared choices, then local overrides until the next shared save', () => {
+    localStorage.setItem(key, JSON.stringify({
+      language: 'es', mode: 'following', hidden: ['skip'], blocked: ['muted'], topics: ['Art'],
+    }));
+    const reader = () => renderHook(() => ({
+      settings: useContentSettings(), shorts: useShortsPreferences(),
+    }), { wrapper: Provider });
+    vi.useFakeTimers({ toFake: ['Date'], now: 1000 });
+    const first = reader();
+    expect(first.result.current.shorts.preferences).toMatchObject({
+      mode: 'following', language: 'es',
+    });
+    act(() => first.result.current.settings.save({
+      language: 'ru', order: 'latest', weights: { tipsCount: 'high', reads: 'low' },
+    }));
+    expect(first.result.current.shorts.preferences).toMatchObject({
+      mode: 'recent',
+      language: 'ru',
+      includeUntagged: true,
+      topics: ['Art'],
+      hidden: ['skip'],
+      blocked: ['muted'],
+    });
+    expect(first.result.current.shorts.preferences.weights).toEqual({ reads: 'low' });
+    act(() => first.result.current.shorts.update({ language: 'de' }));
+    expect(first.result.current.shorts.preferences.mode).toBe('recent');
+    act(() => first.result.current.shorts.update({ mode: 'following' }));
+    first.unmount();
+    const second = reader();
+    expect(second.result.current.shorts.preferences).toMatchObject({
+      mode: 'following', language: 'de', includeUntagged: false,
+    });
+    vi.setSystemTime(2000);
+    act(() => second.result.current.settings.save({
+      language: 'all', order: 'popular', weights: {},
+    }));
+    expect(second.result.current.shorts.preferences).toMatchObject({
+      mode: 'for-you', language: 'all', includeUntagged: false,
+    });
+  });
+
+  it('prefers the selected language, admits unlabeled clips and keeps Recent chronological', () => {
+    const clips = [
+      { ...make('unknown', 'one', 'Art', 200), language: 'und' },
+      { ...make('missing', 'two', 'Art', 300), language: undefined },
+      { ...make('match', 'three'), language: 'zh' },
+      make('unrelated', 'four'),
+    ];
+    const prefs = { ...defaultPreferences, language: 'zh', includeUntagged: true };
+    expect(rankShorts(clips, prefs).map((s) => s.id)).toEqual(['match', 'missing', 'unknown']);
+    expect(rankShorts(clips, { ...prefs, mode: 'recent' }).map((s) => s.id))
+      .toEqual(['missing', 'unknown', 'match']);
+    expect(rankShorts(clips, { ...prefs, language: 'ru' }).map((s) => s.id))
+      .toEqual(['missing', 'unknown']);
+    expect(rankShorts(clips, { ...prefs, includeUntagged: false }).map((s) => s.id))
+      .toEqual(['match']);
+  });
+
+  it('uses measured watch quality and views only to adjust For You', () => {
+    const now = 10 * 86400000;
+    const clips = [
+      { ...make('new', 'one', 'Art', now), engagement: { score: 0.5 }, views: 2 },
+      { ...make('watched', 'two', 'Art', now - 3 * 86400000), engagement: { score: 0.72 }, views: 40 },
+    ];
+    const custom = { ...defaultPreferences, weights: { reads: 'high' as const } };
+    expect(rankShorts(clips, defaultPreferences, 'All', [], now)[0].id).toBe('new');
+    expect(rankShorts(clips, custom, 'All', [], now)[0].id).toBe('watched');
+    expect(rankShorts(clips, {
+      ...defaultPreferences, weights: { contentQuality: 'high' },
+    }, 'All', [], now)[0].id).toBe('watched');
+    expect(rankShorts(clips, { ...custom, mode: 'recent' }, 'All', [], now)[0].id).toBe('new');
+    expect(rankShorts(clips, {
+      ...custom, mode: 'following',
+    }, 'All', ['one', 'two'], now)[0].id).toBe('new');
+  });
 });

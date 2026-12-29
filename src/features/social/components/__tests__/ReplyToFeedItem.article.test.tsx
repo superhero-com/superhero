@@ -1,4 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent, render, screen, waitFor,
+} from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import {
@@ -47,10 +49,14 @@ const article = {
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
-const renderPost = (content: string, media?: string[], fields = {}) => render(
+const renderPost = (content: string, media?: string[], fields = {}, homePreview = false) => render(
   <QueryClientProvider client={newClient()}>
     <MemoryRouter>
-      <ReplyToFeedItem item={{ ...post(content, media), ...fields } as any} onOpenPost={() => {}} />
+      <ReplyToFeedItem
+        item={{ ...post(content, media), ...fields } as any}
+        onOpenPost={() => {}}
+        homePreview={homePreview}
+      />
     </MemoryRouter>
   </QueryClientProvider>,
 );
@@ -157,6 +163,25 @@ describe('posts that link an article', () => {
 
   // Post 9 is an earlier edit of article 4.
   const editMedia = [`ipfs:superhero:articles:bafy${'b'.repeat(55)}`, 'article-edit:4_v3'];
+
+  it('shows the article only once in the home feed', () => {
+    renderPost('The old title', editMedia, { article: newest }, true);
+    expect(screen.getAllByText('The newest title')).toHaveLength(1);
+    expect(screen.getByTestId('article-preview-small')).toHaveTextContent('The newest title');
+  });
+
+  it('collapses a sensitive article until a reader chooses to reveal it', () => {
+    const title = 'Reporting on sexual violence';
+    renderPost('The old title', editMedia, { article: { ...newest, title } }, true);
+    expect(screen.queryByTestId('article-preview-small')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show post' }));
+    expect(screen.getByTestId('article-preview-small')).toHaveTextContent(title);
+  });
+
+  it('does not mistake a partial word for a sensitive term', () => {
+    renderPost('Grapes', [], {}, true);
+    expect(screen.getByText('Grapes')).toBeInTheDocument();
+  });
 
   it('show the version the API sends with the post, without asking for it', () => {
     renderPost('The old title', editMedia, { article: newest });

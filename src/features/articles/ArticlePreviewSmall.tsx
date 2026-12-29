@@ -9,8 +9,12 @@ import type { Article } from './types';
 import './articles.css';
 
 /** Compact article card shown inside a feed post. */
-export const ArticlePreviewSmall = memo(({ article }: { article: Article }) => {
+export const ArticlePreviewSmall = memo(({ article, postAuthor }: {
+  article: Article;
+  postAuthor?: string;
+}) => {
   const emptyCover = <span className="article-card__cover article-card__cover--empty"><FileText size={22} /></span>;
+  const showExcerpt = article.excerpt?.trim() && article.excerpt.trim() !== article.title.trim();
   const { t } = useTranslation('social');
   const author = useArticleAuthorName(article);
   const edited = useArticleEditedLabel(article);
@@ -48,8 +52,8 @@ export const ArticlePreviewSmall = memo(({ article }: { article: Article }) => {
           )}
         </span>
         <span className="article-card__title" dir="auto">{article.title}</span>
-        {article.excerpt && <span className="article-card__excerpt" dir="auto">{article.excerpt}</span>}
-        <ArticleAuthor article={article} size={18} />
+        {showExcerpt && <span className="article-card__excerpt" dir="auto">{article.excerpt}</span>}
+        {postAuthor !== article.authorAddress && <ArticleAuthor article={article} size={18} />}
       </span>
     </Link>
   );

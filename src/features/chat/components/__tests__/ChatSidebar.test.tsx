@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
-import { RoomsService, RoomViewDto } from '@/api/generated';
+import { AccountsService, RoomsService, RoomViewDto } from '@/api/generated';
 import type { DirectMessage } from '../../core/types';
 import { contactsAtom } from '../../domains/contacts/contacts.state';
 import { unreadCountsAtom } from '../../domains/conversations/conversations.state';
@@ -28,6 +28,8 @@ vi.mock('../../hooks/useRoomSession', () => ({
   useRoomSession: () => ({ isUnlocked: true, canUnlock: true, error: null }),
 }));
 
+vi.mock('../RoomDirectory', () => ({ RoomDirectory: () => <div>Public rooms</div> }));
+
 const message = (content: string, createdAt: number) => ({
   id: content, type: 'dm', content, createdAt, timestamp: createdAt, status: { type: 'delivered', at: createdAt },
 }) as DirectMessage;
@@ -44,7 +46,9 @@ const room = (symbol: string): RoomViewDto => ({
   readable: true,
 });
 
-function renderSidebar() {
+function renderSidebar(
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const store = createStore();
   store.set(contactsAtom, {
     [ALICE]: { pubkey: ALICE, npub: hexToNpub(ALICE), nickname: 'My friend' },
@@ -61,7 +65,6 @@ function renderSidebar() {
     [ME]: [message('Note to self', 9000)],
   });
   store.set(unreadCountsAtom, { [`dm_${ALICE}`]: 2, [`dm_${BOB}`]: 120 });
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const chat = { pubkey: ME, refreshData: async () => {} } as ChatContextValue;
   render(
     <QueryClientProvider client={queryClient}>
@@ -85,6 +88,20 @@ beforeEach(() => {
 });
 
 describe('chat list', () => {
+  it('finds a previously opened chat by either public ID or name without uploading contacts', () => {
+    const lookup = vi.spyOn(AccountsService, 'resolveByNostr').mockResolvedValue([]);
+    const client = new QueryClient();
+    client.setQueryData(['nostr-accounts', [ALICE]], [
+      { nostr_pubkey: ALICE, address: 'ak_abc123', chain_name: 'hero123.chain' },
+    ]);
+    renderSidebar(client);
+    ['Hero123.chain', 'ak_abc123', hexToNpub(ALICE), 'Alice'].forEach((term) => {
+      search(term);
+      expect(names()).toEqual(['hero123.chain']);
+    });
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
   it('puts communities first, then people by their latest message', async () => {
     renderSidebar();
     await screen.findByText('#HERO');
@@ -142,12 +159,14 @@ describe('chat list', () => {
     expect(names()).toHaveLength(4);
   });
 
-  it('shows no chats, and asks to connect, without an account', () => {
+  it('allows public discovery without exposing conversations or checking membership when signed out', () => {
     account.activeAccount = null;
     renderSidebar();
 
-    expect(screen.getByText('Connect an account to use chat.')).toBeInTheDocument();
-    expect(rows()).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
+    expect(screen.getByText('Public rooms')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    expect(screen.queryByText('On my way')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New message' })).toBeEnabled();
+    expect(RoomsService.listEligibleRooms).not.toHaveBeenCalled();
   });
 });

@@ -3,40 +3,29 @@ import TokenCandlestickChart from '@/components/charts/TokenCandlestickChart';
 import { useIsMobile } from '@/hooks';
 import { useQuery } from '@tanstack/react-query';
 import {
-  BarChart3,
-  Flame,
-  Info,
-  Lock,
-  Plus,
-  TrendingUp,
-  Users,
-  Vote,
-} from 'lucide-react';
+  Bank, Bubble, Feed, Swap, Vote,
+} from '@/components/layout/app-header/InkIcons';
+import Spinner from '@/components/Spinner';
 import {
-  useEffect, useMemo, useRef, useState,
+  lazy, Suspense, useEffect, useMemo, useRef, useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isTokenAddressParam, toTokenLookupParam } from '@/utils/address';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { cn } from '@/lib/utils';
+import { TokenComic } from '@/features/manifesto/TokenComic';
+import { CommunityCover } from '../components/community/CommunityCover';
+import { CommunityFunds } from '../components/community/CommunityFunds';
+import { CommunityQuote } from '../components/community/CommunityQuote';
+import '../components/community/community.css';
 
 import { TokensService } from '../../../api/generated/services/TokensService';
 import { useOwnedTokens } from '../../../hooks/useOwnedTokens';
 import { Head } from '../../../seo/Head';
 
-import LatestTransactionsCarousel from '../../../components/Trendminer/LatestTransactionsCarousel';
-import TokenCommunityChatButton from '../../chat/components/TokenCommunityChatButton';
-import { Button } from '../../../components/ui/button';
-import {
-  Card,
-} from '../../../components/ui/card';
 import ShareModal from '../../../components/ui/ShareModal';
 
 // Feature components
-import { TokenSummary } from '../../bcl/components';
-import TokenCandlestickChartSkeleton from '../components/Skeletons/TokenCandlestickChartSkeleton';
-import TokenSaleSidebarSkeleton from '../components/Skeletons/TokenSaleSidebarSkeleton';
 import {
   TokenFeedTab,
   TokenHoldersTab,
@@ -48,7 +37,6 @@ import { TokenVotingTab } from '../components/tabs/TokenVotingTab';
 import { useDaoOpenVoteCount } from '../../dao/hooks/useDaoVotes';
 import TokenOverview from '../components/TokenOverview';
 import TokenPriceAlerts from '../components/TokenPriceAlerts';
-import TokenExploreLink from '../components/TokenExploreLink';
 import {
   PendingTransaction,
   type PendingTransactionStage,
@@ -56,7 +44,6 @@ import {
 import { bannerShowsTransaction } from '../../pending-transactions/payload';
 import { pendingTransactionTitle } from '../../pending-transactions/titles';
 import { useTransactionNotification } from '../../transaction-notification';
-import TokenRanking from '../components/TokenRanking/TokenRanking';
 import TokenTradeCard from '../components/TokenTradeCard';
 import TokenEarnAePrompt from '../components/TokenEarnAePrompt';
 import { useLiveTokenData } from '../hooks/useLiveTokenData';
@@ -66,75 +53,73 @@ import { formatTradeUnits, parseTradeUnits } from '../libs/exactTokenTradeQuote'
 import { track } from '../../../lib/journey';
 import { tokenTabEvent } from './tokenPageEvents';
 
-// Tab constants
+const CommunityChat = lazy(() => import('../components/community/CommunityChat'));
+
+const TAB_ROOM = 'chat';
+const TAB_TREASURY = 'treasury';
 const TAB_DETAILS = 'details';
-const TAB_CHAT = 'posts';
+const TAB_POSTS = 'posts';
 const TAB_TRADE = 'trade';
 const TAB_TRANSACTIONS = 'transactions';
 const TAB_HOLDERS = 'holders';
 const TAB_VOTING = 'voting';
 
 type TabType =
+  | typeof TAB_ROOM
+  | typeof TAB_TREASURY
   | typeof TAB_DETAILS
-  | typeof TAB_CHAT
+  | typeof TAB_POSTS
   | typeof TAB_TRADE
   | typeof TAB_TRANSACTIONS
   | typeof TAB_HOLDERS
   | typeof TAB_VOTING;
 
-// .
-function tabBorderClass(disabled: boolean, active: boolean): string {
-  if (disabled) return 'border-b-2 border-transparent cursor-not-allowed opacity-50';
-  return active ? 'border-b-2 border-[#4ecdc4]' : 'border-b-2 border-transparent';
-}
-
-function tabLabelClass(disabled: boolean, active: boolean): string {
-  if (disabled) return 'text-white/30';
-  return active ? 'font-semibold text-white' : 'text-white/60';
-}
-
-function mobileTabBtnClass(tokenDoesNotExist: boolean, isActive: boolean): string {
-  if (tokenDoesNotExist) return 'text-white/30 cursor-not-allowed opacity-50';
-  return isActive ? 'text-white border-b-2 border-[#4ecdc4]' : 'text-white/60 hover:text-white';
-}
-
-const TokenSaleDetails = () => {
-  const { t } = useTranslation();
+const CommunityPage = () => {
+  const { t: trend } = useTranslation('trending');
   const { t: tCommon } = useTranslation('common');
   const { tokenName } = useParams<{ tokenName: string }>();
   const location = useLocation();
   const navigate = useNavigate();
 
   // State
-  const [activeTab, setActiveTab] = useState<TabType>(TAB_CHAT);
+  const requestedTab = new URLSearchParams(location.search).get('tab');
+  const linkedTab = requestedTab === TAB_HOLDERS || requestedTab === TAB_ROOM ? requestedTab : null;
+  const [activeTab, setActiveTab] = useState<TabType>(linkedTab ?? TAB_POSTS);
+  useEffect(() => {
+    if (linkedTab) setActiveTab(linkedTab);
+  }, [linkedTab]);
   const [showShareModal, setShowShareModal] = useState(false);
-  const [showDeployedMessage, setShowDeployedMessage] = useState(false);
   const [tradeActionSheet, setTradeActionSheet] = useState(false);
 
   const [creationDismissed, setCreationDismissed] = useState(false);
-  const isMobile = useIsMobile();
-  const [showTradePanels, setShowTradePanels] = useState(() => {
-    const params = new URLSearchParams(location.search);
-    const showTradeParam = params.get('showTrade');
-    if (showTradeParam === null) return true;
-    const normalized = showTradeParam.toLowerCase();
-    return !(normalized === '0' || normalized === 'false' || normalized === 'off');
-  });
+  const isMobile = useIsMobile(1024);
+  const showTrade = new URLSearchParams(location.search).get('showTrade');
+  const showTradePanels = !/^(0|false|off)$/i.test(showTrade ?? '');
   // We only need to know whether the user holds *this* token, so narrow the
   // account-tokens query by the trend name server-side instead of pulling the
   // whole portfolio. The address match in `ownsThisToken` keeps it precise even
   // if `search` matches fuzzily.
   const { ownedTokens } = useOwnedTokens({ search: tokenName });
-  const [holdersOnly, setHoldersOnly] = useState(true);
-  const [showComposer, setShowComposer] = useState(false);
+  const [holdersOnly, setHoldersOnly] = useState(false);
+  const [composer, setComposer] = useState<'post' | 'proposal' | null>(null);
+  const showComposer = composer !== null;
   const tradePrefillAppliedRef = useRef(false);
-  const tabAutoScrollInitRef = useRef(false);
+  const panels = useRef<HTMLDivElement>(null);
 
   // A tab the visitor picked (not one switched to by the page itself).
   const openTab = (tab: TabType) => {
     const name = tokenTabEvent(tab);
     if (name && tab !== activeTab) track(name);
+    if (linkedTab && tab !== linkedTab) {
+      const params = new URLSearchParams(location.search);
+      params.delete('tab');
+      navigate({ search: params.toString() }, { replace: true, preventScrollReset: true });
+    }
     setActiveTab(tab);
+    const content = panels.current;
+    if (content && content.getBoundingClientRect().top < (isMobile ? 128 : 60)) {
+      content.scrollIntoView?.({ block: 'start' });
+    }
   };
 
   const closeTradeActionSheet = () => {
@@ -151,34 +136,6 @@ const TokenSaleDetails = () => {
     try { window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); } catch { window.scrollTo(0, 0); }
   }, []);
 
-  // On tab change, auto-scroll to top (skip initial render)
-  useEffect(() => {
-    if (!tabAutoScrollInitRef.current) {
-      tabAutoScrollInitRef.current = true;
-      return;
-    }
-    try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { window.scrollTo(0, 0); }
-  }, [activeTab]);
-
-  useEffect(() => {
-    tradePrefillAppliedRef.current = false;
-  }, [tokenName]);
-
-  useEffect(() => {
-    setShowComposer(!isMobile);
-  }, [tokenName, isMobile]);
-
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const showTradeParam = params.get('showTrade');
-    if (showTradeParam === null) {
-      setShowTradePanels(true);
-      return;
-    }
-    const normalized = showTradeParam.toLowerCase();
-    setShowTradePanels(!(normalized === '0' || normalized === 'false' || normalized === 'off'));
-  }, [location.search, tokenName]);
-
   useEffect(() => {
     if (!showTradePanels) {
       setTradeActionSheet(false);
@@ -191,6 +148,8 @@ const TokenSaleDetails = () => {
     if (openTrade === '1' && showTradePanels) {
       if (isMobile) {
         setTradeActionSheet(true);
+      } else {
+        setActiveTab(TAB_TRADE);
       }
     }
   }, [location.search, showTradePanels, isMobile]);
@@ -287,21 +246,17 @@ const TokenSaleDetails = () => {
   };
   const ensureTradePanelsVisible = () => {
     const params = new URLSearchParams(location.search);
-    const showTradeParam = params.get('showTrade');
-    const normalized = (showTradeParam || '').toLowerCase();
-    if (showTradeParam && (normalized === '0' || normalized === 'false' || normalized === 'off')) {
-      params.set('showTrade', '1');
-    }
+    params.set('showTrade', '1');
     if (params.has('openTrade')) params.delete('openTrade');
     navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
-    setShowTradePanels(true);
   };
 
   const { switchTradeView, prefillBuy } = useTokenTradeDraft(token.sale_address, token.address);
   const openTradeFor = (buy: boolean) => {
     if (buy) track('token_buy_open');
     switchTradeView(buy);
-    openTradePanel();
+    if (isMobile) openTradePanel();
+    else openTab(TAB_TRADE);
   };
 
   // Posts are found by the token's name, which a link by address does not tell.
@@ -323,11 +278,13 @@ const TokenSaleDetails = () => {
     tradePrefillAppliedRef.current = true;
     if (isMobile) {
       setTradeActionSheet(true);
+    } else {
+      setActiveTab(TAB_TRADE);
     }
   }, [location.search, isMobile, prefillBuy, showTradePanels, token.sale_address, token.decimals]);
 
   // Share URL
-  const shareUrl = useMemo(() => window.location.href, []);
+  const shareUrl = new URL(location.pathname, window.location.origin).href;
 
   // Check if user owns this token
   const ownsThisToken = useMemo(() => {
@@ -348,30 +305,56 @@ const TokenSaleDetails = () => {
   }, [token, ownedTokens]);
 
   // Check if token doesn't exist (but don't block the UI)
-  const tokenDoesNotExist = isError && !isTokenNewlyCreated && !isLoading;
+  const tokenDoesNotExist = (isError || _token === null)
+    && !token.sale_address && !isTokenNewlyCreated && !isLoading;
 
   // Open DAO votes, for the count on the Voting tab.
   const openVoteCount = useDaoOpenVoteCount(tokenDoesNotExist ? undefined : token?.sale_address);
 
   // Switch to an available tab if token doesn't exist and current tab requires token
   useEffect(() => {
-    if (tokenDoesNotExist) {
-      const lockedTabs = [TAB_TRADE, TAB_TRANSACTIONS, TAB_HOLDERS, TAB_VOTING];
-      if (lockedTabs.includes(activeTab)) {
-        setActiveTab(TAB_CHAT);
-      }
-    }
+    if (tokenDoesNotExist && activeTab !== TAB_POSTS) setActiveTab(TAB_POSTS);
   }, [tokenDoesNotExist, activeTab]);
 
+  const tag = token.symbol || token.name || tokenName || '';
+  const writePost = (intent: 'post' | 'proposal') => {
+    openTab(TAB_POSTS);
+    setHoldersOnly(false);
+    setComposer((draft) => draft ?? intent);
+  };
+  const share = () => {
+    track('token_share_click');
+    setShowShareModal(true);
+  };
+  const tabs = [
+    { id: TAB_POSTS, label: trend('tokenSale.tabPosts'), Icon: Feed },
+    { id: TAB_ROOM, label: tCommon('community.chat'), Icon: Bubble },
+    { id: TAB_TREASURY, label: tCommon('community.treasury'), Icon: Bank },
+    { id: TAB_VOTING, label: trend('tokenSale.tabVoting'), Icon: Vote },
+    { id: TAB_TRADE, label: trend('tokenSale.tabTrade'), Icon: Swap },
+  ] as const;
+  const marketTabs = [
+    { id: TAB_TRADE, label: trend('chart.title') },
+    { id: TAB_TRANSACTIONS, label: trend('tokenSale.tabTransactions') },
+    { id: TAB_DETAILS, label: tCommon('community.info') },
+  ] as const;
+  const marketView = marketTabs.some(({ id }) => activeTab === id);
+  const showFund = !marketView && activeTab !== TAB_TREASURY
+    && (!isMobile || activeTab !== TAB_POSTS);
+  const selectTab = (tab: TabType) => {
+    if (tab === TAB_TRADE && !showTradePanels) ensureTradePanelsVisible();
+    openTab(tab);
+  };
+
   return (
-    <div className="max-w-[min(1536px,100%)] mx-auto min-h-screen  text-white px-4">
+    <div className="ink-token community max-w-[min(1400px,100%)] mx-auto min-h-screen text-white px-4">
       <Head
         title={tokenDoesNotExist
           ? `Create #${tokenName} Token on Superhero.com`
-          : `Buy #${token?.symbol || token?.name || tokenName} on Superhero.com`}
+          : `#${tag} ${tCommon('community.title')} – Superhero`}
         description={tokenDoesNotExist
           ? `Token #${tokenName} doesn't exist yet. Be the first to create it and start building a community!`
-          : (token?.metaInfo?.description || `Explore ${token?.symbol || token?.name || tokenName} token, trades, holders and posts.`).slice(0, 160)}
+          : String(token.metaInfo?.description || tCommon('community.description', { tag })).slice(0, 160)}
         canonicalPath={`/trends/tokens/${tokenName}`}
         jsonLd={tokenDoesNotExist ? undefined : {
           '@context': 'https://schema.org',
@@ -381,422 +364,158 @@ const TokenSaleDetails = () => {
           identifier: token?.address || token?.sale_address,
         }}
       />
-      {!isMobile && showTradePanels ? (
-        <LatestTransactionsCarousel headerStart={<TokenExploreLink />} />
-      ) : (
-        <div className="mb-2"><TokenExploreLink /></div>
-      )}
+      <CommunityCover
+        tag={tag}
+        token={token}
+        owned={ownsThisToken}
+        locked={tokenDoesNotExist}
+        onShare={share}
+        onHolders={() => selectTab(TAB_HOLDERS)}
+        onTreasury={isMobile ? () => selectTab(TAB_TREASURY) : undefined}
+      />
 
-      {isMobile && (
-        <div className="sticky top-[calc(var(--mobile-navigation-height)+env(safe-area-inset-top))] z-[1000] -mx-4 mb-3 border-b border-white/10 bg-[#0a0a0f]/70 backdrop-blur-xl shadow-[0_10px_30px_rgba(0,0,0,0.35)]">
-          <div className="pt-2 pb-2">
-            <div className="overflow-x-auto px-3">
-              <div className="flex items-center gap-4 min-w-max">
-                {[
-                  {
-                    id: TAB_CHAT, label: t('trending.tokenSale.tabFeed'), Icon: Flame, requiresToken: false,
-                  },
-                  {
-                    id: TAB_TRADE, label: t('trending.tokenSale.tabTrade'), Icon: BarChart3, requiresToken: true,
-                  },
-                  {
-                    id: TAB_DETAILS, label: t('trending.tokenSale.tabInfo'), Icon: Info, requiresToken: false,
-                  },
-                  {
-                    id: TAB_TRANSACTIONS, label: t('trending.tokenSale.tabTransactions'), Icon: TrendingUp, requiresToken: true,
-                  },
-                  {
-                    id: TAB_HOLDERS, label: t('trending.tokenSale.tabHolders'), Icon: Users, requiresToken: true,
-                  },
-                  {
-                    id: TAB_VOTING, label: t('trending.tokenSale.tabVoting'), Icon: Vote, requiresToken: true,
-                  },
-                ].map((tab) => {
-                  const isActive = activeTab === tab.id;
-                  const isDisabled = tokenDoesNotExist && tab.requiresToken;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      disabled={isDisabled}
-                      onClick={() => {
-                        if (isDisabled) return;
-                        if (tab.id === TAB_TRADE) {
-                          ensureTradePanelsVisible();
-                        }
-                        openTab(tab.id as TabType);
-                      }}
-                      className={`pb-1 transition-colors ${tabBorderClass(isDisabled, isActive)}`}
-                      title={isDisabled ? t('trending.tokenSale.createTokenToUnlock') : undefined}
-                    >
-                      <span className="flex items-center gap-1">
-                        {isDisabled ? (
-                          <Lock className="h-3.5 w-3.5 text-white/30" />
-                        ) : (
-                          <tab.Icon className={`h-3.5 w-3.5 ${isActive ? 'text-white' : 'text-white/60'}`} />
-                        )}
-                        <span className={`text-xs ${tabLabelClass(isDisabled, isActive)}`}>
-                          {tab.label}
-                        </span>
-                        {tab.id === TAB_VOTING && !isDisabled && openVoteCount > 0 && (
-                          <>
-                            <span className="dao-v-count" aria-hidden="true">{openVoteCount}</span>
-                            <span className="sr-only">{`, ${t('trending.tokenSale.openVotes', { count: openVoteCount })}`}</span>
-                          </>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Deploy Success Message */}
-      {showDeployedMessage && (
-        <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-4 mb-6 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-green-500 flex items-center justify-center">
-              ✓
-            </div>
-            <div>
-              <h3 className="font-semibold text-green-400">
-                {t('trending.tokenSale.tokenDeployedSuccessfully')}
-              </h3>
-              <p className="text-green-300/70 text-sm">
-                {t('trending.tokenSale.tokenNowLive')}
-              </p>
-            </div>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowDeployedMessage(false)}
-            className="text-green-400 hover:text-green-300"
+      {isTokenPending && <p role="status" className="community-notice">{trend('overview.pending')}</p>}
+      {tokenDoesNotExist && (
+        <section className="community-notice">
+          <h2>{trend('tokenSale.tokenNotCreatedYet')}</h2>
+          <p>{trend('overview.missing')}</p>
+          <button
+            type="button"
+            className="community-action"
+            onClick={() => navigate(`/trends/create?tokenName=${encodeURIComponent((tokenName || '').slice(0, 20))}`)}
           >
-            ×
-          </Button>
-        </div>
+            {trend('tokenSale.createThisToken')}
+          </button>
+        </section>
       )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Main Content (Left Column on Desktop, Full Width on Mobile) */}
-        <div
-          className={cn(isMobile ? 'col-span-1 mb-8' : 'lg:col-span-2 lg:col-start-1', 'flex flex-col gap-4')}
-        >
-          <TokenOverview
-            token={token}
-            tokenName={tokenName}
-            owned={ownsThisToken}
-            loading={isLoading}
-            pending={isTokenPending}
-            error={isError}
-            onShare={() => {
-              track('token_share_click');
-              setShowShareModal(true);
-            }}
-          />
-
-          {!isTokenPending && !tokenDoesNotExist && token?.sale_address && (
-            <TokenPriceAlerts
-              key={token.sale_address}
-              saleAddress={token.sale_address}
-              symbol={token.symbol || token.name}
-              priceAe={token.price_data?.ae}
-            />
-          )}
-
-          {/* Chart */}
-          {showTradePanels && !isMobile && !tokenDoesNotExist && (
-            (isLoading && !token?.sale_address) ? (
-              <TokenCandlestickChartSkeleton boilerplate={isTokenPending} />
-            ) : (
-              <TokenCandlestickChart token={token} className="w-full" />
-            )
-          )}
-          {/* Tabs Section */}
-          {/* Tab Headers */}
-          {!isMobile && (
-            <div className="flex border-b border-white/10">
-              <button
-                type="button"
-                onClick={() => openTab(TAB_CHAT)}
-                className={cn(
-                  'flex-1 px-4 py-3 text-[10px] font-bold transition-colors',
-                  activeTab === TAB_CHAT ? 'text-white border-b-2 border-[#4ecdc4]' : 'text-white/60 hover:text-white',
-                )}
-              >
-                <span className="flex items-center justify-center gap-1.5">
-                  {t('trending.tokenSale.tabPosts')}
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={tokenDoesNotExist}
-                onClick={() => !tokenDoesNotExist && openTab(TAB_TRANSACTIONS)}
-                className={`flex-1 px-4 py-3 text-[10px] font-bold transition-colors ${mobileTabBtnClass(tokenDoesNotExist, activeTab === TAB_TRANSACTIONS)}`}
-                title={tokenDoesNotExist ? t('trending.tokenSale.createTokenToUnlock') : undefined}
-              >
-                <span className="flex items-center justify-center gap-1.5">
-                  {tokenDoesNotExist && <Lock className="h-3 w-3" />}
-                  <span>{t('trending.tokenSale.tabTransactions')}</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={tokenDoesNotExist}
-                onClick={() => !tokenDoesNotExist && openTab(TAB_HOLDERS)}
-                className={`flex-1 px-4 py-3 text-[10px] font-bold transition-colors ${mobileTabBtnClass(tokenDoesNotExist, activeTab === TAB_HOLDERS)}`}
-                title={tokenDoesNotExist ? t('trending.tokenSale.createTokenToUnlock') : undefined}
-              >
-                <span className="flex items-center justify-center gap-1.5">
-                  {tokenDoesNotExist && <Lock className="h-3 w-3" />}
-                  <span>
-                    {t('trending.tokenSale.tabHolders')}
-                    {!tokenDoesNotExist && ` (${token?.holders_count || 0})`}
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={tokenDoesNotExist}
-                onClick={() => !tokenDoesNotExist && setActiveTab(TAB_VOTING)}
-                className={`flex-1 px-4 py-3 text-[10px] font-bold transition-colors ${mobileTabBtnClass(tokenDoesNotExist, activeTab === TAB_VOTING)}`}
-                title={tokenDoesNotExist ? t('trending.tokenSale.createTokenToUnlock') : undefined}
-              >
-                <span className="flex items-center justify-center gap-1.5">
-                  {tokenDoesNotExist && <Lock className="h-3 w-3" />}
-                  <span>{t('trending.tokenSale.tabVoting')}</span>
-                  {!tokenDoesNotExist && openVoteCount > 0 && (
-                    <>
-                      <span className="dao-v-count" aria-hidden="true">{openVoteCount}</span>
-                      <span className="sr-only">{`, ${t('trending.tokenSale.openVotes', { count: openVoteCount })}`}</span>
-                    </>
-                  )}
-                </span>
-              </button>
+      <nav className="community-tabs" aria-label={tCommon('community.nav', { tag })}>
+        {tabs.map(({ id, label, Icon }) => {
+          const disabled = tokenDoesNotExist && id !== TAB_POSTS;
+          const active = id === activeTab || (marketView && id === TAB_TRADE);
+          return (
+            <button
+              type="button"
+              key={id}
+              disabled={disabled}
+              aria-pressed={active}
+              title={disabled ? trend('tokenSale.createTokenToUnlock') : undefined}
+              onClick={() => selectTab(id)}
+            >
+              <Icon size={19} aria-hidden="true" />
+              {label}
+              {id === TAB_VOTING && openVoteCount > 0 && (
+                <span aria-label={trend('tokenSale.openVotes', { count: openVoteCount })}>{openVoteCount}</span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+      {marketView && <TokenComic compact />}
+      <div className="community-grid" ref={panels}>
+        <div className="community-main">
+          {marketView && (
+            <div className="community-filters">
+              {marketTabs.map(({ id, label }) => (
+                <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => selectTab(id)}>{label}</button>
+              ))}
             </div>
           )}
-
-          {/* Tab Content */}
-          <div className={`p-0 md:p-1 ${isMobile ? 'mb-24 pb-4' : ''}`}>
-            {isMobile && activeTab === TAB_CHAT && !tokenDoesNotExist && token?.sale_address && (
-              <TokenEarnAePrompt className="mb-3" />
-            )}
-            {isMobile && activeTab === TAB_DETAILS && (
-              tokenDoesNotExist ? (
-                <Card className="bg-white/[0.02] border-white/10 p-6">
-                  <div className="text-center">
-                    <div
-                      className="w-20 h-20 mx-auto mb-4 rounded-2xl flex items-center justify-center"
-                      style={{
-                        background: 'linear-gradient(135deg, rgba(255, 107, 107, 0.15) 0%, rgba(78, 205, 196, 0.15) 100%)',
-                        border: '1px solid rgba(255, 255, 255, 0.1)',
-                      }}
-                    >
-                      <svg
-                        className="w-10 h-10 text-white/40"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M12 4v16m8-8H4"
-                        />
-                      </svg>
-                    </div>
-                    <h3 className="text-lg font-bold text-white mb-2">
-                      {t('trending.tokenSale.tokenNotCreatedYet')}
-                    </h3>
-                    <p className="text-white/60 text-sm mb-4">
-                      {t('trending.tokenSale.tokenNotCreatedYetHint')}
-                    </p>
-                    <Button
-                      size="lg"
-                      onClick={() => {
-                        const truncatedName = (tokenName || '').slice(0, 20);
-                        navigate(`/trends/create?tokenName=${encodeURIComponent(truncatedName)}`);
-                      }}
-                      className="w-full px-6 py-5 text-sm font-bold rounded-xl transition-all duration-300 hover:scale-105"
-                      style={{
-                        background: 'linear-gradient(135deg, var(--neon-teal) 0%, var(--neon-blue) 100%)',
-                        color: '#0a0a0f',
-                        border: 'none',
-                      }}
-                    >
-                      {t('trending.tokenSale.createThisToken')}
-                    </Button>
-                  </div>
-                </Card>
-              ) : (
-                <TokenInfoTab token={token} />
-              )
-            )}
-
-            {isMobile && activeTab === TAB_TRADE && (
-              tokenDoesNotExist ? (
-                <Card className="bg-white/[0.02] border-white/10 p-6">
-                  <div className="text-center">
-                    <Lock className="w-16 h-16 mx-auto mb-4 text-white/20" />
-                    <h3 className="text-lg font-bold text-white mb-2">
-                      {t('trending.tokenSale.tradingNotAvailable')}
-                    </h3>
-                    <p className="text-white/60 text-sm mb-4">
-                      {t('trending.tokenSale.tradingNotAvailableHint')}
-                    </p>
-                  </div>
-                </Card>
-              ) : (
-                <TokenTradeTab
-                  token={token}
-                  isLoading={isLoading}
-                  isTokenPending={isTokenPending}
-                  onBuy={() => openTradeFor(true)}
-                  onSell={() => openTradeFor(false)}
-                />
-              )
-            )}
-
-            {activeTab === TAB_CHAT && feedName && (
+          {feedName && (activeTab === TAB_POSTS || showComposer) && (
+            <div hidden={activeTab !== TAB_POSTS}>
               <TokenFeedTab
-                token={{
-                  ...(token || {}),
-                  symbol: feedName,
-                  name: feedName,
-                } as TokenDto}
-                isMobile={isMobile}
+                token={{ ...token, name: feedName, symbol: feedName } as TokenDto}
                 showComposer={showComposer}
+                proposal={composer === 'proposal'}
+                setShowComposer={(open) => setComposer(open ? 'post' : null)}
                 holdersOnly={holdersOnly}
                 setHoldersOnly={setHoldersOnly}
-                showTradePanels={showTradePanels}
-                setShowTradePanels={setShowTradePanels}
               />
-            )}
-
-            {activeTab === TAB_TRANSACTIONS && (
-              tokenDoesNotExist ? (
-                <Card className="bg-white/[0.02] border-white/10 p-6">
-                  <div className="text-center">
-                    <Lock className="w-16 h-16 mx-auto mb-4 text-white/20" />
-                    <h3 className="text-lg font-bold text-white mb-2">
-                      {t('trending.tokenSale.noTransactionsYet')}
-                    </h3>
-                    <p className="text-white/60 text-sm mb-4">
-                      {t('trending.tokenSale.noTransactionsYetHint')}
-                    </p>
-                  </div>
-                </Card>
-              ) : (
-                <TokenTransactionsTab token={token} />
-              )
-            )}
-
-            {activeTab === TAB_HOLDERS && (
-              tokenDoesNotExist ? (
-                <Card className="bg-white/[0.02] border-white/10 p-6">
-                  <div className="text-center">
-                    <Lock className="w-16 h-16 mx-auto mb-4 text-white/20" />
-                    <h3 className="text-lg font-bold text-white mb-2">
-                      {t('trending.tokenSale.noHoldersYet')}
-                    </h3>
-                    <p className="text-white/60 text-sm mb-4">
-                      {t('trending.tokenSale.noHoldersYetHint')}
-                    </p>
-                  </div>
-                </Card>
-              ) : (
-                <TokenHoldersTab token={token} />
-              )
-            )}
-
-            {activeTab === TAB_VOTING && !tokenDoesNotExist && token && (
-              <TokenVotingTab token={token} />
-            )}
-          </div>
-        </div>
-
-        {/* Desktop Sidebar (Right Column) */}
-        {!isMobile && (
-          <div className="lg:col-span-1 lg:col-start-3 flex flex-col gap-4 lg:sticky lg:top-6 self-start">
-            {(() => {
-              if (tokenDoesNotExist) {
-                return (
-                  <Card className="bg-white/[0.02] border-white/10 p-6">
-                    <div className="text-center">
-                      <div
-                        className="w-20 h-20 mx-auto mb-4 rounded-2xl flex items-center justify-center"
-                        style={{
-                          background: 'linear-gradient(135deg, rgba(255, 107, 107, 0.15) 0%, rgba(78, 205, 196, 0.15) 100%)',
-                          border: '1px solid rgba(255, 255, 255, 0.1)',
-                        }}
-                      >
-                        <svg
-                          className="w-10 h-10 text-white/40"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M12 4v16m8-8H4"
-                          />
-                        </svg>
-                      </div>
-                      <h3 className="text-lg font-bold text-white mb-2">
-                        {t('trending.tokenSale.createToken')}
-                      </h3>
-                      <p className="text-white/60 text-sm mb-4">
-                        {t('trending.tokenSale.createTokenSidebarHint')}
-                      </p>
-                      <Button
-                        size="lg"
-                        onClick={() => {
-                          const truncatedName = (tokenName || '').slice(0, 20);
-                          navigate(`/trends/create?tokenName=${encodeURIComponent(truncatedName)}`);
-                        }}
-                        className="w-full px-6 py-5 text-sm font-bold rounded-xl transition-all duration-300 hover:scale-105"
-                        style={{
-                          background: 'linear-gradient(135deg, var(--neon-teal) 0%, var(--neon-blue) 100%)',
-                          color: '#0a0a0f',
-                          border: 'none',
-                        }}
-                      >
-                        Create This Token
-                      </Button>
-                    </div>
-                  </Card>
-                );
-              }
-              if (!token?.sale_address) return <TokenSaleSidebarSkeleton />;
-              return (
-                <>
-                  {showTradePanels && <TokenTradeCard token={token} />}
-                  <TokenEarnAePrompt />
-                  <TokenSummary
-                    showOverview={false}
-                    token={token}
-                  />
-                  <TokenRanking token={token} />
-                  <TokenCommunityChatButton
+            </div>
+          )}
+          {activeTab !== TAB_POSTS && isLoading && !token.sale_address && !isTokenPending && (
+            <p role="status" className="community-notice">{trend('overview.loading')}</p>
+          )}
+          {token.sale_address && (
+            <>
+              {activeTab === TAB_ROOM && (
+                <Suspense fallback={<Spinner />}>
+                  <CommunityChat
                     saleAddress={token.sale_address}
-                    symbol={token.symbol}
+                    tag={tag}
+                    onPost={() => writePost('post')}
+                  />
+                </Suspense>
+              )}
+              {activeTab === TAB_TREASURY && (
+                <CommunityFunds token={token} onVotes={() => selectTab(TAB_VOTING)} />
+              )}
+              {activeTab === TAB_VOTING && (
+                <TokenVotingTab token={token} onDiscuss={() => writePost('proposal')} />
+              )}
+              {activeTab === TAB_HOLDERS && (
+                <>
+                  <h2 className="community-section">{trend('tokenSale.tabHolders')}</h2>
+                  <TokenHoldersTab token={token} />
+                </>
+              )}
+              {activeTab === TAB_TRANSACTIONS && <TokenTransactionsTab token={token} />}
+              {activeTab === TAB_DETAILS && (
+                <>
+                  <TokenOverview
+                    token={token}
+                    tokenName={tag}
+                    owned={ownsThisToken}
+                    onShare={share}
+                    compact
+                  />
+                  <TokenInfoTab token={token} />
+                </>
+              )}
+              {activeTab === TAB_TRADE && showTradePanels && (
+                <>
+                  {isMobile ? (
+                    <TokenTradeTab
+                      token={token}
+                      onBuy={() => openTradeFor(true)}
+                      onSell={() => openTradeFor(false)}
+                    />
+                  ) : (
+                    <TokenCandlestickChart token={token} className="w-full" />
+                  )}
+                  <TokenPriceAlerts
+                    saleAddress={token.sale_address}
+                    symbol={tag}
+                    priceAe={token.price_data?.ae}
                   />
                 </>
-              );
-            })()}
-          </div>
+              )}
+            </>
+          )}
+        </div>
+        {token.sale_address && (
+          <aside className="community-aside" data-market={marketView}>
+            {showTradePanels && !isMobile && (marketView
+              ? <TokenTradeCard token={token} />
+              : (
+                <CommunityQuote
+                  token={token}
+                  onChart={() => selectTab(TAB_TRADE)}
+                  onOrder={openTradeFor}
+                  onHistory={() => selectTab(TAB_TRANSACTIONS)}
+                  onInfo={() => selectTab(TAB_DETAILS)}
+                />
+              ))}
+            {showFund && (
+              <CommunityFunds token={token} onTreasury={() => selectTab(TAB_TREASURY)} />
+            )}
+            {marketView && <TokenEarnAePrompt />}
+          </aside>
         )}
       </div>
+      {!marketView && <TokenComic compact />}
 
       {/* Mobile Trading Modal */}
-      {(showTradePanels && tradeActionSheet && token?.sale_address) && (
+      {(isMobile && showTradePanels && tradeActionSheet && token?.sale_address) && (
         <div
           className="fixed inset-0 z-[1050] bg-black/50 flex items-end"
           onClick={closeTradeActionSheet}
@@ -823,27 +542,8 @@ const TokenSaleDetails = () => {
         isOpen={showShareModal}
         onClose={() => setShowShareModal(false)}
         shareUrl={shareUrl}
-        title={`Share ${token?.name || token?.symbol || tokenName || 'Token'}`}
+        title={trend('overview.shareToken', { name: `#${tag}` })}
       />
-
-      {isMobile && activeTab === TAB_CHAT && !showComposer && !tradeActionSheet && (
-        <button
-          type="button"
-          onClick={() => setShowComposer(true)}
-          className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-full shadow-lg transition-all duration-300 hover:shadow-xl hover:scale-105 active:scale-95"
-          style={{
-            background: 'linear-gradient(to right, var(--neon-teal), var(--neon-teal), #5eead4)',
-            color: '#0a0a0f',
-          }}
-          aria-label={t('trending.tokenSale.addNewPost')}
-          title={t('trending.tokenSale.addNewPost')}
-        >
-          <Plus className="w-5 h-5" style={{ color: '#0a0a0f' }} />
-          <span className="text-sm font-semibold whitespace-nowrap" style={{ color: '#0a0a0f' }}>
-            {t('trending.tokenSale.addNewPost')}
-          </span>
-        </button>
-      )}
 
       {/* Token creation on its way */}
       {/* Once live, the top banner says so; nothing left to wait for here. */}
@@ -861,6 +561,12 @@ const TokenSaleDetails = () => {
       )}
     </div>
   );
+};
+
+// Scope the composer, room, filters and order sheet to the current route.
+const TokenSaleDetails = () => {
+  const { tokenName } = useParams();
+  return <CommunityPage key={tokenName} />;
 };
 
 export default TokenSaleDetails;

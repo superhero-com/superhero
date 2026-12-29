@@ -9,6 +9,7 @@ function main() {
 
   // Core routes
   urls.push(`${ORIGIN}/`);
+  urls.push(`${ORIGIN}/home`);
   urls.push(`${ORIGIN}/faq`);
   urls.push(`${ORIGIN}/landing`);
   urls.push(`${ORIGIN}/whitepaper`);

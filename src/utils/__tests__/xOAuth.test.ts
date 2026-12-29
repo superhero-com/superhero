@@ -4,6 +4,7 @@ import {
 import {
   computeCodeChallenge,
   getAndClearXOAuthPKCE,
+  internalPath,
   storeXOAuthPKCE,
 } from '@/utils/xOAuth';
 
@@ -119,5 +120,22 @@ describe('xOAuth', () => {
     expect(getAndClearXOAuthPKCE()).toBeNull();
     expect(window.sessionStorage.getItem('superhero_x_oauth_pkce')).toBeNull();
     expect(window.localStorage.getItem('superhero_x_oauth_pkce')).toBeNull();
+  });
+
+  it('comes back to a page of this app', () => {
+    const flow = {
+      state: 'superhero_x_state_3', codeVerifier: 'v', address: 'ak_test', redirectUri: 'https://example.com/profile/x/callback',
+    };
+    storeXOAuthPKCE({ ...flow, returnTo: '/calendar?day=2027-01-05' });
+    expect(getAndClearXOAuthPKCE()?.returnTo).toBe('/calendar?day=2027-01-05');
+    storeXOAuthPKCE({ ...flow, returnTo: '//evil.example/calendar' });
+    expect(getAndClearXOAuthPKCE()).toEqual(flow);
+  });
+
+  it.each([
+    'https://evil.example/', '//evil.example', '/\\evil.example', '\\\\evil.example', '/\t/evil.example',
+    '/.//evil.example', 'data:text/html,hi', 'calendar', '', undefined, 7, '/profile/x/callback?code=1',
+  ])('does not come back to %s', (value) => {
+    expect(internalPath(value)).toBeUndefined();
   });
 });

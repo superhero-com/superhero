@@ -8,9 +8,9 @@ import {
   getAnalyticsConsent,
   resetAnalyticsConsentForTests,
 } from '@/lib/journey/consent';
-import AnalyticsConsentBanner from '../AnalyticsConsentBanner';
+import AnalyticsConsentBanner, { AnalyticsConsentSettings } from '../AnalyticsConsentBanner';
 
-const TITLE = 'Help us improve Superhero';
+const TITLE = 'Help shape Superhero';
 
 const renderBanner = (path = '/', canAsk = () => true) => render(
   <MemoryRouter initialEntries={[path]}>
@@ -32,6 +32,7 @@ describe('AnalyticsConsentBanner', () => {
     renderBanner();
     const dialog = screen.getByRole('dialog', { name: TITLE });
     expect(dialog).toHaveAttribute('aria-modal', 'false');
+    expect(dialog).toHaveAccessibleDescription(/random ID.*wallet address, name or posts.*until you allow it/);
     expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'No thanks' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
@@ -74,8 +75,24 @@ describe('AnalyticsConsentBanner', () => {
     expect(screen.queryByRole('dialog', { name: TITLE })).not.toBeInTheDocument();
   });
 
-  it('stays clear of the chat composer', () => {
+  it('offers a choice in the Chat lobby', () => {
     renderBanner('/chat');
+    expect(screen.getByRole('dialog', { name: TITLE })).toBeVisible();
+  });
+
+  it('lets a visitor revise their answer in Settings without clearing it first', () => {
+    window.localStorage.setItem(ANALYTICS_CONSENT_KEY, 'granted');
+    render(<AnalyticsConsentSettings canAsk={() => true} />);
+    act(() => { screen.getByText('Usage statistics').click(); });
+    expect(screen.getByRole('button', { name: 'Allow', pressed: true })).toBeVisible();
+    act(() => { screen.getByRole('button', { name: 'No thanks' }).click(); });
+    expect(getAnalyticsConsent()).toBe('denied');
+    expect(screen.getByText('Off')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'No thanks', pressed: true })).toBeVisible();
+  });
+
+  it.each(['/chat/dm/ak_test', '/chat/ct_room', '/privacy'])('leaves %s unobstructed', (path) => {
+    renderBanner(path);
     expect(screen.queryByRole('dialog', { name: TITLE })).not.toBeInTheDocument();
   });
 });

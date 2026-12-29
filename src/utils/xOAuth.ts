@@ -189,7 +189,23 @@ type XOAuthStored = {
   codeVerifier: string;
   address: string;
   redirectUri: string;
+  /** The page in this app to come back to, instead of the profile. */
+  returnTo?: string;
 };
+
+/** `value` as a path in this app, or undefined when it leads anywhere else. */
+export function internalPath(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !value.startsWith('/')) return undefined;
+  try {
+    const { origin } = window.location;
+    const url = new URL(value, origin);
+    if (url.origin !== origin || url.pathname.startsWith('//')
+      || url.pathname === X_OAUTH_CALLBACK_PATH) return undefined;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return undefined;
+  }
+}
 
 type XOAuthStoredEnvelope = XOAuthStored & {
   createdAt: number;
@@ -247,6 +263,7 @@ function readOAuthStorage(storage: SimpleStorage | null): XOAuthStoredEnvelope |
       codeVerifier: parsed.codeVerifier,
       address: parsed.address,
       redirectUri: parsed.redirectUri,
+      returnTo: internalPath(parsed.returnTo),
       createdAt,
     };
   } catch {
@@ -276,6 +293,7 @@ export function getAndClearXOAuthPKCE(): XOAuthStored | null {
     codeVerifier: stored.codeVerifier,
     address: stored.address,
     redirectUri: stored.redirectUri,
+    ...(stored.returnTo ? { returnTo: stored.returnTo } : {}),
   };
 }
 

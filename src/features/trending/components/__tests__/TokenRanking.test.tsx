@@ -72,9 +72,9 @@ describe('Ranking Race', () => {
     expect(link).toHaveAttribute('href', '/trends/tokens/SUPERHERO');
     expect(link).toHaveTextContent('0.000000004106');
     expect(link).toHaveTextContent('1.5K');
-    expect(link).toHaveTextContent('Holders1,832');
+    expect(link).toHaveTextContent('Token holders1,832');
     expect(link).toHaveTextContent('Total supply159.6M');
-    expect(screen.getByText('Market-cap gap to #5')).toBeInTheDocument();
+    expect(screen.getByText('Valuation gap to #5')).toBeInTheDocument();
     expect(screen.getAllByRole('link')).toHaveLength(5);
     expect(fetchRankings).toHaveBeenCalledWith(current.sale_address, { limit: 5, page: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'How ranks work' }));

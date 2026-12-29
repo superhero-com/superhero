@@ -2,9 +2,11 @@ import React, {
   useCallback, useEffect, useRef, useState,
 } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
+import '@/features/manifesto/ink.css';
+import './WalletSignPrompt.css';
 import { cn } from '@/lib/utils';
 import {
-  CircleAlert, Fingerprint, Loader2, Lock, LifeBuoy, ShieldCheck,
+  CircleAlert, Fingerprint, Loader2, Lock, LifeBuoy, ShieldCheck, Zap,
 } from 'lucide-react';
 import {
   NO_PROMPT_MOUNTED, UNLOCK_CANCELLED, subscribeUnlockRequests, type UnlockRequest,
@@ -12,6 +14,7 @@ import {
 import {
   hasFactor, passkeyUnlockProvider, passphraseUnlockProvider, recoveryUnlockProvider,
 } from '../wallet-lifecycle';
+import { QUICK_MINUTES } from '../quick-budget';
 import { RECOVERY_CODE_DIGITS, recoveryCodeDigits } from '../recovery';
 import { summarizeTransaction, type TxSummary } from '../tx-summary';
 import type { SigningContext, UnlockProvider } from '../inline-signer';
@@ -25,7 +28,7 @@ import type { SigningContext, UnlockProvider } from '../inline-signer';
 const isSignatureContext = (
   c?: SigningContext,
 ): c is Extract<SigningContext, { payload: string }> => (
-  c?.kind === 'transaction' || c?.kind === 'message'
+  c?.kind === 'transaction' || c?.kind === 'message' || c?.kind === 'scheduled-post'
 );
 
 /**
@@ -36,8 +39,8 @@ const isSignatureContext = (
  * prompt returns a KEK, and this prompt does not return one until the user has
  * (a) seen a decoded description of the exact payload and (b) passed
  * user-verification — the device passkey ceremony, or re-entering the
- * passphrase. That happens on EVERY signature; there is no "unlock once, sign
- * many" path here, and adding one would collapse the custody model.
+ * passphrase. On eligible actions the user can separately authorize a limited
+ * session. Consent is opt-in and scoped to this request, never the next one.
  *
  * Honest limit, stated where the code lives: under same-origin
  * custody this dialog is only as trustworthy as the origin is free of injected
@@ -52,15 +55,15 @@ const isSignatureContext = (
 
 // Matches WalletOnboarding's design-system anchoring: AeCard `glass` tokens,
 // shadcn Input tokens, 44px minimum tap targets.
-const card = 'ui-panel relative overflow-hidden w-full max-w-md mx-auto rounded-2xl border bg-glass-bg '
+const card = 'sh-ink wallet-review-card relative overflow-hidden w-full max-w-md mx-auto rounded-2xl border bg-glass-bg '
   + 'border-glass-border shadow-glass backdrop-blur-card p-6';
-const primaryBtn = 'w-full min-h-[44px] py-3 rounded-xl bg-gradient-to-r from-sky-600 to-blue-700 text-white font-medium '
+const primaryBtn = 'wallet-review-primary w-full min-h-[44px] py-3 rounded-lg font-bold '
   + 'text-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all hover:shadow-lg hover:shadow-blue-500/25 '
   + 'inline-flex items-center justify-center gap-2';
 const ghostBtn = 'w-full min-h-[44px] py-3 rounded-xl bg-white/[0.05] border border-white/[0.1] text-white/80 text-sm '
   + 'hover:bg-white/[0.08] disabled:opacity-40 disabled:cursor-not-allowed transition-colors '
   + 'inline-flex items-center justify-center gap-2';
-const input = 'w-full min-h-[44px] rounded-lg border border-input bg-white/[0.04] px-3 py-3 text-sm text-white '
+const input = 'wallet-review-input w-full min-h-[44px] rounded-lg border border-input bg-white/[0.04] px-3 py-3 text-sm text-white '
   + 'shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none '
   + 'focus-visible:ring-1 focus-visible:ring-ring';
 
@@ -120,6 +123,10 @@ const WalletSignPrompt = () => {
   const [busy, setBusy] = useState(false);
 
   const active = queue[0];
+  const [approvedId, setApprovedId] = useState<number | null>(null);
+  const quickLimit = active?.context?.kind === 'transaction' && !active.context.innerTx
+    ? active.context.quickLimit : undefined;
+  const startQuick = Boolean(quickLimit && approvedId === active?.id);
 
   // Mirror of `queue` readable from the unmount cleanup. A state updater is not
   // an option there: React discards updates queued on an unmounted component, so
@@ -166,7 +173,7 @@ const WalletSignPrompt = () => {
       const result = await makeProvider()(request.record, request.context);
       // A withdrawn request is settled already, and the form on screen belongs to the next one.
       if (request.signal?.aborted) return;
-      request.resolve(result);
+      request.resolve(startQuick ? { ...result, startQuick: true } : result);
       setSecret('');
       dequeue(request);
     } catch (e) {
@@ -177,7 +184,7 @@ const WalletSignPrompt = () => {
     } finally {
       if (!request.signal?.aborted) setBusy(false);
     }
-  }, [active, dequeue]);
+  }, [active, dequeue, startQuick]);
 
   const cancel = useCallback(() => {
     if (!active) return;
@@ -192,24 +199,32 @@ const WalletSignPrompt = () => {
   const canPasskey = hasFactor(record, 'webauthn-prf');
   const canPassphrase = hasFactor(record, 'passphrase');
   const canRecovery = hasFactor(record, 'recovery-code');
-  const summary = context?.kind === 'transaction' ? summarizeTransaction(context.payload) : null;
+  const hasTransaction = context?.kind === 'transaction'
+    || (context?.kind === 'scheduled-post' && context.payload !== '');
+  const summary = hasTransaction ? summarizeTransaction(context.payload) : null;
 
   // Fail closed: a transaction we could not decode cannot be explained, so it
   // cannot be approved here. No user-verification controls are offered — only
   // Cancel — so there is no "show raw bytes and click anyway" path.
-  const blockApproval = context?.kind === 'transaction' && !summary;
+  const blockApproval = hasTransaction && !summary;
 
   let heading = 'Confirm it’s you';
   if (context?.kind === 'transaction') heading = 'Confirm this transaction';
+  else if (context?.kind === 'scheduled-post') heading = hasTransaction ? 'Sign and pay for this post' : 'Sign this post';
   else if (context?.kind === 'message') heading = 'Sign this message';
   else if (context?.kind === 'chat-session') heading = 'Unlock chat';
   else if (context?.kind === 'nostr-link') heading = 'Link your chat identity';
 
   // What the approval actually grants. The default is a one-shot signature; the
   // chat kinds are NOT, and saying so is the whole point of naming them.
-  let grantDescription = 'Your wallet unlocks for this one signature only — '
-    + 'nothing is kept unlocked afterwards.';
-  if (context?.kind === 'chat-session') {
+  let grantDescription = 'You’re approving this one signature only.';
+  if (quickLimit) {
+    grantDescription = 'Check the details, then sign once or start quick approvals.';
+  } else if (context?.kind === 'scheduled-post') {
+    grantDescription = hasTransaction
+      ? 'You’re approving two things: this post, which Superhero publishes for you, and the payment for it.'
+      : 'You’re approving this post, which Superhero publishes for you. It replaces the one you signed before.';
+  } else if (context?.kind === 'chat-session') {
     grantDescription = 'This unlocks your chat identity, which stays available while you are '
       + `using chat and locks itself after ${context.idleMinutes} minutes idle. `
       + 'Your wallet is not unlocked for anything else.';
@@ -230,7 +245,8 @@ const WalletSignPrompt = () => {
   // Must track `grantDescription`: a button promising a signature over a grant
   // that is a rolling chat session is the one place the user reads before acting.
   let submitLabel = 'Unlock';
-  if (isSignatureContext(context)) submitLabel = 'Approve & sign';
+  if (startQuick) submitLabel = 'Sign & start quick approvals';
+  else if (isSignatureContext(context)) submitLabel = 'Approve & sign';
   else if (context?.kind === 'chat-session') submitLabel = 'Approve & unlock';
   else if (context?.kind === 'nostr-link') submitLabel = 'Approve & link';
 
@@ -261,7 +277,7 @@ const WalletSignPrompt = () => {
           // Above every other surface, because a signature can be requested from
           // any of them: app chrome is z-[1100], the onboarding overlay z-[1200],
           // and ModalProvider's dialogs z-[2001]/z-[2002].
-          className="ui-page fixed inset-0 z-[2100] text-white overflow-y-auto touch-manipulation outline-none"
+          className="wallet-review fixed inset-0 z-[2100] text-white overflow-y-auto touch-manipulation outline-none"
           style={{
             paddingTop: 'env(safe-area-inset-top, 0px)',
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',
@@ -280,22 +296,35 @@ const WalletSignPrompt = () => {
           // lands once the prompt goes away.
           onCloseAutoFocus={(e) => e.preventDefault()}
         >
-          <div className="min-h-full flex flex-col items-center justify-start px-4 pt-[9vh] pb-8">
+          <div className="min-h-full flex flex-col items-center justify-center px-3 py-5">
             <div key={active.id} className="w-full max-w-md mx-auto animate-in fade-in-0 slide-in-from-bottom-3 duration-200 ease-out">
               <div className={card}>
-                <div className="mb-4 inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-br from-sky-500/15 to-blue-600/15">
-                  <ShieldCheck className="h-5 w-5 text-neon-blue" />
-                </div>
-                <Dialog.Title className="text-lg font-semibold tracking-tight leading-none mb-1.5">
-                  {heading}
-                </Dialog.Title>
-                <Dialog.Description className="text-sm text-muted-foreground mb-4">
+                <header className="wallet-review-head">
+                  <ShieldCheck aria-hidden="true" />
+                  <Dialog.Title className="ink-title">{heading}</Dialog.Title>
+                </header>
+                <Dialog.Description className="text-sm text-[#d7cee8] mb-4">
                   {grantDescription}
                 </Dialog.Description>
 
                 {/* ---------- WYSIWYS: exactly what is about to be signed ---------- */}
                 {isSignatureContext(context) && (
                   <div className="mb-4 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                    {context.kind === 'scheduled-post' && (
+                      <div className="mb-3 border-b border-white/10 pb-3">
+                        <p className="text-sm font-medium mb-1">
+                          <bdi dir="ltr">
+                            {`Post on ${new Date(context.post.publishAt).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}`}
+                          </bdi>
+                        </p>
+                        {context.post.content && (
+                          <p className="text-sm break-words whitespace-pre-wrap text-white" dir="auto">{context.post.content}</p>
+                        )}
+                        {context.post.media.map((reference) => (
+                          <p key={reference} className="mt-1 text-[10px] font-mono break-all text-white/70">{`Image ${reference}`}</p>
+                        ))}
+                      </div>
+                    )}
                     {summary && <SummaryBlock summary={summary} sponsored={context.kind === 'transaction' && context.innerTx === true} />}
                     {summary && context.kind === 'transaction' && context.innerTx === true && (
                       <p className="mt-2 text-xs text-white/70">
@@ -303,7 +332,7 @@ const WalletSignPrompt = () => {
                         with the call.
                       </p>
                     )}
-                    {context.kind === 'transaction' && !summary && (
+                    {blockApproval && (
                       <div className="flex items-start gap-2 text-xs text-amber-300">
                         <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>
@@ -328,7 +357,7 @@ const WalletSignPrompt = () => {
                     )}
                     {/* The exact bytes, always available — the summary is a convenience,
                         this is the ground truth the signature covers. */}
-                    {context.kind === 'transaction' && (
+                    {hasTransaction && (
                       <details className="mt-2">
                         <summary className="cursor-pointer text-[11px] text-muted-foreground hover:text-white/80">
                           Show raw transaction
@@ -339,6 +368,29 @@ const WalletSignPrompt = () => {
                   </div>
                 )}
 
+                {quickLimit && !blockApproval && (
+                  <label htmlFor="wallet-quick-approve" className="mb-4 flex items-start gap-3 rounded-lg border border-cyan-300/40 bg-cyan-300/5 p-3 cursor-pointer">
+                    <input
+                      id="wallet-quick-approve"
+                      type="checkbox"
+                      className="wallet-review-check"
+                      checked={startQuick}
+                      disabled={busy}
+                      onChange={(event) => setApprovedId(event.target.checked ? active.id : null)}
+                    />
+                    <span className="min-w-0 text-xs leading-relaxed text-white/80">
+                      <span className="mb-1 flex items-center gap-1 font-bold text-sm text-cyan-200">
+                        <Zap className="h-4 w-4 shrink-0" aria-hidden />
+                        {`Quick approvals for ${QUICK_MINUTES} min`}
+                      </span>
+                      {'Anyone using this tab can like, unlike, post, reply, tip or send AE without another prompt. '}
+                      {`Each action must cost less than ${quickLimit} AE. `}
+                      {'The same cap covers the session, including this action, fees and maximum gas. '}
+                      Stop anytime in Settings.
+                    </span>
+                  </label>
+                )}
+
                 {/* ---------- User verification ---------- */}
                 {/* Suppressed entirely when approval is blocked (undecodable tx): the
                     only action then is Cancel. */}
@@ -347,7 +399,7 @@ const WalletSignPrompt = () => {
                 {!blockApproval && canPasskey && (
                   <button type="button" className={`${primaryBtn} mb-3`} disabled={busy} onClick={() => runUnlock(() => passkeyUnlockProvider())}>
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4" />}
-                    <span>Unlock with this device</span>
+                    <span>{startQuick ? 'Sign & start quick approvals with this device' : 'Unlock with this device'}</span>
                   </button>
                 )}
 

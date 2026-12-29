@@ -36,6 +36,7 @@ async function main() {
   urls.push(`${ORIGIN}/defi/swap`);
   urls.push(`${ORIGIN}/terms`);
   urls.push(`${ORIGIN}/privacy`);
+  urls.push(`${ORIGIN}/home`);
   urls.push(`${ORIGIN}/faq`);
   urls.push(`${ORIGIN}/branding`);
 

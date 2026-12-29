@@ -2,7 +2,9 @@
 import {
   describe, expect, it, vi,
 } from 'vitest';
-import { buildTx, Tag } from '@aeternity/aepp-sdk';
+import {
+  buildTx, hash, Tag, verifyMessageSignature,
+} from '@aeternity/aepp-sdk';
 import { createInlineWalletSigner, type UnlockProvider } from '../inline-signer';
 import { deriveAccount, deriveSigner } from '../derivation';
 import { createVault, type FactorEnrollment, type VaultRecord } from '../vault-record';
@@ -48,6 +50,38 @@ describe('InlineWalletSigner (P4 core)', () => {
     await signer.signTransaction(tx, { networkId: 'ae_uat' });
     expect(unlock.mock.calls[1][1]).not.toHaveProperty('innerTx');
     expect(unlock).toHaveBeenCalledTimes(2);
+  });
+  it('signs a post and its payment with one confirmation that shows both', async () => {
+    const record = await createVault(MNEMONIC, await passphraseEnrollment('pw'), 1);
+    const unlock = vi.fn(passphraseUnlock('pw'));
+    const signer = createInlineWalletSigner({
+      address: GOLDEN0, index: 0, record, unlock,
+    });
+    const payment = buildTx({
+      tag: Tag.SpendTx, senderId: GOLDEN0, recipientId: GOLDEN0, amount: 5, nonce: 1,
+    });
+    const post = { content: 'Hello', media: ['one', 'two'], publishAt: 1 };
+    const signed = await signer.signScheduledPost(post, payment, 'ae_uat');
+
+    expect(unlock).toHaveBeenCalledOnce();
+    expect(unlock.mock.calls[0][1]).toEqual({
+      kind: 'scheduled-post', payload: payment, networkId: 'ae_uat', post,
+    });
+    expect(signed.payment).toBe(await deriveSigner(MNEMONIC, 0).signTransaction(payment, { networkId: 'ae_uat' }));
+    // What the contract checks: the hash of the text and media, as bytes.
+    expect(verifyMessageSignature(hash('Helloonetwo') as unknown as string, signed.signature, GOLDEN0)).toBe(true);
+
+    const changed = await signer.signScheduledPost({ ...post, content: 'Changed' });
+    expect(changed.payment).toBeUndefined();
+    expect(unlock.mock.calls[1][1]).toMatchObject({ payload: '' });
+  });
+  it('signs neither the post nor the payment when the user declines', async () => {
+    const record = await createVault(MNEMONIC, await passphraseEnrollment('pw'), 1);
+    const signer = createInlineWalletSigner({
+      address: GOLDEN0, index: 0, record, unlock: async () => { throw new Error('Cancelled'); },
+    });
+    await expect(signer.signScheduledPost({ content: 'Hello', media: [], publishAt: 1 }))
+      .rejects.toThrow('Cancelled');
   });
   it('derives the correct address (index 0 golden vector)', async () => {
     const record = await createVault(MNEMONIC, await passphraseEnrollment('pw'), 1);

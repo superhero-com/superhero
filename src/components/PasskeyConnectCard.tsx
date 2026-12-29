@@ -9,78 +9,30 @@
 import React, {
   Suspense, useEffect, useRef, useState,
 } from 'react';
+import {
+  ChevronRight, Fingerprint, KeyRound, Loader2, Wallet,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAeSdk } from '@/hooks';
-import { hasDeviceVault, usePasskeyConnect, type DeviceWallet } from '@/hooks/usePasskeyConnect';
+import { hasDeviceVault, usePasskeyConnect } from '@/hooks/usePasskeyConnect';
 import type { OnboardingEntry } from '@/features/wallet/components/WalletOnboarding';
 
 // One import promise for both the lazy element and the warm-up below.
 const loadWalletOnboarding = () => import('@/features/wallet/components/WalletOnboarding');
 const WalletOnboarding = React.lazy(loadWalletOnboarding);
 
-const PasskeyIcon = () => (
-  <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-    <circle cx="14" cy="10" r="5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    <path
-      d="M4 24c0-5.523 4.477-10 10-10s10 4.477 10 10"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    />
-    <circle cx="21" cy="19" r="3" fill="currentColor" opacity="0.7" />
-    <path d="M21 22v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-  </svg>
-);
-
-type CardCopy = {
-  available: boolean;
-  phraseOnly: boolean;
-  state: string;
-  errorMsg: string | null;
-  deviceWallet: DeviceWallet;
-  t: ReturnType<typeof useTranslation>['t'];
-};
-
-function getPasskeySubtitle({
-  available, phraseOnly, state, errorMsg, deviceWallet, t,
-}: CardCopy): string {
-  if (state === 'unlocking') {
-    return t('common.modals.onboarding.passkeyUnlocking', { defaultValue: 'Waiting for biometric…' });
-  }
-  if (state === 'checking') {
-    return t('common.modals.onboarding.passkeyChecking', { defaultValue: 'Checking…' });
-  }
-  // A failed ceremony is not a locked door while the vault holds other factors,
-  // so say what the next tap does instead of leaving the error as the last word.
-  // Same predicate as `onCardClick`, or the copy promises a tap that re-fails.
-  if (state === 'error' && errorMsg) {
-    return hasDeviceVault(deviceWallet)
-      ? t('common.modals.onboarding.passkeyFailedFallback', { defaultValue: '{{errorMsg}} Tap to unlock another way.', errorMsg })
-      : errorMsg;
-  }
-  if (state === 'cancelled') {
-    return t('common.modals.onboarding.passkeyRetry', { defaultValue: 'Tap to try again' });
-  }
-  // This device's wallet has no passkey — offering one would promise a ceremony
-  // that cannot run. Its passphrase still opens it, on the `exists` screen.
-  if (deviceWallet === 'other-factors') {
-    return t('common.modals.onboarding.deviceWalletDesc', { defaultValue: 'Continue with the wallet stored on this device' });
-  }
-  if (phraseOnly) {
-    return t('common.modals.onboarding.phraseCreateDesc', { defaultValue: 'Passkeys aren’t available here. Create a wallet with a 12-word recovery phrase.' });
-  }
-  if (!available) {
-    return t('common.modals.onboarding.passkeyUnavailable', { defaultValue: 'Not available on this device/browser' });
-  }
-  return t('common.modals.onboarding.passkeyDesc', { defaultValue: 'Face ID, Touch ID or device PIN — instant, no password' });
-}
-
 interface PasskeyConnectCardProps {
   onConnected: (address: string) => void;
+  preview: boolean;
+  existing?: boolean;
+  disabled?: boolean;
+  onPreview: () => void;
 }
 
-const PasskeyConnectCard = ({ onConnected }: PasskeyConnectCardProps) => {
-  const { t } = useTranslation();
+const PasskeyConnectCard = ({
+  onConnected, preview, onPreview, existing = false, disabled = false,
+}: PasskeyConnectCardProps) => {
+  const { t } = useTranslation('common', { keyPrefix: 'walletAccess' });
   const { addStaticAccount } = useAeSdk();
   // Offered on every surface — a browser tab as much as the installed PWA. The
   // pairing that has to hold is with `inlineSignerIndex`: a wallet created here
@@ -129,73 +81,45 @@ const PasskeyConnectCard = ({ onConnected }: PasskeyConnectCardProps) => {
   const phraseOnly = availabilityChecked && !available && !hasDeviceWallet;
   const [entry, setEntry] = useState<OnboardingEntry>('passkey');
 
-  // ── Inline wallet: create one, or open the one already here ──────────────────
   if (needsOnboarding) {
     return (
-      <div
-        className="rounded-2xl border border-purple-500/20 overflow-hidden"
-        style={{ background: 'rgba(139,92,246,0.06)' }}
-      >
-        <div className="p-4">
-          <p className="text-sm font-semibold text-white mb-1">
-            {hasDeviceWallet
-              ? t('common.modals.onboarding.deviceWalletTitle', { defaultValue: 'Your Superhero Wallet' })
-              : t('common.modals.onboarding.passkeySetupTitle', { defaultValue: 'Set up your Superhero Wallet' })}
-          </p>
-          <p className="text-xs text-white/60 mb-4">
-            {hasDeviceWallet && t('common.modals.onboarding.deviceWalletSetupDesc', { defaultValue: 'This device already has your wallet — pick up where you left off.' })}
-            {!hasDeviceWallet && entry === 'phrase' && t('common.modals.onboarding.phraseSetupDesc', { defaultValue: 'Create a wallet with a 12-word recovery phrase that you write down and keep.' })}
-            {!hasDeviceWallet && entry !== 'phrase' && t('common.modals.onboarding.passkeySetupDesc', { defaultValue: 'Create a wallet secured by your device biometrics — no password needed.' })}
-          </p>
-          <Suspense
-            fallback={(
-              <div className="h-20 flex items-center justify-center">
-                <svg className="animate-spin w-6 h-6 text-purple-400" viewBox="0 0 24 24" fill="none">
-                  <circle
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeDasharray="30"
-                    strokeDashoffset="10"
-                  />
-                </svg>
-              </div>
-            )}
-          >
-            {/* The tap on this card WAS the choice, so the flow runs the passkey
-                ceremony, or opens on a new phrase where there is no passkey,
-                instead of asking again on a second screen. Back on its first
-                screen returns to this modal. */}
-            <WalletOnboarding
-              entry={entry}
-              onCancel={resetOnboarding}
-              onComplete={(_record, address) => {
-                resetOnboarding();
-                if (address) {
-                  addStaticAccount(address);
-                  onConnected(address);
-                }
-              }}
-            />
-          </Suspense>
-        </div>
-      </div>
+      <Suspense fallback={<p className="wa-wait" role="status">{t('loading')}</p>}>
+        <WalletOnboarding
+          entry={entry}
+          onCancel={resetOnboarding}
+          onComplete={(_record, address) => {
+            resetOnboarding();
+            if (address) {
+              addStaticAccount(address);
+              onConnected(address);
+            }
+          }}
+        />
+      </Suspense>
     );
   }
 
-  // ── Inline wallet option card ────────────────────────────────────────────────
-  const subtitle = getPasskeySubtitle({
-    available, phraseOnly, state, errorMsg, deviceWallet, t,
-  });
-  const subtitleColor = state === 'error' ? '#fbbf24' : 'rgba(255,255,255,0.5)';
-  // `available` only gates the passkey ceremony, never the card: a device
-  // wallet opens with its passphrase on the `exists` screen, and with no wallet
-  // here the card creates one from a recovery phrase. Once the ceremony has
-  // failed, the tap must go somewhere it can still succeed: the same handoff
-  // the no-passkey vault takes.
-  const onCardClick = () => {
+  // Never offer to replace a wallet already present on this device.
+  if (existing) {
+    if (!available || deviceWallet !== 'none') return null;
+    return (
+      <button
+        type="button"
+        className="wa-restore"
+        disabled={disabled || loading}
+        onClick={() => {
+          setEntry('restore');
+          openDeviceWallet();
+        }}
+      >
+        <Fingerprint size={18} />
+        {t('restore')}
+        <ChevronRight size={17} />
+      </button>
+    );
+  }
+
+  const open = () => {
     if (phraseOnly) {
       setEntry('phrase');
       openDeviceWallet();
@@ -205,69 +129,55 @@ const PasskeyConnectCard = ({ onConnected }: PasskeyConnectCardProps) => {
     if (state === 'error' && hasDeviceWallet) openDeviceWallet();
     else trigger();
   };
-  const cardBg = 'bg-gradient-to-r from-purple-600/15 to-blue-600/10 border border-purple-500/30 hover:from-purple-600/25 hover:to-blue-600/20 hover:border-purple-500/50 cursor-pointer';
 
-  let title = t('common.modals.onboarding.passkeyTitle', { defaultValue: 'Passkey' });
-  if (phraseOnly) title = t('common.modals.onboarding.phraseCreateTitle', { defaultValue: 'Create a wallet' });
-  else if (deviceWallet === 'other-factors') title = t('common.modals.onboarding.deviceWalletCardTitle', { defaultValue: 'This device’s wallet' });
+  // Explain the backup before requesting a passkey or revealing any words.
+  // Existing wallets continue directly, including passphrase-only wallets.
+  if (preview && !hasDeviceWallet) {
+    return (
+      <div className="wa-steps">
+        <ol>
+          <li>{t(phraseOnly ? 'phraseStep' : 'passkeyStep')}</li>
+          <li>{t(phraseOnly ? 'protect' : 'backup')}</li>
+        </ol>
+        <button type="button" className="wa-primary" disabled={loading || !availabilityChecked} onClick={open}>
+          {loading ? <Loader2 className="animate-spin" size={18} /> : <KeyRound size={18} />}
+          {t(phraseOnly ? 'show' : 'startPasskey')}
+        </button>
+        {errorMsg && <p role="alert">{errorMsg}</p>}
+      </div>
+    );
+  }
 
+  const checking = !availabilityChecked || state === 'checking';
+  const unknown = deviceWallet === 'unknown';
+  const SetupIcon = phraseOnly ? KeyRound : Fingerprint;
+  const Icon = hasDeviceWallet ? Wallet : SetupIcon;
+  let subtitle = t(phraseOnly ? 'phrase' : 'passkey');
+  if (hasDeviceWallet) subtitle = t(deviceWallet === 'passkey' ? 'unlock' : 'resume');
+  if (unknown) subtitle = t('checkHint');
+  if (state === 'unlocking') subtitle = t('unlocking');
+  if (state === 'cancelled') subtitle = t('retry');
+  if (state === 'error' && errorMsg) {
+    subtitle = hasDeviceWallet ? t('fallback', { errorMsg }) : errorMsg;
+  }
+  let title = t(hasDeviceWallet ? 'device' : 'create');
+  if (unknown) title = t('check');
+  if (checking) title = t('probe');
   return (
     <button
       type="button"
-      onClick={onCardClick}
+      data-path="create"
+      className="wa-option wa-device"
       disabled={loading || !availabilityChecked}
-      className={`relative flex items-center gap-4 w-full rounded-2xl p-4 text-left border-0 transition-all duration-200 ${cardBg}`}
-      style={{ outline: 'none' }}
+      aria-busy={loading || !availabilityChecked}
+      onClick={hasDeviceWallet || unknown ? open : onPreview}
     >
-      <div
-        className="flex items-center justify-center w-12 h-12 rounded-xl shrink-0"
-        style={{ background: 'linear-gradient(135deg, rgba(139,92,246,0.25), rgba(59,130,246,0.15))' }}
-      >
-        <span className="text-purple-400"><PasskeyIcon /></span>
-      </div>
-
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="font-bold text-white text-sm">{title}</span>
-          {!phraseOnly && state !== 'error' && (
-            <span
-              className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
-              style={{ background: 'rgba(139,92,246,0.2)', color: '#a78bfa' }}
-            >
-              {t('common.modals.onboarding.recommended', { defaultValue: 'Recommended' })}
-            </span>
-          )}
-        </div>
-        <p className="text-xs mt-0.5" style={{ color: subtitleColor }}>
-          {subtitle}
-        </p>
-      </div>
-
-      <div className="shrink-0 text-white/30">
-        {loading ? (
-          <svg className="animate-spin" width="18" height="18" viewBox="0 0 18 18" fill="none">
-            <circle
-              cx="9"
-              cy="9"
-              r="7"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeDasharray="22"
-              strokeDashoffset="10"
-            />
-          </svg>
-        ) : (
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-            <path
-              d="M7 5l4 4-4 4"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        )}
-      </div>
+      <span className="wa-icon"><Icon size={24} /></span>
+      <span>
+        <strong>{title}</strong>
+        {!checking && <span aria-live="polite">{subtitle}</span>}
+      </span>
+      {checking || loading ? <Loader2 size={19} className="animate-spin" /> : <ChevronRight size={21} />}
     </button>
   );
 };

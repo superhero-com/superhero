@@ -1,161 +1,74 @@
-/* eslint-disable
-  react/function-component-definition,
-  no-use-before-define
-*/
-import React, { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useParams, Link } from 'react-router-dom';
-import { SuperheroApi } from '../../api/backend';
-import AeButton from '../../components/AeButton';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowUpRight, Copy } from 'lucide-react';
+import { SuperheroApi } from '@/api/backend';
+import { formatAddress } from '@/utils/address';
+import AddressAvatar from '@/components/AddressAvatar';
+import AccountOwnedTokens from '@/components/Account/AccountOwnedTokens';
+import AccountCreatedToken from '@/components/Account/AccountCreatedToken';
+import AccountTrades from '@/components/Account/AccountTrades';
+import AccountPortfolio from '@/components/Account/AccountPortfolio';
+import { DiscoveryNav } from '@/features/discovery/Story';
+import '@/features/discovery/Ranks.css';
+import '../UserProfile.css';
 
-type TokenItem = {
-  address: string;
-  name: string;
-  symbol: string;
-  price?: number;
-  market_cap?: number;
-  holders_count?: number;
-  sale_address?: string;
-  created_at?: string;
+const tabs = {
+  owned: 'held', created: 'created', transactions: 'activity', portfolio: 'portfolio',
 };
-
-export default function AccountDetails() {
-  const { t } = useTranslation('explore');
-  const { address } = useParams();
-  const [tab, setTab] = useState<'owned'|'created'|'transactions'>('owned');
-  const [owned, setOwned] = useState<TokenItem[]>([]);
-  const [created, setCreated] = useState<TokenItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancel = false;
-    async function load() {
-      if (!address) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const [ownedResp, createdResp] = await Promise.all([
-          SuperheroApi.listTokens({
-            ownerAddress: address, limit: 50, orderBy: 'market_cap', orderDirection: 'DESC',
-          }),
-          SuperheroApi.listTokens({
-            creatorAddress: address, limit: 50, orderBy: 'created_at', orderDirection: 'DESC',
-          }),
-        ]);
-        if (!cancel) {
-          setOwned(ownedResp?.items ?? ownedResp ?? []);
-          setCreated(createdResp?.items ?? createdResp ?? []);
-        }
-      } catch (e: any) {
-        if (!cancel) setError(e?.message || t('failedToLoadAccount'));
-      } finally {
-        if (!cancel) setLoading(false);
-      }
-    }
-    load();
-    return () => { cancel = true; };
-  }, [address, t]);
-
+const AccountDetails = () => {
+  const { address = '' } = useParams();
+  const { t } = useTranslation('discovery');
+  const [params, setParams] = useSearchParams();
+  const [copied, setCopied] = useState('');
+  const tab = params.get('tab') || 'owned';
+  const account = useQuery({
+    queryKey: ['public-account', address],
+    queryFn: () => SuperheroApi.getAccount(address),
+    enabled: !!address,
+  });
+  const label = account.data?.chain_name || account.data?.public_name;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(address);
+    } catch { setCopied('error'); }
+  };
   return (
-    <div className="ui-page account-details-page max-w-5xl mx-auto p-4">
-      <div className="ui-panel account-details-identity flex flex-wrap items-center gap-3 mb-4 p-4">
-        <div className="w-12 h-12 shrink-0 rounded-xl bg-blue-500/10 border border-white/10" />
-        <div>
-          <div className="break-all text-base sm:text-lg font-semibold text-white">{address}</div>
-          <div className="text-xs opacity-70 text-white/70">{t('accountDetails')}</div>
-        </div>
-        <div className="w-full min-w-0">
-          <AeButton
-            onClick={() => { navigator.clipboard.writeText(address || ''); }}
-            variant="utility"
-            className="ui-secondary ui-wrap-action max-w-full flex-wrap gap-x-2 text-left text-xs"
-          >
-            {t('copyAddress')}
-            <span className="min-w-0 break-all font-mono text-[11px] font-normal">{address}</span>
-          </AeButton>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2 border-b border-white/10 mb-4 pb-2">
-        <AeButton
-          onClick={() => setTab('owned')}
-          variant="tab"
-          active={tab === 'owned'}
-          className={tab === 'owned' ? 'ui-tab-selected' : 'ui-secondary'}
-        >
-          {t('tokensOwned')}
-        </AeButton>
-        <AeButton
-          onClick={() => setTab('created')}
-          variant="tab"
-          active={tab === 'created'}
-          className={tab === 'created' ? 'ui-tab-selected' : 'ui-secondary'}
-        >
-          {t('tokensCreated')}
-        </AeButton>
-        <AeButton
-          onClick={() => setTab('transactions')}
-          variant="tab"
-          active={tab === 'transactions'}
-          className={tab === 'transactions' ? 'ui-tab-selected' : 'ui-secondary'}
-        >
-          {t('transactions')}
-        </AeButton>
-      </div>
-
-      {loading && <div className="text-white/80">{t('loading')}</div>}
-      {error && <div className="text-red-400">{error}</div>}
-
-      {!loading && !error && tab === 'owned' && (
-        <TokenGrid items={owned} emptyMessage={t('noTokens')} />
-      )}
-      {!loading && !error && tab === 'created' && (
-        <TokenGrid items={created} emptyMessage={t('noTokens')} />
-      )}
-      {!loading && !error && tab === 'transactions' && (
-        <div className="text-white/60">
-          {t('transactionsViewComingSoon')}
-        </div>
-      )}
-    </div>
-  );
-}
-
-const TokenGrid = ({ items, emptyMessage }: { items: TokenItem[]; emptyMessage: string }) => {
-  const { t } = useTranslation('explore');
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-      {items.map((it) => (
-        <Link
-          key={it.address}
-          to={`/trending/tokens/${encodeURIComponent(it.name || it.address)}`}
-          className="no-underline text-inherit"
-        >
-          <div className="ui-panel p-4 transition-colors duration-200">
-            <div className="font-bold text-white">
-              {it.name}
-              {' '}
-              <span className="opacity-70 text-white/70">
-                (
-                {it.symbol}
-                )
-              </span>
-            </div>
-            <div className="grid gap-2 mt-3 text-xs text-white/70 [overflow-wrap:anywhere]">
-              <div>
-                {t('mcLabel')}
-                {Number(it.market_cap ?? 0).toLocaleString()}
-              </div>
-              <div>
-                {t('holdersLabel')}
-                {it.holders_count ?? 0}
-              </div>
-            </div>
-          </div>
+    <div className="story-page rank-page">
+      <DiscoveryNav />
+      <header className="account-cover">
+        <div className="strip-art strip-art--hold" aria-hidden />
+        <AddressAvatar address={address} size={76} borderRadius="50%" />
+        <span className="story-label">{t('public')}</span>
+        <h1>
+          {label && label !== address ? label : formatAddress(address, 6)}
+        </h1>
+        <button type="button" className="account-copy" title={t('copyAddress')} onClick={copy}>
+          <Copy size={15} />
+          <bdi>{address}</bdi>
+          {copied === address && t('copied')}
+          {copied === 'error' && t('retry')}
+        </button>
+        <Link className="story-go" to={`/users/${address}`}>
+          {t('profile')}
+          <ArrowUpRight size={16} />
         </Link>
-      ))}
-      {!items.length && <div className="opacity-70 text-white/70 text-center py-8">{emptyMessage}</div>}
+      </header>
+      <div className="story-tabs">
+        {Object.entries(tabs).map(([id, name]) => (
+          <button type="button" key={id} aria-pressed={id === tab} onClick={() => setParams({ tab: id })}>{t(name)}</button>
+        ))}
+      </div>
+      <div key={address} className="account-body">
+        {tab === 'transactions' && <AccountTrades address={address} tab={tab} />}
+        {tab === 'created' && <AccountCreatedToken address={address} tab={tab} />}
+        {tab === 'portfolio' && <AccountPortfolio address={address} />}
+        {!['transactions', 'created', 'portfolio'].includes(tab) && <AccountOwnedTokens address={address} tab="owned" />}
+      </div>
     </div>
   );
 };
+
+export default AccountDetails;

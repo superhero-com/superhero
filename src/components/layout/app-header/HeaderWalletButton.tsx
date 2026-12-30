@@ -1,5 +1,4 @@
 import { AccountSettingsItem } from '@/features/profile-images/AccountSettingsDialog';
-import { useViewerAccess } from '@/features/profile-images/useViewerAccess';
 import { AddressAvatarWithChainName } from '@/@components/Address/AddressAvatarWithChainName';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import {
@@ -17,11 +16,9 @@ const HeaderWalletButton = () => {
   const { t } = useTranslation('common');
   const { activeAccount } = useAeSdk();
   const { disconnectWallet } = useWalletConnect();
-  const { signOut } = useViewerAccess();
   const { decimalBalance } = useAccount();
   const navigate = useNavigate();
   const handleLogout = async () => {
-    signOut?.();
     await disconnectWallet();
     window.location.reload();
   };

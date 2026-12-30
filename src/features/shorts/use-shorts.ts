@@ -52,8 +52,7 @@ export function useShorts() {
   const { connectWallet, connectWalletForAction } = useWalletConnect();
   const { openModal } = useModal();
   const actor = activeAccount || '';
-  const { session: consent } = useViewerAccess();
-  const viewer = consent && consent.address === actor ? consent.token : undefined;
+  const { showNsfw } = useViewerAccess();
   const currentAddress = useRef(actor);
   currentAddress.current = actor;
   const [login, setLogin] = useAtom(creatorSessionAtom);
@@ -106,18 +105,18 @@ export function useShorts() {
   currentLogin.current = login;
   const [loadedFeed, setFeed] = useState<Short[]>([]);
   const feed = useMemo(
-    () => (viewer ? loadedFeed : loadedFeed.filter((item) => !item.nsfw)),
-    [loadedFeed, viewer],
+    () => (showNsfw ? loadedFeed : loadedFeed.filter((item) => !item.nsfw)),
+    [loadedFeed, showNsfw],
   );
   const [feedError, setFeedError] = useState<ShortsText>('');
   const [feedWindow, setFeedWindow] = useState<FeedSnapshot>();
   const feedPager = useRef<{ key: string; window: ShortsFeedWindow } | undefined>(undefined);
   const sharedId = tab === 'feed' ? new URLSearchParams(location.search).get('short') : null;
   const [sharedResult, setSharedResult] = useState<{ id: string; video?: Short }>();
-  const sharedVideo = sharedResult?.id === sharedId && (!sharedResult.video?.nsfw || viewer)
+  const sharedVideo = sharedResult?.id === sharedId && (!sharedResult.video?.nsfw || showNsfw)
     ? sharedResult.video : undefined;
   const social = useShortsSocial(sharedVideo ? [sharedVideo, ...feed.filter((item) => item.id !== sharedVideo.id)] : feed, actor, followingMode && tab === 'feed' && !sharedId);
-  const feedSource = JSON.stringify([consent?.expiresAt, personal.preferences.mode, followingMode ? social.contract : '']);
+  const feedSource = JSON.stringify([personal.preferences.mode, followingMode ? social.contract : '']);
   const followingRevision = followingMode ? social.revision : 0;
   const currentFeedSource = useRef(feedSource);
   currentFeedSource.current = feedSource;
@@ -186,7 +185,7 @@ export function useShorts() {
   useEffect(() => {
     setPreview(undefined);
     return () => { previewRequest.current?.abort(); };
-  }, [creatorScope, viewer]);
+  }, [creatorScope, showNsfw]);
   const [busy, setBusy] = useState(false);
   const [uploadDraft, setUploadDraft] = useState<UploadDraft>();
   const [uploadEpoch, setUploadEpoch] = useState(0);
@@ -275,11 +274,11 @@ export function useShorts() {
         if (feedPager.current?.key !== key || feedPager.current.window.stopped) {
           feedPager.current?.window.stop();
           const path = followingMode ? '/feed/following' : '/feed';
-          const state = (ids: string[], signal: AbortSignal) => request<{ items: Short[]; revision?: string }>(`${path}/state`, { ids, address: actor }, viewer, { signal, timeout: 30000 });
+          const state = (ids: string[], signal: AbortSignal) => request<{ items: Short[]; revision?: string }>(`${path}/state`, { ids, address: actor }, undefined, { signal, timeout: 30000 });
           const page = async (cursor: string | undefined, signal: AbortSignal) => {
             if (followingMode && !actor) return { items: [], next: null };
             if (followingMode && !c.followingPaging) throw new Error('Following is unavailable');
-            return request<FeedPage>(`${path}?address=${encodeURIComponent(actor)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, undefined, viewer, { signal, timeout: 30000 });
+            return request<FeedPage>(`${path}?address=${encodeURIComponent(actor)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, undefined, undefined, { signal, timeout: 30000 });
           };
           const window = new ShortsFeedWindow({
             revisioned: followingMode && !!actor,
@@ -297,12 +296,10 @@ export function useShorts() {
       } else {
         feedPager.current?.window.stop(); feedPager.current = undefined;
       }
-      const readFeed = <T>(path: string) => (viewer
-        ? request<T>(path, undefined, viewer) : request<T>(path));
       const [f, shared] = await Promise.all([
         c.catalogPaging ? feedPager.current?.window.refresh().then(() => undefined)
-          : readFeed<Short[]>(`?address=${encodeURIComponent(actor)}&topic=${encodeURIComponent(topic)}`),
-        sharedId ? readFeed<Short>(`/shared/${encodeURIComponent(sharedId)}?address=${encodeURIComponent(actor)}`).catch((error) => {
+          : request<Short[]>(`?address=${encodeURIComponent(actor)}&topic=${encodeURIComponent(topic)}`),
+        sharedId ? request<Short>(`/shared/${encodeURIComponent(sharedId)}?address=${encodeURIComponent(actor)}`).catch((error) => {
           if (error instanceof ShortsApiError
             && [403, 404, 410].includes(error.status)) return undefined;
           throw error;
@@ -351,7 +348,7 @@ export function useShorts() {
     }
   }, [
     actor, topic, token, sharedId, setLogin, login?.kind, tab, days, withConfirmedLike,
-    followingMode, feedSource, viewer,
+    followingMode, feedSource,
   ]);
   useEffect(() => {
     let disposed = false;
@@ -951,6 +948,7 @@ export function useShorts() {
     studioContent,
     studioVideo: currentStudioVideo,
     review,
+    showNsfw,
     preview,
     busy,
     walletRecovery,
@@ -1021,7 +1019,6 @@ export function useShorts() {
         const response = await fetch(`${SHORTS_API}/api/shorts/review-media/${encodeURIComponent(id)}`, {
           headers: {
             Authorization: `Bearer ${requireLogin()}`,
-            ...(viewer ? { 'X-NSFW-Viewer': `Bearer ${viewer}` } : {}),
           },
           redirect: 'error',
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),

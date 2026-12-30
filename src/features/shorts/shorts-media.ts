@@ -35,7 +35,6 @@ export async function shortsPlaybackSession(
   id: string,
   signal: AbortSignal,
   measurementSession?: string,
-  consent?: string,
 ): Promise<PlaybackSession> {
   const viewer = measurementSession && crypto.subtle
     ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(measurementSession))))
@@ -45,10 +44,7 @@ export async function shortsPlaybackSession(
     signal.throwIfAborted();
     const response = await fetch(`${STREAM_ORIGIN}/videos/${encodeURIComponent(id)}/playback`, {
       method: 'POST',
-      headers: consent || viewer ? {
-        ...(viewer ? { 'X-Playback-Viewer': viewer } : {}),
-        ...(consent ? { Authorization: `Bearer ${consent}` } : {}),
-      } : undefined,
+      headers: viewer ? { 'X-Playback-Viewer': viewer } : undefined,
       credentials: 'omit',
       cache: 'no-store',
       redirect: 'error',

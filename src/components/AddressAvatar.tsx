@@ -89,6 +89,7 @@ const AddressAvatar = ({
       }}
     >
       <CatalogImage
+        nsfw={images.data?.avatar_nsfw}
         src={url || ''}
         alt=""
         loading="lazy"

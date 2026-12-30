@@ -6,10 +6,12 @@ import {
 } from 'vitest';
 import Hls from 'hls.js';
 import { webcrypto, createHash } from 'node:crypto';
+import { useShortAsset } from '../use-short-asset';
 import { useShortHls } from '../use-short-hls';
 import { shortsPlaybackSession, shortsPlaybackProof } from '../shorts-media';
 
-const mocks = vi.hoisted(() => ({ instances: [] as Array<any>, supported: true }));
+const mocks = vi.hoisted(() => ({ instances: [] as Array<any>, supported: true, showNsfw: false }));
+vi.mock('../../profile-images/useViewerAccess', () => ({ useViewerAccess: () => ({ showNsfw: mocks.showNsfw }) }));
 vi.mock('hls.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('hls.js')>();
   type Handler = (...args: any[]) => void;
@@ -58,6 +60,7 @@ const session = (id = 'one', expiresAt = Date.now() + 300000) => ({ status: 'rea
 const response = (body = session(), status = 200) => new Response(JSON.stringify(body), { status });
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
+  mocks.showNsfw = false;
   mocks.instances.length = 0; mocks.supported = true;
   fetchMock = vi.fn().mockImplementation(async () => response());
   vi.stubGlobal('fetch', fetchMock);
@@ -165,6 +168,30 @@ describe('Shorts HLS player', () => {
     expect(onEnded).not.toHaveBeenCalled();
     expect(video.current.currentTime).toBe(5.973425);
   });
+  it('keeps flagged playback and previews cold until enabled and tears them down on opt-out', async () => {
+    const video = player();
+    const view = renderHook(() => ({
+      hls: useShortHls(video, 'one', true, () => true, undefined, { nsfw: true }),
+      poster: useShortAsset('one', 'poster.jpg', true),
+      captions: useShortAsset('one', 'captions.vtt', true),
+    }));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(view.result.current.poster).toBeUndefined();
+    expect(view.result.current.captions).toBeUndefined();
+    mocks.showNsfw = true;
+    view.rerender();
+    await waitFor(() => expect(mocks.instances).toHaveLength(1));
+    expect(fetchMock.mock.calls[0][1].headers).toBeUndefined();
+    expect(view.result.current.poster).toContain('/one/poster.jpg');
+    expect(view.result.current.captions).toContain('/one/captions.vtt');
+    mocks.showNsfw = false;
+    view.rerender();
+    expect(mocks.instances[0].destroy).toHaveBeenCalled();
+    expect(video.current.hasAttribute('src')).toBe(false);
+    expect(view.result.current.poster).toBeUndefined();
+    expect(view.result.current.captions).toBeUndefined();
+  });
+
   it('attaches MediaSource playback, starts at the saved position and aborts/destroys when cold', async () => {
     const video = player(); video.current.currentTime = 3;
     const { result, rerender, unmount } = renderHook(({ warm }) => useShortHls(video, 'one', warm, () => true), { initialProps: { warm: true } });

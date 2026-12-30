@@ -14,6 +14,7 @@ import type { Short } from '../types';
 
 const mocks = vi.hoisted(() => ({
   actor: 'ak_creator',
+  showNsfw: false,
   navigate: vi.fn(),
   call: vi.fn(),
   request: vi.fn(),
@@ -28,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   followed: [] as string[],
   graphRevision: 0,
 }));
+vi.mock('../../profile-images/useViewerAccess', () => ({ useViewerAccess: () => ({ showNsfw: mocks.showNsfw }) }));
 vi.mock('@/hooks/useAeSdk', () => ({
   useAeSdk: () => ({
     activeAccount: mocks.actor,
@@ -146,6 +148,7 @@ const uploadedVideo = {
 };
 
 beforeEach(() => {
+  mocks.showNsfw = false;
   mocks.pathname = '/shorts/studio'; mocks.search = '';
   mocks.followed = []; mocks.graphRevision = 0;
   getDefaultStore().set(creatorSessionAtom, undefined); sessionStorage.clear();
@@ -885,6 +888,30 @@ describe('Shared links remain separate from the discovery feed', () => {
     mocks.search = ''; hook.rerender();
     await waitFor(() => expect(hook.result.current.shared).toBe(false));
     expect(hook.result.current.feed).toEqual([]);
+  });
+
+  it.each(['', '?short=flagged'])('filters the loaded feed and shared links locally %s', async (search) => {
+    mocks.pathname = '/shorts';
+    mocks.search = search;
+    const original = mocks.request.getMockImplementation()!;
+    const flagged = { ...clip, id: 'flagged', nsfw: true };
+    mocks.request.mockImplementation(async (path: string, ...args: unknown[]) => {
+      if (path.startsWith('/shared/')) return flagged;
+      if (path.startsWith('?')) return [clip, flagged];
+      return original(path, ...args);
+    });
+    const hook = renderHook(useShorts);
+    await waitFor(() => expect(hook.result.current.feedReady).toBe(true));
+    const hasFlagged = () => hook.result.current.feed.some((item) => item.id === flagged.id);
+    expect(hasFlagged()).toBe(false);
+    const requests = mocks.request.mock.calls.length;
+    mocks.showNsfw = true;
+    hook.rerender();
+    expect(hasFlagged()).toBe(true);
+    mocks.showNsfw = false;
+    hook.rerender();
+    expect(hasFlagged()).toBe(false);
+    expect(mocks.request).toHaveBeenCalledTimes(requests);
   });
 
   it('does not fall back to a cached clip when a shared link becomes unavailable', async () => {

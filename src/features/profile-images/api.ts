@@ -4,6 +4,7 @@ export type ImageRole = 'avatar' | 'cover';
 export type MediaRole = ImageRole | 'post';
 export interface ProfileImages {
   address: string; avatarurl: string; avatar_thumbnail_url: string; coverurl: string;
+  avatar_nsfw?: boolean; cover_nsfw?: boolean;
   avatar_cid: string | null; cover_cid: string | null;
   avatar_ref?: string; avatar_preview_ref?: string; cover_ref?: string; cover_preview_ref?: string;
   cover_thumbnail_url?: string;
@@ -13,7 +14,7 @@ export interface ImageConfig {
   posts?: { maxImages: number; maxDimension: number };
 }
 export interface ImageSession {
-  token: string; address: string; expiresAt: number; showNsfw?: boolean;
+  token: string; address: string; expiresAt: number;
 }
 export interface ImageWrite {
   id: string; role: ImageRole; cid: string | null; status: string;
@@ -38,10 +39,9 @@ export async function imageRequest<T>(
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
-    credentials: path.startsWith('/auth/viewer/') ? 'include' : 'omit',
+    credentials: 'omit',
     redirect: 'error',
     cache: 'no-store',
-    keepalive: path === '/auth/viewer/logout',
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(115000)])
       : AbortSignal.timeout(115000),
@@ -78,7 +78,7 @@ export function imageUrl(value?: string, variant?: 'full' | 'preview'): string |
       const legacy = ['https://superhero.stream', api.origin].includes(url.origin)
         && url.pathname.startsWith('/profile-images/images/');
       if (!current && !legacy) return undefined;
-      const match = /^\/(bafy[a-z2-7]{55})\/(image|thumb)\.webp$/.exec(url.pathname.slice((current ? prefix : '/profile-images').length + 7));
+      const match = /^\/(bafy[a-z2-7]{55})\/(?:nsfw-)?(image|thumb)\.webp$/.exec(url.pathname.slice((current ? prefix : '/profile-images').length + 7));
       if (!match) return undefined;
       reference = { cid: match[1], preview: match[2] === 'thumb' };
     }
@@ -88,27 +88,24 @@ export function imageUrl(value?: string, variant?: 'full' | 'preview'): string |
 }
 
 type PendingRead = {
-  address: string; token?: string;
+  address: string;
   resolve: (value: ProfileImages) => void; reject: (error: unknown) => void;
 };
 const queued: PendingRead[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 function flush() {
-  const token = queued[0]?.token;
   const batch = queued.splice(0, 50);
-  const other = batch.findIndex((row) => row.token !== token);
-  if (other !== -1) queued.unshift(...batch.splice(other));
   timer = queued.length ? setTimeout(flush, 20) : undefined;
-  imageRequest<ProfileImages[]>(`/batch?addresses=${encodeURIComponent([...new Set(batch.map((row) => row.address))].join(','))}`, undefined, token)
+  imageRequest<ProfileImages[]>(`/batch?addresses=${encodeURIComponent([...new Set(batch.map((row) => row.address))].join(','))}`)
     .then((rows) => batch.forEach((request) => {
       const row = rows.find((item) => item.address === request.address);
       if (row) request.resolve(row); else request.reject(new Error('Image lookup returned no profile'));
     })).catch((error) => batch.forEach((request) => request.reject(error)));
 }
-export function readProfileImages(address: string, token?: string): Promise<ProfileImages> {
+export function readProfileImages(address: string): Promise<ProfileImages> {
   return new Promise((resolve, reject) => {
     queued.push({
-      address, token, resolve, reject,
+      address, resolve, reject,
     });
     timer ??= setTimeout(flush, 20);
   });

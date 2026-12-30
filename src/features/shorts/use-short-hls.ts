@@ -27,8 +27,8 @@ export function useShortHls(
     observe?: (event: QualitySignal) => void; onEnded?: () => void;
   } = {},
 ) {
-  const { session: viewer } = useViewerAccess();
-  const consent = options.nsfw ? viewer?.token : undefined;
+  const { showNsfw } = useViewerAccess();
+  const hidden = !!options.nsfw && !showNsfw;
   const sourceScope = useRef({ id, value: '' });
   const observe = useRef(options.observe); observe.current = options.observe;
   const ended = useRef(options.onEnded); ended.current = options.onEnded;
@@ -50,7 +50,7 @@ export function useShortHls(
   useEffect(() => {
     const element = video.current;
     if (!warm || sourceScope.current.id !== id) sourceScope.current = { id, value: '' };
-    if (!warm || !element) return undefined;
+    if (hidden || !warm || !element) return undefined;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     let preloadTimer: ReturnType<typeof setTimeout>;
@@ -152,7 +152,6 @@ export function useShortHls(
           id,
           controller.signal,
           measurementSession,
-          consent,
         );
         if (controller.signal.aborted) return;
         const nextToken = session.status === 'ready' ? session.token : (!attached && session.quality?.token);
@@ -313,7 +312,7 @@ export function useShortHls(
       eos?.destroy(); hls?.destroy();
       element.pause(); element.removeAttribute('src'); element.load();
     };
-  }, [id, warm, attempt, video, measurementSession, consent]);
+  }, [id, warm, attempt, video, measurementSession, hidden]);
   useEffect(() => {
     manual.current.key = ''; setSelection('');
     controls.current?.apply();

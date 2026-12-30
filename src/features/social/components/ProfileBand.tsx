@@ -35,7 +35,7 @@ const ProfileBand = ({ address = '', className = '' }: ProfileBandProps) => {
       className={`w-full overflow-hidden ${className}`}
       style={{ background: addressGradient(address) }}
     >
-      {url && <CatalogImage src={url} alt="" className="h-full w-full object-cover" fallback={false} />}
+      {url && <CatalogImage nsfw={images.data?.cover_nsfw} src={url} alt="" className="h-full w-full object-cover" fallback={false} />}
     </div>
   );
 };

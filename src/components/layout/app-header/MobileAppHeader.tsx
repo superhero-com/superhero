@@ -1,5 +1,4 @@
 import { AccountSettingsItem } from '@/features/profile-images/AccountSettingsDialog';
-import { useViewerAccess } from '@/features/profile-images/useViewerAccess';
 import { ConnectWalletButton } from '@/components/ConnectWalletButton';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -28,10 +27,8 @@ const MobileAppHeader = () => {
   const navigate = useNavigate();
   const { activeAccount } = useAeSdk();
   const { disconnectWallet } = useWalletConnect();
-  const { signOut } = useViewerAccess();
 
   const handleLogout = async () => {
-    signOut?.();
     await disconnectWallet();
     window.location.reload();
   };

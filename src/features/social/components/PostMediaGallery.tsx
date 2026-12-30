@@ -40,7 +40,9 @@ export const PostMediaGallery = ({ media }: { media: string[] }) => {
           >
             <CatalogImage
               src={imageUrl(url, 'preview') || url}
-              onUnavailable={() => setUnavailable((prev) => [...prev, url])}
+              onUnavailable={() => setUnavailable((prev) => (
+                prev.includes(url) ? prev : [...prev, url]
+              ))}
               onLoad={() => setUnavailable((prev) => (
                 prev.includes(url) ? prev.filter((item) => item !== url) : prev
               ))}

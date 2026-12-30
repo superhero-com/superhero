@@ -102,6 +102,7 @@ export interface StudioContentPage {
 }
 export interface StudioVideo { video: Short; index: StudioIndex; period: StudioPeriod }
 export interface Review {
+  nsfw?: boolean;
   safety?: VisualSafety;
   reviewedTopic?: string;
   description?: string; language?: string; synthetic?: boolean; sponsored?: boolean;

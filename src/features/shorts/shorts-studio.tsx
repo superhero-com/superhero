@@ -168,7 +168,7 @@ const VideoDetail = ({ s }: { s: State }) => {
             </p>
             <ShortsGuidelines video={video} />
             <div className="ss-action-row">
-              <button type="button" disabled={s.busy} onClick={() => s.reviewClip(video.id)}>{t('video.loadPreview')}</button>
+              {(!video.nsfw || s.showNsfw) && <button type="button" disabled={s.busy} onClick={() => s.reviewClip(video.id)}>{t('video.loadPreview')}</button>}
             </div>
             <details>
               <summary>{t('video.storage')}</summary>
@@ -177,7 +177,7 @@ const VideoDetail = ({ s }: { s: State }) => {
             </details>
             <small>{t('video.cidNote')}</small>
           </div>
-          {s.preview?.id === video.id && <video src={s.preview.url} controls playsInline className="ss-upload-preview"><track kind="captions" /></video>}
+          {(!video.nsfw || s.showNsfw) && s.preview?.id === video.id && <video src={s.preview.url} controls playsInline className="ss-upload-preview"><track kind="captions" /></video>}
         </section>
         {guidelinesStatus(video) === 'ineligible' && (
         <section className="ss-panel">
@@ -254,8 +254,8 @@ const ReviewQueue = ({ s }: { s: State }) => {
           {v.appeal && (
           <div className="sh-notice">{t('review.appeal', { status: status(v.appeal.status), message: v.appeal.message })}</div>
           )}
-          <button type="button" disabled={s.busy} onClick={() => s.reviewClip(v.id)}>{t('video.loadPreview')}</button>
-          {s.preview?.id === v.id && <video className="ss-upload-preview" src={s.preview.url} controls playsInline><track kind="captions" /></video>}
+          {(!v.nsfw || s.showNsfw) && <button type="button" disabled={s.busy} onClick={() => s.reviewClip(v.id)}>{t('video.loadPreview')}</button>}
+          {(!v.nsfw || s.showNsfw) && s.preview?.id === v.id && <video className="ss-upload-preview" src={s.preview.url} controls playsInline><track kind="captions" /></video>}
           <label htmlFor={`reason-${v.id}`}>
             {t('review.reason')}
             <textarea id={`reason-${v.id}`} maxLength={1000} value={reasons[v.id] || ''} onChange={(e) => setReasons({ ...reasons, [v.id]: e.target.value })} />
